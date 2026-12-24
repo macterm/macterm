@@ -35,6 +35,25 @@ enum TextFileEditor {
         + #"command -v ${e%% *} >/dev/null || { echo "macterm: editor not found: $e"; read -r _; exit 1; }; "#
         + #"exec $e ${MACTERM_EDITOR_LINE:+"+$MACTERM_EDITOR_LINE"} "$MACTERM_EDITOR_FILE"'"#
 
+    /// The same line for a file on a host. A remote session gets no
+    /// environment from the app, so the path is an argument. It goes in the
+    /// quotes that every login shell reads as they are, but for a `!` in csh. nil for a path that
+    /// neither kind of quote can hold.
+    static func typedCommand(hostPath path: String) -> String? {
+        guard !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains), !path.contains("\\") else { return nil }
+        let quoted: String
+        if !path.contains("'") {
+            quoted = "'\(path)'"
+        } else if !path.contains(where: { "\"$`!".contains($0) }) {
+            quoted = "\"\(path)\""
+        } else {
+            return nil
+        }
+        return #" exec sh -c 'e=${VISUAL:-${EDITOR:-vi}}; "#
+            + #"command -v ${e%% *} >/dev/null || { echo "macterm: editor not found: $e"; read -r _; exit 1; }; "#
+            + #"exec $e "$1"' sh "# + quoted
+    }
+
     /// The environment that points `typedCommand` at `path`. The line goes to
     /// the editor as `+LINE`, the one position syntax vi, vim, nvim, helix,
     /// kakoune, emacs, nano and micro all accept.

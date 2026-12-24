@@ -7,6 +7,10 @@ enum MarkdownFileContent: Equatable {
     case notText
     /// Gone, not a file, or with no permission to read it.
     case unreadable
+    /// The file is on a host with no connection.
+    case notConnected
+    /// The file is on a host with no server, or with an old one.
+    case needsServer
 }
 
 /// The Markdown files of the view: which files are Markdown, and how it
@@ -35,6 +39,27 @@ enum MarkdownFile {
             return .unreadable
         }
         guard data.count <= sizeLimit else { return .tooLarge }
+        return content(of: data)
+    }
+
+    /// Reads a file on a host.
+    static func read(_ path: String, from files: RemoteFileReader, sizeLimit: Int = sizeLimit) async -> MarkdownFileContent {
+        do {
+            return try await content(of: files.data(path, limit: sizeLimit))
+        } catch let failure as RemoteFileReader.Failure {
+            switch failure {
+            case .notConnected: return .notConnected
+            case .needsServer: return .needsServer
+            case .tooLarge: return .tooLarge
+            case .unreadable,
+                 .changed: return .unreadable
+            }
+        } catch {
+            return .unreadable
+        }
+    }
+
+    private static func content(of data: Data) -> MarkdownFileContent {
         guard !data.contains(0), let text = String(bytes: data, encoding: .utf8) else { return .notText }
         return .text(text)
     }
