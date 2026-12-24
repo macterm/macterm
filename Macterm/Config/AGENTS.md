@@ -23,6 +23,7 @@ In automatic mode, Macterm delegates the user layer to `ghostty_config_load_defa
   - When the highlight leaves the items, or the menu closes with no choice, the app's config comes back. A choice saves, and its reload ends the preview.
   - A move waits 80 ms before it applies.
   - The Dock icon follows the choice only (`GhosttyApp.isPreviewingTheme`).
+- **A theme that a GhosttyKit pin renames gets a row in `TerminalSettings.renamedThemes`**, if the new name has the same colors. A saved name and the first-launch copy then take the new name, unless the user has a theme file with the old name. At a pin change, compare the names in `Macterm/Resources/ghostty/themes`. Macterm never writes the new name to the user's ghostty config.
 - The menus list the themes of the user's ghostty themes folder and of the bundle (`TerminalThemeCatalog`). For a name in both, the user's file wins, as in libghostty. A name with a comma is not listed. A theme is light or dark by the `background` line of its file.
 
 **Macterm's close setting wins over the ghostty config** (`Preferences.confirmCloseSurface`, Settings → General → Closing → Ask before closing): `confirm-close-surface`, with ghostty's three values (Never is `false`, When a program runs is `true`, Always is `always`). A line for it in the ghostty config does nothing.

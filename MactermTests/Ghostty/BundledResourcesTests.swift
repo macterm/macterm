@@ -82,6 +82,10 @@ struct BundledResourcesTests {
         for theme in [TerminalSettings.defaults.lightTheme, TerminalSettings.defaults.darkTheme] {
             #expect(exists("ghostty/themes/\(theme)"), "default theme \(theme) is not bundled")
         }
+        for (old, new) in TerminalSettings.renamedThemes {
+            #expect(!exists("ghostty/themes/\(old)"), "\(old) is bundled, so its saved name must stay")
+            #expect(exists("ghostty/themes/\(new)"), "\(new), the new name of \(old), is not bundled")
+        }
     }
 
     /// The build key that the app reads from the names of its server files
