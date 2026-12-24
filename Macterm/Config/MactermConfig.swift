@@ -205,7 +205,9 @@ final class MactermConfig {
     ///   line here — never a fallback in `Preferences` — so the user changes
     ///   it the same way as any other key.
     /// - Macterm's default for a key that libghostty applies, where it departs
-    ///   from ghostty's (the scrollback limit, the paste protection).
+    ///   from ghostty's (the scrollback limit, the paste protection). The
+    ///   scrollback has a limit, because a program that prints without pause
+    ///   otherwise fills the memory until macOS kills the app.
     ///
     /// Anything we'd set to ghostty's own default (e.g. `scrollbar = system`,
     /// `split-inherit-working-directory = true`) isn't listed — libghostty
@@ -258,7 +260,7 @@ final class MactermConfig {
         ),
         .init(
             line: "scrollback-limit-bytes = 500000000",
-            note: "The scrollback of a pane uses at most 500 MB of memory. Then the oldest lines go away.\n"
+            note: "A pane keeps at most 500 MB of scrollback. When it is full, the oldest lines are removed.\n"
                 + "The default of Ghostty is 50000000. Set unlimited to keep all output:\n"
                 + "a program that prints without pause can then fill the memory of the Mac.\n"
                 + "After a restart of Macterm, a pane has its last 10000 lines."

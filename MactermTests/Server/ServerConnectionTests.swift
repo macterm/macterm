@@ -54,8 +54,8 @@ struct ServerConnectionTests {
     }
 
     /// The reader of a pane reads all the output of its session. A
-    /// `startIndex` over 0 at the end of a read means that the storage still
-    /// has the frames before it.
+    /// `startIndex` over 0 means that the storage still has the frames
+    /// before it.
     @Test
     func frames_that_were_read_leave_the_buffer() throws {
         var fds: [Int32] = [0, 0]
@@ -71,7 +71,7 @@ struct ServerConnectionTests {
             #expect(try reader.next() == frame)
             try ServerConnection.writeAll(fds[1], Data(encoded.dropFirst(500)))
             #expect(try reader.next() == frame)
-            #expect(reader.buffer.startIndex <= 2 * encoded.count)
+            #expect(reader.buffer.startIndex == 0)
         }
     }
 
