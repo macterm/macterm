@@ -39,18 +39,39 @@ final class SurfaceIncubator {
     /// parked in the incubator window only long enough for `createSurface()` to
     /// succeed; `TerminalSurface.makeNSView` pulls it back out when the tab is
     /// viewed. A pane with no session has no shell, so it gets no view.
-    func warm(_ pane: Pane) {
+    ///
+    /// `size` is the pane's size in a window's pane area
+    /// (`AppState.backgroundPaneSize`), so the pty opens at the size that the
+    /// tab gets when a window shows it. Nil (no window settled its pane area
+    /// yet) keeps the incubator's own size.
+    func warm(_ pane: Pane, size: CGSize? = nil) {
         guard pane.sessionName != nil else { return }
         guard SurfaceRegistry.shared.view(of: pane)?.surface == nil else { return }
         let scroll = SurfaceRegistry.shared.ensureScrollView(of: pane)
         guard let content = window.contentView else { return }
-        scroll.frame = content.bounds
+        scroll.frame = CGRect(origin: .zero, size: size ?? content.bounds.size)
         content.addSubview(scroll)
         scroll.layoutSubtreeIfNeeded()
         // The pane connected the view's callbacks when it made the view
         // (`Pane.connectViewCallbacks`). AppState's shared `warmPane` connects
         // `onProcessExit` after every warm, so never-viewed panes close too.
         SurfaceRegistry.shared.view(of: pane)?.createSurface()
+    }
+
+    /// Put `view` in the incubator's window at `size`: the view of a pane of
+    /// a tab that no window shows (`BackgroundTabLayout`). A view needs a
+    /// window for a size push, and the view of a tab that a window stopped
+    /// showing is in a host that SwiftUI removed. The window that shows the
+    /// tab later takes the view, as it takes a warmed one.
+    func place(_ view: NSView, size: CGSize) {
+        guard let content = window.contentView else { return }
+        if view.superview !== content {
+            view.removeFromSuperview()
+            content.addSubview(view)
+        }
+        view.autoresizingMask = []
+        view.frame = CGRect(origin: .zero, size: size)
+        view.layoutSubtreeIfNeeded()
     }
 }
 

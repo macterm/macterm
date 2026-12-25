@@ -6679,6 +6679,22 @@
         }
       }
     },
+    "New Pinned Tab" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 고정된 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建固定的标签页"
+          }
+        }
+      }
+    },
     "New Project" : {
       "localizations" : {
         "ko" : {
@@ -6764,7 +6780,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "새 스크래치 탭"
+            "value" : "새로운 스크래치 탭"
           }
         },
         "zh-Hans" : {
@@ -6877,7 +6893,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "새 스크래치 탭"
+            "value" : "새로운 스크래치 탭"
           }
         },
         "zh-Hans" : {
@@ -11078,22 +11094,6 @@
         }
       }
     },
-    "Show new project button" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새로운 프로젝트 버튼 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示新建项目按钮"
-          }
-        }
-      }
-    },
     "Show new tab button on projects" : {
       "localizations" : {
         "ko" : {
@@ -11138,6 +11138,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示或隐藏快速终端浮层。"
+          }
+        }
+      }
+    },
+    "Show plus button" : {
+      "comment" : "Settings → Appearance → Sidebar: the plus button at the foot of the sidebar",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "더하기 버튼 표시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示加号按钮"
           }
         }
       }
@@ -15120,6 +15137,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示“%@”的密码"
+          }
+        }
+      }
+    },
+    "sidebar.addButton.label" : {
+      "comment" : "Accessibility label of the plus button at the foot of the sidebar",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Add"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加"
           }
         }
       }

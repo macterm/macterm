@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -1510,8 +1509,10 @@ private struct AppearanceSettings: View {
                         Preferences.shared.autoAssignProjectColors = v
                     }
 
-                Toggle("Show new project button", isOn: $showNewProjectButton)
-                    .onChange(of: showNewProjectButton) { _, v in Preferences.shared.showNewProjectButton = v }
+                Toggle(isOn: $showNewProjectButton) {
+                    Text("Show plus button", comment: "Settings → Appearance → Sidebar: the plus button at the foot of the sidebar")
+                }
+                .onChange(of: showNewProjectButton) { _, v in Preferences.shared.showNewProjectButton = v }
 
                 Toggle("Show new tab button on projects", isOn: $showProjectNewTabButton)
                     .onChange(of: showProjectNewTabButton) { _, v in
@@ -1874,8 +1875,6 @@ private struct KeymapSettings: View {
     @State
     private var global: [String: Bool]
     @State
-    private var capturingActionID: String?
-    @State
     private var query = ""
     /// The blocks the user folded. A search folds in its own set, cleared
     /// with each change of the query, so its matches always show and the
@@ -2098,28 +2097,6 @@ private struct KeymapSettings: View {
         }
         .formStyle(.grouped)
         .onChange(of: query) { collapsedInSearch = [] }
-        .background(
-            HotkeyCaptureView(
-                capturingActionID: $capturingActionID,
-                onClear: { rowID in
-                    if let binding = Self.binding(forRow: rowID) { clearShortcut(binding) }
-                },
-                onCapture: { event, rowID in
-                    guard let shortcut = HotkeyRegistry.shortcutString(from: event) else { return }
-                    if let action = HotkeyAction(rawValue: rowID) {
-                        values[action.id] = shortcut
-                        HotkeyRegistry.setShortcutString(shortcut, for: action)
-                    } else if let paletteID = PaletteHotkeys.paletteID(fromRowID: rowID) {
-                        values[rowID] = shortcut
-                        PaletteHotkeys.shared.setShortcutString(shortcut, paletteID: paletteID)
-                    } else {
-                        return
-                    }
-                    capturingActionID = nil
-                    HotkeyCaptureState.shared.isCapturing = false
-                }
-            )
-        )
         .onAppear {
             appState.customPalettes.reloadIfChanged()
             // A reload can add palettes and their stored chords. Assign only
@@ -2128,10 +2105,6 @@ private struct KeymapSettings: View {
             if stored.values != values { values = stored.values }
             if stored.passthrough != passthrough { passthrough = stored.passthrough }
             if stored.global != global { global = stored.global }
-        }
-        .onDisappear {
-            capturingActionID = nil
-            HotkeyCaptureState.shared.isCapturing = false
         }
     }
 
@@ -2279,9 +2252,12 @@ private struct KeymapSettings: View {
         )
     }
 
-    private static func binding(forRow rowID: String) -> HotkeyBinding? {
-        if let action = HotkeyAction(rawValue: rowID) { return .action(action) }
-        return PaletteHotkeys.paletteID(fromRowID: rowID).map { .palette($0) }
+    private func setShortcut(_ shortcut: String, for binding: HotkeyBinding) {
+        values[binding.id] = shortcut
+        switch binding {
+        case let .action(action): HotkeyRegistry.setShortcutString(shortcut, for: action)
+        case let .palette(paletteID): PaletteHotkeys.shared.setShortcutString(shortcut, paletteID: paletteID)
+        }
     }
 
     private func clearShortcut(_ binding: HotkeyBinding) {
@@ -2290,10 +2266,7 @@ private struct KeymapSettings: View {
         case let .action(action): HotkeyRegistry.setShortcutString("disabled", for: action)
         case let .palette(paletteID): PaletteHotkeys.shared.clearShortcut(paletteID: paletteID)
         }
-        if capturingActionID == binding.id {
-            capturingActionID = nil
-            HotkeyCaptureState.shared.isCapturing = false
-        }
+        if HotkeyCaptureState.shared.recording == binding { HotkeyCaptureState.shared.recording = nil }
     }
 
     /// One row of the table: the title (with a glyph for each flag that is
@@ -2312,7 +2285,7 @@ private struct KeymapSettings: View {
         let rowID = binding.id
         let isAlwaysGlobal = if case let .action(action) = binding { action.isAlwaysGlobal } else { false }
         let partners = conflictPartners(forRow: rowID, in: context.chords)
-        let isCapturing = capturingActionID == rowID
+        let isCapturing = HotkeyCaptureState.shared.recording == binding
         let isUnmapped = HotkeyRegistry.displaySymbols(for: values[rowID] ?? "disabled").isEmpty
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: Self.columnGap) {
@@ -2330,13 +2303,17 @@ private struct KeymapSettings: View {
                     shortcut: values[rowID] ?? "disabled",
                     isCapturing: isCapturing,
                     isUnmapped: isUnmapped,
-                    onRecord: {
-                        HotkeyCaptureState.shared.isCapturing = true
-                        capturingActionID = rowID
-                    },
+                    onRecord: { HotkeyCaptureState.shared.recording = binding },
                     onClear: { clearShortcut(binding) }
                 )
                 .frame(width: Self.keybindColumn)
+                .background(HotkeyCaptureView(
+                    binding: binding,
+                    isCapturing: isCapturing,
+                    overhang: KeybindButton.badgeOverhang,
+                    onClear: { clearShortcut(binding) },
+                    onCapture: { setShortcut($0, for: binding) }
+                ))
 
                 KeymapRowMenu(
                     global: global,
@@ -2406,8 +2383,10 @@ private struct KeymapSettings: View {
 /// The hover comes from `RowHoverTracker`, never `.onHover` (see
 /// `SidebarProjectHeader`). The badge is always in the view, and the hover
 /// changes only its opacity: a view that comes and goes in a row of the
-/// table changes the row's structure. The badge of a mapped keybind always
-/// takes the click at its place. Not private, for `KeybindButtonTests`.
+/// table changes the row's structure. The badge of a mapped keybind takes the
+/// click at its place also before it shows. The one exception is a click that
+/// activates the window: it clears only a keybind whose badge shows, so the
+/// hover works also while another app is in front. Not private, for `KeybindButtonTests`.
 struct KeybindButton: View {
     let shortcut: String
     let isCapturing: Bool
@@ -2445,17 +2424,31 @@ struct KeybindButton: View {
             .help("Clear the keybind")
             .accessibilityLabel("Clear the keybind")
             .allowsHitTesting(!isUnmapped)
+            .takesWindowActivationClick(showsBadge)
             .accessibilityHidden(isUnmapped)
         }
         // The tracked area reaches past the button by the badge's overhang,
         // so the pointer on the badge's outer part keeps it shown.
-        .background(RowHoverTracker(isHovered: $isHovered).padding(-Self.badgeOverhang))
+        .background(RowHoverTracker(isHovered: $isHovered, tracksInactiveApp: true).padding(-Self.badgeOverhang))
     }
 
-    private static let badgeOverhang: CGFloat = 5
+    static let badgeOverhang: CGFloat = 5
 
     private var showsBadge: Bool {
         (isHovered || isCapturing) && !isUnmapped
+    }
+}
+
+private extension View {
+    /// Whether this view takes the click that activates its window. macOS 14
+    /// has no such switch: the view takes that click.
+    @ViewBuilder
+    func takesWindowActivationClick(_ takes: Bool) -> some View {
+        if #available(macOS 15.0, *) {
+            allowsWindowActivationEvents(takes)
+        } else {
+            self
+        }
     }
 }
 
@@ -2549,76 +2542,6 @@ private struct KeymapRowMenu: NSViewRepresentable {
         @objc
         private func togglePassthrough() {
             parent.passthrough.wrappedValue.toggle()
-        }
-    }
-}
-
-private struct HotkeyCaptureView: NSViewRepresentable {
-    @Binding
-    var capturingActionID: String?
-    /// A bare Delete or Forward Delete while recording: clear the row. A
-    /// chord needs a modifier (`HotkeyRegistry.shortcutString`), so a bare
-    /// key can never be a binding and is free to mean "no keybind".
-    let onClear: (String) -> Void
-    let onCapture: (NSEvent, String) -> Void
-
-    func makeNSView(context: Context) -> NSView {
-        context.coordinator.view
-    }
-
-    func updateNSView(_: NSView, context: Context) {
-        context.coordinator.capturingActionID = capturingActionID
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onClear: onClear, onCapture: onCapture)
-    }
-
-    /// Every `addLocalMonitorForEvents` needs a paired `removeMonitor`, or each
-    /// visit to the Keymaps tab leaks a monitor (and one closure call per
-    /// keyDown) for the process lifetime. Removal happens here — a `@MainActor`
-    /// teardown hook — rather than in `deinit`, which is `nonisolated` under
-    /// Swift 6 and can't touch the coordinator's non-Sendable `monitor`.
-    static func dismantleNSView(_: NSView, coordinator: Coordinator) {
-        coordinator.tearDown()
-    }
-
-    @MainActor
-    final class Coordinator: NSObject {
-        let view: NSView
-        var capturingActionID: String?
-        private var monitor: Any?
-        private let onClear: (String) -> Void
-        private let onCapture: (NSEvent, String) -> Void
-
-        init(onClear: @escaping (String) -> Void, onCapture: @escaping (NSEvent, String) -> Void) {
-            self.onClear = onClear
-            self.onCapture = onCapture
-            view = NSView()
-            super.init()
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let actionID = self.capturingActionID else { return event }
-                if Int(event.keyCode) == kVK_Escape {
-                    self.capturingActionID = nil
-                    HotkeyCaptureState.shared.isCapturing = false
-                    return nil
-                }
-                let isBareDelete = [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode))
-                    && event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
-                if isBareDelete {
-                    self.capturingActionID = nil
-                    HotkeyCaptureState.shared.isCapturing = false
-                    self.onClear(actionID)
-                    return nil
-                }
-                self.onCapture(event, actionID)
-                return nil
-            }
-        }
-
-        func tearDown() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
         }
     }
 }

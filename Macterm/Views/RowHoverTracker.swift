@@ -19,6 +19,9 @@ struct RowHoverTracker: NSViewRepresentable {
     /// image.
     var isPressed: Binding<Bool>?
     var pressExcludesTrailing: CGFloat = 0
+    /// Whether the hover shows also while another app is in front. Only for a
+    /// control that a first click can press: the user must see it first.
+    var tracksInactiveApp = false
     /// Called with the tracker's own view at each hover change, for a
     /// caller that puts a popover at the row (`SidebarTabPreview`). An entry
     /// can come two times in a row (`TrackerView.mouseEntered`).
@@ -40,6 +43,7 @@ struct RowHoverTracker: NSViewRepresentable {
             if let view { onHoverView?(hovering, view) }
         }
         view.pressExcludesTrailing = pressExcludesTrailing
+        view.tracksInactiveApp = tracksInactiveApp
         view.onPressChanged = isPressed.map { binding in { binding.wrappedValue = $0 } }
     }
 
@@ -54,6 +58,10 @@ struct RowHoverTracker: NSViewRepresentable {
         }
 
         var pressExcludesTrailing: CGFloat = 0
+        var tracksInactiveApp = false {
+            didSet { if tracksInactiveApp != oldValue { updateTrackingAreas() } }
+        }
+
         private var isInside = false
         private var isPressed = false
         private var pressMonitor: Any?
@@ -85,14 +93,15 @@ struct RowHoverTracker: NSViewRepresentable {
             super.updateTrackingAreas()
             trackingAreas.forEach { removeTrackingArea($0) }
             // `.activeInActiveApp` means a BACKGROUND Macterm reveals
-            // nothing on hover — deliberate, and the same choice
+            // nothing on hover (without `tracksInactiveApp`) — deliberate,
+            // and the same choice
             // `PaneDragDrop` makes: an inactive window should not offer a
             // one-click action the user can trip over on their way to
             // focusing it. `.inVisibleRect` keeps the area matched to the
             // row as the List scrolls without a callback per frame.
             addTrackingArea(NSTrackingArea(
                 rect: .zero,
-                options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                options: [.mouseEnteredAndExited, tracksInactiveApp ? .activeAlways : .activeInActiveApp, .inVisibleRect],
                 owner: self,
                 userInfo: nil
             ))
@@ -101,7 +110,7 @@ struct RowHoverTracker: NSViewRepresentable {
             // AppKit's layout, and the report writes SwiftUI state.
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                report(containsPointer)
+                report(tracksInactiveApp ? containsPointerInAnyApp : containsPointer)
             }
         }
 
@@ -175,6 +184,16 @@ extension NSView {
     /// the last event put it.
     var containsPointer: Bool {
         guard let window, NSApp.isActive else { return false }
+        return contains(windowPoint: window.mouseLocationOutsideOfEventStream)
+    }
+
+    /// As `containsPointer`, also while another app is in front. The window
+    /// can then be under a window of that app, so it must be the top one at
+    /// the pointer.
+    var containsPointerInAnyApp: Bool {
+        guard let window,
+              NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        else { return false }
         return contains(windowPoint: window.mouseLocationOutsideOfEventStream)
     }
 

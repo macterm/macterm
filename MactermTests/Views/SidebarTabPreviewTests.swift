@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// The sidebar preview's rules (issue 0972): it shows only while the setting
@@ -31,6 +32,8 @@ struct SidebarTabPreviewTests {
     private final class Card {
         var opened: [UUID] = []
         var moved: [UUID] = []
+        /// The row of each move, in order with `moved`.
+        var movedTo: [NSView] = []
         var closes = 0
     }
 
@@ -59,7 +62,10 @@ struct SidebarTabPreviewTests {
         preview.hasPictures = { _ in true }
         let card = Card()
         preview.present = { tab, _ in card.opened.append(tab.id) }
-        preview.move = { tab, _ in card.moved.append(tab.id) }
+        preview.move = { tab, anchor in
+            card.moved.append(tab.id)
+            card.movedTo.append(anchor)
+        }
         preview.close = { card.closes += 1 }
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 200),
@@ -197,23 +203,28 @@ struct SidebarTabPreviewTests {
         #expect(preview.shownTabID == nil)
     }
 
+    /// Issue 1103: the card goes to the row at once, with the pictures of
+    /// its last tab, and shows the new tab when its pictures come.
     @Test
-    func the_card_keeps_its_tab_until_the_next_tab_has_pictures() {
+    func the_card_moves_at_once_and_keeps_its_tab_until_the_next_tab_has_pictures() {
         let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
         defer { window.close() }
         preview.closeGrace = 60
         let first = tab()
         let second = tab()
+        let secondRow = row(in: window)
         preview.pointerEntered(first, anchor: anchor, aspect: nil)
         preview.hasPictures = { _ in false }
-        preview.pointerEntered(second, anchor: row(in: window), aspect: nil)
+        preview.pointerEntered(second, anchor: secondRow, aspect: nil)
         #expect(preview.shownTabID == first.id)
-        #expect(card.moved.isEmpty)
+        #expect(card.moved == [first.id])
+        #expect(card.movedTo == [secondRow])
         #expect(card.closes == 0)
 
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved == [second.id])
+        #expect(card.moved == [first.id, second.id])
+        #expect(card.movedTo == [secondRow, secondRow])
         preview.dismiss()
         #expect(card.closes == 1)
     }
@@ -247,33 +258,29 @@ struct SidebarTabPreviewTests {
     }
 
     @Test
-    func the_card_takes_the_aspect_of_the_tab_from_its_pictures() {
-        let image = NSImage(size: NSSize(width: 4, height: 4))
-        func preview(_ aspect: CGFloat) -> PanePreview {
-            PanePreview(image: image, background: .black, aspectRatio: aspect)
-        }
-        let one = build(pane("a")).tree
-        let a = one.allPanes()[0]
-        #expect(PaneMosaic.aspect(of: one, previews: [:]) == nil)
-        #expect(PaneMosaic.aspect(of: one, previews: [a.id: preview(2)]) == 2)
+    func the_card_has_the_pane_area_of_the_hovered_window_from_its_first_frame() {
+        let (preview, cycler, _, anchor, window, _) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.liveDelay = 60
+        var aspectAtPresent: CGFloat?
+        preview.present = { _, _ in aspectAtPresent = cycler.paneContainerAspect }
+        preview.pointerEntered(tab(), anchor: anchor, aspect: 2)
+        #expect(aspectAtPresent == 2)
+        preview.dismiss()
+    }
 
-        // Side by side at half: the region is twice as wide as the left pane.
-        let split = build(H(pane("l"), pane("r"))).tree
-        let left = split.allPanes()[0]
-        let right = split.allPanes()[1]
-        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8), right.id: preview(0.8)]) == 1.6)
-        // A pane with no picture gives no aspect: no guess for half a split.
-        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8)]) == nil)
-        #expect(PaneMosaic.aspect(of: split, previews: [
-            left.id: PanePreview(image: nil, background: .black, aspectRatio: 0.8), right.id: preview(0.8),
-        ]) == nil)
-
-        // One over the other, the top at a quarter: the region is a quarter
-        // as wide, in proportion, as the top pane.
-        let stack = build(V(pane("t"), pane("b"), ratio: 0.25)).tree
-        let top = stack.allPanes()[0]
-        let bottom = stack.allPanes()[1]
-        #expect(PaneMosaic.aspect(of: stack, previews: [top.id: preview(8), bottom.id: preview(8.0 / 3)]) == 2)
+    @Test
+    func every_card_has_the_size_of_the_window_pane_area() {
+        // A wide pane area: the width limit decides.
+        #expect(SidebarTabPreview.mosaicSize(paneAspect: 2) == CGSize(width: 400, height: 200))
+        // A tall pane area: the height limit decides.
+        #expect(SidebarTabPreview.mosaicSize(paneAspect: 1) == CGSize(width: 300, height: 300))
+        // No pane area measured yet: the fallback aspect.
+        let fallback = SidebarTabPreview.mosaicSize(paneAspect: nil)
+        #expect(fallback.width == 400)
+        #expect(abs(fallback.height - 400 / PaneMosaic.fallbackAspect) < 0.001)
+        // A size of zero never gets through.
+        #expect(SidebarTabPreview.mosaicSize(paneAspect: 0).height > 0)
     }
 
     private func waitUntil(_ isDone: () -> Bool) async throws {
@@ -376,7 +383,9 @@ struct SidebarTabPreviewTests {
         #expect(card.closes == 0)
         try await waitForGrace()
         #expect(card.closes == 1)
-        #expect(card.moved.isEmpty)
+        // The card went to the row with its own pictures (issue 1103).
+        #expect(card.moved == [first.id])
+        #expect(card.movedTo == [blankRow])
         #expect(preview.shownTabID == nil)
 
         // The tab still waits, and its first picture opens the card.
@@ -470,18 +479,19 @@ struct SidebarTabPreviewTests {
         preview.pointerExited(blankRow)
         #expect(cycler.previewedTabID == nil)
 
-        // With a card, it does not move there, and the first picture moves
-        // it.
+        // With a card, the card goes there with its own tab, and the first
+        // picture shows the new tab.
         preview.closeGrace = 60
         let first = tab()
         preview.pointerEntered(first, anchor: row(in: window), aspect: nil)
         preview.pointerEntered(blank, anchor: blankRow, aspect: nil)
         cycler.onLiveSample?()
         #expect(preview.shownTabID == first.id)
-        #expect(card.moved.isEmpty)
+        #expect(card.moved == [first.id])
+        #expect(card.movedTo == [blankRow])
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved == [blank.id])
+        #expect(card.moved == [first.id, blank.id])
         #expect(card.closes == 0)
         preview.dismiss()
     }
@@ -503,7 +513,7 @@ struct SidebarTabPreviewTests {
         // The pictures come while the card waits to close.
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved.isEmpty)
+        #expect(card.moved == [first.id])
         #expect(preview.shownTabID == first.id)
         preview.dismiss()
     }
@@ -750,7 +760,7 @@ struct SidebarTabPreviewTests {
 
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved == [second.id])
+        #expect(card.moved == [first.id, second.id])
         #expect(card.closes == 0)
         preview.dismiss()
     }
