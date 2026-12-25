@@ -163,6 +163,12 @@ enum SystemChart {
     /// takes the rest of the card's body, so that it ends as far from the
     /// bottom edge as from the side (UI review 1176).
     static let smallMinHeight: CGFloat = 30
+    /// The height of the chart of a small card: the same for the three
+    /// cards, at the bottom of the body, so that their charts are at one
+    /// place and one size (UI review 1229: only Memory had a chart). The
+    /// least height, because the CPU and Network cards have two lines of
+    /// text over it.
+    static let smallHeight: CGFloat = smallMinHeight
     /// The least height of the chart of a large card. The chart takes the
     /// rest of the card, so that no strip stays empty (UI review 1124).
     static let largeMinHeight: CGFloat = 80
@@ -221,6 +227,9 @@ struct SystemLineChart: View {
     let points: [SystemChart.Point]
     var yDomain: ClosedRange<Double>?
     var showsAxis = false
+    /// The color of each line, when a chart has more than one and they need
+    /// a key (Network). Nil: the accent color for one line.
+    var lineColors: [Color]?
     let accessibilityLabel: String
     let accessibilityValue: String
 
@@ -253,7 +262,8 @@ struct SystemLineChart: View {
     }
 
     private func style(_ point: SystemChart.Point) -> AnyShapeStyle {
-        point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .secondaryLabelColor))
+        if let lineColors, lineColors.indices.contains(point.line) { return AnyShapeStyle(lineColors[point.line]) }
+        return point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .secondaryLabelColor))
     }
 }
 
@@ -403,9 +413,12 @@ struct CPUCardContent: View {
     var body: some View {
         switch layout {
         case .small:
-            VStack(alignment: .leading, spacing: 2) {
-                number
-                if let load { secondary(SystemCardText.cores(load.cores)) }
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 2) {
+                    number
+                    if let load { secondary(SystemCardText.cores(load.cores)) }
+                }
+                chart(axis: false).smallChart()
             }
         case .medium:
             HStack(alignment: .center, spacing: SystemChart.textGap) {
@@ -544,10 +557,9 @@ struct MemoryCardContent: View {
     var body: some View {
         switch layout {
         case .small:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
                 SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                usedChart
-                    .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
+                usedChart.smallChart()
             }
         case .medium:
             HStack(alignment: .center, spacing: SystemChart.textGap) {
@@ -668,6 +680,14 @@ struct NetworkCard: View {
 }
 
 struct NetworkCardContent: View {
+    /// The colors of the down and the up line, which the arrows beside the
+    /// rates also have, so that the arrows are the key of the chart (UI
+    /// review 1229). They are fixed system colors, the same in every theme:
+    /// with the accent color, the Graphite accent and the gray of a
+    /// secondary line could not be told apart.
+    static let downColor = Color(nsColor: .systemBlue)
+    static let upColor = Color(nsColor: .systemOrange)
+
     let rate: NetworkReader.Rate?
     let points: [SystemChart.Point]
     let layout: SystemCardLayout
@@ -675,8 +695,11 @@ struct NetworkCardContent: View {
     var body: some View {
         switch layout {
         case .small:
-            rates
-                .padding(.top, SystemCardNumber.networkTopInset)
+            VStack(alignment: .leading, spacing: 0) {
+                rates
+                    .padding(.top, SystemCardNumber.networkTopInset)
+                chart.smallChart()
+            }
         case .medium,
              .large:
             HStack(alignment: .center, spacing: SystemChart.textGap) {
@@ -688,17 +711,22 @@ struct NetworkCardContent: View {
                     rates
                         .frame(width: SystemChart.textColumn, alignment: .leading)
                 }
-                SystemLineChart(
-                    points: points,
-                    accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),
-                    accessibilityValue: SystemCardText.networkChartValue(
-                        down: points.filter { $0.line == 0 },
-                        up: points.filter { $0.line == 1 }
-                    )
-                )
-                .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
+                chart
+                    .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         }
+    }
+
+    private var chart: some View {
+        SystemLineChart(
+            points: points,
+            lineColors: [Self.downColor, Self.upColor],
+            accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),
+            accessibilityValue: SystemCardText.networkChartValue(
+                down: points.filter { $0.line == 0 },
+                up: points.filter { $0.line == 1 }
+            )
+        )
     }
 
     private var rates: some View {
@@ -707,12 +735,14 @@ struct NetworkCardContent: View {
                 Text(verbatim: rate.map { SystemCardText.rate($0.received) } ?? SystemCardText.noValue)
             } icon: {
                 Image(systemName: "arrow.down")
+                    .foregroundStyle(Self.downColor)
             }
             .font(.title3.weight(.semibold))
             Label {
                 Text(verbatim: rate.map { SystemCardText.rate($0.sent) } ?? SystemCardText.noValue)
             } icon: {
                 Image(systemName: "arrow.up")
+                    .foregroundStyle(Self.upColor)
             }
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -723,6 +753,17 @@ struct NetworkCardContent: View {
 }
 
 extension View {
+    /// The chart of a small card: `SystemChart.smallHeight` high, at the
+    /// bottom of the body, under the text. The text is laid out first (a
+    /// lower layout priority for the chart): else the stack gave the
+    /// chart's flexible frame its space first, and the CPU text went 2 pt
+    /// up.
+    func smallChart() -> some View {
+        frame(height: SystemChart.smallHeight)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .layoutPriority(-1)
+    }
+
     /// The text column of a medium card: `SystemChart.textColumn` wide, at
     /// the top of the body, so that the text of the three medium cards
     /// starts at one height, the same distance under the title as in a

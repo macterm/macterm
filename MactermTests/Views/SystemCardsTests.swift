@@ -371,7 +371,27 @@ struct SystemCardsTests {
         try await expectTextTopsAgree(.medium)
     }
 
+    /// The three small cards have one chart each, at one place and one
+    /// size (UI review 1229: only Memory had a chart). The test finds the
+    /// lowest row of each chart's fill, and the top of the chart's frame is
+    /// that row less `SystemChart.smallHeight`.
+    @Test
+    func the_small_cards_have_charts_at_one_place() async throws {
+        let bottoms = try await Self.inkRows(.small, threshold: 0.08, fromBottom: true)
+        let first = try #require(bottoms.first)
+        #expect(bottoms.count == 3 && bottoms.allSatisfy { abs($0 - first) <= 1 }, "chart bottoms: \(bottoms)")
+    }
+
     private func expectTextTopsAgree(_ layout: SystemCardLayout) async throws {
+        let tops = try await Self.inkRows(layout, threshold: 0.3, fromBottom: false)
+        let first = try #require(tops.first)
+        #expect(tops.allSatisfy { abs($0 - first) <= 1 }, "text tops: \(tops)")
+    }
+
+    /// The first row of ink of each of the three cards of `layout`, under
+    /// the title (32 pt) and in the text column: from the top, or from the
+    /// bottom edge up.
+    private static func inkRows(_ layout: SystemCardLayout, threshold: CGFloat, fromBottom: Bool) async throws -> [CGFloat] {
         let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
         let size: CardSize = layout == .small ? .small : .medium
         let side = ProjectScreenGrid.length(size.span.columns)
@@ -410,15 +430,14 @@ struct SystemCardsTests {
         for index in 0 ..< 3 {
             let left = CGFloat(index) * side
             let fill = color(left + side / 2, 4)
-            // Strong ink only (the text), from under the title (32 pt).
-            let top = stride(from: 32, to: height, by: 1 / scale).first { y in
+            let ys = Array(stride(from: 32, to: height - 6, by: 1 / scale))
+            let top = (fromBottom ? ys.reversed() : ys).first { y in
                 stride(from: left + 8, to: left + min(side / 2, 15 + SystemChart.textColumn), by: 1 / scale).contains { x in
-                    zip(color(x, y), fill).map { abs($0 - $1) }.reduce(0, +) > 0.3
+                    zip(color(x, y), fill).map { abs($0 - $1) }.reduce(0, +) > threshold
                 }
             }
             try tops.append(#require(top))
         }
-        let first = try #require(tops.first)
-        #expect(tops.allSatisfy { abs($0 - first) <= 1 }, "text tops: \(tops)")
+        return tops
     }
 }
