@@ -359,20 +359,35 @@ struct SystemCardsTests {
     /// first row of ink under the title of each card.
     @Test
     func the_text_of_the_small_cards_starts_at_one_height() async throws {
+        try await expectTextTopsAgree(.small)
+    }
+
+    /// The text of the three medium cards starts at one height (UI review
+    /// 1215): centered in its card, the CPU number was 10 pt lower than the
+    /// Memory number, because the CPU text has fewer lines. The same
+    /// measure as for the small cards, under the title, in the text column.
+    @Test
+    func the_text_of_the_medium_cards_starts_at_one_height() async throws {
+        try await expectTextTopsAgree(.medium)
+    }
+
+    private func expectTextTopsAgree(_ layout: SystemCardLayout) async throws {
         let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
-        let side = ProjectScreenGrid.length(CardSize.small.span.columns)
+        let size: CardSize = layout == .small ? .small : .medium
+        let side = ProjectScreenGrid.length(size.span.columns)
+        let height = ProjectScreenGrid.height(size.span.rows)
         func card(_ content: some View) -> some View {
             SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
-                .frame(width: side, height: side)
+                .frame(width: side, height: height)
         }
         let view = HStack(spacing: 0) {
-            card(CPUCardContent(load: CPUReader.Load(usage: 0.06, cores: 10), points: points, layout: .small))
-            card(MemoryCardContent(use: Self.use, parts: points, usedPercent: points, layout: .small))
-            card(NetworkCardContent(rate: NetworkReader.Rate(received: 602_000, sent: 12000), points: points, layout: .small))
+            card(CPUCardContent(load: CPUReader.Load(usage: 0.06, cores: 10), points: points, layout: layout))
+            card(MemoryCardContent(use: Self.use, parts: points, usedPercent: points, layout: layout))
+            card(NetworkCardContent(rate: NetworkReader.Rate(received: 602_000, sent: 12000), points: points, layout: layout))
         }
         .background(Color.white)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 3 * side, height: side),
+            contentRect: NSRect(x: 0, y: 0, width: 3 * side, height: height),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
         window.appearance = NSAppearance(named: .aqua)
@@ -396,8 +411,8 @@ struct SystemCardsTests {
             let left = CGFloat(index) * side
             let fill = color(left + side / 2, 4)
             // Strong ink only (the text), from under the title (32 pt).
-            let top = stride(from: 32, to: side, by: 1 / scale).first { y in
-                stride(from: left + 8, to: left + side / 2, by: 1 / scale).contains { x in
+            let top = stride(from: 32, to: height, by: 1 / scale).first { y in
+                stride(from: left + 8, to: left + min(side / 2, 15 + SystemChart.textColumn), by: 1 / scale).contains { x in
                     zip(color(x, y), fill).map { abs($0 - $1) }.reduce(0, +) > 0.3
                 }
             }

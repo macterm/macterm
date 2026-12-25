@@ -418,7 +418,7 @@ struct CPUCardContent: View {
                         ))
                     }
                 }
-                .frame(width: SystemChart.textColumn, alignment: .leading)
+                .mediumTextColumn()
                 chart(axis: false)
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
@@ -558,7 +558,7 @@ struct MemoryCardContent: View {
                         secondary(SystemCardText.pressure(use.pressure))
                     }
                 }
-                .frame(width: SystemChart.textColumn, alignment: .leading)
+                .mediumTextColumn()
                 usedChart
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
@@ -680,8 +680,14 @@ struct NetworkCardContent: View {
         case .medium,
              .large:
             HStack(alignment: .center, spacing: SystemChart.textGap) {
-                rates
-                    .frame(width: SystemChart.textColumn, alignment: .leading)
+                if layout == .medium {
+                    rates
+                        .padding(.top, SystemCardNumber.networkTopInset)
+                        .mediumTextColumn()
+                } else {
+                    rates
+                        .frame(width: SystemChart.textColumn, alignment: .leading)
+                }
                 SystemLineChart(
                     points: points,
                     accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),
@@ -713,6 +719,18 @@ struct NetworkCardContent: View {
         }
         .monospacedDigit()
         .lineLimit(1)
+    }
+}
+
+extension View {
+    /// The text column of a medium card: `SystemChart.textColumn` wide, at
+    /// the top of the body, so that the text of the three medium cards
+    /// starts at one height, the same distance under the title as in a
+    /// small card (UI review 1215: centered, the CPU number was 10 pt lower
+    /// than the Memory number).
+    func mediumTextColumn() -> some View {
+        frame(width: SystemChart.textColumn, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
