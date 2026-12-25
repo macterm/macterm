@@ -23,7 +23,7 @@ import AppKit
 /// render of a real pop-up button and its open menu on macOS 27.
 ///
 /// The image draws only when AppKit shows it (a drawing handler), so a menu
-/// of about 900 themes costs no drawing for the items that are not on screen.
+/// of more than 1000 themes costs no drawing for the items that are not on screen.
 /// It has no accessibility description, so VoiceOver reads the name of the
 /// item only.
 enum TerminalThemeSwatch {

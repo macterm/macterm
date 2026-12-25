@@ -104,6 +104,10 @@ struct TerminalThemeCatalogTests {
         #expect(TerminalThemeCatalog.colors(ofFile: path)?.background == 0xFDF6E3)
         #expect(TerminalThemeCatalog.colors(ofFile: path + "-missing") == nil)
         #expect(TerminalThemeCatalog.colors(ofFile: "Mine") == nil)
+        // A symbolic link is the file that it points to, as in ghostty.
+        let link = (user as NSString).appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: path)
+        #expect(TerminalThemeCatalog.colors(ofFile: link)?.background == 0xFDF6E3)
         // A folder or a FIFO is not read: a FIFO would block.
         #expect(TerminalThemeCatalog.colors(ofFile: user) == nil)
         let fifo = (user as NSString).appendingPathComponent("fifo")

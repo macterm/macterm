@@ -50,9 +50,9 @@ struct TerminalThemeCatalog: Equatable {
         ///
         /// Nil when one of them is not in a form of
         /// `TerminalThemeCatalog.rgb(_:)`: an X11 color name or `rgbi:`,
-        /// which ghostty reads, or a value that ghostty refuses and replaces
-        /// with an earlier one. Macterm then shows no swatch, never a color
-        /// that the theme does not have.
+        /// which ghostty reads, or a value that ghostty refuses (ghostty then
+        /// keeps the value of an earlier line). Macterm then shows no swatch,
+        /// never a color that the theme does not have.
         init?(themeText: String) {
             var colors = Self.ghosttyDefault
             if let value = GhosttyConfigText.lastValue(of: "background", inConfigText: themeText) {
@@ -120,14 +120,16 @@ struct TerminalThemeCatalog: Equatable {
         !name.contains(",") && !name.contains(where: \.isNewline)
     }
 
-    /// The colors of the theme file at `path`, or nil when it is not a
-    /// regular file that can be read, or has a color that Macterm does not
-    /// read. A `theme` value can be the path of a file that is in no themes
-    /// folder.
+    /// The colors of the theme file at `path`, or nil when it is not an
+    /// absolute path to a regular file that can be read, or has a color that
+    /// Macterm does not read. A `theme` value can be the path of a file that
+    /// is in no themes folder. As in ghostty (`src/config/theme.zig`), the
+    /// path must be absolute, and a symbolic link counts as the file that it
+    /// points to.
     static func colors(ofFile path: String) -> Colors? {
-        let path = (path as NSString).expandingTildeInPath
-        guard path.hasPrefix("/"),
-              (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular,
+        guard path.hasPrefix("/") else { return nil }
+        let target = (path as NSString).resolvingSymlinksInPath
+        guard (try? FileManager.default.attributesOfItem(atPath: target)[.type] as? FileAttributeType) == .typeRegular,
               let text = try? String(contentsOfFile: path, encoding: .utf8)
         else { return nil }
         return Colors(themeText: text)

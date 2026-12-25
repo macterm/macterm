@@ -40,8 +40,7 @@ struct PopUpButtonSizeTests {
     }
 
     /// The swatch of a theme is part of the selected item, so the button
-    /// makes space for it. The maximum grows by the width of the swatch, so
-    /// a name has about the same space with its swatch.
+    /// makes space for it. The maximum grows by the width of the swatch.
     @Test
     func the_image_of_the_selected_item_counts() throws {
         let swatch = TerminalThemeSwatch.image(.ghosttyDefault)

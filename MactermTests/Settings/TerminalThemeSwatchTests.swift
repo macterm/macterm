@@ -87,4 +87,18 @@ struct TerminalThemeSwatchTests {
         #expect(image.alignmentRect.minY == TerminalThemeSwatch.buttonDrop)
         #expect(image.alignmentRect.width == TerminalThemeSwatch.tileSize.width + TerminalThemeSwatch.buttonGap)
     }
+
+    /// The tile is drawn at the bottom of the image, and the space above it
+    /// is empty.
+    @Test
+    func the_tile_is_drawn_at_the_bottom() throws {
+        let colors = TerminalThemeCatalog.Colors(background: 0x21222C, foreground: 0xF8F8F2)
+        let drawn = try pixels(TerminalThemeSwatch.image(colors), in: .aqua)
+        let side = 2 * scale
+        // 2 pt above the bottom edge, inside the border.
+        #expect(drawn[drawn.count - 1 - side][side] == colors.background)
+        // Above the tile.
+        let space = Int(TerminalThemeSwatch.size.height - TerminalThemeSwatch.tileSize.height) * scale
+        #expect(drawn[space / 2][side] != colors.background)
+    }
 }

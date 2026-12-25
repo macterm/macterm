@@ -4,10 +4,10 @@ import AppKit
 /// (`TerminalThemePopUp`, `TerminalFontPopUp`).
 extension NSPopUpButton {
     /// The widest that the button gets for its name, so its row keeps space
-    /// for the label. A longer name truncates. The image of the selected
-    /// item (a theme swatch) adds its width, so a name has the same space
-    /// with an image. The row has space for this width at the minimum width
-    /// of the Settings window.
+    /// for the label. A longer name truncates. The width of the image of the
+    /// selected item (a theme swatch) adds to it. The row has space for that
+    /// width at the minimum width of the Settings window, but not for the gap
+    /// after the image too, so a name with a swatch has a little less space.
     static let maxFittingWidth: CGFloat = 270
 
     /// The size that shows the selected item, as a SwiftUI `Picker` has in a
