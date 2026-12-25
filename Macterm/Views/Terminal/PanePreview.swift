@@ -41,12 +41,11 @@ struct PanePreview {
     /// The frame's own width/height at capture time, so a card can be shaped
     /// to what was actually captured instead of cropping it to fit.
     let aspectRatio: CGFloat?
-    /// Identity of the IOSurface `image` was sampled from. The renderer
-    /// presents from a swap chain of three, so a new frame always lands in a
-    /// different surface than the last — which makes "same surface as before"
-    /// a reliable "nothing new was drawn" and lets the live sampling skip the
-    /// copy for a pane that is sitting still. nil when there is no frame.
-    let frameID: IOSurfaceID?
+    /// The stamp of the frame that `image` was sampled from
+    /// (`GhosttyTerminalNSView.shownFrame`). The same stamp means that
+    /// nothing new was drawn, so the live sampling skips the copy for a pane
+    /// that sits still. nil when there is no frame.
+    let frame: Int?
     /// The display's backing scale when the frame was taken. `image.size` is
     /// in pixels; divided by this it is the size the pane occupied on screen
     /// in points — what a ghost must draw it at, since the pane may have been
@@ -57,13 +56,13 @@ struct PanePreview {
         image: NSImage?,
         background: NSColor,
         aspectRatio: CGFloat?,
-        frameID: IOSurfaceID? = nil,
+        frame: Int? = nil,
         pixelsPerPoint: CGFloat = 1
     ) {
         self.image = image
         self.background = background
         self.aspectRatio = aspectRatio
-        self.frameID = frameID
+        self.frame = frame
         self.pixelsPerPoint = pixelsPerPoint
     }
 
@@ -83,10 +82,13 @@ enum PanePreviewCapture {
     /// way the adaptive-background sampler does, and is called per pane a few
     /// times a second while a switcher gesture is held rather than per frame.
     ///
-    /// `previous` is the preview last stored for this pane: when the surface
-    /// on the layer is the very one it was sampled from, nothing has been
-    /// drawn since and it is returned as is — the live sampling's whole cost
-    /// is the copy, and a pane at rest should cost it nothing.
+    /// `previous` is the preview last stored for this pane: when the frame
+    /// on the layer is the one it was sampled from, nothing has been drawn
+    /// since and it is returned as is — the live sampling's whole cost is
+    /// the copy, and a pane at rest should cost it nothing.
+    ///
+    /// A frame that came while the renderer slept
+    /// (`GhosttyTerminalNSView.frameIsWhole`) gives a preview with no image.
     ///
     /// `longEdge` bounds the stored image; nil keeps the frame's own pixel
     /// size. `fillsBackground` paints the pane's background under the frame
@@ -122,12 +124,16 @@ enum PanePreviewCapture {
             return PanePreview(image: nil, background: background, aspectRatio: nil)
         }
 
-        let surface = view.layer?.contents as? IOSurface
-        if let surface, let previous, previous.image != nil,
-           previous.frameID == IOSurfaceGetID(surface), previous.background == background
-        {
+        let shown = view.shownFrame
+        if let previous, previous.image != nil, previous.frame == shown, previous.background == background {
             return previous
         }
+        // A frame that a sleeping renderer drew can show the old grid.
+        // `TabCycler.store` keeps the last picture until a whole frame comes.
+        guard view.frameIsWhole else {
+            return PanePreview(image: nil, background: background, aspectRatio: nil)
+        }
+        let surface = view.layer?.contents as? IOSurface
         let image = surface.flatMap {
             thumbnail(
                 from: $0, colorSpace: view.surfaceColorSpace,
@@ -139,7 +145,7 @@ enum PanePreviewCapture {
             image: image,
             background: background,
             aspectRatio: aspect,
-            frameID: image == nil ? nil : surface.map { IOSurfaceGetID($0) },
+            frame: image == nil ? nil : shown,
             pixelsPerPoint: view.window?.backingScaleFactor ?? 1
         )
     }
