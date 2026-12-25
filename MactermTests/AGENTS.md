@@ -11,6 +11,8 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
 - A test that needs a defaults suite gets it from `IsolatedDefaults`. Do not put a `UUID` in a suite name.
 - The coverage targets the model, persistence, palette and hotkey logic, and pure helpers. Nothing unit-tests SwiftUI views and the bindings of libghostty.
   - Another exception: `GhosttyTerminalNSViewDebugProbesTests` reads a selection from a manual surface (`GhosttyTerminalNSView.makeManualSurfaceForTesting`, Debug only), with no pty and no session. The test feeds the text.
+  - Another exception: `PanePreviewTests` reads the frames that a manual surface draws after a resize and a wake, because what the renderer draws is a fact of libghostty.
+  - Another exception: `BackgroundTabLayoutTests` moves the scroll views of manual surfaces out of a window that it does not show, because the window that a view is in and the size that its surface takes are facts of AppKit and libghostty.
   - Another exception: `GhosttyTerminalNSViewPaddingTests` sets the padding in `Preferences.shared` (and puts it back) with a live manual surface, because the grid that a surface keeps at a reload is a fact of libghostty.
   - Another exception: `GhosttyTerminalNSViewEditMenuTests` validates the Edit menu's Copy and Paste on a manual surface, with a pasteboard of its own (`GhosttyTerminalNSView.pasteboard`), so it never reads or writes the user's pasteboard.
   - Another exception: `EditMenuKeysTests` sets the keys of Copy and Paste on a menu of its own, as SwiftUI's Edit menu holds them, and opens no menu.

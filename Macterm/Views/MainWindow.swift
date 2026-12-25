@@ -1156,6 +1156,11 @@ struct TabContentView: View {
         )
         .environment(\.paneHost, .window(windowState.id))
         .environment(\.modelWriter, appState.writer)
+        // The size of the pane area, for the tabs of the project that no
+        // window shows (`AppState.paneAreaChanged`, `BackgroundTabLayout`).
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            appState.paneAreaChanged(size, project: project.id, in: windowState)
+        }
         // Pane grab-handle drags and sidebar tab drags are both captured
         // per leaf (see LeafDropDelegate for why there is no whole-area
         // target), sharing one resolution rendered here (#227). Uses
