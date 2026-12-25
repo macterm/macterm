@@ -103,6 +103,15 @@ struct KeybindButtonTests {
         #expect(h.clicks.records == 0)
     }
 
+    /// The click that activates the window clears a keybind whose badge shows,
+    /// so the badge must show while another app is in front.
+    @Test
+    func the_badge_follows_the_hover_while_another_app_is_in_front() async throws {
+        let h = try await Harness()
+        defer { h.window.close() }
+        #expect(h.tracker.trackingAreas.contains { $0.options.contains(.activeAlways) })
+    }
+
     @Test(arguments: [CGFloat(0.1), 0.5, 0.8])
     func a_click_on_the_rest_of_the_field_records(x: CGFloat) async throws {
         let h = try await Harness()

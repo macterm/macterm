@@ -191,7 +191,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
   - A **footnote** is about the whole section. It is a row of its own, the last row of the section (`.settingsSecondaryText()`, which a status line in a pane also uses).
 - **Controls on a row that a hover reveals change values, not the structure of the view. Never use `.onHover`.**
   - The new-tab button of `SidebarProjectHeader` is one `isRevealed` Bool. It drives padding, opacity and hit testing. An `if/else` in the label of a hosted row tears the row's view down and resets its state.
-  - Hover comes from an `NSTrackingArea` (`RowHoverTracker`, `.activeInActiveApp`).
+  - Hover comes from an `NSTrackingArea` (`RowHoverTracker`, `.activeInActiveApp`). A control that the first click can press sets `tracksInactiveApp`, so that it also shows while another app is in front.
 - **Anything that takes mouse input over a pane needs an AppKit view**. `GhosttyTerminalNSView` wins the hit test. SwiftUI gestures over a pane therefore never see the press. `PaneDragSource` and `ResizeDragBand` are `NSViewRepresentable`s. They forward what they do not own to `viewBeneath`. `NSHostingView` swallows hit tests even with `allowsHitTesting(false)`. Override `hitTest`.
 
 ### Adding a new feature
