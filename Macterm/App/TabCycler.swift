@@ -194,13 +194,19 @@ final class TabCycler {
         livePreviewPanes = []
     }
 
+    /// Keep `aspect` as the aspect of the pane area, measured on the tab
+    /// that a window shows. Nil keeps the last one.
+    func notePaneContainerAspect(_ aspect: CGFloat?) {
+        if let aspect { paneContainerAspect = aspect }
+    }
+
     /// Show `tab` in the sidebar preview: wake its panes and sample them
     /// as a cycle does. Nothing while a cycle is in flight, because the
     /// cycle owns the woken panes then. `aspect` shapes the preview, as the
     /// visible tab shapes the cards.
     func beginTabPreview(_ tab: TerminalTab, aspect: CGFloat?) {
         guard !isCycling else { return }
-        if let aspect { paneContainerAspect = aspect }
+        notePaneContainerAspect(aspect)
         previewedTabID = tab.id
         let panes = tab.splitRoot.allPanes()
         beginLivePreviews(panes: panes, firstSample: Self.firstTabPreviewSample)

@@ -91,16 +91,22 @@ final class TerminalContent: PaneContent {
     /// Start the shell off-screen: the view needs a window with a size for
     /// `createSurface()` to succeed. `TerminalSurface.makeNSView` takes the
     /// scroll view back out when a window draws the pane.
-    func incubate(in container: NSView) {
+    func incubate(in container: NSView, size: CGSize?) {
         guard !isDestroyed, nsView?.surface == nil else { return }
         let scroll = ensureScrollView()
-        scroll.frame = container.bounds
+        scroll.frame = CGRect(origin: .zero, size: size ?? container.bounds.size)
         container.addSubview(scroll)
         scroll.layoutSubtreeIfNeeded()
         // The pane connected the view's callbacks when it made the view
         // (`Pane.connectViewCallbacks`). AppState's shared `warmPane` connects
         // `onProcessExit` after every warm, so never-viewed panes close too.
         nsView?.createSurface()
+    }
+
+    /// The scroll view, once the surface exists. A move of a view with no
+    /// surface into a window would start the shell.
+    var placeableView: NSView? {
+        nsView?.surface == nil ? nil : scrollView
     }
 
     func preview(reusing previous: PanePreview?, background: NSColor, longEdge: CGFloat?, fillsBackground: Bool) -> PanePreview {

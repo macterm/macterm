@@ -67,9 +67,30 @@ final class SurfaceIncubator {
     /// Give `pane`'s content a view off-screen if it has none yet
     /// (`PaneContent.incubate`): a terminal starts its shell, a document
     /// reads its file. Idempotent.
-    func warm(_ pane: Pane) {
+    ///
+    /// `size` is the pane's size in a window's pane area
+    /// (`AppState.backgroundPaneSize`), so the view starts at the size that
+    /// the tab gets when a window shows it. Nil (no window settled its pane
+    /// area yet) keeps the incubator's own size.
+    func warm(_ pane: Pane, size: CGSize? = nil) {
         guard let content = window.contentView else { return }
-        SurfaceRegistry.shared.preferredSurface(of: pane).content.incubate(in: content)
+        SurfaceRegistry.shared.preferredSurface(of: pane).content.incubate(in: content, size: size)
+    }
+
+    /// Put `view` in the incubator's window at `size`: the view of a pane of
+    /// a tab that no window shows (`BackgroundTabLayout`). A view needs a
+    /// window for a size push, and the view of a tab that a window stopped
+    /// showing is in a host that SwiftUI removed. The window that shows the
+    /// tab later takes the view, as it takes a warmed one.
+    func place(_ view: NSView, size: CGSize) {
+        guard let content = window.contentView else { return }
+        if view.superview !== content {
+            view.removeFromSuperview()
+            content.addSubview(view)
+        }
+        view.autoresizingMask = []
+        view.frame = CGRect(origin: .zero, size: size)
+        view.layoutSubtreeIfNeeded()
     }
 }
 

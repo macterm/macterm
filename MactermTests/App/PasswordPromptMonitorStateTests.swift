@@ -15,6 +15,7 @@ struct PasswordPromptMonitorStateTests {
         var nonCanonical = false
         var screen = ""
         var asker = PasswordAsker.program(path: "/usr/bin/ssh", command: "/usr/bin/ssh prod", isProtected: true)
+        var sshTool: SSHTool?
         var localShellInForeground = true
         var enabled = true
         var authorized = true
@@ -55,6 +56,7 @@ struct PasswordPromptMonitorStateTests {
             probes.screenText = { _ in world.screen }
             probes.transcript = { _ in world.screen }
             probes.asker = { _ in world.asker }
+            probes.sshTool = { _ in world.sshTool }
             probes.foregroundIsLocalShell = { _ in world.localShellInForeground }
             probes.anchor = { _ in
                 world.anchorReads += 1
@@ -108,9 +110,9 @@ struct PasswordPromptMonitorStateTests {
             advance(PasswordSubmissionJudge.settleDelay + 0.1)
         }
 
-        func keyEvent(_ characters: String, keyCode: UInt16) -> NSEvent {
+        func keyEvent(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
             NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0,
                 context: nil, characters: characters, charactersIgnoringModifiers: characters,
                 isARepeat: false, keyCode: keyCode
             )!
@@ -118,6 +120,7 @@ struct PasswordPromptMonitorStateTests {
 
         var returnKey: NSEvent { keyEvent("\r", keyCode: 36) }
         var escapeKey: NSEvent { keyEvent("\u{1b}", keyCode: 53) }
+        var controlC: NSEvent { keyEvent("\u{3}", keyCode: 8, modifiers: .control) }
     }
 
     private let login = "ethan@prod's password:"
@@ -313,6 +316,50 @@ struct PasswordPromptMonitorStateTests {
         h.type("x")
         #expect(!h.monitor.viewWillSendKey(h.view, event: h.returnKey))
         #expect(!h.monitor.viewWillSendKey(h.view, event: h.escapeKey))
+    }
+
+    @Test
+    func escape_dismisses_the_save_bubble_and_saves_nothing() {
+        let h = Harness()
+        h.prompt(login)
+        h.type("hunter2")
+        h.submit()
+        h.respond("welcome")
+        #expect(h.state.bubble == "save")
+        #expect(h.monitor.viewWillSendKey(h.view, event: h.escapeKey))
+        #expect(h.state.bubble == nil)
+        #expect(h.vault.password(for: entry) == nil)
+    }
+
+    /// Issue 1194: ⌃C is the program's, never the primary button.
+    @Test
+    func control_c_goes_to_the_program_under_the_autofill_bubble() {
+        let h = Harness()
+        h.vault.save("hunter2", for: entry)
+        h.prompt(login)
+        h.advance(0.3)
+        #expect(h.state.bubble == "autofill")
+        #expect(!h.monitor.viewWillSendKey(h.view, event: h.controlC))
+        h.monitor.viewDidType(h.view, input: .cancel)
+        #expect(h.world.authorizations == 0)
+        #expect(h.world.typed.isEmpty)
+        // The program ends its read.
+        h.world.atPrompt = false
+        h.advance(0.1)
+        #expect(h.state.bubble == nil)
+    }
+
+    @Test
+    func control_c_goes_to_the_program_under_the_save_bubble() {
+        let h = Harness()
+        h.prompt(login)
+        h.type("hunter2")
+        h.submit()
+        h.respond("welcome")
+        #expect(h.state.bubble == "save")
+        #expect(!h.monitor.viewWillSendKey(h.view, event: h.controlC))
+        h.monitor.viewDidType(h.view, input: .cancel)
+        #expect(h.vault.password(for: entry) == nil)
     }
 
     @Test
@@ -576,6 +623,21 @@ struct PasswordPromptMonitorStateTests {
         #expect(h.state.phase == "prompting")
         #expect(h.state.command == "/Users/e/bin/sudo ls")
         #expect(h.state.bubble == nil, "no autofill for another program's entry")
+    }
+
+    @Test
+    func the_passphrase_of_a_key_is_offered_only_with_ssh_in_front() {
+        let prompt = "Enter passphrase for key '/k':"
+        let script = PasswordAsker.program(path: "/bin/bash", command: "/bin/bash ./x.sh", isProtected: true)
+        for (asker, isSSH) in [(script, true), (script, false), (.shell, true), (.shell, false)] {
+            let h = Harness()
+            #expect(h.vault.save("made-up", for: PasswordEntryID(command: nil, prompt: prompt)))
+            h.world.asker = asker
+            h.world.sshTool = isSSH ? SSHTool(path: "/usr/bin/ssh", isProtected: true) : nil
+            h.prompt(prompt)
+            h.advance(0.3)
+            #expect(h.state.bubble == (isSSH ? "autofill" : nil))
+        }
     }
 
     @Test

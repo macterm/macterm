@@ -3,10 +3,14 @@ import Carbon
 import Foundation
 import os
 
-@MainActor
+/// The recording of a keybind in Settings → Keymaps. While one runs, the key
+/// responders let every key through to it (`HotkeyCaptureView`).
+@MainActor @Observable
 final class HotkeyCaptureState {
     static let shared = HotkeyCaptureState()
-    var isCapturing = false
+    /// The binding whose row records.
+    var recording: HotkeyBinding?
+    var isCapturing: Bool { recording != nil }
 }
 
 enum HotkeyAction: String, CaseIterable, Identifiable {
@@ -73,6 +77,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case pinTab = "pin_tab"
     case unpinTab = "unpin_tab"
     case newScratchTab = "new_scratch_tab"
+    case newPinnedTab = "new_pinned_tab"
     case autofillPassword = "autofill_password"
     case passwordManager = "password_manager"
     case files
@@ -234,6 +239,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // Next to New Tab's cmd+t. Nothing in Macterm or in ghostty's
         // defaults takes the chord.
         case .newScratchTab: "cmd+shift+t"
+        // Unbound by default, as Pin Tab: the plus button of the sidebar
+        // and the palette reach it.
+        case .newPinnedTab: "none"
         // iTerm2's Password Manager chord. It only acts while the focused
         // pane is at a prompt with a saved password; anywhere else it passes
         // through to the terminal.

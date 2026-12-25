@@ -71,7 +71,8 @@ enum MactermTheme {
     }
 
     /// Scene-level light/dark scheme: `GhosttyApp.windowScheme`, from the
-    /// user's `window-theme` and the `set_window_theme` override. It never
+    /// user's `window-theme`, the `set_window_theme` override and the
+    /// background of the configured theme. It never
     /// follows the adaptive tint. `.preferredColorScheme` applies to every
     /// scene, also the Settings window. A scheme that flaps at runtime
     /// breaks SwiftUI's window management: the closed Settings window opens

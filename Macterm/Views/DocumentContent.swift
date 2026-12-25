@@ -52,26 +52,46 @@ final class DocumentContent: PaneContent {
 
     /// Make the view in the incubator's window, so that a tab that no window
     /// shows has a picture of the document. `MarkdownHostView.adopt` takes it
-    /// out when a window draws the pane.
-    func incubate(in container: NSView) {
+    /// out when a window draws the pane. The view has `size`, the pane's size
+    /// in a window's pane area, so its picture has the shape and the text
+    /// size that the pane has in the window.
+    func incubate(in container: NSView, size: CGSize?) {
         guard markdownView == nil, let view = ensureMarkdownView() else { return }
-        view.frame = container.bounds
-        view.autoresizingMask = [.width, .height]
+        view.autoresizingMask = []
+        view.frame = CGRect(origin: .zero, size: size ?? container.bounds.size)
         container.addSubview(view)
         view.layoutSubtreeIfNeeded()
     }
 
-    /// A bitmap of the view, drawn now. The view draws no background, so
-    /// `background` goes under it, as under a frame of a terminal. Each ask
-    /// draws again: the view has no frame identity, as an IOSurface is for a
-    /// terminal. A scroll, a find match, a GIF or a video changes the picture
-    /// with no change that the content sees, so a kept picture could be
-    /// wrong.
+    /// The document view. A move into the incubator's window starts nothing.
+    var placeableView: NSView? { markdownView }
+
+    /// A bitmap of the view, drawn now at the view's size. The view draws no
+    /// background, so `background` goes under it, as under a frame of a
+    /// terminal.
+    ///
+    /// A document has no frames, so its rule for a new and whole picture is
+    /// its own (`hasWholePicture`). Each ask draws again: a scroll, a find
+    /// match, a GIF or a video changes the picture with no change that the
+    /// content sees, so a kept picture could be wrong. Before the first read
+    /// of the file shows text or an empty state, the picture has no image, and
+    /// `TabCycler.store` keeps the last one.
     func preview(reusing _: PanePreview?, background: NSColor, longEdge: CGFloat?, fillsBackground: Bool) -> PanePreview {
-        guard let markdownView else { return PanePreview(image: nil, background: background, aspectRatio: nil) }
+        guard let markdownView, hasWholePicture else {
+            return PanePreview(image: nil, background: background, aspectRatio: nil)
+        }
+        // A layout moved or sized the view since the last draw: lay out the
+        // text at the new width before the bitmap.
+        markdownView.layoutSubtreeIfNeeded()
         return PanePreviewCapture.snapshot(
             of: markdownView, background: background, fillsBackground: fillsBackground, longEdge: longEdge
         )
+    }
+
+    /// The view shows the file or an empty state, not the blank view or the
+    /// spinner of a read that runs.
+    var hasWholePicture: Bool {
+        markdownView?.content != nil
     }
 
     func focus(in _: NSWindow) {

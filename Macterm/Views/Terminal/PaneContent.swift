@@ -22,13 +22,21 @@ protocol PaneContent: AnyObject {
 
     /// Give the content a view in the incubator's hidden window, so that a
     /// pane of a tab that no window draws has a view and a picture. A
-    /// terminal also starts its shell there. Does nothing when the content
-    /// has a view already.
-    func incubate(in container: NSView)
+    /// terminal also starts its shell there. `size` is the pane's size in a
+    /// window's pane area, nil for the size of `container`. Does nothing
+    /// when the content has a view already.
+    func incubate(in container: NSView, size: CGSize?)
+
+    /// The view that a layout of a tab that no window shows may move and
+    /// size (`BackgroundTabLayout`). Nil when a move would start something:
+    /// a terminal with no surface starts its shell in a window.
+    var placeableView: NSView? { get }
 
     /// A picture of the view for an overlay, over `background`. `previous` is
     /// the last picture of this content: when nothing was drawn since, the
-    /// content can return it as it is. See `PanePreviewCapture.capture`.
+    /// content can return it as it is. A picture with no image means that
+    /// the view has no whole picture now, and `TabCycler.store` keeps the
+    /// last one. See `PanePreviewCapture.capture`.
     func preview(reusing previous: PanePreview?, background: NSColor, longEdge: CGFloat?, fillsBackground: Bool) -> PanePreview
 
     /// Give the keys to the view in `window`.

@@ -231,6 +231,11 @@ final class SurfaceRegistry {
         return surface
     }
 
+    /// The surfaces of `pane` that exist now, the feed first. Makes nothing.
+    func existingSurfaces(of pane: Pane) -> [PaneSurface] {
+        entries[pane.id]?.surfaces ?? []
+    }
+
     /// The surface of `host`, if the pane has one. Makes nothing.
     func existingSurface(for pane: Pane, in host: SurfaceHost) -> PaneSurface? {
         guard let all = entries[pane.id]?.surfaces else { return nil }

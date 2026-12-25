@@ -87,6 +87,28 @@ struct PinnedTabsTests {
         }
     }
 
+    // MARK: - New Pinned Tab
+
+    @Test
+    func createPinnedTab_makes_a_pinned_tab_in_home_with_no_project_selected() throws {
+        let fx = makeFixture()
+        let store = TestModel.projectStore(fx.state)
+        let ctx = AppCommandContext(appState: fx.state, projectStore: store)
+        #expect(fx.state.activeProjectID == nil)
+        #expect(fx.state.pinnedProjectID == nil)
+
+        let action = try #require(AppCommand.newPinnedTab.action(in: ctx))
+        action()
+
+        let pinnedID = try #require(fx.state.pinnedProjectID)
+        let tab = try #require(fx.pinned?.tabs.first)
+        #expect(fx.pinned?.tabs.count == 1)
+        #expect(fx.state.pinnedRecords.map(\.id) == [tab.id])
+        #expect(fx.state.pinnedRecords.first?.originProjectID == nil)
+        #expect(fx.state.activeProjectID == pinnedID)
+        #expect(tab.splitRoot.allPanes().first?.projectPath == ProjectPath.currentHome)
+    }
+
     // MARK: - Pin
 
     @Test
