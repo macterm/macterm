@@ -18,6 +18,9 @@ extension View {
     /// button, a text selection, a drag or a menu under it works as before. The
     /// text is also the accessibility hint, as with `.help`. An empty text adds no
     /// view, so a control that is hidden can pass an empty text and show no help.
+    /// The drag image of a sidebar row leaves the view out
+    /// (`HiddenInSidebarDragImage`): `ImageRenderer` draws a native view as a
+    /// yellow box (UI review 1218).
     ///
     /// A string literal is localized, as with `.help` and `Text`. A `String` value
     /// goes to `appKitHelp(verbatim:)`. That overload has a label, because Swift
@@ -42,7 +45,10 @@ struct AppKitHelp: ViewModifier {
         content
             .overlay {
                 if !text.isEmpty {
-                    AppKitHelpArea(text: text).accessibilityHidden(true)
+                    // A drag image draws a native view as a yellow box.
+                    HiddenInSidebarDragImage {
+                        AppKitHelpArea(text: text).accessibilityHidden(true)
+                    }
                 }
             }
             .accessibilityHint(Text(verbatim: text))
