@@ -44,18 +44,6 @@ struct RowHoverTrackerTests {
         withExtendedLifetime(window) {}
     }
 
-    /// Only a tracker that asks for it reports a hover while another app is
-    /// in front, and a change of the option replaces the tracking area.
-    @Test
-    func only_a_tracker_that_asks_tracks_an_inactive_app() {
-        let (window, tracker) = trackerInWindow()
-        tracker.updateTrackingAreas()
-        #expect(tracker.trackingAreas.map { $0.options.contains(.activeAlways) } == [false])
-        tracker.tracksInactiveApp = true
-        #expect(tracker.trackingAreas.map { $0.options.contains(.activeAlways) } == [true])
-        withExtendedLifetime(window) {}
-    }
-
     /// AppKit can lose the exit of a row whose tracking area changed under
     /// the pointer. The next entry must still reach the preview.
     @Test

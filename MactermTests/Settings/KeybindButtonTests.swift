@@ -103,13 +103,18 @@ struct KeybindButtonTests {
         #expect(h.clicks.records == 0)
     }
 
-    /// The click that activates the window clears a keybind whose badge shows,
-    /// so the badge must show while another app is in front.
-    @Test
-    func the_badge_follows_the_hover_while_another_app_is_in_front() async throws {
+    /// AppKit gives the press that makes a window key only to a view that
+    /// accepts it. The badge must refuse it, drawn or not, and it must be the
+    /// view at that place, or the field under it would record.
+    @Test(arguments: [false, true])
+    func the_badge_refuses_the_press_that_activates_the_window(hovered: Bool) async throws {
         let h = try await Harness()
         defer { h.window.close() }
-        #expect(h.tracker.trackingAreas.contains { $0.options.contains(.activeAlways) })
+        if hovered { try await h.hover() }
+        let point = NSPoint(x: h.field.maxX - 2, y: h.field.maxY - 2)
+        let hit = try #require(h.window.contentView?.hitTest(point))
+        #expect(hit is NSButton)
+        #expect(!hit.acceptsFirstMouse(for: nil))
     }
 
     @Test(arguments: [CGFloat(0.1), 0.5, 0.8])

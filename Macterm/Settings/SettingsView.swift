@@ -2383,11 +2383,8 @@ private struct KeymapSettings: View {
 /// The hover comes from `RowHoverTracker`, never `.onHover` (see
 /// `SidebarProjectHeader`). The badge is always in the view, and the hover
 /// changes only its opacity: a view that comes and goes in a row of the
-/// table changes the row's structure. The badge of a mapped keybind takes the
-/// click at its place also before it shows. The one exception is a click that
-/// activates the window (macOS 15 and later): it clears only a keybind whose
-/// badge shows, so the hover works also while another app is in front.
-/// Not private, for `KeybindButtonTests`.
+/// table changes the row's structure. The hover does not decide what a press
+/// does (`ClearBadgeButton`). Not private, for `KeybindButtonTests`.
 struct KeybindButton: View {
     let shortcut: String
     let isCapturing: Bool
@@ -2410,27 +2407,19 @@ struct KeybindButton: View {
         .buttonStyle(.bordered)
         .help("Click, then press the keys. Press Delete to clear the keybind.")
         .overlay(alignment: .topTrailing) {
-            Button(action: onClear) {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.secondary)
-                    .background(Circle().fill(.background))
-                    // On the glyph and not on the button: a button at
-                    // opacity 0 takes no click. A press can come before the
-                    // hover does, and the field under the badge would record.
-                    .opacity(showsBadge ? 1 : 0)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
-            .help("Clear the keybind")
-            .accessibilityLabel("Clear the keybind")
-            .allowsHitTesting(!isUnmapped)
-            .takesWindowActivationClick(showsBadge)
-            .accessibilityHidden(isUnmapped)
+            Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(.secondary)
+                .background(Circle().fill(.background))
+                .opacity(showsBadge ? 1 : 0)
+                .accessibilityHidden(true)
+                .overlay(ClearBadgeButton(isEnabled: !isUnmapped, action: onClear))
+                .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
+                .help("Clear the keybind")
+                .accessibilityHidden(isUnmapped)
         }
         // The tracked area reaches past the button by the badge's overhang,
         // so the pointer on the badge's outer part keeps it shown.
-        .background(RowHoverTracker(isHovered: $isHovered, tracksInactiveApp: true).padding(-Self.badgeOverhang))
+        .background(RowHoverTracker(isHovered: $isHovered).padding(-Self.badgeOverhang))
     }
 
     static let badgeOverhang: CGFloat = 5
@@ -2440,15 +2429,63 @@ struct KeybindButton: View {
     }
 }
 
-private extension View {
-    /// Whether this view takes the click that activates its window. macOS 14
-    /// has no such switch: the view takes that click.
-    @ViewBuilder
-    func takesWindowActivationClick(_ takes: Bool) -> some View {
-        if #available(macOS 15.0, *) {
-            allowsWindowActivationEvents(takes)
-        } else {
-            self
+/// The part of the clear badge that takes the press. The badge that the user
+/// sees is under it.
+///
+/// It has one rule. A press that activates the app or makes the window the key
+/// window does only that. Each other press on the badge of a mapped keybind
+/// clears it, also before the hover shows the badge. AppKit applies the rule to
+/// each mouse-down (`acceptsFirstMouse`), so no state of the view can be late.
+/// A SwiftUI button cannot do this: `allowsWindowActivationEvents(false)` also
+/// dropped the first press after the window was activated (UI review 1231).
+private struct ClearBadgeButton: NSViewRepresentable {
+    let isEnabled: Bool
+    let action: () -> Void
+
+    func makeNSView(context _: Context) -> PressButton {
+        PressButton()
+    }
+
+    func updateNSView(_ button: PressButton, context _: Context) {
+        button.isEnabled = isEnabled
+        button.onPress = action
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView _: PressButton, context _: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    final class PressButton: NSButton {
+        var onPress: () -> Void = {}
+
+        init() {
+            super.init(frame: .zero)
+            title = ""
+            isTransparent = true
+            target = self
+            action = #selector(press)
+            setAccessibilityLabel(String(localized: "Clear the keybind"))
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) {
+            fatalError("init(coder:) is not supported")
+        }
+
+        override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+            false
+        }
+
+        /// The circle of the badge. The field under it takes the other presses,
+        /// and all presses while there is no keybind to clear.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard isEnabled, NSBezierPath(ovalIn: bounds).contains(convert(point, from: superview)) else { return nil }
+            return self
+        }
+
+        @objc
+        private func press() {
+            onPress()
         }
     }
 }
