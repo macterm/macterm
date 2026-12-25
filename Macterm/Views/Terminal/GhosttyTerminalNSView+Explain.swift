@@ -85,10 +85,10 @@ extension GhosttyTerminalNSView {
     /// program.
     private func selectLastCommandOutput(rowsUp candidates: [Int]) -> Bool {
         guard let surface, let cursor = cursorCellRect() else { return false }
-        // The IME point's y, from the top of the view (the coordinates of
-        // `ghostty_surface_mouse_pos`), is the bottom edge of the cursor's
-        // row, so row `n` above the cursor has its middle at n + 0.5 rows.
-        let cursorBottom = bounds.height - cursor.maxY
+        // The bottom edge of the cursor's row, from the top of the view (the
+        // coordinates of `ghostty_surface_mouse_pos`). Row `n` above the
+        // cursor has its middle at n + 0.5 rows.
+        let cursorBottom = bounds.height - cursor.minY
         defer { restorePointerPosition() }
         for rowsUp in candidates {
             let y = cursorBottom - (CGFloat(rowsUp) + 0.5) * cursor.height

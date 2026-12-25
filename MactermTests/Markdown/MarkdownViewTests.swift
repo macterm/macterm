@@ -114,6 +114,20 @@ struct MarkdownViewTests {
         #expect(screenText(view) == "Paragraph 200.\n")
     }
 
+    /// Edit → Copy is on with a selection, and Paste is off: the text is
+    /// read-only. AppKit's own validation of the text view decides both.
+    @Test
+    func copyIsOnWithASelectionAndPasteIsOff() async throws {
+        let view = try await view("Some text.")
+        defer { close() }
+        let copy = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        let paste = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        #expect(!view.textView.validateMenuItem(copy))
+        view.textView.setSelectedRange(NSRange(location: 0, length: 4))
+        #expect(view.textView.validateMenuItem(copy))
+        #expect(!view.textView.validateMenuItem(paste))
+    }
+
     @Test
     func aFileThatIsGoneKeepsItsText() async throws {
         let view = try await view("# A")

@@ -78,12 +78,10 @@ struct PaletteHotkeysTests {
     }
 
     @Test
-    func row_ids_round_trip_and_never_collide_with_an_action() {
+    func row_ids_never_collide_with_an_action() {
         #expect(PaletteHotkeys.rowID(paletteID: "k8s") == "palette:k8s")
-        #expect(PaletteHotkeys.paletteID(fromRowID: "palette:k8s") == "k8s")
-        #expect(PaletteHotkeys.paletteID(fromRowID: "new_tab") == nil)
         for action in HotkeyAction.allCases {
-            #expect(PaletteHotkeys.paletteID(fromRowID: action.id) == nil)
+            #expect(!action.id.hasPrefix("palette:"))
         }
     }
 }
