@@ -62,6 +62,11 @@ enum GitCardContent {
         CardNames.title(of: CardOffer.git.id, extensionCard: nil)
     }
 
+    /// The space between an arrow and its count, and between the ahead
+    /// pair and the behind pair (UI review 1230).
+    static let arrowGap: CGFloat = 2
+    static let pairGap: CGFloat = 12
+
     /// The symbol of the title line: the branch symbol, so that the branch
     /// line under it needs none and has the full width of the card.
     static let symbol = "arrow.triangle.branch"
@@ -130,12 +135,21 @@ struct GitCardStatusView: View {
         if status.upstream == nil {
             Text("No upstream", comment: "Git card: the branch has no upstream branch (keep it short)")
         } else {
-            // 8 pt, so that 3-digit counts fit a small card (`GitCardTests`).
-            HStack(spacing: 8) {
-                Label { Text(verbatim: "\(status.ahead)") } icon: { Image(systemName: "arrow.up") }
-                Label { Text(verbatim: "\(status.behind)") } icon: { Image(systemName: "arrow.down") }
+            // Each arrow close to its number, and a wider space between
+            // the two pairs, so that it reads "3 ahead, 1 behind" (UI
+            // review 1230). 3-digit counts fit a small card (`GitCardTests`).
+            HStack(spacing: GitCardContent.pairGap) {
+                count(status.ahead, symbol: "arrow.up")
+                count(status.behind, symbol: "arrow.down")
             }
             .monospacedDigit()
+        }
+    }
+
+    private func count(_ value: Int, symbol: String) -> some View {
+        HStack(spacing: GitCardContent.arrowGap) {
+            Image(systemName: symbol)
+            Text(verbatim: "\(value)")
         }
     }
 
