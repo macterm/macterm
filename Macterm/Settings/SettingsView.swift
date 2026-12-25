@@ -2404,7 +2404,12 @@ private struct KeybindButton: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.bordered)
-        .appKitHelp("Click, then press the keys. Press Delete to clear the keybind.")
+        .accessibilityHint(Text("Click, then press the keys. Press Delete to clear the keybind."))
+        .overlay {
+            Color.clear
+                .appKitHelp("Click, then press the keys. Press Delete to clear the keybind.")
+                .padding(.trailing, isUnmapped ? 0 : Self.badgeWidth)
+        }
         .overlay(alignment: .topTrailing) {
             Button(action: onClear) {
                 Image(systemName: "xmark.circle.fill")
@@ -2412,7 +2417,7 @@ private struct KeybindButton: View {
                     .background(Circle().fill(.background))
             }
             .buttonStyle(.plain)
-            .appKitHelp(verbatim: showsBadge ? String(localized: "Clear the keybind") : "")
+            .appKitHelp(verbatim: isUnmapped ? "" : String(localized: "Clear the keybind"))
             .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
             .accessibilityLabel("Clear the keybind")
             .opacity(showsBadge ? 1 : 0)
@@ -2427,6 +2432,14 @@ private struct KeybindButton: View {
     }
 
     static let badgeOverhang: CGFloat = 5
+    /// The width of the clear badge, measured. The keybind's help leaves out
+    /// this strip at its trailing edge: where two help views overlap, AppKit
+    /// shows either text (UI review 1218). Both help areas follow
+    /// `isUnmapped`, not the hover: the pointer comes onto the badge before
+    /// SwiftUI applies the hover, and AppKit keeps the help that it found
+    /// first. The pointer over the badge is always a hover, so the badge
+    /// shows where its help is.
+    static let badgeWidth: CGFloat = 15
 
     private var showsBadge: Bool {
         (isHovered || isCapturing) && !isUnmapped

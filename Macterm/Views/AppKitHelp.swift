@@ -45,7 +45,6 @@ struct AppKitHelp: ViewModifier {
         content
             .overlay {
                 if !text.isEmpty {
-                    // A drag image draws a native view as a yellow box.
                     HiddenInSidebarDragImage {
                         AppKitHelpArea(text: text).accessibilityHidden(true)
                     }
