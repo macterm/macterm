@@ -2394,6 +2394,8 @@ struct KeybindButton: View {
 
     @State
     private var isHovered = false
+    @State
+    private var isBadgePressed = false
 
     var body: some View {
         Button(action: onRecord) {
@@ -2408,11 +2410,11 @@ struct KeybindButton: View {
         .help("Click, then press the keys. Press Delete to clear the keybind.")
         .overlay(alignment: .topTrailing) {
             Image(systemName: "xmark.circle.fill")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isBadgePressed ? .primary : .secondary)
                 .background(Circle().fill(.background))
                 .opacity(showsBadge ? 1 : 0)
                 .accessibilityHidden(true)
-                .overlay(ClearBadgeButton(isEnabled: !isUnmapped, action: onClear))
+                .overlay(ClearBadgeButton(isHidden: isUnmapped, isPressed: $isBadgePressed, action: onClear))
                 .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
                 .help("Clear the keybind")
                 .accessibilityHidden(isUnmapped)
@@ -2436,10 +2438,13 @@ struct KeybindButton: View {
 /// window does only that. Each other press on the badge of a mapped keybind
 /// clears it, also before the hover shows the badge. AppKit applies the rule to
 /// each mouse-down (`acceptsFirstMouse`), so no state of the view can be late.
-/// A SwiftUI button cannot do this: `allowsWindowActivationEvents(false)` also
-/// dropped the first press after the window was activated (UI review 1231).
-private struct ClearBadgeButton: NSViewRepresentable {
-    let isEnabled: Bool
+/// `allowsWindowActivationEvents(false)` on a SwiftUI button also dropped the
+/// first press after the window was activated (UI review 1231), and macOS 14
+/// does not have it. Not private, for `KeybindButtonTests`.
+struct ClearBadgeButton: NSViewRepresentable {
+    let isHidden: Bool
+    @Binding
+    var isPressed: Bool
     let action: () -> Void
 
     func makeNSView(context _: Context) -> PressButton {
@@ -2447,7 +2452,8 @@ private struct ClearBadgeButton: NSViewRepresentable {
     }
 
     func updateNSView(_ button: PressButton, context _: Context) {
-        button.isEnabled = isEnabled
+        button.isHidden = isHidden
+        (button.cell as? PressCell)?.onHighlight = { isPressed = $0 }
         button.onPress = action
     }
 
@@ -2460,6 +2466,7 @@ private struct ClearBadgeButton: NSViewRepresentable {
 
         init() {
             super.init(frame: .zero)
+            cell = PressCell()
             title = ""
             isTransparent = true
             target = self
@@ -2479,13 +2486,25 @@ private struct ClearBadgeButton: NSViewRepresentable {
         /// The circle of the badge. The field under it takes the other presses,
         /// and all presses while there is no keybind to clear.
         override func hitTest(_ point: NSPoint) -> NSView? {
-            guard isEnabled, NSBezierPath(ovalIn: bounds).contains(convert(point, from: superview)) else { return nil }
+            guard !isHidden, NSBezierPath(ovalIn: bounds).contains(convert(point, from: superview)) else { return nil }
             return self
         }
 
         @objc
         private func press() {
             onPress()
+        }
+    }
+
+    /// The button draws nothing, so the badge under it shows the press. AppKit
+    /// reports a press to the cell only, also when the pointer leaves the
+    /// button and comes back.
+    final class PressCell: NSButtonCell {
+        var onHighlight: (Bool) -> Void = { _ in }
+
+        override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+            super.highlight(flag, withFrame: cellFrame, in: controlView)
+            onHighlight(flag)
         }
     }
 }

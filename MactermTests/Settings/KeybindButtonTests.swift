@@ -117,6 +117,22 @@ struct KeybindButtonTests {
         #expect(!hit.acceptsFirstMouse(for: nil))
     }
 
+    /// The button over the badge draws nothing, so its cell must report the
+    /// press, for the badge to show it.
+    @Test
+    func a_click_on_the_badge_reports_the_press_and_the_release() async throws {
+        let h = try await Harness()
+        defer { h.window.close() }
+        let point = NSPoint(x: h.field.maxX - 2, y: h.field.maxY - 2)
+        let button = try #require(h.window.contentView?.hitTest(point) as? NSButton)
+        let cell = try #require(button.cell as? ClearBadgeButton.PressCell)
+        var reports: [Bool] = []
+        cell.onHighlight = { reports.append($0) }
+        try await h.click(point)
+        #expect(reports == [true, false])
+        #expect(h.clicks.clears == 1)
+    }
+
     @Test(arguments: [CGFloat(0.1), 0.5, 0.8])
     func a_click_on_the_rest_of_the_field_records(x: CGFloat) async throws {
         let h = try await Harness()
