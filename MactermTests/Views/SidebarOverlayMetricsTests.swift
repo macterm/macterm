@@ -130,6 +130,23 @@ struct SidebarOverlayMetricsTests {
     }
 
     @Test
+    func a_launch_width_before_the_restore_does_not_replace_the_saved_width() {
+        // UI reviews 1147 and 1166: a window that launched with its sidebar
+        // collapsed. The column reports its install width before the restore
+        // and while the column is not on screen; neither may count.
+        var handoff = SidebarWidthHandoff(width: 220)
+        #expect(handoff.columnMeasured(144, shown: true, restored: false) == nil)
+        #expect(handoff.adoptStoredWidth(260) == 260)
+        #expect(handoff.columnMeasured(144, shown: false, restored: true) == nil)
+
+        // The show goes to the saved width, and the column that lands there
+        // confirms it.
+        #expect(handoff.beginNativeHandoff() == 260)
+        #expect(handoff.columnMeasured(260, shown: true, restored: true) == 260)
+        #expect(handoff.columnMeasured(300, shown: true, restored: true) == 300)
+    }
+
+    @Test
     func an_unreachable_target_is_disarmed_instead_of_discarding_every_width() {
         var handoff = SidebarWidthHandoff(width: 400)
         #expect(handoff.beginNativeHandoff() == 400)

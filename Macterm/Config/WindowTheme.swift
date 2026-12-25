@@ -1,9 +1,10 @@
 import Foundation
 
 /// The user's ghostty `window-theme`, and the `set_window_theme` action that
-/// overrides it for the session. Together they decide the light or dark
-/// scheme of the app (`GhosttyApp.windowScheme`): the chrome, and the scheme
-/// of each surface, which picks the side of a `theme = light:X,dark:Y` split.
+/// overrides it for the session. Together they decide the look of the windows
+/// (`GhosttyApp.windowScheme`), and the scheme of each surface
+/// (`GhosttyApp.terminalScheme`), which picks the side of a
+/// `theme = light:X,dark:Y` split.
 ///
 /// The rule is Ghostty.app's (`NSAppearance(ghosttyConfig:)` and
 /// `AppDelegate.setAppearance` in upstream `macos/`):
@@ -13,8 +14,9 @@ import Foundation
 ///   appearance, so it follows macOS too.
 /// - `auto`, ghostty's default, follows the luminosity of the terminal
 ///   background. libghostty changes `auto` to `system` when the theme is a
-///   light/dark split with two different sides, so the read value is
-///   already `system` there.
+///   light/dark split with two different sides, so the surfaces follow
+///   macOS there. The windows still follow the background, of the side in
+///   use.
 /// - The action's `light`, `dark` and `system` win over the key until the
 ///   action's `config` clears them. Ghostty keeps the override in memory
 ///   only, across config reloads.

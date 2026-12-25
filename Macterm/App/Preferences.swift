@@ -491,6 +491,9 @@ final class Preferences {
         return visible
     }
 
+    /// Show the plus button at the foot of the sidebar (`SidebarFooter`,
+    /// issue 1057). It keeps the key of the New Project button that it
+    /// replaced, so a user who hid that button keeps it hidden.
     var showNewProjectButton: Bool {
         didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
     }

@@ -122,10 +122,6 @@ final class PaletteHotkeys {
         "palette:\(paletteID)"
     }
 
-    nonisolated static func paletteID(fromRowID rowID: String) -> String? {
-        rowID.hasPrefix("palette:") ? String(rowID.dropFirst("palette:".count)) : nil
-    }
-
     func selectedShortcutString(paletteID: String) -> String {
         defaults.string(forKey: Self.defaultsKey(paletteID: paletteID)) ?? "none"
     }

@@ -66,7 +66,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
     }
 
     let footer: AnyView
-    /// False when the user hides the New Project button.
+    /// False when the user hides the plus button.
     let isOn: Bool
     @Binding var isInstalled: Bool
 

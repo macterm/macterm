@@ -5,6 +5,11 @@ import SwiftUI
 /// corner, as in the system's widget editing. The project card and
 /// Shortcuts draw no box (UI review 0935), so edit mode also tints their
 /// bounds.
+///
+/// Every card has its outline, its tint and its remove button at the same
+/// place: the edges of the card in the grid (Ethan, UI review 1201). The
+/// line itself is outside those edges, because the text of the project card
+/// and Shortcuts starts at them (UI review 1189).
 struct CardEditChrome: ViewModifier {
     let isEditing: Bool
     let hasNoBox: Bool
@@ -21,8 +26,9 @@ struct CardEditChrome: ViewModifier {
             }
             .overlay {
                 if isEditing {
-                    RoundedRectangle(cornerRadius: CardEditMetrics.cornerRadius)
-                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: CardEditMetrics.cornerRadius + CardEditMetrics.lineWidth)
+                        .strokeBorder(Color.accentColor, lineWidth: CardEditMetrics.lineWidth)
+                        .padding(-CardEditMetrics.lineWidth)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -53,8 +59,11 @@ struct CardEditChrome: ViewModifier {
 }
 
 enum CardEditMetrics {
-    /// The corner of the outline: the corner of a `GroupBox`.
+    /// The corner of the tint and of the inner edge of the outline: the
+    /// corner of a `GroupBox`.
     static let cornerRadius: CGFloat = 8
+    /// The width of the outline, which is all outside the card.
+    static let lineWidth: CGFloat = 2
 }
 
 /// The label of a glyph button of the project screen, (+) and (−): the
@@ -268,9 +277,8 @@ struct CardGallery: View {
 
 /// One card of the gallery: a preview at the size that the menu picks, the
 /// menu and Add. An extension card runs once for its preview, because only
-/// the cards on the screen run. The Git card reads while the preview shows
-/// (`GitCardReader`).
-private struct CardGalleryItem: View {
+/// the cards on the screen run.
+struct CardGalleryItem: View {
     let project: Project
     let offer: CardOffer
     let extensionCard: ExtensionCard?
@@ -301,10 +309,8 @@ private struct CardGalleryItem: View {
                 Button("Add") { add(size) }
             }
             ProjectCardView(card: offer.id, extensionCard: extensionCard, size: size, project: project, onLattice: true)
-                .disabled(true)
-                .allowsHitTesting(false)
+                .modifier(StillCard(isStill: true, title: CardNames.title(of: offer.id, extensionCard: extensionCard)))
                 .frame(width: rect.width, height: rect.height)
-                .accessibilityLabel(Text(verbatim: CardNames.title(of: offer.id, extensionCard: extensionCard)))
         }
         .task(id: extensionCard?.runID) {
             guard let extensionCard else { return }

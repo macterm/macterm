@@ -20,6 +20,9 @@ struct HotkeysTests {
         #expect(HotkeyAction.closeTab.defaultShortcut == "none")
         #expect(HotkeyAction.removeProject.defaultShortcut == "none")
         #expect(HotkeyAction.closePane.defaultShortcut == "cmd+w")
+        // New Pinned Tab has no default keybind, as Pin Tab.
+        #expect(HotkeyAction.newPinnedTab.defaultShortcut == "none")
+        #expect(MactermKeybind(rawValue: "new_pinned_tab")?.hotkeyAction == .newPinnedTab)
         #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
     }
 
