@@ -26,7 +26,7 @@ struct GitCard: View {
     private var reader = GitCardReader()
 
     var body: some View {
-        CardBox(accessibilityLabel: GitCardContent.name, padding: ExtensionCardMetrics.evenPadding) {
+        CardBox(accessibilityLabel: GitCardContent.name) {
             CardBoxTitle(name: GitCardContent.name, symbol: GitCardContent.symbol)
         } content: {
             content
@@ -101,18 +101,24 @@ struct GitCardStatusView: View {
     let status: GitStatus
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
+        // The rows of an extension card: each line has the insets of a row
+        // (`ExtensionCardRow.insets`) and the lines touch, so the lines of
+        // the Git card and of an extension card beside it are level (UI
+        // review 1216).
+        VStack(alignment: .leading, spacing: 0) {
             // The font of an extension card's row, so that a short branch
             // name fits a small card (UI review 1204).
             Text(verbatim: GitCardContent.branchText(status))
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .padding(ExtensionCardRow.insets)
             Group {
                 counts
                 files
             }
             .foregroundStyle(.secondary)
             .lineLimit(1)
+            .padding(ExtensionCardRow.insets)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: GitCardContent.accessibilityLabel(status)))
@@ -158,6 +164,7 @@ struct GitCardReasonView: View {
             .truncationMode(.tail)
             .help(reason.text)
             .accessibilityLabel(Text(verbatim: reason.text))
+            .padding(ExtensionCardRow.insets)
     }
 }
 

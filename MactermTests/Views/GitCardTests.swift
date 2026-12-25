@@ -56,7 +56,7 @@ struct GitCardTests {
     func a_small_card_holds_its_title_and_its_lines() {
         var status = GitStatus(branch: "feature/a-long-branch-name", upstream: "origin/feature/a-long-branch-name")
         status.changedPaths = (0 ..< 5000).map { "Sources/Module/File\($0).swift" }
-        let card = CardBox(accessibilityLabel: GitCardContent.name, padding: ExtensionCardMetrics.evenPadding) {
+        let card = CardBox(accessibilityLabel: GitCardContent.name) {
             CardBoxTitle(name: GitCardContent.name, symbol: GitCardContent.symbol)
         } content: {
             GitCardStatusView(status: status)
@@ -117,5 +117,78 @@ struct GitCardTests {
         let reason = GitCardReader.Unavailable.noServer(host: "build-server-eu-west-1.internal.example.com")
         #expect(reason.line == "No server")
         #expect(reason.text.contains("build-server-eu-west-1.internal.example.com"))
+    }
+
+    /// The lines of the Git card are level with the rows of an extension
+    /// card beside it (UI review 1216): the same first place under the
+    /// title and the same spacing. The test draws a small Git card and a
+    /// small extension card of three rows in a window, and finds the top of
+    /// each line of strong ink under the title.
+    @Test
+    func the_lines_are_level_with_the_rows_of_an_extension_card() async throws {
+        let card = Self.smallCard.size
+        var status = GitStatus(branch: "main", upstream: "origin/main")
+        status.ahead = 2
+        status.changedPaths = ["a", "b", "c"]
+        let items = (0 ..< 3).map { PaletteItem(id: "row\($0)", title: "web\($0)", action: {}) }
+        let view = HStack(spacing: 0) {
+            CardBox(accessibilityLabel: "Git") {
+                CardBoxTitle(name: "Git", symbol: GitCardContent.symbol)
+            } content: {
+                GitCardStatusView(status: status)
+            }
+            .frame(width: card.width, height: card.height)
+            CardBox(accessibilityLabel: "Containers") {
+                CardBoxTitle(name: "Containers", symbol: "shippingbox")
+            } content: {
+                ExtensionCardRows(items: items, style: .titleOnly, run: { _ in })
+            }
+            .frame(width: card.width, height: card.height)
+        }
+        .foregroundStyle(.primary)
+        .environment(\.colorScheme, .light)
+        .background(Color.white)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 2 * card.width, height: card.height),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: view)
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(300))
+        let host = try #require(window.contentView)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+
+        func ink(_ x: CGFloat, _ y: CGFloat, against fill: [CGFloat]) -> Bool {
+            guard let color = rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { return false }
+            return zip([color.redComponent, color.greenComponent, color.blueComponent], fill).map { abs($0 - $1) }.reduce(0, +) > 0.3
+        }
+        /// The top of each line of ink under the title.
+        func lineTops(left: CGFloat) throws -> [CGFloat] {
+            let probe = try #require(rep.colorAt(x: Int((left + card.width / 2) * scale), y: Int(4 * scale))?.usingColorSpace(.sRGB))
+            let fill = [probe.redComponent, probe.greenComponent, probe.blueComponent]
+            // A line starts after 3 pt with no ink, so the dot of an "i"
+            // starts no line of its own.
+            var tops: [CGFloat] = []
+            var lastInk = -CGFloat.infinity
+            for y in stride(from: 34, to: card.height - 4, by: 1 / scale) {
+                let hasInk = stride(from: left + 10, to: left + card.width - 10, by: 1 / scale).contains { ink($0, y, against: fill) }
+                guard hasInk else { continue }
+                if y - lastInk > 3 { tops.append(y) }
+                lastInk = y
+            }
+            return tops
+        }
+        let git = try Array(lineTops(left: 0).prefix(3))
+        let rows = try Array(lineTops(left: card.width).prefix(3))
+        #expect(git.count == 3 && rows.count == 3, "git \(git), rows \(rows)")
+        for (line, row) in zip(git, rows) {
+            #expect(abs(line - row) <= 2, "git \(git), rows \(rows)")
+        }
     }
 }

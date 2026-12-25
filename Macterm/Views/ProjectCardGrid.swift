@@ -638,12 +638,10 @@ struct ExtensionCardProblem: View {
 /// 0935): a native `GroupBox`, its title line, then the content under it,
 /// with the insets of `ExtensionCardMetrics`. An extension card and the
 /// Git card use it (Ethan, UI review 1204: the Git card had another
-/// style). `padding` is the padding of an extension card, whose last row
-/// has its own half gap under it. A card whose content has no such space
-/// gives the full inset at the bottom too (`ExtensionCardMetrics.evenPadding`).
+/// style). The content's lines are rows with `ExtensionCardRow.insets`, so
+/// the last row has its own half gap under it.
 struct CardBox<Title: View, Content: View>: View {
     let accessibilityLabel: String
-    var padding = ExtensionCardMetrics.padding
     @ViewBuilder let title: Title
     @ViewBuilder let content: Content
 
@@ -654,7 +652,7 @@ struct CardBox<Title: View, Content: View>: View {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .padding(padding)
+            .padding(ExtensionCardMetrics.padding)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
@@ -692,9 +690,6 @@ enum ExtensionCardMetrics {
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
-    /// The same inset at the bottom as at the other edges: for a card whose
-    /// content has no space under its last line (`CardBox`).
-    static let evenPadding = EdgeInsets(top: inset, leading: inset, bottom: inset, trailing: inset)
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
     /// The most lines of the error in a card's body. The body of a small
