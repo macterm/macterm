@@ -2386,8 +2386,7 @@ private struct KeymapSettings: View {
 /// table changes the row's structure. The badge of a mapped keybind takes the
 /// click at its place also before it shows. The one exception is a click that
 /// activates the window (macOS 15 and later): it clears only a keybind whose
-/// badge shows, so the
-/// hover works also while another app is in front.
+/// badge shows, so the hover works also while another app is in front.
 /// Not private, for `KeybindButtonTests`.
 struct KeybindButton: View {
     let shortcut: String
