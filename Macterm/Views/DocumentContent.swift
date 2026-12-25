@@ -80,8 +80,14 @@ final class DocumentContent: PaneContent {
         guard let markdownView, hasWholePicture else {
             return PanePreview(image: nil, background: background, aspectRatio: nil)
         }
-        // A layout moved or sized the view since the last draw: lay out the
-        // text at the new width before the bitmap.
+        // A tab that a window stopped showing leaves the view in no window,
+        // with no look of the theme and no backing scale. The incubator's
+        // window gives both, at the size that the view had in the window.
+        if markdownView.window == nil {
+            SurfaceIncubator.shared.place(markdownView, size: markdownView.frame.size)
+        }
+        // A layout can move or size the view between two samples: lay out the
+        // text at its width before the bitmap.
         markdownView.layoutSubtreeIfNeeded()
         return PanePreviewCapture.snapshot(
             of: markdownView, background: background, fillsBackground: fillsBackground, longEdge: longEdge
@@ -91,7 +97,8 @@ final class DocumentContent: PaneContent {
     /// The view shows the file or an empty state, not the blank view or the
     /// spinner of a read that runs.
     var hasWholePicture: Bool {
-        markdownView?.content != nil
+        guard let markdownView else { return false }
+        return markdownView.content != nil && !markdownView.showsSpinner
     }
 
     func focus(in _: NSWindow) {

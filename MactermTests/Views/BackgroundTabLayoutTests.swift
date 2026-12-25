@@ -132,6 +132,116 @@ struct BackgroundTabLayoutTests {
         #expect(surface.terminal?.nsView?.surface == nil)
     }
 
+    // MARK: - A Markdown pane
+
+    /// A pane that shows a Markdown file of a few screens.
+    private func documentPane() throws -> Pane {
+        let file = TestModel.folder("background-document").appending(path: "a.md")
+        try String(repeating: "Some text of the document.\n\n", count: 200).write(to: file, atomically: true, encoding: .utf8)
+        return Pane(projectPath: "/tmp", projectID: UUID(), markdown: file.path(percentEncoded: false))
+    }
+
+    /// The picture of `pane` at full size, in points.
+    private func pictureSize(_ pane: Pane) -> CGSize? {
+        PanePreviewCapture.capture(pane, longEdge: nil).pointSize
+    }
+
+    /// A document of a tab that no window opened since the launch starts at
+    /// its size in the pane area, and has no picture before its first read.
+    @Test
+    func a_new_document_starts_at_its_size_and_draws_after_its_read() async throws {
+        let pane = try documentPane()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        SurfaceIncubator.shared.warm(pane, size: CGSize(width: 620, height: 480))
+        let document = try #require(SurfaceRegistry.shared.preferredSurface(of: pane).document)
+        let view = try #require(document.markdownView)
+        #expect(view.window is SurfaceIncubatorWindow)
+        #expect(view.frame.size == CGSize(width: 620, height: 480))
+        // The read runs off the main thread: no picture yet.
+        #expect(!document.hasWholePicture)
+        #expect(PanePreviewCapture.capture(pane).image == nil)
+        await view.waitForLoad()
+        #expect(document.hasWholePicture)
+        #expect(pictureSize(pane) == CGSize(width: 620, height: 480))
+    }
+
+    /// A new size of the pane area (a window resize) gives the document view
+    /// the new size, and the next picture has it.
+    @Test
+    func a_document_takes_a_new_size_of_the_pane_area() async throws {
+        let pane = try documentPane()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        SurfaceIncubator.shared.warm(pane, size: CGSize(width: 620, height: 480))
+        let view = try #require(SurfaceRegistry.shared.preferredSurface(of: pane).document?.markdownView)
+        await view.waitForLoad()
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        let resized = BackgroundTabLayout.layOut(tab, in: CGSize(width: 900, height: 560))
+        #expect(resized.map(\.id) == [pane.id])
+        #expect(view.frame.size == CGSize(width: 900, height: 560))
+        #expect(pictureSize(pane) == CGSize(width: 900, height: 560))
+        #expect(BackgroundTabLayout.layOut(tab, in: CGSize(width: 900, height: 560)).isEmpty)
+    }
+
+    /// In a split beside a terminal, the document takes its part of the
+    /// pane area, as the terminal does.
+    @Test
+    func a_document_beside_a_terminal_takes_its_part() async throws {
+        let window = hostWindow()
+        defer { window.close() }
+        let terminal = try paneWithSurface(in: window)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: terminal) }
+        let document = try documentPane()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: document) }
+        SurfaceIncubator.shared.warm(document)
+        let view = try #require(SurfaceRegistry.shared.preferredSurface(of: document).document?.markdownView)
+        await view.waitForLoad()
+        let root = SplitNode.split(SplitBranch(direction: .horizontal, first: .pane(terminal), second: .pane(document)))
+        let tab = TerminalTab(id: UUID(), splitRoot: root, focusedPaneID: terminal.id)
+        let area = CGSize(width: 1001, height: 600)
+        let sizes = BackgroundTabLayout.paneSizes(of: tab, in: area)
+        let resized = BackgroundTabLayout.layOut(tab, in: area)
+        #expect(Set(resized.map(\.id)) == [terminal.id, document.id])
+        #expect(view.frame.size == sizes[document.id])
+        #expect(pictureSize(document) == sizes[document.id])
+        let scroll = try #require(SurfaceRegistry.shared.preferredSurface(of: terminal).terminal?.scrollView)
+        #expect(scroll.frame.size == sizes[terminal.id])
+    }
+
+    /// A document view that a window draws stays where it is.
+    @Test
+    func a_document_in_a_window_stays() throws {
+        let window = hostWindow()
+        defer { window.close() }
+        let pane = try documentPane()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let view = try #require(SurfaceRegistry.shared.surface(for: pane, in: .incubator).document?.ensureMarkdownView())
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        try #require(window.contentView).addSubview(view)
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        #expect(BackgroundTabLayout.layOut(tab, in: CGSize(width: 620, height: 480)).isEmpty)
+        #expect(view.window === window)
+        #expect(view.frame.size == CGSize(width: 700, height: 500))
+    }
+
+    /// A document of a tab that a window stopped showing is in no window.
+    /// Its next sample puts it in the incubator's window at its size, so the
+    /// picture has the look of the theme and the window's backing scale.
+    @Test
+    func a_document_that_a_window_left_draws_in_the_incubator() async throws {
+        let window = hostWindow()
+        defer { window.close() }
+        let pane = try documentPane()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let view = try #require(SurfaceRegistry.shared.surface(for: pane, in: .incubator).document?.ensureMarkdownView())
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        try #require(window.contentView).addSubview(view)
+        await view.waitForLoad()
+        view.removeFromSuperview()
+        #expect(pictureSize(pane) == CGSize(width: 700, height: 500))
+        #expect(view.window is SurfaceIncubatorWindow)
+        #expect(view.effectiveAppearance.name == SurfaceIncubator.shared.appearance?.name)
+    }
+
     /// The cost of one layout of many background panes, each with a long
     /// scrollback, on manual surfaces. A layout runs on the main thread when
     /// a window resize ends. The reflow of the scrollback is libghostty's.

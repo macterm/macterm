@@ -37,13 +37,8 @@ final class SurfaceIncubator {
         return win
     }()
 
-    /// The window has the light or dark look of the main windows
-    /// (`MactermTheme.appearance`), also after a change of the theme or of
-    /// the system's look. SwiftUI gives that look only to the windows that
-    /// it shows. With the system's look, a document drew black text on a
-    /// dark theme in the previews of a tab that no window showed (UI review
-    /// 1122). A terminal takes its scheme from the theme, not from the
-    /// window, so this changes nothing for it.
+    /// Calls `followTheme` at each change of the config or of the system's
+    /// look.
     private var themeObserver: NSObjectProtocol?
 
     private init() {
@@ -54,8 +49,13 @@ final class SurfaceIncubator {
         }
     }
 
-    /// Give the window the look of the theme now. A config reload and a
-    /// change of the system's look call it.
+    /// Give the window the light or dark look of the main windows now
+    /// (`MactermTheme.appearance`). A config reload and a change of the
+    /// system's look call it. SwiftUI gives that look only to the windows
+    /// that it shows. With the system's look, a document drew black text on
+    /// a dark theme in the previews of a tab that no window showed (UI review
+    /// 1122). A terminal takes its scheme from the theme, not from the
+    /// window, so this changes nothing for it.
     func followTheme() {
         let appearance = MactermTheme.appearance
         if window.appearance?.name != appearance?.name { window.appearance = appearance }

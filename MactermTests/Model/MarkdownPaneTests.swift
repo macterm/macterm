@@ -447,7 +447,7 @@ struct MarkdownPaneTests {
     }
 
     @Test
-    func a_preview_of_a_document_is_a_picture_of_its_view() throws {
+    func a_preview_of_a_document_is_a_picture_of_its_view() async throws {
         let folder = TestModel.folder("markdown-preview")
         let url = folder.appending(path: "a.md")
         try Data("# Title\n\nText.".utf8).write(to: url)
@@ -465,6 +465,9 @@ struct MarkdownPaneTests {
         view.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
         window.contentView?.addSubview(view)
         defer { window.close() }
+        // Before the first read, the view has no whole picture.
+        #expect(PanePreviewCapture.capture(surface, longEdge: nil, fillsBackground: true).image == nil)
+        await view.waitForLoad()
         let preview = PanePreviewCapture.capture(surface, longEdge: nil, fillsBackground: true)
         #expect(preview.image != nil)
         #expect(preview.aspectRatio == 2)
