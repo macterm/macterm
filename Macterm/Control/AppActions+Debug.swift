@@ -323,6 +323,7 @@ extension AppActions {
     /// zoom in `PaneZoomController.settleDuration`, and the sharp frame can
     /// come later.
     private func pinch(_ args: MactermProtocol.PanePinch.Args) throws -> MactermProtocol.PictureZoom {
+        if let pane = args.pane { return try pinchDocument(args, pane: pane) }
         let controller = try debugView(args.id).pictureZoom
         if args.reset {
             controller.reset()
@@ -338,6 +339,29 @@ extension AppActions {
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// `pane pinch` for a pane that shows a Markdown file (issue 1090): the
+    /// magnification of its document, which AppKit applies at once. The
+    /// offset is where the top left of the document draws
+    /// (`MarkdownView.zoomOffset`).
+    private func pinchDocument(_ args: MactermProtocol.PanePinch.Args, pane id: String) throws -> MactermProtocol.PictureZoom {
+        guard let uuid = UUID(uuidString: id), let pane = appState.model.pane(uuid), pane.sessionName == nil else {
+            throw Failure(code: "not_found", message: "No pane of the app shows a Markdown file with this id.")
+        }
+        guard let view = SurfaceRegistry.shared.contentView(of: pane) as? MarkdownView else {
+            throw Failure(code: "refused", message: "The pane has no view.")
+        }
+        if args.reset {
+            view.resetZoom()
+        } else {
+            guard let factor = args.factor, factor > 0, factor.isFinite else {
+                throw Failure(code: "invalid_args", message: "The factor must be above 0.")
+            }
+            view.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y))
+        }
+        let offset = view.zoomOffset
+        return .init(scale: Double(view.zoom), offsetX: Double(offset.x), offsetY: Double(offset.y))
     }
 
     /// The cell size of `pane capture`: both sides, or none.

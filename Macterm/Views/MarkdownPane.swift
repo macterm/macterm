@@ -297,7 +297,8 @@ final class MarkdownHostView: NSView {
 /// The right-click menu of a Markdown pane (design/019 §2): Back, Forward,
 /// Copy, Open in Editor and Open with Default App (neither for What's New, and
 /// no default app for a file on a host), Reload,
-/// then the split items of a terminal pane.
+/// then the split items of a terminal pane, and Reset Zoom while the document
+/// is zoomed.
 @MainActor
 enum MarkdownPaneMenu {
     static func make(
@@ -338,6 +339,10 @@ enum MarkdownPaneMenu {
             hotkey: .zoomPane,
             action: onZoom
         ))
+        // The pinch zoom of the document, as in the menu of a terminal pane.
+        if view.isZoomed {
+            menu.addItem(ActionMenuItem(String(localized: "Reset Zoom"), hotkey: .resetZoom) { [weak view] in view?.resetZoom() })
+        }
         return menu
     }
 }

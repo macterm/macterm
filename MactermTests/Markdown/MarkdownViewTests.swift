@@ -852,6 +852,122 @@ struct MarkdownViewTests {
         #expect(try await !hasColor("```\nlet let let\n```"))
     }
 
+    // MARK: The zoom (issue 1090)
+
+    /// The text point under a point of the view, from the top left.
+    private func textPoint(under point: NSPoint, in view: MarkdownView) -> NSPoint {
+        let inView = NSPoint(x: point.x, y: view.isFlipped ? point.y : view.bounds.height - point.y)
+        return view.textView.convert(inView, from: view)
+    }
+
+    /// A pinch zooms the picture about the point, and the text keeps its
+    /// layout: the text view and its column keep their width.
+    @Test
+    func aPinchZoomsAboutThePointWithNoNewLayout() async throws {
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let text = view.textView
+        let width = text.frame.width
+        let column = try #require(text.textContainer).size.width
+        let lines = try #require(text.layoutManager).numberOfGlyphs
+        let point = NSPoint(x: 300, y: 200)
+        let before = textPoint(under: point, in: view)
+        #expect(!view.isZoomed)
+
+        view.pinch(by: 1, at: point)
+        #expect(view.zoom == 2)
+        #expect(view.isZoomed)
+        #expect(text.frame.width == width)
+        #expect(try #require(text.textContainer).size.width == column)
+        #expect(try #require(text.layoutManager).numberOfGlyphs == lines)
+        let after = textPoint(under: point, in: view)
+        #expect(abs(after.x - before.x) < 1 && abs(after.y - before.y) < 1)
+        // The zoomed text is wider than the pane, so it scrolls to the side.
+        let clip = view.textView.enclosingScrollView?.contentView
+        #expect(try #require(clip).bounds.width < width)
+        #expect(view.zoomOffset.x <= 0 && view.zoomOffset.y <= 0)
+    }
+
+    /// The zoom stays from 1x to the largest zoom of a terminal pane, and
+    /// Reset Zoom sets it back to 1x.
+    @Test
+    func theZoomStaysInItsLimitsAndResets() async throws {
+        let view = try await view(long)
+        defer { close() }
+        view.pinch(by: 5, at: NSPoint(x: 100, y: 100))
+        #expect(view.zoom == MarkdownView.maxZoom)
+        #expect(MarkdownView.maxZoom == PaneZoom.maxScale)
+        view.pinch(by: -0.9, at: NSPoint(x: 100, y: 100))
+        #expect(view.zoom == 1)
+        view.pinch(by: 0.5, at: NSPoint(x: 100, y: 100))
+        #expect(view.zoom == 1.5)
+        view.resetZoom()
+        #expect(view.zoom == 1)
+        #expect(!view.isZoomed)
+        #expect(view.zoomOffset.x == 0)
+    }
+
+    /// A new zoom is a new picture of the view, and the picture is the zoomed
+    /// view, as the pane shows it.
+    @Test
+    func aZoomIsANewPicture() async throws {
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let flat = try #require(view.picture())
+        let stamp = view.pictureStamp
+        view.pinch(by: 1, at: .zero)
+        #expect(view.pictureStamp != stamp)
+        let zoomed = try #require(view.picture())
+        #expect(zoomed.pixelsWide == flat.pixelsWide)
+        /// The title is twice as large: more of its row is ink.
+        func ink(_ rep: NSBitmapImageRep) -> Int {
+            var count = 0
+            for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+                for y in stride(from: 0, to: rep.pixelsHigh / 8, by: 2) where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+                    count += 1
+                }
+            }
+            return count
+        }
+        #expect(ink(zoomed) > ink(flat) * 2)
+    }
+
+    /// A drag selects the words under the pointer at 2x too.
+    @Test
+    func aDragSelectsTheWordsUnderThePointerWhenZoomed() async throws {
+        let view = try await view("Alpha one two three four.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let word = try rect(of: "two", in: text)
+        let inView = view.convert(NSPoint(x: word.midX, y: word.midY), from: text)
+        view.pinch(by: 1, at: NSPoint(x: inView.x, y: view.isFlipped ? inView.y : view.bounds.height - inView.y))
+        #expect(view.zoom == 2)
+        for target in ["one", "two", "three"] {
+            let rect = try rect(of: target, in: text)
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 1, y: rect.midY), to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == target)
+        }
+    }
+
+    /// Reset Zoom is in the menu of a zoomed document only.
+    @Test
+    func theMenuHasResetZoomOnlyWhenZoomed() async throws {
+        let view = try await view(long)
+        defer { close() }
+        func titles() -> [String] {
+            MarkdownPaneMenu.make(for: view, isZoomed: false, onSplit: { _, _ in }, onZoom: {}).items.map(\.title)
+        }
+        #expect(!titles().contains("Reset Zoom"))
+        view.pinch(by: 1, at: .zero)
+        #expect(titles().contains("Reset Zoom"))
+        let item = try #require(MarkdownPaneMenu.make(for: view, isZoomed: false, onSplit: { _, _ in }, onZoom: {})
+            .items.first { $0.title == "Reset Zoom" } as? ActionMenuItem)
+        _ = item.target?.perform(item.action, with: item)
+        #expect(!view.isZoomed)
+    }
+
     // MARK: Selection of headings (issue 1250)
 
     /// Presses at a place of the text, drags to another, and lets go, through

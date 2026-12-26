@@ -47,6 +47,12 @@ protocol PaneContent: AnyObject {
     /// only a terminal has something to wake.
     var rendersForPreview: Bool { get set }
 
+    /// The picture of the view is zoomed (a pinch, design/012, issue 1090).
+    var isZoomed: Bool { get }
+
+    /// Set the zoom back to 1x: the Reset Zoom command.
+    func resetZoom()
+
     /// End the view and its callbacks. Safe to call more than once.
     func destroy()
 }

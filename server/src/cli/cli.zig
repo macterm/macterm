@@ -779,7 +779,9 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
 
 /// The pane that a pane verb acts on: its session, and its row when the
 /// model has the pane.
-pub const Target = struct { session: []const u8, row: ?PaneRow = null };
+/// `pane`: the id of a pane that shows a Markdown file, with an empty
+/// session. Only `resolveTargetOrDocument` gives one.
+pub const Target = struct { session: []const u8, row: ?PaneRow = null, pane: []const u8 = "" };
 
 /// The pane that the selectors name, from the model, or null after the
 /// error is printed (exit 1). A session that no pane of the model shows is
@@ -789,6 +791,17 @@ pub const Target = struct { session: []const u8, row: ?PaneRow = null };
 /// the app has. A pane that shows a Markdown file has no session, so no verb
 /// that needs a terminal acts on it.
 pub fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
+    return resolveTargetOf(ctx, conn, parsed, row, false);
+}
+
+/// `resolveTarget`, and a pane that shows a Markdown file is a target too:
+/// its `pane` is the pane's id, and its session is empty. For a verb that
+/// acts on the view of either kind of pane (`pane pinch`).
+fn resolveTargetOrDocument(ctx: Context, conn: *client.Connection, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!?Target {
+    return resolveTargetOf(ctx, conn, parsed, false, true);
+}
+
+fn resolveTargetOf(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool, documents: bool) error{ OutOfMemory, WriteFailed }!?Target {
     var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
@@ -827,6 +840,7 @@ pub fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Par
     switch (try panes.resolve(ctx.arena, &data, s)) {
         .found => |f| {
             if (f.pane.markdown != null) {
+                if (documents) return .{ .session = "", .pane = f.pane.id.text };
                 try output.writeError(ctx.err, "that pane shows a Markdown file, so it has no terminal", "run `macterm pane list` to find a pane with a session");
                 return null;
             }
@@ -1231,9 +1245,20 @@ fn panePinch(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFail
         .reset => .{ .id = "", .reset = true },
         .pinch => |p| .{ .id = "", .factor = p.factor, .x = p.x, .y = p.y },
     };
-    const zoom = switch (try debugPaneRequest(ctx, parsed, m.PanePinch, args)) {
-        .ok => |r| r.zoom,
+    var conn = switch (try connect(ctx, parsed)) {
+        .ok => |c| c,
         .exit => |code| return code,
+    };
+    defer conn.close();
+    // A Markdown pane zooms too. It has no session, so the app finds it by
+    // its pane id.
+    const target = (try resolveTargetOrDocument(ctx, &conn, parsed)) orelse return 1;
+    var sent = args;
+    sent.id = target.session;
+    if (target.pane.len > 0) sent.pane = target.pane;
+    const zoom = switch (conn.request(m.PanePinch, sent) catch |err| return try requestFailed(ctx, conn, err)) {
+        .ok => |r| r.zoom,
+        .err => |e| return try appError(ctx, e),
     };
     if (parsed.flag("--json")) return writeDebugJson(ctx, "zoom", zoom);
     try ctx.out.print("scale {d}, offset {d},{d}\n", .{ zoom.scale, zoom.offset_x, zoom.offset_y });
@@ -3974,6 +3999,27 @@ test "pane pinch sends pane.pinch for the pane's session and prints the zoom" {
     const bad = try runStub(a, stub, &.{ "pane", "pinch", "2@1", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(command.usage_exit, bad.exit);
     try testing.expectEqualStrings("", bad.method);
+}
+
+test "pane pinch sends the pane id of a pane that shows a Markdown file" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PanePinch, .{ .zoom = .{ .scale = 2, .offset_x = -100, .offset_y = -340 } }), try markdownModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "pinch", "2@100,40", "--tab", "3" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("scale 2, offset -100,-340\n", r.out);
+    const args = try decodedArgs(a, m.PanePinch, r);
+    try testing.expectEqualStrings("", args.id);
+    try testing.expectEqualStrings("C1", args.pane.?);
+    try testing.expectEqual(2, args.factor.?);
+
+    // A pane of a session sends no pane id.
+    const terminal = try runStub(a, stub, &.{ "pane", "pinch", "reset", "--tab", "2" }, &.{});
+    const terminal_args = try decodedArgs(a, m.PanePinch, terminal);
+    try testing.expectEqualStrings("macterm-y", terminal_args.id);
+    try testing.expect(terminal_args.pane == null);
 }
 
 test "pane capture sends an absolute path and the font size, and prints the frame" {
