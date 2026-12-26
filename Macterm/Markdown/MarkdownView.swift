@@ -233,6 +233,10 @@ final class MarkdownView: NSView {
         // The incubator's window is never on screen, so it lays out nothing
         // by itself: an empty state that came after the read has no layout.
         shownView.layoutSubtreeIfNeeded()
+        // The views of the images go in before the draw: a window that left
+        // the view took them away, and a view that goes in during the draw
+        // is not in the bitmap (UI review 1252).
+        if shownView === scrollView { textView.placeMedia() }
         shownView.cacheDisplay(in: shownView.bounds, to: rep)
         let lines = outlineView.linesView
         if !outlineView.isHidden, lines.bounds.width > 0, lines.bounds.height > 0,

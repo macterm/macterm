@@ -2,6 +2,7 @@ import AppKit
 import GhosttyKit
 @testable import Macterm
 import Testing
+import UniformTypeIdentifiers
 
 /// The size of each pane of a tab that no window shows (`BackgroundTabLayout`).
 @MainActor
@@ -261,6 +262,73 @@ struct BackgroundTabLayoutTests {
         #expect(pictureSize(pane) == CGSize(width: 700, height: 500))
         #expect(view.window is SurfaceIncubatorWindow)
         #expect(view.effectiveAppearance.name == SurfaceIncubator.shared.appearance?.name)
+    }
+
+    /// A document that a window showed and then left keeps its images in
+    /// the next picture: a PNG and a GIF (UI review 1252). A window that
+    /// leaves the view takes away the views of the images.
+    @Test
+    func a_document_that_a_window_left_keeps_its_images() async throws {
+        let folder = TestModel.folder("background-document-images")
+        try MarkdownMediaTests.writePNG(folder.appending(path: "red.png"), size: CGSize(width: 120, height: 80))
+        try Self.writeGIF(folder.appending(path: "blue.gif"), size: CGSize(width: 120, height: 80))
+        let file = folder.appending(path: "media.md")
+        try "# Media\n\n![Red](red.png)\n\n![Blue](blue.gif)\n\nThe end.\n".write(to: file, atomically: true, encoding: .utf8)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: file.path(percentEncoded: false))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let window = hostWindow()
+        defer { window.close() }
+        let view = try #require(SurfaceRegistry.shared.surface(for: pane, in: .incubator).document?.ensureMarkdownView())
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        try #require(window.contentView).addSubview(view)
+        await view.waitForLoad()
+        window.displayIfNeeded()
+        let shown = PanePreviewCapture.capture(pane, longEdge: nil)
+        #expect(try Self.colors(in: #require(shown.image)) == [.red, .blue])
+        // The window leaves the tab, as a switch to another tab does.
+        view.removeFromSuperview()
+        let left = PanePreviewCapture.capture(pane, reusing: shown, longEdge: nil)
+        #expect(view.window is SurfaceIncubatorWindow)
+        #expect(try Self.colors(in: #require(left.image)) == [.red, .blue])
+        let again = PanePreviewCapture.capture(pane, reusing: left, longEdge: nil)
+        #expect(try Self.colors(in: #require(again.image)) == [.red, .blue])
+    }
+
+    private enum Ink: Hashable { case red, blue }
+
+    /// The colors of the images in `image`: many pixels of a pure red or blue.
+    private static func colors(in image: NSImage) throws -> Set<Ink> {
+        let rep = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?
+            .converting(to: .sRGB, renderingIntent: .default))
+        var red = 0
+        var blue = 0
+        for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+            for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+                guard let color = rep.colorAt(x: x, y: y) else { continue }
+                if color.redComponent > 0.8, color.greenComponent < 0.4, color.blueComponent < 0.4 { red += 1 }
+                if color.blueComponent > 0.8, color.redComponent < 0.3, color.greenComponent < 0.5 { blue += 1 }
+            }
+        }
+        var inks: Set<Ink> = []
+        if red > 200 { inks.insert(.red) }
+        if blue > 200 { inks.insert(.blue) }
+        return inks
+    }
+
+    /// A GIF of two blue frames.
+    private static func writeGIF(_ url: URL, size: CGSize) throws {
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
+        let context = try #require(CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let frame = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]] as CFDictionary
+        for blue in [1.0, 0.9] {
+            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: blue, alpha: 1))
+            context.fill(CGRect(origin: .zero, size: size))
+            try CGImageDestinationAddImage(destination, #require(context.makeImage()), frame)
+        }
+        #expect(CGImageDestinationFinalize(destination))
     }
 
     /// The cost of one layout of many background panes, each with a long
