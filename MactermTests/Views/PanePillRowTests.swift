@@ -38,14 +38,18 @@ struct PanePillRowTests {
     }
 
     @Test(arguments: [400, 120] as [CGFloat])
-    func the_scroll_bar_starts_under_the_pills_and_reaches_each_row(height: CGFloat) async throws {
+    func the_scroll_bar_starts_under_the_pills_and_reaches_the_first_and_last_row(height: CGFloat) async throws {
         let pane = Pane(projectPath: "/tmp", projectID: UUID())
         let host = SurfaceHost.window(UUID())
         let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
         defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
         let view = surface.ensureNSView()
         view.holdSurfaceCreation()
+        // The inset of a row that is gone: a new scroll view takes it, and a
+        // row with no pill clears it.
+        surface.scrollerTopInset = 37
         let scrollView = surface.ensureScrollView()
+        #expect(scrollView.scrollerInsets.top == 37)
         let state = TestModel.appState()
         func content(isZoomed: Bool) -> some View {
             TerminalPane(
@@ -68,8 +72,8 @@ struct PanePillRowTests {
         let scroller = try #require(scrollView.verticalScroller)
 
         // With no pill, the scroll bar has the full height.
+        #expect(try await MarkdownMediaTests.poll { scroller.frame.height == height })
         #expect(Self.pills(in: hosting).isEmpty)
-        #expect(scroller.frame.height == height)
 
         try #require(view.makeManualSurfaceForTesting())
         let core = try #require(view.surface)

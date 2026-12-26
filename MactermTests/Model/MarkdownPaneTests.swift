@@ -495,9 +495,10 @@ struct MarkdownPaneTests {
     }
 
     /// The find bar and the pills are both whole, at a wide and at a narrow
-    /// width, and the scroll bar starts under the pills.
-    @Test(arguments: [700, 260] as [CGFloat])
-    func the_pills_are_clear_of_the_find_bar_and_the_scroll_bar(width: CGFloat) async throws {
+    /// width, and the scroll bar starts under the pills, in both styles of the
+    /// scroll bar.
+    @Test(arguments: [700, 260] as [CGFloat], [NSScroller.Style.overlay, .legacy])
+    func the_pills_are_clear_of_the_find_bar_and_the_scroll_bar(width: CGFloat, style: NSScroller.Style) async throws {
         let folder = TestModel.folder("markdown-pills")
         let file = folder.appending(path: "a.md")
         try String(repeating: "Text\n\n", count: 200).write(to: file, atomically: true, encoding: .utf8)
@@ -525,7 +526,7 @@ struct MarkdownPaneTests {
         let view = try #require(surface.markdownView)
         await view.waitForLoad()
         let scrollView = try #require(view.textView.enclosingScrollView)
-        scrollView.scrollerStyle = .legacy
+        scrollView.scrollerStyle = style
 
         /// The pills in the window. Each has one arrow area of its own size.
         func pills() -> [NSRect] {
