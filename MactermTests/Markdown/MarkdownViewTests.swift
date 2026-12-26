@@ -798,12 +798,16 @@ struct MarkdownViewTests {
     /// Presses at a place of the text, drags to another, and lets go. The
     /// events go through the queue of the app, as those of a mouse: a gesture
     /// recognizer gets only these.
-    private func drag(_ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1) throws {
+    private func drag(
+        _ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1, keys: NSEvent.ModifierFlags = []
+    ) throws {
         _ = Self.textTakesTheFirstPress
+        let restoreKeyboard = try holdKeys(keys)
+        defer { restoreKeyboard() }
         let window = try #require(text.window)
         func post(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws {
             try NSApp.postEvent(#require(NSEvent.mouseEvent(
-                with: type, location: text.convert(point, to: nil), modifierFlags: [],
+                with: type, location: text.convert(point, to: nil), modifierFlags: keys,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
             )), atStart: false)
@@ -823,6 +827,20 @@ struct MarkdownViewTests {
                 NSApp.sendEvent(event)
             }
         } while text.selectedRange().length == 0 && Date() < limit
+    }
+
+    /// Gives AppKit these modifier keys in place of those of the keyboard, until
+    /// the result is called. The gestures read the keyboard, not the event, so
+    /// a key that a person holds on this Mac would change the selection.
+    private func holdKeys(_ keys: NSEvent.ModifierFlags) throws -> () -> Void {
+        let method = try #require(class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.modifierFlags)))
+        let answer: @convention(block) (AnyObject) -> UInt = { _ in keys.rawValue }
+        let block = imp_implementationWithBlock(answer)
+        let keyboard = method_setImplementation(method, block)
+        return {
+            method_setImplementation(method, keyboard)
+            imp_removeBlock(block)
+        }
     }
 
     /// The app of the tests is not active, and AppKit drops the first press in
@@ -897,6 +915,19 @@ struct MarkdownViewTests {
         defer { close() }
         showOffScreen()
         try checkHeadings(in: view.textView)
+    }
+
+    @Test
+    func aShiftClickExtendsTheSelection() async throws {
+        let view = try await view("Alpha one two three.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let one = try rect(of: "one", in: text)
+        let three = try rect(of: "three", in: text)
+        try drag(text, from: NSPoint(x: one.minX + 1, y: one.midY), to: NSPoint(x: one.maxX - 1, y: one.midY))
+        try drag(text, from: NSPoint(x: three.maxX - 1, y: three.midY), keys: .shift)
+        #expect(selected(text) == "one two three")
     }
 
     /// A press and a cursor need a window that shows. This one is off the
