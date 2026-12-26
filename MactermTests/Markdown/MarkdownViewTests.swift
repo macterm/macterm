@@ -907,6 +907,14 @@ struct MarkdownViewTests {
         let link = try rect(of: "A link", in: text)
         #expect(cursor(at: center(first)) == .iBeam)
         #expect(cursor(at: NSPoint(x: first.maxX + 40, y: first.midY)) == .arrow)
+        // A jump from text into the margin on each side of the text column,
+        // then a move in the margin.
+        let column = try text.textContainerOrigin.x + #require(text.textContainer).size.width
+        #expect(cursor(at: center(first)) == .iBeam)
+        #expect(cursor(at: NSPoint(x: column + 10, y: first.midY)) == .arrow)
+        #expect(cursor(at: NSPoint(x: column + 20, y: first.midY + 5)) == .arrow)
+        #expect(cursor(at: center(first)) == .iBeam)
+        #expect(cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
         #expect(cursor(at: center(link)) == .pointingHand)
         #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
         // A scroll puts text under the pointer.

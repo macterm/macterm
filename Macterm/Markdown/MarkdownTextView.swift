@@ -88,7 +88,9 @@ final class MarkdownTextView: NSTextView {
     /// NSTextView does not set its cursor on each move, so this sets it too.
     /// Over empty space NSTextView gets no event, or its I-beam would flash.
     private func setCursor(for event: NSEvent, _ textView: () -> Void) {
-        guard ownsPointer(at: event.locationInWindow) else { return }
+        // The hit test of NSTextView ends at the right edge of the text column.
+        // The clip view gets the pointer in the margin after it.
+        guard (enclosingScrollView?.contentView ?? self).ownsPointer(at: event.locationInWindow) else { return }
         let cursor = cursor(at: convert(event.locationInWindow, from: nil))
         if cursor != .arrow { textView() }
         cursor.set()
