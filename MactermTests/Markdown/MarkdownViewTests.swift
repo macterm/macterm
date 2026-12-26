@@ -231,7 +231,7 @@ struct MarkdownViewTests {
 
     /// The picture is the text and the outline's lines, one line for each
     /// heading. A bitmap of the whole view also draws the outline's hidden
-    /// panel, as a dark bar over the lines.
+    /// panel, over the lines and the start of the text.
     @Test
     func thePictureIsTheTextAndTheOutlineLines() async throws {
         let text = (0 ..< 40).map { "\($0.isMultiple(of: 2) ? "#" : "##") Heading \($0)\n\nParagraph \($0)." }
@@ -269,10 +269,12 @@ struct MarkdownViewTests {
         })
         #expect(view.outlineView.current == 0)
         #expect(drawn.count > 1 && drawn[0].alpha > drawn[2].alpha)
-        // The text is the same as in the bitmap of the whole view.
+        // The text is the same as in the bitmap of the whole view, right of
+        // the hidden panel, which that bitmap also draws.
+        let panel = view.convert(view.outlineView.panel.frame, from: view.outlineView)
         var differ = 0
         var inkedText = 0
-        for x in stride(from: Int(lines.maxX * scale) + 10, to: picture.pixelsWide - 40, by: 3) {
+        for x in stride(from: Int(max(lines.maxX, panel.maxX) * scale) + 10, to: picture.pixelsWide - 40, by: 3) {
             for y in stride(from: 0, to: picture.pixelsHigh, by: 3) {
                 let a = alpha(picture, x, y)
                 if a > 0.2 { inkedText += 1 }
