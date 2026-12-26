@@ -16,6 +16,7 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
   - **The gate counts the window padding** (`SurfaceSizeGate.Padding`). libghostty gives an open surface its new padding at a config update, and `ghostty_app_update_config` alone reaches every surface. `GhosttyApp.reloadConfig` therefore holds each pane (`GhosttyTerminalNSView.holdReadableGrid`) before the update of the app and releases it after the last update. That is the one other caller of `ghostty_surface_set_size` for a pane. A pane with no room for the smallest grid keeps its grid and draws clipped, until its view or its padding has the room again. The previews in Settings do not count the padding.
 - **A surface opens its pty at the size of its view** (`initial_width_px` and `initial_height_px` on `ghostty_surface_config_s`, fork patch 0012). `createSurface` gates that size with `SurfaceSizeGate` on the cell size of the last push. Without the field, libghostty starts every surface at a placeholder of 800×600 px, and the first size push races the startup of the child. Under launch load the child wins. A reattach snapshot keeps its long lines and the rows above the screen at any size (`test_reattach.py`).
 - **A pane that a split animation slides in starts its shell when the slide stops** (`GhosttyTerminalNSView.holdSurfaceCreation`, from `AnimatedSplitView`, `test_a_split_pane_shell_gets_no_resize_from_the_split`).
+- **A ⌘-press makes libghostty look for a link again** (`GhosttyTerminalNSView.mouseDown`): the pointer leaves and comes back. libghostty looks when the pointer changes its cell, or when the pane with the keys gets a modifier key. A pane without the keys gets none, so the press is the first that it knows of ⌘.
 
 ## Edit → Copy and Paste
 
@@ -25,10 +26,11 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 
 ## Search marks on the scroll bar
 
-`SearchTickOverlay` draws a mark on the scroll bar for the search matches. libghostty gives only the count of the matches, so `SearchTicks` finds the rows in the text of the scrollback.
+`SearchTickOverlay` draws a mark on the scroll bar for the search matches. libghostty gives the rows of the matches and of the selected match from the results of its own search (`SearchTicks.read`, fork patch 0038). Macterm reads no scrollback for them.
 
-- **The cost of a scroll update does not grow with the number of matches** (issue 1185). `SearchTickOverlay.update` only stores its input. The marks are made at the layout, one time for each frame, and the view draws again only when they changed. The height of the bar limits their number (`SearchTickOverlay.marks`). Never go through all the matches there.
-- **A read of the scrollback holds the main thread and the lock of the terminal**, and the C API reads only the whole of it. So the wait before a scan grows with the time of the last read (`SearchTicks.scanDelay`), the matches are found off the main thread, and a very large scrollback gets no marks (`SearchTicks.canScan`).
+- **The cost of an update does not grow with the number of matches** (issue 1185). A read gives at most one row for each point of the scroll bar. `SearchTickOverlay.update` only stores it. The marks are made at the layout, one time for each frame, and the view draws again only when they changed.
+- **A read is on the main thread and waits for the current step of the search thread.** So there is at most one read each `SearchTicks.readInterval`, also while a program writes without a stop.
+- **Read again on each `SEARCH_TOTAL`, `SEARCH_SELECTED` and scroll bar update** (`SurfaceScrollView.refreshSearchTicks`). A full scrollback drops its oldest rows, so the rows move while the count stays the same. The last read is one interval after the last update, because a scroll bar update after a reflow comes before the new rows.
 
 ## Copy mode (fork patches 0013 to 0018)
 

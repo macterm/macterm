@@ -521,6 +521,9 @@ final class MarkdownView: NSView {
         case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
         case let .anchor(name): scroll(toAnchor: name)
         }
+        // A new text leaves the insertion point at its end, and AppKit
+        // scrolls to that point on its own.
+        textView.setSelectedRange(NSRange(location: textView.firstVisible.index, length: 0))
         findHeadings()
     }
 

@@ -157,3 +157,13 @@ macterm_tip_version() {
   fi
   printf '%s-tip.%s %s.%s\n' "${base%%-*}" "$count" "$(sparkle_comparison_version "$base")" "$count"
 }
+
+# Whether the appcast has an item with the comparison version $1.
+# Returns 0 when it has one, 1 when it has none, and 2 when the appcast does
+# not read. A caller that publishes must stop on 2 (release-tip.yml).
+appcast_has_version() {
+  local feed
+  git fetch --depth=1 https://github.com/macterm/appcast.git main || return 2
+  feed=$(git show FETCH_HEAD:appcast.xml) || return 2
+  grep -qF "<sparkle:version>$1</sparkle:version>" <<< "$feed"
+}
