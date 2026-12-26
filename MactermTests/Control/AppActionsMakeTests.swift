@@ -424,7 +424,9 @@ struct AppActionsMakeTests {
             try #require(projectTabs.activeTab?.splitRoot.findPane(id: id))
         }
         #expect(child.isRemote)
-        #expect(warmed == (focus ? [] : [child.id]))
+        // The focus does not show the project: no window draws the pane
+        // (issue 1286).
+        #expect(warmed == [child.id])
         #expect(appState.activeProjectID == selected)
     }
 
@@ -559,6 +561,8 @@ struct AppActionsMakeTests {
         let projectTabs = try #require(appState.liveTabs[project.id])
         let tab = try #require(projectTabs.activeTab)
         let previous = tab.focusedPaneID
+        // The window on the project draws the new pane.
+        appState.registerWindow(WindowState(activeProjectID: project.id))
         var warmed: [UUID] = []
         appState.incubatePane = { warmed.append($0.id) }
 

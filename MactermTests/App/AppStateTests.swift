@@ -177,6 +177,19 @@ struct AppStateTests {
         #expect(warmed.first?.markdownFile == NSTemporaryDirectory() + "issue-1286-c.md")
     }
 
+    /// The first tab of a new project waits for a window: the shells of a
+    /// project start when a window selects it, and a remote project connects
+    /// to its host only then.
+    @Test
+    func the_first_tab_of_a_new_project_is_not_warmed() {
+        let state = makeAppState()
+        var warmed: [Pane] = []
+        state.incubatePane = { warmed.append($0) }
+        let project = seedProject(state, select: false)
+        #expect(state.liveTabs[project.id]?.tabs.count == 1)
+        #expect(warmed.isEmpty)
+    }
+
     /// The new panes of a grid in a tab that no window shows get their
     /// views off-screen (issue 1286).
     @Test

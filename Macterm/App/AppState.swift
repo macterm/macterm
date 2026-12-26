@@ -2847,8 +2847,12 @@ final class AppState {
     /// A `command` starts in the new tab's pane (`PaneStartCommand`).
     /// Returns the new tab's ID, nil when the project is not in the model,
     /// holds its one tab already (`singleTab`), or the server refused.
-    /// `focus: false` preserves any existing selection and history, and warms
-    /// unrendered panes so their shells start without a visit.
+    /// `focus: false` preserves any existing selection and history.
+    /// A pane that no window draws gets its view off-screen, so its shell
+    /// starts without a visit, with or without the focus (issue 1286).
+    /// `warms: false` is only for the first tab of a new project: the shells
+    /// of a project start when a window selects it, and a remote project
+    /// connects to its host only then.
     @discardableResult
     func createTab(
         projectID: UUID,
@@ -2856,14 +2860,15 @@ final class AppState {
         sessionSlug: String? = nil,
         command: PaneStartCommand? = nil,
         env: [String: String]? = nil,
-        focus: Bool = true
+        focus: Bool = true,
+        warms: Bool = true
     ) -> UUID? {
         guard model.project(projectID) != nil else { return nil }
         let pane = Pane(projectPath: projectPath, projectID: projectID, sessionSlug: sessionSlug, start: command, env: env)
         guard let tab = writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) else { return nil }
         // The focus does not show the tab: it can be in a project that no
         // window shows (issue 1286).
-        for pane in tab.splitRoot.allPanes() {
+        for pane in tab.splitRoot.allPanes() where warms {
             warmIfUnrendered(pane, in: tab)
         }
         logger.debug("createTab: project=\(projectID, privacy: .public) tabs=\(self.model.tabs(of: projectID).count, privacy: .public)")
@@ -4097,7 +4102,7 @@ final class AppState {
     /// (`MactermApp` connects the two).
     func projectAdded(_ project: Project) {
         guard model.tabs(of: project.id).isEmpty, project.hasFolder else { return }
-        createTab(projectID: project.id, projectPath: project.path)
+        createTab(projectID: project.id, projectPath: project.path, warms: false)
     }
 }
 
