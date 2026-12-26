@@ -379,9 +379,10 @@ struct HotkeysTests {
     @Test
     func previewMarkdownFile_is_command_shift_m() {
         #expect(HotkeyAction.previewMarkdownFile.defaultShortcut == "cmd+shift+m")
-        #expect(HotkeyAction.previewMarkdownFile.title == "Preview Markdown File…")
+        #expect(HotkeyAction.previewMarkdownFile.title == "Open Markdown Pane…")
         #expect(AppCommand.previewMarkdownFile.hotkeyAction == .previewMarkdownFile)
         #expect(AppCommand.previewMarkdownFile.category == .panes)
+        #expect(AppCommand.previewMarkdownFile.searchAliases.contains("Preview Markdown File"))
     }
 
     @Test
