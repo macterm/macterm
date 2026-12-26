@@ -156,7 +156,7 @@ enum MactermKeybind: String, AppEnum {
         .resetZoom: "Reset Zoom",
         .restartSession: "Restart Session",
         .explainOutput: "Explain Output",
-        .previewMarkdownFile: "Preview Markdown File…",
+        .previewMarkdownFile: "Open Markdown Pane…",
         .applyLayout: "Apply Layout",
         .saveLayout: "Save Layout",
         .separateAllPanes: "Separate All Panes",

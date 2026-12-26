@@ -127,6 +127,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .renameProject: ["Rename Current Project"]
         case .moveToProject: ["Move to Project"]
         case .openGhosttyConfig: ["Open Macterm Config"]
+        case .previewMarkdownFile: ["Preview Markdown File"]
         default: []
         }
     }
@@ -181,7 +182,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .resetZoom: "Reset Zoom"
         case .restartSession: "Restart Session"
         case .explainOutput: "Explain Output"
-        case .previewMarkdownFile: "Preview Markdown File…"
+        case .previewMarkdownFile: "Open Markdown Pane…"
         case .autofillPassword: "Autofill Password"
         case .passwordManager: "Password Manager"
         case .newProject: "New Project"

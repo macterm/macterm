@@ -72,7 +72,9 @@ opt_in_rules:
 line_length:
   warning: 140
   error: 200
-  ignores_urls: true
+  # Off: macOS reads text such as `binding.id` as a URL, and Linux does not.
+  # With it on, a local lint and the Lint check (Linux) could disagree.
+  ignores_urls: false
   ignores_function_declarations: false
   ignores_comments: true
 

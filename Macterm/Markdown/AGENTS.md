@@ -1,4 +1,4 @@
-# Markdown view
+# Markdown Pane
 
 This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has the build, the architecture and the conventions. The design is 019 of the pm folder.
 
@@ -7,7 +7,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 ## The pane
 
 - **The surface owns the view** (`PaneSurface.ensureMarkdownView`), as it owns a terminal view, so a tab switch keeps the place. Each window that draws the pane has its own view, with its own scroll, find and Back. `MarkdownHostView` only holds it.
-- **One function opens a file** (`AppState.openMarkdown`): the pane of the tab that shows the file gets the focus, else a split beside the focused pane, else a new tab. Preview Markdown File… (`AppCommand.previewMarkdownFile`, ⌘⇧M) calls it. A file that Finder opens with Macterm and a Files pick call it while Preview Markdown files is on (`AppState.openPreviewedMarkdown`, `Preferences.previewMarkdownFiles`, on by default). With the setting off, Return in Files opens the editor. Option-Return always opens the default app.
+- **One function opens a file** (`AppState.openMarkdown`): the pane of the tab that shows the file gets the focus, else a split beside the focused pane, else a new tab. Open Markdown Pane… (`AppCommand.previewMarkdownFile`, ⌘⇧M) calls it. A file that Finder opens with Macterm and a Files pick call it while **Open Markdown files in a Markdown pane** is on (`AppState.openPreviewedMarkdown`, `Preferences.previewMarkdownFiles`, on by default). With the setting off, Return in Files opens the editor. Option-Return always opens the default app.
 - **A link, Back and Forward write the file to the model** (`ModelWriter.paneSet` with `markdown`), so the CLI and the other windows see it. A change from the model opens the file in the view (`MarkdownView.open`), and the pane writes nothing back.
 - The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
 - `macterm:whats-new` is the What's New file of the app (`WhatsNew.fileURL`, `Macterm/App/AGENTS.md`).
