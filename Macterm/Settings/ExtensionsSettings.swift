@@ -275,7 +275,7 @@ private struct ExtensionGalleryCard: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .help("See its files and README on GitHub")
+                    .appKitHelp("See its files and README on GitHub")
                 }
                 button
             }
@@ -294,7 +294,7 @@ private struct ExtensionGalleryCard: View {
                 if let problem = installed.problem {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)
-                        .help(problem)
+                        .appKitHelp(verbatim: problem)
                 }
                 // A glyph only, as the book button: the card is too narrow
                 // for a third titled button next to its name.
@@ -305,7 +305,7 @@ private struct ExtensionGalleryCard: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .disabled(available.entry.failure != nil || isInstalling)
-                    .help(available.entry.failure
+                    .appKitHelp(verbatim: available.entry.failure
                         .map { String(localized: "This version of Macterm cannot read the update: \($0.localizedDescription)") }
                         ?? String(localized: "Update to the version in the Macterm repository"))
                 }
@@ -314,7 +314,7 @@ private struct ExtensionGalleryCard: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .help("Uninstall it")
+                .appKitHelp("Uninstall it")
             }
         case let .available(entry):
             Button { install(entry) } label: {
@@ -327,7 +327,7 @@ private struct ExtensionGalleryCard: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
             .disabled(entry.failure != nil || isInstalling)
-            .help(entry.failure
+            .appKitHelp(verbatim: entry.failure
                 .map { String(localized: "This version of Macterm cannot read it: \($0.localizedDescription)") } ??
                 String(localized: "Install it"))
         }
@@ -430,7 +430,7 @@ private struct ScreenshotPager: View {
                             }
                             .buttonStyle(.plain)
                             .zoomInPointer()
-                            .help("Show the screenshots at full size")
+                            .appKitHelp("Show the screenshots at full size")
                         } else {
                             ScreenshotImage(screenshot: screenshot, loader: loader, maxPixelSize: maxPixelSize)
                         }
@@ -558,7 +558,7 @@ private struct ScreenshotImage: View {
                 Image(systemName: "photo")
                     .font(.title2)
                     .foregroundStyle(.tertiary)
-                    .help(failure)
+                    .appKitHelp(verbatim: failure)
             } else {
                 ProgressView().controlSize(.small)
             }

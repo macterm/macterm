@@ -2,23 +2,24 @@ import SwiftUI
 
 /// The look of a card in Edit Cards (design 018 §3): the accent outline
 /// of an edited desktop widget, and a remove button (−) at the top-left
-/// corner, as in the system's widget editing. Macterm's own cards draw no
-/// box (UI review 0935), so edit mode also tints their bounds.
+/// corner, as in the system's widget editing. The project card and
+/// Shortcuts draw no box (UI review 0935), so edit mode also tints their
+/// bounds.
 ///
 /// Every card has its outline, its tint and its remove button at the same
 /// place: the edges of the card in the grid (Ethan, UI review 1201). The
-/// line itself is outside those edges, because the text of Macterm's own
-/// cards starts at them (UI review 1189).
+/// line itself is outside those edges, because the text of the project card
+/// and Shortcuts starts at them (UI review 1189).
 struct CardEditChrome: ViewModifier {
     let isEditing: Bool
-    let isBuiltIn: Bool
+    let hasNoBox: Bool
     let title: String
     let remove: () -> Void
 
     func body(content: Content) -> some View {
         content
             .background {
-                if isEditing, isBuiltIn {
+                if isEditing, hasNoBox {
                     RoundedRectangle(cornerRadius: CardEditMetrics.cornerRadius)
                         .fill(Color.accentColor.opacity(0.08))
                 }
@@ -40,7 +41,7 @@ struct CardEditChrome: ViewModifier {
                         CardScreenGlyph(systemName: "minus")
                     }
                     .cardScreenButtonStyle(shape: .circle)
-                    .help(String(localized: "Remove Card"))
+                    .appKitHelp(verbatim: String(localized: "Remove Card"))
                     .accessibilityLabel(Text(
                         "Remove \(title)",
                         comment: "Accessibility label of the remove button of a card; the argument is the card's name"
@@ -99,7 +100,7 @@ struct CardScreenBar: View {
                 Button(action: add) {
                     CardScreenGlyph(systemName: "plus")
                 }
-                .help(String(localized: "Add Card"))
+                .appKitHelp(verbatim: String(localized: "Add Card"))
                 .accessibilityLabel(Text("Add Card"))
                 Button("Done", action: done)
                     .keyboardShortcut(escapeEnds ? .cancelAction : nil)
@@ -143,6 +144,7 @@ enum CardNames {
         switch id {
         case CardOffer.project.id: String(localized: "Project")
         case CardOffer.shortcuts.id: String(localized: "Shortcuts", comment: "Name of the shortcuts card of the project screen")
+        case CardOffer.git.id: String(localized: "Git")
         default: extensionCard?.name ?? id
         }
     }

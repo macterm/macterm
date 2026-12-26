@@ -1264,8 +1264,8 @@ final class AppState {
     @ObservationIgnored
     var textFilePlacement: () -> TextFilePlacement = { Preferences.shared.textFilePlacement }
 
-    /// Settings → General → Opening Text Files → Preview Markdown files, read
-    /// when Finder or Files opens a file. Injectable for the same reason.
+    /// Settings → General → Opening Text Files → Open Markdown files in a Markdown pane,
+    /// read when Finder or Files opens a file. Injectable for the same reason.
     @ObservationIgnored
     var previewsMarkdownFiles: () -> Bool = { Preferences.shared.previewMarkdownFiles }
 
@@ -1503,7 +1503,7 @@ final class AppState {
         // A minimized window's pane area does not count
         // (`PaneAreas.counts`), so the tabs that no window shows follow.
         let onVisibility: @Sendable (Notification) -> Void = { [weak self] note in
-            nonisolated(unsafe) let window = note.object as? NSWindow
+            let window = note.object as? NSWindow
             MainActor.assumeIsolated { self?.terminalWindowVisibilityChanged(window) }
         }
         let tokens: [(NotificationCenter, NSObjectProtocol)] = [

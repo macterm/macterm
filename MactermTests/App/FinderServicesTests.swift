@@ -151,7 +151,7 @@ struct FinderServicesTests {
         #expect((entry["NSSendTypes"] as? [String])?.contains("NSFilenamesPboardType") == true)
     }
 
-    // MARK: - Preview Markdown files (issue 1039)
+    // MARK: - Open Markdown files in a Markdown pane (issue 1039)
 
     @Test
     func a_markdown_file_from_a_cold_launch_keeps_the_preview_setting() throws {

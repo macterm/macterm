@@ -981,7 +981,7 @@ private struct PaletteScopePill: View {
         .truncationMode(.middle)
         .frame(height: Self.height)
         .modifier(PillBackground())
-        .help(isCurrent ? "" : pill.title)
+        .appKitHelp(verbatim: isCurrent ? "" : pill.title)
     }
 
     private func label(icon: PaletteIcon) -> some View {
@@ -1211,7 +1211,7 @@ struct CommandPaletteRow: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 12))
                     .foregroundStyle(.red)
-                    .help(warning)
+                    .appKitHelp(verbatim: warning)
             }
             // A way into a screen, not a thing to do.
             if item.opensScope != nil {

@@ -115,17 +115,17 @@ struct SystemSamplerTests {
     @Test
     func a_closed_gate_waits_with_no_timer_and_an_open_gate_reads_again() async throws {
         let sampler = makeSampler()
-        var open = true
-        let id = sampler.acquire { open }
+        let open = LockedBox(true)
+        let id = sampler.acquire { open.value }
         try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
-        open = false
+        open.mutate { $0 = false }
         clock.advance(by: .seconds(2))
         try await waitFor { sampler.isWaiting }
         #expect(clock.sleeping == 0)
         #expect(sampler.reads == 1)
 
         clock.advance(by: .seconds(20))
-        open = true
+        open.mutate { $0 = true }
         sampler.gateMayHaveOpened()
         try await waitFor { sampler.reads == 2 && clock.sleeping == 1 }
         // A read after a pause starts a new difference.
@@ -136,15 +136,15 @@ struct SystemSamplerTests {
     @Test
     func a_pause_leaves_a_gap_in_the_history() async throws {
         let sampler = makeSampler()
-        var open = true
-        let id = sampler.acquire { open }
+        let open = LockedBox(true)
+        let id = sampler.acquire { open.value }
         try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
         try await step(sampler)
-        open = false
+        open.mutate { $0 = false }
         clock.advance(by: .seconds(2))
         try await waitFor { sampler.isWaiting }
         clock.advance(by: .seconds(10))
-        open = true
+        open.mutate { $0 = true }
         sampler.gateMayHaveOpened()
         try await waitFor { sampler.reads == 3 && clock.sleeping == 1 }
         try await step(sampler)
@@ -205,8 +205,8 @@ struct SystemSamplerTests {
             }
         }
         let sampler = SystemSampler(reader: Difference(), cadence: .seconds(2), clock: clock, observesSystem: false)
-        var open = true
-        let id = sampler.acquire { open }
+        let open = LockedBox(true)
+        let id = sampler.acquire { open.value }
         try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
         for _ in 0 ..< 2 {
             let reads = sampler.reads
@@ -214,11 +214,11 @@ struct SystemSamplerTests {
             try await waitFor { sampler.reads == reads + 1 && clock.sleeping == 1 }
         }
         #expect(sampler.history.samples.count == 2)
-        open = false
+        open.mutate { $0 = false }
         clock.advance(by: .seconds(2))
         try await waitFor { sampler.isWaiting }
         clock.advance(by: .seconds(600))
-        open = true
+        open.mutate { $0 = true }
         sampler.gateMayHaveOpened()
         try await waitFor { sampler.reads == 4 && clock.sleeping == 1 }
         #expect(sampler.history.samples.isEmpty)
@@ -228,10 +228,10 @@ struct SystemSamplerTests {
     @Test
     func an_occlusion_change_wakes_a_waiting_sampler() async throws {
         let sampler = SystemSampler(reader: reader, cadence: .seconds(2), clock: clock, observesSystem: true)
-        var open = false
-        let id = sampler.acquire { open }
+        let open = LockedBox(false)
+        let id = sampler.acquire { open.value }
         try await waitFor { sampler.isWaiting }
-        open = true
+        open.mutate { $0 = true }
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         try await waitFor { sampler.reads == 1 }
         sampler.release(id)

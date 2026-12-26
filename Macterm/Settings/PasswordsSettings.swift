@@ -87,7 +87,7 @@ struct PasswordsSettings: View {
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
-                    .help("Add a password")
+                    .appKitHelp("Add a password")
                 }
             }
         }
@@ -227,6 +227,6 @@ private struct HostPill: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 1)
         .background(.quaternary, in: Capsule())
-        .help(host)
+        .appKitHelp(verbatim: host)
     }
 }

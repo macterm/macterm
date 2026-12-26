@@ -518,6 +518,23 @@
         }
       }
     },
+    "%lld changed" : {
+      "comment" : "Git card: the count of changed files (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld개 변경됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个已更改"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -1922,6 +1939,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "底部"
+          }
+        }
+      }
+    },
+    "Branch %@, %lld ahead, %lld behind, changed files: %lld" : {
+      "comment" : "Git card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Branch %1$@, %2$lld ahead, %3$lld behind, changed files: %4$lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜치 %1$@, %2$lld개 앞섬, %3$lld개 뒤처짐, 변경된 파일: %4$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分支 %1$@，领先 %2$lld，落后 %3$lld，已更改的文件：%4$lld"
+          }
+        }
+      }
+    },
+    "Branch %@, no upstream branch, changed files: %lld" : {
+      "comment" : "Git card: the accessibility label of a branch with no upstream branch",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜치 %1$@, 업스트림 브랜치 없음, 변경된 파일: %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分支 %1$@，无上游分支，已更改的文件：%2$lld"
           }
         }
       }
@@ -3458,6 +3515,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "桌面小组件"
+          }
+        }
+      }
+    },
+    "Detached at %@" : {
+      "comment" : "Git card: a detached HEAD at a commit",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 분리됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分离于 %@"
           }
         }
       }
@@ -7066,6 +7140,23 @@
         }
       }
     },
+    "No Git repository" : {
+      "comment" : "Git card: the folder is not in a Git repository (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Git 저장소 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无 Git 仓库"
+          }
+        }
+      }
+    },
     "No additional config files." : {
       "localizations" : {
         "ko" : {
@@ -7082,6 +7173,23 @@
         }
       }
     },
+    "No branch" : {
+      "comment" : "Git card: a repository with no branch",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜치 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无分支"
+          }
+        }
+      }
+    },
     "No branches yet." : {
       "localizations" : {
         "ko" : {
@@ -7094,6 +7202,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有分支。"
+          }
+        }
+      }
+    },
+    "No changes" : {
+      "comment" : "Git card: a clean working tree (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无更改"
+          }
+        }
+      }
+    },
+    "No connection to a Macterm server on %@." : {
+      "comment" : "Git card: Macterm cannot read Git on the host of a remote project",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 Macterm 서버에 연결되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未连接到 %@ 上的 Macterm 服务器。"
           }
         }
       }
@@ -7158,6 +7300,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有扩展。"
+          }
+        }
+      }
+    },
+    "No folder" : {
+      "comment" : "Git card: a project with no folder, such as Scratch Tabs (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폴더 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无文件夹"
           }
         }
       }
@@ -7386,6 +7545,23 @@
         }
       }
     },
+    "No server" : {
+      "comment" : "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无服务器"
+          }
+        }
+      }
+    },
     "No terminal pane to type into" : {
       "localizations" : {
         "ko" : {
@@ -7398,6 +7574,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可输入的终端窗格"
+          }
+        }
+      }
+    },
+    "No upstream" : {
+      "comment" : "Git card: the branch has no upstream branch (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업스트림 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无上游"
           }
         }
       }
@@ -7932,6 +8125,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要打开终端输出中的链接吗？"
+          }
+        }
+      }
+    },
+    "Open Markdown Pane…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 페인 열기…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Markdown 窗格…"
+          }
+        }
+      }
+    },
+    "Open Markdown files in a Markdown pane" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 파일을 Markdown 페인에서 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Markdown 窗格中打开 Markdown 文件"
           }
         }
       }
@@ -8697,38 +8922,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
-          }
-        }
-      }
-    },
-    "Preview Markdown File…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 파일 미리 보기…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown 文件…"
-          }
-        }
-      }
-    },
-    "Preview Markdown files" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 파일 미리 보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown 文件"
           }
         }
       }
@@ -11239,18 +11432,18 @@
         }
       }
     },
-    "Shows a Markdown file that you open with Macterm or from the Files screen in a preview pane, not in the editor." : {
+    "Shows a Markdown file that you open with Macterm or from the Files screen in a Markdown pane, not in the editor." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm으로 열거나 파일 화면에서 연 Markdown 파일을 편집기 대신 미리 보기 페인에 표시합니다."
+            "value" : "Macterm으로 열거나 파일 화면에서 연 Markdown 파일을 편집기 대신 Markdown 페인에 표시합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在预览窗格（而不是编辑器）中显示用 Macterm 或从“文件”屏幕打开的 Markdown 文件。"
+            "value" : "在 Markdown 窗格（而不是编辑器）中显示用 Macterm 或从“文件”屏幕打开的 Markdown 文件。"
           }
         }
       }
@@ -13117,6 +13310,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此项目没有文件夹，因此没有布局文件。"
+          }
+        }
+      }
+    },
+    "This project has no folder." : {
+      "comment" : "Git card: a project with no folder, such as Scratch Tabs",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로젝트에는 폴더가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项目没有文件夹。"
           }
         }
       }
