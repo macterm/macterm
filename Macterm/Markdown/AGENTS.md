@@ -25,6 +25,8 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **The look is native, not GitHub's** (Ethan): system text styles, system colors and SF Symbols. Colors, fonts and `style` in a file have no effect.
 - **The view is on TextKit 1 on purpose** (`MarkdownTextView.make`). TextKit 2 draws no `NSTextTable` and no `NSTextBlock`. Use nothing that asks for `textLayoutManager`.
 - **Only the text on screen has a layout** (`allowsNonContiguousLayout`). Code that needs the place of a character asks `MarkdownTextView.top(ofCharacterAt:)`, which makes the layout above it first. `scroll(toCharacter:offset:)` makes the layout below it too, because the view is only as high as its laid-out text.
+- **A size change keeps a file at its top** (`MarkdownTextView.setFrameSize`). AppKit moves the text when it changes the size of the view, and a new pane changes its size on each frame while it slides in.
+- **A new text puts the insertion point at the first character on screen** (`MarkdownView.build`). `setAttributedString` leaves it at the end, and AppKit scrolls to it on its own (an arrow key).
 - `MarkdownOutline` finds the headings and the sections before the text exists, because the text of a closed section is not built. Its anchors are those of GitHub.
 - A closed or open `<details>` section replaces only its own text (`MarkdownBuilder.setOpen`, found by the attribute `markdownSections`).
 - Find does not reach the text of a closed section, for the same reason.

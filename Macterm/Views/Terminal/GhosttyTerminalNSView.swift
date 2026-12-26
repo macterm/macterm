@@ -1580,6 +1580,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         syncSurfaceFocus(true)
         onFocus?()
         let pt = mousePoint(from: event)
+        // libghostty looks for a link when the pointer changes its cell or
+        // when the pane with the keys gets a modifier key. This pane did not
+        // have the keys, so a Command that went down over it is news, and the
+        // release would open no link. A pointer that leaves and comes back
+        // makes libghostty look again.
+        if event.modifierFlags.contains(.command) { ghostty_surface_mouse_pos(surface, -1, -1, mods(event)) }
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
         _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, mods(event))
     }
@@ -2435,16 +2441,17 @@ extension GhosttyTerminalNSView {
     /// session), as the Settings previews have (`PreviewSurfaceView`), so a
     /// unit test reads a live surface. The test feeds the text
     /// (`ghostty_surface_feed`), and the writes of the surface go nowhere.
-    /// The userdata is nil, so `GhosttyCallbacks` ignores the surface.
+    /// The userdata is nil, so `GhosttyCallbacks` ignores the surface, unless
+    /// the test asks for the callbacks (a click on a link).
     /// `destroySurface` frees it. False with no app, no window or no size.
-    func makeManualSurfaceForTesting() -> Bool {
+    func makeManualSurfaceForTesting(callbacks: Bool = false) -> Bool {
         guard surface == nil, let window, let app = GhosttyApp.shared.app else { return false }
         let backing = convertToBacking(bounds).size
         guard backing.width > 0, backing.height > 0 else { return false }
         var config = ghostty_surface_config_new()
         config.platform_tag = GHOSTTY_PLATFORM_MACOS
         config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(self).toOpaque()))
-        config.userdata = nil
+        config.userdata = callbacks ? Unmanaged.passUnretained(self).toOpaque() : nil
         config.scale_factor = Double(window.backingScaleFactor)
         config.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
         config.initial_width_px = UInt32(backing.width)

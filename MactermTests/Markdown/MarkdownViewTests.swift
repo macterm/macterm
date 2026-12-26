@@ -80,6 +80,85 @@ struct MarkdownViewTests {
         #expect(window.firstResponder === view.textView)
     }
 
+    /// Headings, a list and a table, then more lines than a pane shows.
+    private static let garden = """
+    # Garden Notes
+
+    Plan for the **spring** beds.
+
+    ## Seeds
+
+    - Carrots
+    - Beans
+    - Peas
+
+    ## Schedule
+
+    | Week | Work |
+    | --- | --- |
+    | 1 | Dig |
+    | 2 | Sow |
+
+
+    """ + (1 ... 60).map { "Line \($0) of the notes." }.joined(separator: "\n\n")
+
+    /// A new pane slides in: its width goes from 0 to the full one, a frame
+    /// at a time, and the read of the file ends in one of the frames.
+    @Test(arguments: [0, 1, 4, 8, 14, 20])
+    func aFileOpensAtItsTopWhileItsPaneSlidesIn(_ loadedAt: Int) async throws {
+        defer { close() }
+        let content = try #require(window.contentView)
+        let url = try write(Self.garden)
+        for width in [478, 1700] as [CGFloat] {
+            let view = MarkdownView(url: url)
+            let host = MarkdownHostView(frame: NSRect(x: 0, y: 0, width: 0, height: 700))
+            host.adopt(view)
+            content.addSubview(host)
+            view.focus()
+            for step in 0 ... 20 {
+                if step == loadedAt { await view.waitForLoad() }
+                host.setFrameSize(NSSize(width: width * (1 - pow(1 - CGFloat(step) / 20, 3)), height: 700))
+                window.displayIfNeeded()
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            let textView = view.textView
+            #expect(textView.visibleRect.minY == 0, "width \(width)")
+            // AppKit scrolls to the insertion point on its own, for example
+            // for an arrow key.
+            #expect(textView.selectedRange() == NSRange(location: 0, length: 0), "width \(width)")
+            host.removeFromSuperview()
+        }
+    }
+
+    /// AppKit moves the text when it changes the size of the view.
+    @Test(arguments: [0, 1, 2, 3])
+    func aSizeChangeKeepsTheTopOfTheFile(_ way: Int) async throws {
+        defer { close() }
+        let content = try #require(window.contentView)
+        let line = "with some words in it so that a narrow view wraps it on many lines."
+        let long = (1 ... 60).map { "Paragraph \($0) \(line)" }.joined(separator: "\n\n")
+        let mixed = (1 ... 20).map { "## Part \($0)\n\nParagraph \($0) \(line) \(line)\n\n- One \(line)\n- Two" }.joined(separator: "\n\n")
+        for (name, text) in [("long", long), ("mixed", mixed), ("garden", Self.garden)] {
+            let view = try MarkdownView(url: write(text, "\(name).md"))
+            await view.waitForLoad()
+            let host = MarkdownHostView()
+            host.adopt(view)
+            content.addSubview(host)
+            let sizes: [NSSize] = switch way {
+            case 0: [NSSize(width: 480, height: 700)]
+            case 1: [NSSize(width: 240, height: 100), NSSize(width: 480, height: 700)]
+            case 2: [NSSize(width: 60, height: 700), NSSize(width: 480, height: 700)]
+            default: (1 ... 20).map { NSSize(width: 1700 * (1 - pow(1 - CGFloat($0) / 20, 3)), height: 700) }
+            }
+            for size in sizes {
+                host.setFrameSize(size)
+                window.displayIfNeeded()
+            }
+            #expect(view.textView.visibleRect.minY == 0, "\(name)")
+            host.removeFromSuperview()
+        }
+    }
+
     @Test
     func theViewGoesAwayWithItsHost() async throws {
         defer { close() }
