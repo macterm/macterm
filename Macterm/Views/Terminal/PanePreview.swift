@@ -28,12 +28,14 @@ private let logger = Logger(subsystem: appBundleID, category: "PanePreview")
 /// for tabs never seen; both existed only because off-screen panes could not
 /// be sampled, and went when they could.)
 ///
-/// The image is composited over the pane's effective background because
-/// `background-default-transparent` means unpainted cells arrive at alpha 0 —
-/// sampled raw, a thumbnail would be glyphs floating on glass.
+/// Under `background-default-transparent`, unpainted cells arrive at alpha 0.
+/// The live previews keep the frame so, and the view that shows one draws
+/// `background` under it: opaque in the tab switcher, at the window opacity
+/// in the sidebar's hover card (`PanePreviewCapture.translucentImage`).
 struct PanePreview {
-    /// Downsampled copy of the pane's last rendered frame, already composited
-    /// over `background`. nil when nothing has rendered yet.
+    /// Downsampled copy of the pane's last rendered frame, over `background`
+    /// only when the capture filled it (`fillsBackground`). nil when nothing
+    /// has rendered yet.
     let image: NSImage?
     /// The pane's effective background — the card's fill either way, so an
     /// image-less card still reads as that pane's terminal.
@@ -52,6 +54,11 @@ struct PanePreview {
     /// in points — what a ghost must draw it at, since the pane may have been
     /// mid-resize and smaller than the tile the model gives it.
     let pixelsPerPoint: CGFloat
+    /// Whether `background` is the opaque fill that the window draws under
+    /// the pane (an adaptive background, `AdaptiveTerminalChrome.paneFill`).
+    /// The window draws the theme's background at the window opacity, but
+    /// such a fill at full strength, so the hover card does too.
+    var paneFill = false
 
     init(
         image: NSImage?,
@@ -93,7 +100,7 @@ enum PanePreviewCapture {
     ///
     /// `longEdge` bounds the stored image; nil keeps the frame's own pixel
     /// size. `fillsBackground` paints the pane's background under the frame
-    /// (a card needs an opaque thumbnail); false keeps the frame as the
+    /// (Capture Pane needs an opaque image); false keeps the frame as the
     /// renderer wrote it — unpainted cells transparent, painted ones at the
     /// user's `background-opacity` — so drawn over the window's own tint it
     /// looks exactly like the live pane did. The closing-pane ghost in
@@ -119,9 +126,11 @@ enum PanePreviewCapture {
         longEdge: CGFloat? = thumbnailLongEdge,
         fillsBackground: Bool = true
     ) -> PanePreview {
-        surface.content.preview(
+        var preview = surface.content.preview(
             reusing: previous, background: background(of: surface), longEdge: longEdge, fillsBackground: fillsBackground
         )
+        preview.paneFill = surface.adaptiveBackgroundColor != nil
+        return preview
     }
 
     /// The last frame of a terminal view. When the frame on the layer is the
@@ -165,6 +174,69 @@ enum PanePreviewCapture {
     @MainActor
     static func background(of surface: PaneSurface) -> NSColor {
         surface.adaptiveBackgroundColor.flatMap { NSColor(cgColor: $0) } ?? MactermTheme.nsBg
+    }
+
+    /// The picture of `preview` for the sidebar's hover card: `preview.image`,
+    /// taken with no fill, over the pane's background at the window
+    /// `opacity`, as the window shows the pane over what is behind it.
+    ///
+    /// A cell that a program painted already has the window opacity
+    /// (`background-opacity-cells`, on in Macterm's defaults), and it must not
+    /// get the opacity again (issue 1136). So only a pixel whose alpha is
+    /// below the opacity (an unpainted cell, or the edge of a glyph on one)
+    /// gets the background. A pixel at the opacity or above stays as it is: a
+    /// painted cell, an opaque cell, the body of a glyph. In the window, the
+    /// tint is also under a painted cell, unless adaptive background cut it
+    /// (`AdaptiveTerminalChrome.paintRegion`), so there such a cell is a
+    /// little stronger than in the card.
+    ///
+    /// Nil at full opacity, for an opaque pane fill (`PanePreview.paneFill`)
+    /// and with no image: the card then draws the background and the image
+    /// as the tab switcher does.
+    static func translucentImage(of preview: PanePreview, opacity: CGFloat) -> NSImage? {
+        guard opacity < 0.999, !preview.paneFill, let image = preview.image,
+              let frame = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else { return nil }
+        let (width, height) = (frame.width, frame.height)
+        let space = frame.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)
+        guard let space, width > 0, height > 0, let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGImageByteOrderInfo.order32Little.rawValue
+        ),
+            let data = ctx.data
+        else { return nil }
+        ctx.draw(frame, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let level = Double(max(0, min(1, opacity)))
+        let color = NSColorSpace(cgColorSpace: space).flatMap { preview.background.usingColorSpace($0) } ?? preview.background
+        // The background at the opacity, premultiplied, in 0...255.
+        let strength = level * Double(color.alphaComponent) * 255
+        let fill = (
+            blue: Int((Double(color.blueComponent) * strength).rounded()),
+            green: Int((Double(color.greenComponent) * strength).rounded()),
+            red: Int((Double(color.redComponent) * strength).rounded()),
+            alpha: Int(strength.rounded())
+        )
+        // A painted cell has the opacity exactly; one step under it allows
+        // for rounding.
+        let painted = Int((level * 255).rounded()) - 1
+        let pixels = data.bindMemory(to: UInt8.self, capacity: width * height * 4)
+        for offset in stride(from: 0, to: width * height * 4, by: 4) {
+            let alpha = Int(pixels[offset + 3])
+            guard alpha < painted else { continue }
+            let rest = 255 - alpha
+            pixels[offset] = UInt8(min(255, Int(pixels[offset]) + (fill.blue * rest + 127) / 255))
+            pixels[offset + 1] = UInt8(min(255, Int(pixels[offset + 1]) + (fill.green * rest + 127) / 255))
+            pixels[offset + 2] = UInt8(min(255, Int(pixels[offset + 2]) + (fill.red * rest + 127) / 255))
+            pixels[offset + 3] = UInt8(min(255, alpha + (fill.alpha * rest + 127) / 255))
+        }
+        guard let out = ctx.makeImage() else { return nil }
+        return NSImage(cgImage: out, size: image.size)
     }
 
     /// Width over height of the region `tab`'s panes occupy on screen, or nil
