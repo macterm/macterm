@@ -3,13 +3,20 @@ import AppKit
 import SwiftUI
 import Testing
 
+/// A window that can say that it is the key window. The gestures that select
+/// text do nothing in another window, and the app of the tests is not active.
+private final class KeyWindow: NSWindow {
+    var saysKey = false
+    override var isKeyWindow: Bool { saysKey || super.isKeyWindow }
+}
+
 /// The view in a window that the test does not show, next to another view
 /// that can take the keys.
 @MainActor
 struct MarkdownViewTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    private let window: NSWindow = {
-        let window = NSWindow(
+    private let window: KeyWindow = {
+        let window = KeyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
             styleMask: [.titled],
             backing: .buffered,
@@ -73,45 +80,19 @@ struct MarkdownViewTests {
     }
 
     /// A press selects the text under the pointer at each width (issue 1272).
-    /// The events go through the queue of the app, because a gesture recognizer
-    /// gets only those.
     @Test(arguments: [700, 1200, 1500, 1700, 1904])
     func aPressSelectsTheTextUnderThePointer(width: CGFloat) async throws {
-        window.styleMask = .borderless
-        window.setFrame(NSRect(x: -10000, y: -10000, width: width, height: 800), display: false)
-        window.alphaValue = 0
+        window.setContentSize(NSSize(width: width, height: 800))
         let view = try await view("Programs that run in your local panes continue after the update of the app.")
         defer { close() }
-        window.orderFrontRegardless()
-        window.displayIfNeeded()
+        showOffScreen()
         let text = view.textView
-        let manager = try #require(text.layoutManager)
-        let container = try #require(text.textContainer)
         #expect(text.frame.width == width)
-        func drag(at character: Int) throws -> Int {
+        for word in ["Programs", "run", "panes", "update"] {
+            let rect = try rect(of: word, in: text)
             text.setSelectedRange(NSRange(location: 0, length: 0))
-            let rect = manager.boundingRect(forGlyphRange: NSRange(location: character, length: 1), in: container)
-                .offsetBy(dx: text.textContainerOrigin.x, dy: text.textContainerOrigin.y)
-            let start = text.convert(NSPoint(x: rect.minX + 1, y: rect.midY), to: nil)
-            for (type, distance) in [
-                (NSEvent.EventType.leftMouseDown, 0), (.leftMouseDragged, 20), (.leftMouseDragged, 40), (.leftMouseUp, 40),
-            ] as [(NSEvent.EventType, CGFloat)] {
-                try NSApp.postEvent(#require(NSEvent.mouseEvent(
-                    with: type, location: NSPoint(x: start.x + distance, y: start.y), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-                )), atStart: false)
-            }
-            let end = Date(timeIntervalSinceNow: 0.6)
-            while let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
-                NSApp.sendEvent(event)
-            }
-            return text.selectedRange().length == 0 ? -1 : text.selectedRange().location
-        }
-        // The first press in a window that nobody used can be lost.
-        _ = try drag(at: 30)
-        for character in [3, 20, 60] {
-            #expect(try drag(at: character) == character)
+            try drag(text, from: NSPoint(x: rect.minX + 1, y: rect.midY), to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == word)
         }
     }
 
@@ -725,21 +706,28 @@ struct MarkdownViewTests {
 
     // MARK: Selection of headings (issue 1250)
 
-    /// Presses at a place of the text, drags to another, and lets go, through
-    /// the window.
+    /// Presses at a place of the text, drags to another, and lets go. The
+    /// events go through the queue of the app, as those of a mouse: a gesture
+    /// recognizer gets only these.
     private func drag(_ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1) throws {
         let window = try #require(text.window)
-        func event(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws -> NSEvent {
-            try #require(NSEvent.mouseEvent(
+        func post(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws {
+            try NSApp.postEvent(#require(NSEvent.mouseEvent(
                 with: type, location: text.convert(point, to: nil), modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
-            ))
+            )), atStart: false)
         }
         for click in 1 ... clicks {
-            if let to { try window.postEvent(event(.leftMouseDragged, to, click), atStart: false) }
-            try window.postEvent(event(.leftMouseUp, to ?? from, click), atStart: false)
-            try window.sendEvent(event(.leftMouseDown, from, click))
+            try post(.leftMouseDown, from, click)
+            if let to {
+                try post(.leftMouseDragged, NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2), click)
+                try post(.leftMouseDragged, to, click)
+            }
+            try post(.leftMouseUp, to ?? from, click)
+        }
+        while let event = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
+            NSApp.sendEvent(event)
         }
     }
 
@@ -814,7 +802,9 @@ struct MarkdownViewTests {
         window.styleMask = .borderless
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         window.alphaValue = 0
+        window.saysKey = true
         window.orderFrontRegardless()
+        window.displayIfNeeded()
     }
 
     /// The same through the split tree and the pane.
@@ -832,10 +822,11 @@ struct MarkdownViewTests {
         ))
         let document = try #require(state.model.tab(tab.id)?.splitRoot.allPanes().first)
         let windowID = UUID()
-        let window = NSWindow(
+        let window = KeyWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: width, height: 800),
             styleMask: .borderless, backing: .buffered, defer: false
         )
+        window.saysKey = true
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.contentView = NSHostingView(rootView: SplitTreeView(
@@ -960,6 +951,18 @@ struct MarkdownViewTests {
         #expect(cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
         #expect(cursor(at: center(link)) == .pointingHand)
         #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
+        // A drag that goes into the margin keeps the I-beam until its end.
+        #expect(cursor(at: center(first)) == .iBeam)
+        place = NSPoint(x: 5, y: first.midY)
+        text.setSelectedRanges([NSValue(range: NSRange(location: 0, length: 4))], affinity: .downstream, stillSelecting: true)
+        try text.mouseEntered(with: #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: text.convert(place, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: self.window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        )))
+        #expect(NSCursor.current == .iBeam)
+        text.setSelectedRanges([NSValue(range: NSRange(location: 0, length: 4))], affinity: .downstream, stillSelecting: false)
+        await wait { NSCursor.current == .arrow }
+        #expect(NSCursor.current == .arrow)
         // A scroll puts text under the pointer.
         let paragraph = try rect(of: "Paragraph 40.", in: text)
         let window = text.convert(NSPoint(x: paragraph.midX, y: 5), to: nil)
