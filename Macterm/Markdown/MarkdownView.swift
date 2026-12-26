@@ -62,6 +62,13 @@ final class MarkdownView: NSView {
     /// The find bar over the text opened, closed or changed its height. The
     /// height is 0 with no find bar on screen.
     var onFindBarHeight: (CGFloat) -> Void = { _ in }
+    /// How far below the top of the text, or below the find bar, the scroll
+    /// bar starts (`PaneSurface.scrollerTopInset`).
+    var scrollerTopInset: CGFloat {
+        get { scrollView.scrollerInsets.top }
+        set { scrollView.scrollerInsets.top = newValue }
+    }
+
     /// The menu of a right click in the text. Nil keeps the text view's own.
     var contextMenu: ((MarkdownView) -> NSMenu?)?
 
@@ -514,6 +521,9 @@ final class MarkdownView: NSView {
         case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
         case let .anchor(name): scroll(toAnchor: name)
         }
+        // A new text leaves the insertion point at its end, and AppKit
+        // scrolls to that point on its own.
+        textView.setSelectedRange(NSRange(location: textView.firstVisible.index, length: 0))
         findHeadings()
     }
 
@@ -601,9 +611,11 @@ final class MarkdownView: NSView {
         textScrolled()
     }
 
-    /// Marks the heading of the section on screen.
+    /// Marks the heading of the section on screen, and sets the cursor for
+    /// the text that is now under the pointer.
     @objc
     private func textScrolled() {
+        textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
         // inset (the find bar).

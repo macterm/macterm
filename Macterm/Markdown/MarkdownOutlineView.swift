@@ -2,12 +2,13 @@ import AppKit
 
 /// The outline at the top left of a document (issue 1101), as in Notion: one
 /// short line for each heading, longer for a higher level. The line of the
-/// section on screen is darker. The pointer on the lines opens a panel with
-/// the names, and a click on a name scrolls to its heading. A document with
+/// section on screen is darker. A pointer that rests on the lines opens a panel
+/// with the names, and a click on a name scrolls to its heading. A document with
 /// fewer than `minimumHeadings` headings shows no outline.
 ///
 /// The view is only as large as its lines or its panel. The hover comes from
-/// an `NSTrackingArea`, never `.onHover`.
+/// an `NSTrackingArea`, never `.onHover`. The panel slides and fades, but the
+/// view gets its new size at once, so the animation never changes the hover.
 @MainActor
 final class MarkdownOutlineView: NSView {
     static let minimumHeadings = 2
@@ -47,6 +48,8 @@ final class MarkdownOutlineView: NSView {
     /// Where the pointer is, in the window. A test sets it.
     var pointerLocation: (NSWindow) -> NSPoint = { $0.mouseLocationOutsideOfEventStream }
 
+    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     /// The gap between the lines, at most and at least. Below the least gap,
     /// the lines around the current one show.
     static let lineStep: ClosedRange<CGFloat> = 3 ... 8
@@ -55,15 +58,24 @@ final class MarkdownOutlineView: NSView {
     private static let panelInset: CGFloat = 6
     private static let indent: CGFloat = 12
     private static let panelWidth: ClosedRange<CGFloat> = 160 ... 280
+    /// How far to the left the panel starts and ends.
+    private static let slide: CGFloat = 8
     private static let font = NSFont.preferredFont(forTextStyle: .callout)
 
+    /// How long the pointer rests on the lines before the panel opens.
+    static let restTime: Duration = .milliseconds(250)
+    private var opening: Task<Void, Never>?
+
     private let lines = Lines()
-    private let panel: NSView
+    let panel: NSView
     private let list = FlippedView()
     private let scroller = ListScrollView()
     private var rows: [NSButton] = []
     private var tracking: NSTrackingArea?
     private var highestLevel = 1
+    /// The number of the last change of `isOpen`. The end of an older
+    /// animation does nothing.
+    private var change = 0
 
     override init(frame: NSRect) {
         if #available(macOS 26.0, *), WindowAppearance.glassSupported {
@@ -92,7 +104,10 @@ final class MarkdownOutlineView: NSView {
         scroller.documentView = list
         scroller.autoresizingMask = [.width, .height]
         scroller.onScrollWheel = { [weak self] event in self?.onScrollWheel(event) }
+        panel.wantsLayer = true
+        lines.wantsLayer = true
         panel.isHidden = true
+        panel.alphaValue = 0
         addSubview(lines)
         addSubview(panel)
         isHidden = true
@@ -135,15 +150,14 @@ final class MarkdownOutlineView: NSView {
     private func place() {
         isHidden = headings.count < Self.minimumHeadings || area.width < Self.lineColumnWidth || area.height < Self.lineStep.upperBound * 2
         if isHidden, isOpen { setOpen(false) }
-        let size = if isOpen {
-            NSSize(width: min(panelWidth, area.width), height: min(listHeight, area.height))
-        } else {
-            NSSize(width: Self.lineColumnWidth, height: min(CGFloat(headings.count) * step, area.height))
-        }
+        let panelSize = NSSize(width: min(panelWidth, area.width), height: min(listHeight, area.height))
+        let linesSize = NSSize(width: Self.lineColumnWidth, height: min(CGFloat(headings.count) * step, area.height))
+        let size = isOpen ? panelSize : linesSize
         let top = superview?.isFlipped == true ? area.minY : area.maxY - size.height
         frame = NSRect(origin: NSPoint(x: area.minX, y: top), size: size)
-        lines.frame = NSRect(x: 0, y: 0, width: Self.lineColumnWidth, height: size.height)
-        panel.frame = bounds
+        lines.frame = NSRect(origin: .zero, size: linesSize)
+        // The panel keeps its size while it closes.
+        panel.frame = NSRect(origin: .zero, size: panelSize)
         // The glass view holds its content in a view of its own, which
         // gets the new size only at its layout.
         panel.layoutSubtreeIfNeeded()
@@ -247,15 +261,31 @@ final class MarkdownOutlineView: NSView {
         super.updateTrackingAreas()
     }
 
+    /// The panel opens when the pointer rests on the lines. A pointer that
+    /// only crosses them, on its way to the text, must not open it: the panel
+    /// covers the start of the headings there and takes the press (issue
+    /// 1263). A panel that still closes opens again at once.
     override func mouseEntered(with _: NSEvent) {
-        setOpen(true)
+        guard !isOpen else { return }
+        guard panel.isHidden else { return setOpen(true) }
+        opening?.cancel()
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: Self.restTime)
+            guard !Task.isCancelled, let self, self.hasPointer else { return }
+            self.setOpen(true)
+        }
+    }
+
+    private var hasPointer: Bool {
+        guard let window else { return false }
+        return bounds.contains(convert(pointerLocation(window), from: nil))
     }
 
     /// The real place of the pointer decides: AppKit can report an exit late.
     override func mouseExited(with _: NSEvent) {
-        guard let window else { return setOpen(false) }
-        let point = convert(pointerLocation(window), from: nil)
-        if !bounds.contains(point) { setOpen(false) }
+        guard !hasPointer else { return }
+        opening?.cancel()
+        setOpen(false)
     }
 
     override func cursorUpdate(with _: NSEvent) {
@@ -269,12 +299,49 @@ final class MarkdownOutlineView: NSView {
     func setOpen(_ open: Bool) {
         guard open != isOpen, !open || !isHidden else { return }
         isOpen = open
-        lines.isHidden = open
-        panel.isHidden = !open
+        change += 1
+        let change = change
+        panel.isHidden = false
         place()
         if open, let current, current < rows.count {
             list.scrollToVisible(rows[current].frame.insetBy(dx: 0, dy: -Self.rowHeight))
         }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.change == change else { return }
+                self.panel.isHidden = !self.isOpen
+            }
+        }
+        let away = -Self.slide
+        animate(panel, "transform.translation.x", from: open ? away : 0, to: open ? 0 : away)
+        animate(panel, "opacity", from: open ? 0 : 1, to: open ? 1 : 0)
+        animate(lines, "opacity", from: open ? 1 : 0, to: open ? 0 : 1)
+        panel.alphaValue = open ? 1 : 0
+        lines.alphaValue = open ? 0 : 1
+        CATransaction.commit()
+    }
+
+    /// Moves a value of a layer with the timing of the pills. An animation
+    /// that still runs turns around at the place where it is.
+    private func animate(_ view: NSView, _ key: String, from: CGFloat, to: CGFloat) {
+        guard !reduceMotion(), window != nil, let layer = view.layer else {
+            view.layer?.removeAnimation(forKey: key)
+            return
+        }
+        let animation = CABasicAnimation(keyPath: key)
+        let isRunning = layer.animation(forKey: key) != nil
+        animation.fromValue = isRunning ? layer.presentation()?.value(forKeyPath: key) ?? from : from
+        animation.toValue = to
+        animation.duration = PaletteMotion.duration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(animation, forKey: key)
+    }
+
+    /// The panel that closes takes no click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return isOpen || hit == nil ? hit : self
     }
 
     // MARK: Accessibility

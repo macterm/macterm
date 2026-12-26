@@ -448,8 +448,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Drives the pane's Read-Only pill.
     var onReadOnlyChange: ((Bool) -> Void)?
     /// A clicked link (`GHOSTTY_ACTION_OPEN_URL` from the link regex), given
-    /// first refusal: true means it was handled — a local file opened in its
-    /// default app or the user's editor (`AppState.openClickedLink`) — and
+    /// first refusal: true means it was handled — a local file opened in a
+    /// Markdown pane, its default app or the user's editor (`AppState.openClickedLink`) — and
     /// false sends it to the system opener as before.
     var onOpenLink: ((String) -> Bool)?
     /// The pointer cursor libghostty wants over the grid
@@ -1580,6 +1580,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         syncSurfaceFocus(true)
         onFocus?()
         let pt = mousePoint(from: event)
+        // libghostty looks for a link when the pointer changes its cell or
+        // when the pane with the keys gets a modifier key. A pane without the
+        // keys learns of Command only here, and the release would open no
+        // link. So on each Command-press the pointer leaves and comes back,
+        // which makes libghostty look again.
+        if event.modifierFlags.contains(.command) { ghostty_surface_mouse_pos(surface, -1, -1, mods(event)) }
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
         _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, mods(event))
     }
@@ -2435,16 +2441,17 @@ extension GhosttyTerminalNSView {
     /// session), as the Settings previews have (`PreviewSurfaceView`), so a
     /// unit test reads a live surface. The test feeds the text
     /// (`ghostty_surface_feed`), and the writes of the surface go nowhere.
-    /// The userdata is nil, so `GhosttyCallbacks` ignores the surface.
+    /// The userdata is nil, so `GhosttyCallbacks` ignores the surface, unless
+    /// the test asks for the callbacks (a click on a link).
     /// `destroySurface` frees it. False with no app, no window or no size.
-    func makeManualSurfaceForTesting() -> Bool {
+    func makeManualSurfaceForTesting(callbacks: Bool = false) -> Bool {
         guard surface == nil, let window, let app = GhosttyApp.shared.app else { return false }
         let backing = convertToBacking(bounds).size
         guard backing.width > 0, backing.height > 0 else { return false }
         var config = ghostty_surface_config_new()
         config.platform_tag = GHOSTTY_PLATFORM_MACOS
         config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(self).toOpaque()))
-        config.userdata = nil
+        config.userdata = callbacks ? Unmanaged.passUnretained(self).toOpaque() : nil
         config.scale_factor = Double(window.backingScaleFactor)
         config.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
         config.initial_width_px = UInt32(backing.width)

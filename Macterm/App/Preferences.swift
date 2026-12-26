@@ -528,8 +528,9 @@ final class Preferences {
     }
 
     /// Whether a Markdown file that Finder or `open -a` opens with Macterm,
-    /// or that the Files palette opens, shows in a Markdown pane, not in the
-    /// editor (Settings → General → Opening Text Files,
+    /// that the Files palette opens, or whose path the user ⌘-clicks in a
+    /// local pane shows in a Markdown pane, not in the editor or the default
+    /// app (Settings → General → Opening Text Files,
     /// `AppState.openPreviewedMarkdown`). On by default (Ethan, issue 1079).
     var previewMarkdownFiles: Bool {
         didSet { Keys.previewMarkdownFiles.write(previewMarkdownFiles, to: defaults) }

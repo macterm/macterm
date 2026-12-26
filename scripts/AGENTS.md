@@ -31,7 +31,7 @@ Conventions:
 
 ## Release build and older macOS (`scripts/older-macos-smoke.sh`)
 
-`Test / Release Build` builds the universal Release app and its DMG with `.github/actions/build-release`. This is the same recipe that `release.yml` and `release-tip.yml` use. The test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder key, and is never published. A release never reuses it. A release always builds again from its tagged commit, with the certificate and the key.
+`Test / Release Build` builds the universal Release app and its DMG with `.github/actions/build-release`. This is the same recipe that `release.yml` and `tip-build.yml` use. The test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder key, and is never published. A release never reuses it. A release always builds again from its tagged commit, with the certificate and the key.
 
 `Test / Smoke` starts the Release build on `macos-26` and `macos-15`, isolated, and requires these things:
 
