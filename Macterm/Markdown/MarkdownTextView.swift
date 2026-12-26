@@ -107,6 +107,10 @@ final class MarkdownTextView: NSTextView {
     /// times. In a pane wider than two columns, a press then selects text to
     /// the right of the pointer (issue 1272).
     ///
+    /// The header of NSTextView does not say that NSTextView is that delegate.
+    /// `textSelectionManager` says so at run time. If a later macOS changes
+    /// this, `aPressSelectsTheTextUnderThePointer` fails.
+    ///
     /// Do not override `mouseDown` in this class: AppKit then uses its older
     /// mouse tracking, which scrolls slower at the edge (issue 1275).
     @available(macOS 27.0, *)
