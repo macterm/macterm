@@ -1,5 +1,6 @@
 import AppKit
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// The view in a window that the test does not show, next to another view
@@ -679,6 +680,138 @@ struct MarkdownViewTests {
         #expect(try await !hasColor("```\nlet let let\n```"))
     }
 
+    // MARK: Selection of headings (issue 1250)
+
+    /// Presses at a place of the text, drags to another, and lets go, through
+    /// the window.
+    private func drag(_ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1) throws {
+        let window = try #require(text.window)
+        func event(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: text.convert(point, to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
+            ))
+        }
+        for click in 1 ... clicks {
+            if let to { try window.postEvent(event(.leftMouseDragged, to, click), atStart: false) }
+            try window.postEvent(event(.leftMouseUp, to ?? from, click), atStart: false)
+            try window.sendEvent(event(.leftMouseDown, from, click))
+        }
+    }
+
+    private func selected(_ text: MarkdownTextView) -> String {
+        (text.string as NSString).substring(with: text.selectedRange())
+    }
+
+    private func checkHeadings(in text: MarkdownTextView) throws {
+        for word in ["Alpha one", "Bravo two", "Charlie three", "Delta four", "Echo five", "Foxtrot six", "Golf seven", "Hotel eight"] {
+            let rect = try rect(of: word, in: text)
+            let start = NSPoint(x: rect.minX + 1, y: rect.midY)
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: start, to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == word, "a drag on \(word)")
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 8, y: rect.midY), clicks: 2)
+            #expect(selected(text) == word.split(separator: " ").first.map(String.init), "a double-click on \(word)")
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 8, y: rect.midY), clicks: 3)
+            #expect(selected(text).contains(word), "a triple-click on \(word)")
+        }
+        let from = try rect(of: "Before.", in: text)
+        let to = try rect(of: "After.", in: text)
+        try drag(text, from: NSPoint(x: from.minX + 1, y: from.midY), to: NSPoint(x: to.maxX - 1, y: to.midY))
+        #expect(selected(text) == "Before.\nHotel eight\nAfter.")
+        let pasteboard = NSPasteboard.withUniqueName()
+        #expect(text.writeSelection(to: pasteboard, type: .string))
+        #expect(pasteboard.string(forType: .string) == "Before.\nHotel eight\nAfter.")
+    }
+
+    private static let allHeadings = """
+    # Alpha one
+
+    ## Bravo two
+
+    ### Charlie three
+
+    #### Delta four
+
+    ##### Echo five
+
+    ###### Foxtrot six
+
+    <details open><summary>More</summary>
+
+    ## Golf seven
+
+    </details>
+
+    Before.
+
+    ## Hotel eight
+
+    After.
+    """
+
+    @Test
+    func headingsCanBeSelected() async throws {
+        let view = try await view(Self.allHeadings)
+        defer { close() }
+        showOffScreen()
+        try checkHeadings(in: view.textView)
+    }
+
+    /// A press and a cursor need a window that shows. This one is off the
+    /// screen and transparent.
+    private func showOffScreen() {
+        window.styleMask = .borderless
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+    }
+
+    /// The same through the split tree and the pane.
+    @Test(arguments: [500, 1200], [false, true])
+    func headingsCanBeSelectedInAPane(width: Int, isSplit: Bool) async throws {
+        let file = try write(Self.allHeadings)
+        defer { close() }
+        let state = TestModel.appState()
+        let path = folder.path(percentEncoded: false)
+        let project = TestModel.project(state, name: "p", path: path)
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        #expect(state.writer.paneReplace(
+            terminal.id, with: Pane(projectPath: path, projectID: project.id, markdown: file.path(percentEncoded: false))
+        ))
+        let document = try #require(state.model.tab(tab.id)?.splitRoot.allPanes().first)
+        let windowID = UUID()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: width, height: 800),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: SplitTreeView(
+            node: .pane(document),
+            focusedPaneID: document.id,
+            isActiveProject: true,
+            projectID: project.id,
+            isSplit: isSplit,
+            onFocusPane: { _ in },
+            onSplit: { _, _, _ in },
+            onClosePane: { _ in },
+            onAdaptiveBackgroundChange: { _, _ in }
+        ).environment(state).environment(\.paneHost, .window(windowID)))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.contentView = nil }
+        let surface = try #require(SurfaceRegistry.shared.existingSurface(for: document, in: .window(windowID)))
+        await wait { surface.markdownView?.window === window && surface.markdownView?.textView.string.isEmpty == false }
+        let text = try #require(surface.markdownView?.textView)
+        window.contentView?.layoutSubtreeIfNeeded()
+        try checkHeadings(in: text)
+    }
+
     // MARK: Pointer (issue 1250)
 
     /// The place of the glyphs of a text in the view.
@@ -728,26 +861,26 @@ struct MarkdownViewTests {
         let text = view.textView
         for word in ["Title", "First", "Second title", "An item", "Cell", "two", "code line", "A link", "Last line."] {
             let rect = try rect(of: word, in: text)
-            #expect(text.isText(at: center(rect)), "on \(word)")
+            #expect(text.cursor(at: center(rect)) == (word == "A link" ? .pointingHand : .iBeam), "on \(word)")
         }
         for word in ["Title", "First line.", "An item", "two", "code line", "A link", "Last line."] {
             let rect = try rect(of: word, in: text)
-            #expect(!text.isText(at: NSPoint(x: rect.maxX + 20, y: rect.midY)), "after \(word)")
+            #expect(text.cursor(at: NSPoint(x: rect.maxX + 20, y: rect.midY)) == .arrow, "after \(word)")
         }
         let first = try rect(of: "First line.", in: text)
-        #expect(!text.isText(at: NSPoint(x: 5, y: first.midY)))
-        #expect(!text.isText(at: NSPoint(x: first.midX, y: 5)))
+        #expect(text.cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: first.midX, y: 5)) == .arrow)
         // The space of the paragraphs above and under it.
         let second = try rect(of: "Second title", in: text)
         let item = try rect(of: "An item", in: text)
-        #expect(!text.isText(at: NSPoint(x: second.minX + 5, y: second.maxY + 2)))
-        #expect(!text.isText(at: NSPoint(x: second.minX + 5, y: (first.midY + second.midY) / 2)))
-        #expect(!text.isText(at: NSPoint(x: item.minX - 4, y: item.midY)))
+        #expect(text.cursor(at: NSPoint(x: second.minX + 5, y: second.maxY + 2)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: second.minX + 5, y: (first.midY + second.midY) / 2)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: item.minX - 4, y: item.midY)) == .arrow)
         // The line between the blocks, and the place of the image.
-        #expect(!text.isText(at: NSPoint(x: item.minX, y: rect(of: "\u{A0}\n", in: text).midY)))
-        #expect(try !text.isText(at: center(rect(of: "\u{FFFC}", in: text))))
+        #expect(try text.cursor(at: NSPoint(x: item.minX, y: rect(of: "\u{A0}\n", in: text).midY)) == .arrow)
+        #expect(try text.cursor(at: center(rect(of: "\u{FFFC}", in: text))) == .arrow)
         let last = try rect(of: "Last line.", in: text)
-        #expect(!text.isText(at: NSPoint(x: last.midX, y: last.maxY + 10)))
+        #expect(text.cursor(at: NSPoint(x: last.midX, y: last.maxY + 10)) == .arrow)
     }
 
     @Test
@@ -757,6 +890,7 @@ struct MarkdownViewTests {
             NSCursor.arrow.set()
             close()
         }
+        showOffScreen()
         let text = view.textView
         var place = NSPoint.zero
         text.pointerLocation = { _ in text.convert(place, to: nil) }

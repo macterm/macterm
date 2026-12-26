@@ -212,6 +212,7 @@ struct PanePillTests {
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         // The margin of the text goes away from the pill.
+        text.setFrameSize(NSSize(width: text.frame.width, height: 1000))
         text.scroll(NSPoint(x: 0, y: 100))
 
         let arrow = try #require(Self.arrowViews(in: host).first)
@@ -259,6 +260,7 @@ struct PanePillTests {
         // A corner of the bounds is out of the capsule: no arrow, the text's cursor.
         let corner = NSPoint(x: pill.minX + 1, y: pill.maxY - 1)
         #expect(!rects.contains { $0.contains(corner) })
+        #expect(text.cursor(at: text.convert(corner, from: nil)) == .iBeam, "at \(corner), visible \(text.visibleRect)")
         try text.cursorUpdate(with: event(.cursorUpdate, at: corner))
         #expect(NSCursor.current != NSCursor.arrow)
         NSCursor.arrow.set()

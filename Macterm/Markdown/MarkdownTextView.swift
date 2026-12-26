@@ -69,20 +69,29 @@ final class MarkdownTextView: NSTextView {
         window.isKeyWindow && NSEvent.pressedMouseButtons == 0 ? window.mouseLocationOutsideOfEventStream : nil
     }
 
-    /// NSTextView sets its cursor (the I-beam, the hand on a link) on these
-    /// events in its whole tracking area. The text sets it only where it owns
-    /// the pointer, so the arrow of a pill over the text stays. Over empty
-    /// space, the cursor is the arrow (issue 1250).
+    /// NSTextView sets its cursor on these events in its whole tracking area.
+    /// The text sets it only where it owns the pointer, so the arrow of a
+    /// pill over the text stays. Over empty space, the cursor is the arrow
+    /// (issue 1250).
     override func mouseEntered(with event: NSEvent) {
-        if takesPointer(at: event.locationInWindow) { super.mouseEntered(with: event) }
+        setCursor(for: event) { super.mouseEntered(with: event) }
     }
 
     override func mouseMoved(with event: NSEvent) {
-        if takesPointer(at: event.locationInWindow) { super.mouseMoved(with: event) }
+        setCursor(for: event) { super.mouseMoved(with: event) }
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        if takesPointer(at: event.locationInWindow) { super.cursorUpdate(with: event) }
+        setCursor(for: event) { super.cursorUpdate(with: event) }
+    }
+
+    /// NSTextView does not set its cursor on each move, so this sets it too.
+    /// Over empty space NSTextView gets no event, or its I-beam would flash.
+    private func setCursor(for event: NSEvent, _ textView: () -> Void) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        let cursor = cursor(at: convert(event.locationInWindow, from: nil))
+        if cursor != .arrow { textView() }
+        cursor.set()
     }
 
     /// AppKit follows a selection drag in this call and keeps the I-beam. The
@@ -90,17 +99,6 @@ final class MarkdownTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
         updatePointer()
-    }
-
-    /// Whether NSTextView sets the cursor at this place of the window. Over
-    /// empty space, this sets the arrow.
-    private func takesPointer(at windowPoint: NSPoint) -> Bool {
-        guard ownsPointer(at: windowPoint) else { return false }
-        guard isText(at: convert(windowPoint, from: nil)) else {
-            NSCursor.arrow.set()
-            return false
-        }
-        return true
     }
 
     /// Sets the cursor for a pointer that did not move: the text moved under
@@ -115,34 +113,35 @@ final class MarkdownTextView: NSTextView {
         mouseMoved(with: event)
     }
 
-    /// Whether a point of the view is on a character that a user can select,
-    /// or on a link. An image, the indent of a list and the line of a rule
-    /// are empty space.
-    func isText(at point: NSPoint) -> Bool {
-        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return false }
+    /// The cursor of a point of the view: the hand on a link, the I-beam on a
+    /// character that a user can select, else the arrow. An image, the indent
+    /// of a list and the line of a rule are empty space.
+    func cursor(at point: NSPoint) -> NSCursor {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return .arrow }
         let origin = textContainerOrigin
         let place = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
         // The nearest glyph, which can be far from the point.
         let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
-        guard glyph < layoutManager.numberOfGlyphs else { return false }
+        guard glyph < layoutManager.numberOfGlyphs else { return .arrow }
         // The used part of the line has no space between paragraphs.
         let rect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
             .intersection(layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil))
-        guard rect.contains(place) else { return false }
+        guard rect.contains(place) else { return .arrow }
         let index = layoutManager.characterIndexForGlyph(at: glyph)
         let attributes = textStorage.attributes(at: index, effectiveRange: nil)
-        if attributes[.link] != nil { return true }
-        if attributes[.attachment] != nil { return false }
+        if attributes[.link] != nil { return .pointingHand }
+        if attributes[.attachment] != nil { return .arrow }
         let string = textStorage.string as NSString
-        switch string.character(at: index) {
+        let isEmpty = switch string.character(at: index) {
         // The builder puts an en space between a symbol and its text.
         case 0x0A,
              0x2002,
-             0x2028: return false
-        case 0x09: return (attributes[.paragraphStyle] as? NSParagraphStyle)?.textLists.isEmpty ?? true
-        case 0xA0: return string.substring(with: string.paragraphRange(for: NSRange(location: index, length: 0))) != "\u{A0}\n"
-        default: return true
+             0x2028: true
+        case 0x09: (attributes[.paragraphStyle] as? NSParagraphStyle)?.textLists.isEmpty == false
+        case 0xA0: string.substring(with: string.paragraphRange(for: NSRange(location: index, length: 0))) == "\u{A0}\n"
+        default: false
         }
+        return isEmpty ? .arrow : .iBeam
     }
 
     override func setFrameSize(_ size: NSSize) {
