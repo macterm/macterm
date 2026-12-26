@@ -301,6 +301,24 @@ struct AppStateTextFilesTests {
         #expect(tab.focusedPane?.markdownFile == root + "/README.md")
     }
 
+    @Test
+    func a_click_on_a_markdown_path_in_a_desktop_widget_adds_no_pane() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        state.opensTextFileHere = { _ in false }
+        var opened: [URL] = []
+        state.openWithDefaultApp = { opened.append($0) }
+        let (root, project, _, _) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let widget = state.createDesktopWidget()
+        let tab = try #require(state.liveTabs[widget.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+
+        #expect(state.openClickedLink(root + "/README.md", in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 1)
+        #expect(opened.map(\.path) == [root + "/README.md"])
+    }
+
     // MARK: - Files from Finder
 
     @Test

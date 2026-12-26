@@ -12,7 +12,7 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
-/// until Finder's Get Info → Open with → Change All names it. A clicked file
+/// until Finder's Get Info → Open with → Change All names it. Any other clicked file
 /// therefore goes to its default app, whatever that is; only when that app is
 /// Macterm does the click skip the round trip through Launch Services, which
 /// is what keeps the line number — no other app can be told one.
@@ -175,7 +175,7 @@ extension AppState {
     }
 
     /// Open in Editor of a pane that shows a Markdown file (design/019 §2):
-    /// the terminal editor, where a ⌘-click on the path would put it.
+    /// the terminal editor, where a ⌘-click on another text file puts it.
     /// A file on a host opens in the editor of the host.
     func openInEditor(_ path: String, from pane: Pane, projects: [Project]) {
         if pane.isRemote {

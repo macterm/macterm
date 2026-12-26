@@ -448,8 +448,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Drives the pane's Read-Only pill.
     var onReadOnlyChange: ((Bool) -> Void)?
     /// A clicked link (`GHOSTTY_ACTION_OPEN_URL` from the link regex), given
-    /// first refusal: true means it was handled — a local file opened in its
-    /// default app or the user's editor (`AppState.openClickedLink`) — and
+    /// first refusal: true means it was handled — a local file opened in a
+    /// Markdown pane, its default app or the user's editor (`AppState.openClickedLink`) — and
     /// false sends it to the system opener as before.
     var onOpenLink: ((String) -> Bool)?
     /// The pointer cursor libghostty wants over the grid
