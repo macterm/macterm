@@ -8,7 +8,7 @@ private let logger = Logger(subsystem: appBundleID, category: "Markdown")
 /// shows a file calls `openMarkdown`, so the actions cannot put the pane in
 /// different places.
 extension AppState {
-    /// The file types that the Markdown view shows. Nothing else.
+    /// The file types that a Markdown pane shows. Nothing else.
     nonisolated static let markdownExtensions: Set<String> = ["md", "markdown"]
 
     nonisolated static func isMarkdown(_ url: URL) -> Bool {
@@ -51,7 +51,12 @@ extension AppState {
                 logger.info("open: \(path, privacy: .public) shows in pane \(open.id, privacy: .public)")
                 if focus {
                     focusPane(open.id, projectID: projectID)
-                    restoreFocusToActivePane()
+                    let quick = QuickTerminalService.shared
+                    if quick.splitState.splitRoot?.findPane(id: open.id) != nil {
+                        quick.refocusPane(open.id)
+                    } else {
+                        restoreFocusToActivePane()
+                    }
                 }
                 return open.id
             }
@@ -85,7 +90,7 @@ extension AppState {
         return pane.id
     }
 
-    /// Preview Markdown File…: the system's open panel, in the folder of the
+    /// Open Markdown Pane…: the system's open panel, in the folder of the
     /// focused pane, then `openMarkdown` in the active project. With no
     /// project, or a remote one (the file is on this Mac), the file opens in
     /// a scratch tab.

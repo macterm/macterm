@@ -1,4 +1,4 @@
-The Markdown viewer of Macterm uses the work of three projects.
+The Markdown pane of Macterm uses the work of three projects.
 
 == swift-cmark (https://github.com/swiftlang/swift-cmark) ==
 

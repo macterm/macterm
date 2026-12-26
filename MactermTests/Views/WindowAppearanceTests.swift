@@ -22,4 +22,27 @@ struct WindowAppearanceTests {
         #expect(WindowAppearance.titleAppearanceName(background: dark, titlebarBackgroundShown: true) == nil)
         #expect(WindowAppearance.titleAppearanceName(background: light, titlebarBackgroundShown: true) == nil)
     }
+
+    /// The quick terminal's panel has the look of the main windows, not of
+    /// macOS (UI review 1254). With another look, the text colors of a
+    /// Markdown pane do not go with the theme, and the pane fills itself white.
+    @Test(arguments: [WindowTheme.Override.light, .dark])
+    func theQuickTerminalPanelHasTheLookOfTheWindows(_ look: WindowTheme.Override) {
+        let app = GhosttyApp.shared
+        let saved = app.windowThemeOverride
+        let colors = app.resolvedColors
+        app.setWindowThemeOverride(look)
+        defer {
+            app.setWindowThemeOverride(saved)
+            app.resolvedColors = colors
+        }
+        let panel = QuickTerminalPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true
+        )
+        panel.isReleasedWhenClosed = false
+        defer { panel.close() }
+        WindowAppearance.syncPanel(panel)
+        #expect(panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (look == .dark ? .darkAqua : .aqua))
+    }
 }

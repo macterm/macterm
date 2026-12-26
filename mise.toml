@@ -112,6 +112,9 @@ run = """
 
 [tasks.format]
 description = "Format Swift code (use --check to verify only)"
+# The task is bash (`source`, `[[ ]]`). mise runs a task with `sh` by default,
+# which is dash on Ubuntu, where the Format and Lint jobs of CI run.
+shell = "bash -c -o errexit"
 usage = '''
 flag "-v --verbose" help="Stream raw output instead of the spinner"
 flag "--check" help="Verify formatting without modifying files (CI mode)"
@@ -138,6 +141,8 @@ run = """
 
 [tasks.lint]
 description = "Run swiftlint"
+# Bash, as for format.
+shell = "bash -c -o errexit"
 usage = 'flag "-v --verbose" help="Stream raw output instead of the spinner"'
 # Mirrors .swiftlint.yml's `included:` list, plus both configs (the nested
 # MactermTests one relaxes rules for test code). Lint writes nothing, so `auto`

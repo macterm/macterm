@@ -243,7 +243,7 @@ jobs:
           key: ${{ steps.derived.outputs.cache-primary-key }}
 
   # The release build itself, from the recipe that release.yml and
-  # release-tip.yml use (.github/actions/build-release): a universal Release
+  # tip-build.yml use (.github/actions/build-release): a universal Release
   # archive and a DMG from scripts/build.sh. With no secrets, so it is ad-hoc
   # signed, has the Sparkle placeholder key and is never published. A release
   # always builds again from its own commit; this only proves that it can.

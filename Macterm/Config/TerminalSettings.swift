@@ -40,7 +40,10 @@ struct TerminalSettings: Equatable {
     )
 
     static let fontSizeRange: ClosedRange<Double> = 4 ... 128
-    static let paddingRange: ClosedRange<Int> = 0 ... 200
+    /// The padding of a pane, in points: the two sliders of Settings →
+    /// Appearance → Terminal. A stored or copied value above 40 is 40
+    /// (`Preferences.Keys.terminalPaddingX`, `copied`).
+    static let paddingRange: ClosedRange<Int> = 0 ... 40
 
     /// The value of the `theme` key: a pair that libghostty resolves with
     /// the scheme of each surface.
@@ -136,6 +139,7 @@ struct TerminalSettings: Equatable {
     ///   it (`TerminalFontCatalog`): libghostty finds it by its name.
     /// - A padding with two values (`window-padding-x = 2,8`) has no single
     ///   setting, so it is not copied unless both values are the same.
+    /// - A padding above 40 is copied as 40.
     static func copied(theme: ThemeResolver.Sides?, userConfigText: String?) -> TerminalSettings {
         var settings = TerminalSettings.defaults
         if let theme {
@@ -189,9 +193,8 @@ struct TerminalSettings: Equatable {
     private static func padding(_ value: String?) -> Int? {
         guard let value else { return nil }
         let parts = value.split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
-        guard let first = parts.first, let number = first, parts.allSatisfy({ $0 == number }),
-              paddingRange.contains(number)
+        guard let first = parts.first, let number = first, parts.allSatisfy({ $0 == number }), number >= paddingRange.lowerBound
         else { return nil }
-        return number
+        return min(number, paddingRange.upperBound)
     }
 }

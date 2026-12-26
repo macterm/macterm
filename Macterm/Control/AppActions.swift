@@ -188,7 +188,7 @@ final class AppActions {
         let view = SurfaceRegistry.shared.view(of: pane)
         let size = view?.surfaceSize
         return MactermProtocol.SurfaceState(
-            readOnly: SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly,
+            readOnly: SurfaceRegistry.shared.preferredSurface(of: pane).terminal?.isReadOnly ?? false,
             cellWidthPx: size.map { UInt32($0.cell_width_px) },
             cellHeightPx: size.map { UInt32($0.cell_height_px) },
             widthPx: size.map { UInt32($0.width_px) },

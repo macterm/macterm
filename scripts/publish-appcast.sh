@@ -94,9 +94,9 @@ REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
 SITE_URL="https://macterm.thdxg.dev"
 NOTES_REL_PATH="notes/${TAG}.html"
 # The repository and branch that hold appcast.xml and notes/. The Caddyfile of
-# macterm/website proxies them by name and release-tip.yml reads them by name,
-# so all three must agree. UpdaterChannelTests and check-feed.mjs of
-# macterm/website pin them together.
+# macterm/website proxies them by name and appcast_has_version in _lib.sh reads
+# them by name, so all three must agree. UpdaterChannelTests and check-feed.mjs
+# of macterm/website pin them together.
 FEED_REPOSITORY="macterm/appcast"
 FEED_BRANCH="main"
 # The `.html` is load-bearing: the Caddyfile of macterm/website exempts /notes/* from the
@@ -245,8 +245,9 @@ fi
 # its enclosures live at immutable per-commit R2 paths that are never deleted.
 # On GitHub release assets there is no such immutable URL, so we keep one.)
 if [[ "$ROLLING" == "true" ]]; then
-  # Refuse to move the channel BACKWARDS. Runs are single-flight
-  # (release-tip.yml's concurrency group), so this should be unreachable — but
+  # Refuse to move the channel BACKWARDS. Publishes are single-flight (the
+  # concurrency group of release-tip.yml's publish job) and each one checks the
+  # `tip` tag first, so this should be unreachable — but
   # if two runs ever did land out of order, silently republishing an older build
   # would offer every follower a downgrade they can't undo. Exit 0, not 1: it is
   # a superseded run, not a broken one.

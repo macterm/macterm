@@ -22,6 +22,8 @@ inputs:
       Xcode version to select, spelled as it appears in
       /Applications/Xcode_<version>.app on the runner image.
     required: false
+    # The Lint job of checks.yml runs in a swift image. Its Swift minor
+    # version must be the Swift minor version of this Xcode.
     default: "27.1"
 
 outputs:

@@ -1015,9 +1015,10 @@ final class AppState {
     @ObservationIgnored
     var pinnedDeclarationPersistWork: DispatchWorkItem?
 
-    /// Starts a background pane's shell off-screen (the incubator). A seam so
-    /// unit tests of the eager pinned-tab launch never create real ghostty
-    /// surfaces (and thus never spawn shells) inside the test host.
+    /// Gives a background pane its view off-screen (the incubator): a shell
+    /// starts, or a document reads its file. A seam so unit tests of the
+    /// eager pinned-tab launch never create real ghostty surfaces (and thus
+    /// never spawn shells) inside the test host.
     ///
     /// The pane's view starts at the size that its tab has in the pane area
     /// of a window (`backgroundPaneSize`), not at the incubator's own size.
@@ -1263,8 +1264,8 @@ final class AppState {
     @ObservationIgnored
     var textFilePlacement: () -> TextFilePlacement = { Preferences.shared.textFilePlacement }
 
-    /// Settings → General → Opening Text Files → Preview Markdown files, read
-    /// when Finder or Files opens a file. Injectable for the same reason.
+    /// Settings → General → Opening Text Files → Open Markdown files in a Markdown pane,
+    /// read when Finder, Files or a ⌘-click opens a file. Injectable for the same reason.
     @ObservationIgnored
     var previewsMarkdownFiles: () -> Bool = { Preferences.shared.previewMarkdownFiles }
 
@@ -1305,6 +1306,10 @@ final class AppState {
     /// case a click keeps its line. Injectable for the same reason.
     @ObservationIgnored
     var opensTextFileHere: (URL) -> Bool = { TextFileOpening.isDefaultApp(for: $0) }
+    /// Opens a clicked file with its default app. Injectable for the same
+    /// reason.
+    @ObservationIgnored
+    var openWithDefaultApp: (URL) -> Void = { NSWorkspace.shared.open($0) }
     @ObservationIgnored
     var dockBadgeWriter: (String?) -> Void = { BellBadge.apply($0) }
     /// The label last handed to `dockBadgeWriter`, so a sync that changes
@@ -1909,11 +1914,11 @@ final class AppState {
     /// Every incubated pane gets the rendered pane's exit classifier, whether
     /// warmed at project selection, pinned restore, or CLI creation. Read its
     /// project at exit time: a tab may have moved since it was warmed.
-    /// A pane with no session has no shell to start.
+    /// A pane that shows a document gets its view, so the previews have its
+    /// picture, and has no shell to start.
     private func warmPane(_ pane: Pane) {
-        guard pane.sessionName != nil else { return }
         incubatePane(pane)
-        SurfaceRegistry.shared.surfaces(of: pane)[0].nsView?.onProcessExit = { [weak self, weak pane] in
+        SurfaceRegistry.shared.surfaces(of: pane)[0].terminal?.nsView?.onProcessExit = { [weak self, weak pane] in
             guard let self, let pane else { return }
             self.handleProcessExit(pane.id, projectID: pane.projectID)
         }
@@ -2312,7 +2317,7 @@ final class AppState {
     /// Sends the leadership claim on the surface's channel, reporting whether
     /// it could. A seam so tests observe claims without a live surface.
     @ObservationIgnored
-    var sendClaim: (PaneSurface) -> Bool = { $0.nsView?.sendLeadershipClaim() ?? false }
+    var sendClaim: (PaneSurface) -> Bool = { $0.terminal?.nsView?.sendLeadershipClaim() ?? false }
 
     /// The host of a window id, for the callers that pass nil for the
     /// surface that no window draws.

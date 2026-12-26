@@ -192,10 +192,11 @@ struct PanePillTests {
     func the_text_sets_no_cursor_in_the_arrow_rects_of_a_pill() throws {
         let text = MarkdownTextView.make()
         text.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
-        text.string = String(repeating: "Some text under the pill. ", count: 200)
+        // One word, so that each line is full to its end.
+        text.string = String(repeating: "x", count: 5000)
         let view = TextUnderPill(text: text)
             .overlay(alignment: .topTrailing) {
-                ModePill(title: "Edit", systemImage: "pencil", help: "") {}.padding(8)
+                ModePill(title: "Edit", systemImage: "pencil", help: "") {}.padding(.top, 8).padding(.trailing, 80)
             }
             .frame(width: 400, height: 300)
         let host = NSHostingView(rootView: view)
@@ -210,6 +211,9 @@ struct PanePillTests {
         window.orderFrontRegardless()
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
+        // The margin of the text goes away from the pill.
+        text.setFrameSize(NSSize(width: text.frame.width, height: 1000))
+        text.scroll(NSPoint(x: 0, y: 100))
 
         let arrow = try #require(Self.arrowViews(in: host).first)
         let pill = arrow.convert(arrow.bounds, to: nil)
@@ -256,6 +260,7 @@ struct PanePillTests {
         // A corner of the bounds is out of the capsule: no arrow, the text's cursor.
         let corner = NSPoint(x: pill.minX + 1, y: pill.maxY - 1)
         #expect(!rects.contains { $0.contains(corner) })
+        #expect(text.cursor(at: text.convert(corner, from: nil)) == .iBeam, "at \(corner), visible \(text.visibleRect)")
         try text.cursorUpdate(with: event(.cursorUpdate, at: corner))
         #expect(NSCursor.current != NSCursor.arrow)
         NSCursor.arrow.set()

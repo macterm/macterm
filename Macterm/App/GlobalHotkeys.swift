@@ -282,9 +282,8 @@ final class GlobalHotkeys {
             &ref
         )
         guard status == noErr, let ref else {
-            logger.error(
-                "RegisterEventHotKey \(shortcut.id, privacy: .public) for \(binding.id, privacy: .public) failed: \(status, privacy: .public)"
-            )
+            let chord = "\(shortcut.id) for \(binding.id)"
+            logger.error("RegisterEventHotKey \(chord, privacy: .public) failed: \(status, privacy: .public)")
             return .from(status: status)
         }
         registrations[binding] = Registration(ref: ref, shortcutID: shortcut.id)

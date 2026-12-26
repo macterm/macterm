@@ -59,16 +59,15 @@ final class SurfaceScrollView: NSScrollView {
     /// Search-match tick marks drawn over the scroller track (see #176).
     private let searchTicks = SearchTickOverlay()
 
-    /// The needle the search core is currently matching (last one actually
-    /// sent, not the live field text) and the rows/selection recovered for it.
-    private var searchNeedle = ""
-    private var searchMatchRows: [Int] = []
-    private var searchSelectedFromEnd: Int?
-    /// The matches changed after the last scan read the scrollback.
+    /// True from the first count of a search to its end.
+    private var showsSearchTicks = false
+    /// The matches or their rows changed after the last read.
     private var searchTicksAreStale = false
-    private var searchTickScan: Task<Void, Never>?
-    /// How long the last read of the scrollback held the main thread.
-    private var searchTickReadTime: Duration = .zero
+    private var searchTickReads: Task<Void, Never>?
+    /// The matches for a scroll bar of so many steps. A test replaces it.
+    lazy var readSearchTicks: (Int) -> SearchTicks? = { [weak surfaceView] steps in
+        surfaceView?.surface.flatMap { SearchTicks.read(from: $0, steps: steps) }
+    }
 
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
 
@@ -154,7 +153,8 @@ final class SurfaceScrollView: NSScrollView {
         // titlebar band, and the automatic adjustment pushed the scroller's
         // track down so it started below the window top. With the chrome
         // visible the pane sits below the titlebar and the automatic insets
-        // are zero anyway, so this is a no-op there.
+        // are zero anyway, so this is a no-op there. The one inset of the
+        // scroller is the pane's own: `PaneSurface.scrollerTopInset`.
         automaticallyAdjustsContentInsets = false
         contentInsets = NSEdgeInsets()
         // The window composites its own translucency (see WindowAppearance);
@@ -239,7 +239,9 @@ final class SurfaceScrollView: NSScrollView {
         // init put it above the scroller, so ticks stay visible even while the
         // overlay scroller is faded out.
         if let scroller = verticalScroller {
+            let heightChanged = searchTicks.frame.height != scroller.frame.height
             searchTicks.frame = scroller.frame
+            if heightChanged, showsSearchTicks { refreshSearchTicks() }
         }
     }
 
@@ -282,7 +284,6 @@ final class SurfaceScrollView: NSScrollView {
     // MARK: - Core → UI
 
     private func applyScrollbar(total: UInt64, offset: UInt64, len: UInt64) {
-        let totalChanged = total != self.total
         self.total = total
         self.offset = offset
         self.len = len
@@ -291,105 +292,50 @@ final class SurfaceScrollView: NSScrollView {
         // wheel or scroller move landing on the stale row is dropped.
         lastSentRow = Int(min(offset, UInt64(Int.max)))
         synchronize()
-        // Tick fractions are row/total, so a scrollback growth shifts them.
-        if totalChanged, !searchMatchRows.isEmpty {
-            pushSearchTicks()
-        }
+        // A full scrollback drops its oldest rows, so the matches move while
+        // their count stays the same.
+        if showsSearchTicks { refreshSearchTicks() }
     }
 
     // MARK: - Search ticks
 
-    /// Record the needle just sent to the search core. Match totals arriving
-    /// after this belong to it — the live field text may already be newer.
-    func noteSearchNeedle(_ needle: String) {
-        guard needle != searchNeedle else { return }
-        searchNeedle = needle
-        // The marks and the selection of the old needle say nothing about the
-        // new one.
-        clearSearchTicks()
-    }
-
-    /// Recompute match rows from the scrollback text. Called on every
-    /// `SEARCH_TOTAL` update; those stream while the core scans history and
-    /// while a program writes, so one scan answers all of them. A scan starts
-    /// after `SearchTicks.scanDelay`, and again only when the matches changed
-    /// in the meantime.
+    /// Read the rows of the matches again. Called on every `SEARCH_TOTAL` and
+    /// `SEARCH_SELECTED`. The first read is at once. While updates stream, one
+    /// read each `SearchTicks.readInterval` answers all of them.
+    ///
+    /// The last read is one interval after the last update. After a reflow, the
+    /// scroll bar update comes before the search thread finds the matches at
+    /// their new rows. No other update follows if their count stays the same.
     func refreshSearchTicks() {
+        showsSearchTicks = true
         searchTicksAreStale = true
-        guard searchTickScan == nil else { return }
-        searchTickScan = Task { [weak self] in
-            while let delay = self.map({ SearchTicks.scanDelay(lastRead: $0.searchTickReadTime) }) {
-                try? await Task.sleep(for: delay)
-                await self?.scanSearchTicks()
-                // A cancelled scan does not own `searchTickScan` any more.
-                guard !Task.isCancelled else { return }
-                if self?.searchTicksAreStale != true { break }
+        guard searchTickReads == nil else { return }
+        // These read the ghostty config file of the user.
+        searchTicks.tickColor = MactermTheme.nsSearchTick
+        searchTicks.selectedColor = MactermTheme.nsSearchTickSelected
+        searchTickReads = Task { [weak self] in
+            while !Task.isCancelled, self?.searchTicksAreStale == true {
+                self?.updateSearchTicks()
+                try? await Task.sleep(for: SearchTicks.readInterval)
             }
-            self?.searchTickScan = nil
+            // A cancelled run does not own `searchTickReads` any more.
+            guard !Task.isCancelled else { return }
+            self?.updateSearchTicks()
+            self?.searchTickReads = nil
         }
-    }
-
-    func setSearchSelected(_ indexFromEnd: Int?) {
-        searchSelectedFromEnd = indexFromEnd
-        pushSearchTicks()
     }
 
     func clearSearchTicks() {
-        searchTickScan?.cancel()
-        searchTickScan = nil
-        // The first scan of the next needle does not wait for the cost of
-        // this one.
-        searchTickReadTime = .zero
-        searchMatchRows = []
-        searchSelectedFromEnd = nil
-        pushSearchTicks()
+        searchTickReads?.cancel()
+        searchTickReads = nil
+        showsSearchTicks = false
+        searchTicks.update(SearchTicks())
     }
 
-    /// Read the scrollback on the main thread, because the surface can be
-    /// destroyed there at any time, and find the matches off it. libghostty
-    /// gives the scrollback only as a whole, so a scrollback that takes too
-    /// long to read gets no marks (`SearchTicks.canScan`).
-    private func scanSearchTicks() async {
-        guard !Task.isCancelled else { return }
+    private func updateSearchTicks() {
         searchTicksAreStale = false
-        let needle = searchNeedle
-        guard !needle.isEmpty,
-              let size = surfaceView.surfaceSize, size.columns > 0,
-              SearchTicks.canScan(rows: Int(clamping: total), cols: Int(size.columns)),
-              let text = readScrollback()
-        else {
-            searchMatchRows = []
-            pushSearchTicks()
-            return
-        }
-        let cols = Int(size.columns)
-        let rows = await Task.detached(priority: .userInitiated) {
-            SearchTicks.matchRows(text: text, needle: needle, cols: cols)
-        }.value
-        // The search ended, or has a new needle whose matches come later.
-        guard !Task.isCancelled, needle == searchNeedle else { return }
-        searchMatchRows = rows
-        // Once per scan, not per push: resolving these reads the user's
-        // ghostty config file.
-        searchTicks.tickColor = MactermTheme.nsSearchTick
-        searchTicks.selectedColor = MactermTheme.nsSearchTickSelected
-        pushSearchTicks()
-    }
-
-    private func readScrollback() -> String? {
-        let start = ContinuousClock.now
-        defer { searchTickReadTime = ContinuousClock.now - start }
-        return surfaceView.readText(scrollback: true)
-    }
-
-    /// Give the overlay its input. This is cheap: the overlay makes its marks
-    /// at the next layout, one time for each frame.
-    private func pushSearchTicks() {
-        searchTicks.update(
-            matchRows: searchMatchRows,
-            selectedRow: SearchTicks.selectedRow(rows: searchMatchRows, selectedFromEnd: searchSelectedFromEnd),
-            totalRows: Int(min(total, UInt64(Int.max)))
-        )
+        // One step for each point: a mark is on a whole point.
+        searchTicks.update(readSearchTicks(Int(searchTicks.bounds.height)) ?? SearchTicks())
     }
 
     // MARK: - UI → Core

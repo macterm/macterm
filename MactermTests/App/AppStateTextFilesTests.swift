@@ -202,6 +202,123 @@ struct AppStateTextFilesTests {
         #expect(TextFileEditor.typedCommand(hostPath: "/tmp/a\nb.md") == nil)
     }
 
+    // MARK: - Clicked Markdown files (issue 1251)
+
+    /// A project whose folder has a `README.md`, and its one pane.
+    private func makeMarkdownClick(_ state: AppState) throws -> (root: String, project: Project, tab: TerminalTab, pane: Pane) {
+        let root = try makeProjectDirectory()
+        try Data("# Read me\n".utf8).write(to: URL(fileURLWithPath: root + "/README.md"))
+        let project = seedProject(state, path: root)
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let pane = try #require(tab.focusedPane)
+        SurfaceRegistry.shared.ensureView(of: pane).currentPwd = root
+        return (root, project, tab, pane)
+    }
+
+    @Test(arguments: ["README.md", "README.md:12"])
+    func a_click_on_a_markdown_path_shows_the_file_beside_the_pane(link: String) throws {
+        // A new tab for the editor does not change the place of the pane.
+        let state = makeAppState(placement: .tab)
+        state.previewsMarkdownFiles = { true }
+        state.opensTextFileHere = { _ in false }
+        var opened: [URL] = []
+        state.openWithDefaultApp = { opened.append($0) }
+        let (root, project, tab, clicked) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+
+        #expect(state.openClickedLink(link, in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        let document = try #require(tab.focusedPane)
+        #expect(document.markdownFile == root + "/README.md")
+
+        // The pane that shows the file gets the focus.
+        state.focusPane(clicked.id, projectID: project.id)
+        #expect(state.openClickedLink(link, in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        #expect(tab.focusedPaneID == document.id)
+        #expect(opened.isEmpty)
+    }
+
+    @Test
+    func a_click_on_a_markdown_path_opens_as_a_text_file_with_the_setting_off() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { false }
+        let (root, project, tab, clicked) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+
+        #expect(state.openClickedLink("README.md:12", in: clicked, projects: [project]))
+        let editor = try #require(tab.focusedPane)
+        #expect(editor.id != clicked.id && editor.markdownFile == nil)
+        #expect(editor.env == [
+            TextFileEditor.fileVariable: root + "/README.md",
+            TextFileEditor.lineVariable: "12",
+        ])
+    }
+
+    @Test
+    func a_click_on_another_text_file_ignores_the_setting() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        let (root, project, tab, clicked) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+
+        #expect(state.openClickedLink("src/main.rs", in: clicked, projects: [project]))
+        let editor = try #require(tab.focusedPane)
+        #expect(editor.markdownFile == nil)
+        #expect(editor.env == [TextFileEditor.fileVariable: root + "/src/main.rs"])
+    }
+
+    @Test
+    func a_clicked_markdown_file_opens_as_a_text_file_when_the_server_refuses_the_pane() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        state.opensTextFileHere = { _ in false }
+        var opened: [URL] = []
+        state.openWithDefaultApp = { opened.append($0) }
+        let (root, project, tab, clicked) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        // With no connection, each request fails.
+        state.modelConnection.close()
+
+        #expect(state.openClickedLink("README.md", in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 1)
+        #expect(opened.map(\.path) == [root + "/README.md"])
+    }
+
+    @Test
+    func a_click_on_a_markdown_path_in_the_quick_terminal_splits_the_panel() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        let (root, project, _, _) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let quick = QuickTerminalService.newProject()
+        try #require(state.writer.projectCreate(quick))
+        let clicked = Pane(projectPath: root, projectID: quick.id)
+        let tab = try #require(state.writer.tabCreate(in: quick.id, root: .pane(clicked)))
+
+        #expect(state.openClickedLink(root + "/README.md", in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        #expect(tab.focusedPane?.markdownFile == root + "/README.md")
+    }
+
+    @Test
+    func a_click_on_a_markdown_path_in_a_desktop_widget_adds_no_pane() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        state.opensTextFileHere = { _ in false }
+        var opened: [URL] = []
+        state.openWithDefaultApp = { opened.append($0) }
+        let (root, project, _, _) = try makeMarkdownClick(state)
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let widget = state.createDesktopWidget()
+        let tab = try #require(state.liveTabs[widget.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+
+        #expect(state.openClickedLink(root + "/README.md", in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 1)
+        #expect(opened.map(\.path) == [root + "/README.md"])
+    }
+
     // MARK: - Files from Finder
 
     @Test
@@ -231,7 +348,7 @@ struct AppStateTextFilesTests {
         #expect(projectTabs.activeTab?.focusedPaneID == newID)
     }
 
-    // MARK: - Preview Markdown files (issue 1039)
+    // MARK: - Open Markdown files in a Markdown pane (issue 1039)
 
     @Test
     func a_markdown_file_opened_with_macterm_goes_to_the_editor_with_the_setting_off() throws {

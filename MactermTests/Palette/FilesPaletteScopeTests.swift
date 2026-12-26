@@ -546,8 +546,8 @@ struct FilesPaletteScopeTests {
         #expect(src.alt?.title == "Open with Default App")
     }
 
-    /// Return on a Markdown file in Files follows Preview Markdown files
-    /// (issue 1079): a Markdown pane with the setting on, the editor with
+    /// Return on a Markdown file in Files follows
+    /// `Preferences.previewMarkdownFiles` (issue 1079): a Markdown pane with the setting on, the editor with
     /// it off.
     @Test(arguments: [true, false])
     func a_markdown_pick_follows_preview_markdown_files(preview: Bool) throws {

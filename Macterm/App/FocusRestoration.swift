@@ -127,15 +127,9 @@ enum FocusRestoration {
         if isEditingInlineName, (window?.firstResponder as? NSTextView)?.isFieldEditor == true {
             return
         }
-        // A pane's view is its terminal or its document (design/019 §2).
         if let window, let surface = find(window), surface.contentView?.window === window {
             if yieldsToSidebar, sidebarKeepsKeys(over: surface.pane.id, in: window) { return }
-            if let view = surface.nsView {
-                window.makeFirstResponder(view)
-                view.notifySurfaceFocused()
-            } else {
-                surface.markdownView?.focus()
-            }
+            surface.content.focus(in: window)
             return
         }
         guard attempt < maxAttempts else { return }
