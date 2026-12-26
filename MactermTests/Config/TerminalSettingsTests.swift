@@ -93,8 +93,9 @@ struct TerminalSettingsTests {
         #expect(TerminalSettings.normalized(fontFamily: " Menlo ") == "Menlo")
     }
 
-    /// Two different padding values have no single setting, and a value out
-    /// of range or not a number is not copied: those keep the default.
+    /// Two different padding values have no single setting, and a font size
+    /// out of range or a value that is not a number is not copied: those
+    /// keep the default.
     @Test
     func a_value_with_no_single_setting_keeps_the_default() {
         let text = "font-size = 900\nwindow-padding-x = 2,8\nwindow-padding-y = wide\n"
@@ -105,6 +106,17 @@ struct TerminalSettingsTests {
     @Test
     func a_reset_copies_nothing() {
         #expect(TerminalSettings.copied(theme: nil, userConfigText: "font-size = 20\nfont-size =\n") == .defaults)
+    }
+
+    /// A padding above the slider's top is copied as the top (issue 1093).
+    @Test
+    func a_padding_above_the_range_is_copied_as_its_top() {
+        let text = "window-padding-x = 200\nwindow-padding-y = 41,41\n"
+        let settings = TerminalSettings.copied(theme: nil, userConfigText: text)
+        #expect(settings.paddingX == 40)
+        #expect(settings.paddingY == 40)
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "window-padding-x = 40\n").paddingX == 40)
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "window-padding-x = -1\n").paddingX == 12)
     }
 
     /// A family that CoreText does not mark as monospaced (a `.ttc`
@@ -161,12 +173,20 @@ struct TerminalSettingsTests {
         let defaults = IsolatedDefaults.make()
         defaults.set(1000.0, forKey: Preferences.Keys.terminalFontSize.name)
         defaults.set(-3, forKey: Preferences.Keys.terminalPaddingX.name)
+        defaults.set(200, forKey: Preferences.Keys.terminalPaddingY.name)
         defaults.set("  ", forKey: Preferences.Keys.terminalDarkTheme.name)
         defaults.set("A \"B\"", forKey: Preferences.Keys.terminalFontFamily.name)
         #expect(Preferences.Keys.terminalFontSize.read(defaults) == 128)
         #expect(Preferences.Keys.terminalPaddingX.read(defaults) == 0)
         #expect(Preferences.Keys.terminalDarkTheme.read(defaults) == "eyesclosed")
         #expect(Preferences.Keys.terminalFontFamily.read(defaults).isEmpty)
+        #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 40)
+    }
+
+    @Test
+    func an_unset_padding_reads_the_default() {
+        let defaults = IsolatedDefaults.make()
+        #expect(Preferences.Keys.terminalPaddingX.read(defaults) == 12)
         #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 12)
     }
 

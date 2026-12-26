@@ -51,7 +51,12 @@ extension AppState {
                 logger.info("open: \(path, privacy: .public) shows in pane \(open.id, privacy: .public)")
                 if focus {
                     focusPane(open.id, projectID: projectID)
-                    restoreFocusToActivePane()
+                    let quick = QuickTerminalService.shared
+                    if quick.splitState.splitRoot?.findPane(id: open.id) != nil {
+                        quick.refocusPane(open.id)
+                    } else {
+                        restoreFocusToActivePane()
+                    }
                 }
                 return open.id
             }

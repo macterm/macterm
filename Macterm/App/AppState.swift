@@ -1264,7 +1264,7 @@ final class AppState {
     var textFilePlacement: () -> TextFilePlacement = { Preferences.shared.textFilePlacement }
 
     /// Settings → General → Opening Text Files → Open Markdown files in a Markdown pane,
-    /// read when Finder or Files opens a file. Injectable for the same reason.
+    /// read when Finder, Files or a ⌘-click opens a file. Injectable for the same reason.
     @ObservationIgnored
     var previewsMarkdownFiles: () -> Bool = { Preferences.shared.previewMarkdownFiles }
 
@@ -1305,6 +1305,10 @@ final class AppState {
     /// case a click keeps its line. Injectable for the same reason.
     @ObservationIgnored
     var opensTextFileHere: (URL) -> Bool = { TextFileOpening.isDefaultApp(for: $0) }
+    /// Opens a clicked file with its default app. Injectable for the same
+    /// reason.
+    @ObservationIgnored
+    var openWithDefaultApp: (URL) -> Void = { NSWorkspace.shared.open($0) }
     @ObservationIgnored
     var dockBadgeWriter: (String?) -> Void = { BellBadge.apply($0) }
     /// The label last handed to `dockBadgeWriter`, so a sync that changes
