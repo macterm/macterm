@@ -6,10 +6,10 @@ import IOSurface
 import Testing
 
 /// A new window padding in the settings, on a manual surface
-/// (`makeManualSurfaceForTesting`) with no pty and no session. The tests share
-/// the padding of the settings, so they run one at a time.
+/// (`makeManualSurfaceForTesting`) with no pty and no session. The tests change
+/// the padding that all suites share, so no test here is `async`: another test
+/// on the main actor would see the changed padding.
 @MainActor
-@Suite(.serialized)
 struct GhosttyTerminalNSViewPaddingTests {
     /// Sets the horizontal padding of the settings to each value of
     /// `paddings` for a view of `width` points, then to the default. Each
@@ -92,7 +92,7 @@ struct GhosttyTerminalNSViewPaddingTests {
     ])
     func a_view_smaller_than_its_paddings_draws_cells_at_their_true_size(
         size: CGSize, paddingX: Int, paddingY: Int
-    ) async throws {
+    ) throws {
         let preferences = Preferences.shared
         let original = preferences.terminalSettings
         defer {
@@ -121,9 +121,9 @@ struct GhosttyTerminalNSViewPaddingTests {
         view.rendersForPreview = true
         view.setFrameSize(size)
 
-        // A red full block in the first cell. It is a glyph, because the
-        // renderer places a glyph and a cell background in two ways. The
-        // cursor is hidden.
+        // A red full block in the first cell, with the cursor hidden. It is a
+        // glyph, because a wrong projection moves and presses the glyphs, but
+        // not the cell backgrounds.
         let text = Array("\u{1B}[?25l\u{1B}[H\u{1B}[38;2;255;0;0m█\u{1B}[0m".utf8)
         text.withUnsafeBytes { buffer in
             guard let base = buffer.bindMemory(to: CChar.self).baseAddress else { return }
@@ -147,7 +147,7 @@ struct GhosttyTerminalNSViewPaddingTests {
             {
                 drawn = redArea(of: frame)
             }
-            try await Task.sleep(for: .milliseconds(20))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
         }
         #expect(drawn == expected)
     }
