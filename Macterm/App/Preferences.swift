@@ -111,8 +111,9 @@ enum PasswordAutofillAuthentication: String, CaseIterable, Identifiable {
 enum UpdateChannel: String, CaseIterable, Identifiable {
     case stable
     case beta
-    /// Every commit on main that passes CI, built and published by
-    /// `.github/workflows/release-tip.yml`. Not release-tested.
+    /// The newest commit on main, built and published by
+    /// `.github/workflows/release-tip.yml` at each push, with no wait for CI.
+    /// A tip can fail CI, and it is not release-tested.
     case tip
 
     var id: String { rawValue }
@@ -121,7 +122,7 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
         switch self {
         case .stable: String(localized: "Stable", comment: "Update channel")
         case .beta: String(localized: "Beta", comment: "Update channel")
-        case .tip: String(localized: "Tip", comment: "Update channel: a build of every commit")
+        case .tip: String(localized: "Tip", comment: "Update channel: the newest build of main")
         }
     }
 
@@ -132,7 +133,7 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
         switch self {
         case .stable: String(localized: "Stable releases only.")
         case .beta: String(localized: "Betas of the next release and stable releases.")
-        case .tip: String(localized: "A build of every commit that passes CI, and stable releases. Tip builds get no release tests.")
+        case .tip: String(localized: "The newest build of main, and stable releases. Tip builds can fail CI and get no release tests.")
         }
     }
 

@@ -685,22 +685,6 @@
         }
       }
     },
-    "A build of every commit that passes CI, and stable releases. Tip builds get no release tests." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CI를 통과한 모든 커밋의 빌드와 안정 버전을 받습니다. Tip 빌드는 릴리스 테스트를 거치지 않습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "通过 CI 的每个提交的构建版本，以及稳定版。Tip 构建版本不经过发布测试。"
-          }
-        }
-      }
-    },
     "A fading streak follows the cursor on larger moves." : {
       "localizations" : {
         "ko" : {
@@ -12433,6 +12417,22 @@
         }
       }
     },
+    "The newest build of main, and stable releases. Tip builds can fail CI and get no release tests." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main의 최신 빌드와 안정 버전을 받습니다. Tip 빌드는 CI를 통과하지 못했을 수 있으며 릴리스 테스트를 거치지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "main 的最新构建版本，以及稳定版。Tip 构建版本可能未通过 CI，且不经过发布测试。"
+          }
+        }
+      }
+    },
     "The old sessions on your remote hosts still run." : {
       "localizations" : {
         "ko" : {
@@ -13412,7 +13412,7 @@
       }
     },
     "Tip" : {
-      "comment" : "Update channel: a build of every commit",
+      "comment" : "Update channel: the newest build of main",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
