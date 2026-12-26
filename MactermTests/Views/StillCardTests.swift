@@ -119,9 +119,10 @@ struct StillCardTests {
     /// attribute says. The function has no `await`, so no other test of the
     /// main actor runs before the attribute goes off again.
     private static func elements(_ content: some View) throws -> [String] {
-        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-        NSApp.accessibilitySetValue(true, forAttribute: enhanced)
-        defer { NSApp.accessibilitySetValue(false, forAttribute: enhanced) }
+        let app = AXUIElementCreateApplication(getpid())
+        let enhanced = "AXEnhancedUserInterface" as CFString
+        try #require(AXUIElementSetAttributeValue(app, enhanced, kCFBooleanTrue) == .success)
+        defer { AXUIElementSetAttributeValue(app, enhanced, kCFBooleanFalse) }
         let window = window(content)
         defer { window.close() }
         /// SwiftUI's elements answer the selectors, but do not have the

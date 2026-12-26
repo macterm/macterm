@@ -72,7 +72,7 @@ struct MactermApp: App {
                         delegate?.openInitialWindow()
                     }
                     appDelegate.projectStore = projectStore
-                    projectStore.onAdd = { [weak appState] project in appState?.projectAdded(project) }
+                    projectStore.onAdd = { [appState] in appState.projectAdded($0) }
                     NotificationHandler.shared.appState = appState
                     Updater.shared.presentToast = { [appState] in appState.presentToast($0) }
                     // Termination persists the snapshot AND refreshes the

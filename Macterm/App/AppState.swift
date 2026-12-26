@@ -1502,7 +1502,7 @@ final class AppState {
         // A minimized window's pane area does not count
         // (`PaneAreas.counts`), so the tabs that no window shows follow.
         let onVisibility: @Sendable (Notification) -> Void = { [weak self] note in
-            nonisolated(unsafe) let window = note.object as? NSWindow
+            let window = note.object as? NSWindow
             MainActor.assumeIsolated { self?.terminalWindowVisibilityChanged(window) }
         }
         let tokens: [(NotificationCenter, NSObjectProtocol)] = [
