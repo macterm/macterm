@@ -4,13 +4,14 @@ import GhosttyKit
 @testable import Macterm
 import Testing
 
-/// The scan for the search marks (`SurfaceScrollView.refreshSearchTicks`), on
-/// a manual surface with no pty and no session. The test feeds the text and
-/// plays the part of the search core.
+/// The search marks (`SurfaceScrollView.refreshSearchTicks`) on a manual
+/// surface with no pty and no session. libghostty runs the real search. Its
+/// actions do not reach the view, because the surface has no userdata, so the
+/// test calls what they call.
 @MainActor
 struct SurfaceScrollViewSearchTests {
     @MainActor
-    private struct Harness {
+    struct Harness {
         let view: GhosttyTerminalNSView
         let scrollView: SurfaceScrollView
         let window: NSWindow
@@ -31,13 +32,26 @@ struct SurfaceScrollViewSearchTests {
             window.contentView = scrollView
             overlay = try #require(scrollView.subviews.compactMap { $0 as? SearchTickOverlay }.first)
             try #require(view.makeManualSurfaceForTesting())
+            try feed(lines.joined(separator: "\r\n"))
+        }
+
+        func feed(_ text: String) throws {
             let surface = try #require(view.surface)
-            let bytes = Array(lines.joined(separator: "\r\n").utf8)
+            let bytes = Array(text.utf8)
             bytes.withUnsafeBufferPointer { buffer in
                 guard let base = buffer.baseAddress else { return }
                 ghostty_surface_feed(surface, base, UInt(buffer.count))
             }
-            view.onScrollbarUpdate?(UInt64(lines.count), 0, 10)
+        }
+
+        /// Poll the rows of the search for at most 4 s.
+        func waitForTicks(steps: Int, _ isDone: (SearchTicks) -> Bool) async throws -> SearchTicks? {
+            let surface = try #require(view.surface)
+            for _ in 0 ..< 400 {
+                if let ticks = SearchTicks.read(from: surface, steps: steps), isDone(ticks) { return ticks }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            return nil
         }
 
         var marks: [ClosedRange<Int>] {
@@ -46,10 +60,11 @@ struct SurfaceScrollViewSearchTests {
             return overlay.marks
         }
 
-        /// Poll for at most 4 s.
-        func waitForMarks(_ count: Int) async throws -> Bool {
+        /// Poll for at most 4 s, with an update of the search each time.
+        func waitForMarks(_ isDone: ([ClosedRange<Int>]) -> Bool) async throws -> Bool {
             for _ in 0 ..< 400 {
-                if marks.count == count { return true }
+                scrollView.refreshSearchTicks()
+                if isDone(marks) { return true }
                 try await Task.sleep(for: .milliseconds(10))
             }
             return false
@@ -62,7 +77,7 @@ struct SurfaceScrollViewSearchTests {
     }
 
     /// 1,000 rows. "alpha" is on 2 of them, "beta" on 3.
-    private var lines: [String] {
+    static var lines: [String] {
         (0 ..< 1000).map { row in
             switch row {
             case 100,
@@ -76,44 +91,74 @@ struct SurfaceScrollViewSearchTests {
     }
 
     @Test
-    func many_updates_give_the_marks_of_the_needle() async throws {
-        let h = try Harness(lines: lines)
+    func a_new_needle_gets_its_own_marks() async throws {
+        let h = try Harness(lines: Self.lines)
         defer { h.close() }
-        h.scrollView.noteSearchNeedle("alpha")
-        for _ in 0 ..< 50 {
-            h.scrollView.refreshSearchTicks()
-        }
-        #expect(try await h.waitForMarks(2))
-    }
-
-    @Test
-    func a_new_needle_drops_the_marks_of_the_old_one_at_once() async throws {
-        let h = try Harness(lines: lines)
-        defer { h.close() }
-        h.scrollView.noteSearchNeedle("alpha")
-        h.scrollView.refreshSearchTicks()
-        #expect(try await h.waitForMarks(2))
-        h.scrollView.noteSearchNeedle("beta")
-        h.scrollView.setSearchSelected(0)
-        #expect(h.marks.isEmpty)
+        h.view.sendSearchQuery("alpha")
+        #expect(try await h.waitForMarks { $0.count == 2 })
         #expect(h.overlay.selectedStep == nil)
-        h.scrollView.refreshSearchTicks()
-        #expect(try await h.waitForMarks(3))
-        #expect(h.overlay.selectedStep == h.marks.last?.lowerBound)
+        h.view.sendSearchQuery("beta")
+        #expect(try await h.waitForMarks { $0.count == 3 })
     }
 
     @Test
-    func a_search_that_ends_during_a_scan_gets_no_marks() async throws {
-        let h = try Harness(lines: lines)
+    func the_selected_match_has_its_mark() async throws {
+        let h = try Harness(lines: Self.lines)
         defer { h.close() }
-        h.scrollView.noteSearchNeedle("alpha")
+        h.view.sendSearchQuery("alpha")
+        #expect(try await h.waitForMarks { $0.count == 2 })
+        h.view.navigateSearch(direction: .next)
+        #expect(try await h.waitForMarks { $0.last?.lowerBound == h.overlay.selectedStep })
+        h.view.navigateSearch(direction: .next)
+        #expect(try await h.waitForMarks { $0.first?.lowerBound == h.overlay.selectedStep })
+    }
+
+    /// New output with no match keeps the count, so only the scroll bar tells
+    /// that the matches are at another place.
+    @Test
+    func a_scroll_bar_update_moves_the_marks() async throws {
+        let h = try Harness(lines: Self.lines)
+        defer { h.close() }
+        h.view.sendSearchQuery("alpha")
+        #expect(try await h.waitForMarks { $0.count == 2 })
+        let last = try #require(h.marks.last?.lowerBound)
+        try h.feed(String(repeating: "\r\nline", count: 1000))
+        var moved = false
+        for _ in 0 ..< 400 where !moved {
+            h.view.onScrollbarUpdate?(2000, 1990, 10)
+            try await Task.sleep(for: .milliseconds(10))
+            moved = (h.marks.last?.lowerBound ?? last) < last * 2 / 3
+        }
+        #expect(moved)
+    }
+
+    /// Macterm gave no marks above 24,000,000 cells when it read the text.
+    @Test
+    func a_very_long_scrollback_has_marks() async throws {
+        let h = try Harness(lines: ["alpha"])
+        defer { h.close() }
+        let cols = try Int(#require(h.view.surfaceSize).columns)
+        let rows = 24_000_000 / cols + 1000
+        try h.feed(String(repeating: "\r\n", count: rows) + "alpha")
+        h.view.sendSearchQuery("alpha")
+        #expect(try await h.waitForMarks { $0.count == 2 })
+    }
+
+    @Test
+    func a_search_that_ends_has_no_marks() async throws {
+        let h = try Harness(lines: Self.lines)
+        defer { h.close() }
+        h.view.sendSearchQuery("alpha")
+        #expect(try await h.waitForMarks { $0.count == 2 })
         h.scrollView.refreshSearchTicks()
         h.scrollView.clearSearchTicks()
-        try await Task.sleep(for: .milliseconds(400))
         #expect(h.marks.isEmpty)
-        // The next search scans again.
-        h.scrollView.refreshSearchTicks()
-        #expect(try await h.waitForMarks(2))
+        // The search core still has its matches here, so a late read or a
+        // scroll bar update would show them again.
+        h.view.onScrollbarUpdate?(1000, 0, 10)
+        try await Task.sleep(for: SearchTicks.readInterval * 3)
+        #expect(h.marks.isEmpty)
+        #expect(try await h.waitForMarks { $0.count == 2 })
     }
 }
 #endif

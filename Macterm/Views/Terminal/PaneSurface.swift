@@ -217,11 +217,8 @@ final class PaneSurface: Identifiable {
             }
             if let needle, !needle.isEmpty { searchState.needle = needle }
             searchState.isVisible = true
-            searchState.startPublishing { [weak self, weak view] q in
+            searchState.startPublishing { [weak view] q in
                 view?.sendSearchQuery(q)
-                // The tick scan must run against the needle the core actually
-                // searched, not the live (possibly newer) field text.
-                self?.scrollView?.noteSearchNeedle(q)
             }
             if !searchState.needle.isEmpty { searchState.pushNeedle() }
         }
@@ -245,7 +242,8 @@ final class PaneSurface: Identifiable {
         }
         view.onSearchSelected = { [weak self] sel in
             self?.searchState.selected = sel
-            self?.scrollView?.setSearchSelected(sel)
+            // The end of a search clears the selection too.
+            if sel != nil { self?.scrollView?.refreshSearchTicks() }
         }
         view.onLinkHover = { [weak self] url in
             self?.hoverURL = url

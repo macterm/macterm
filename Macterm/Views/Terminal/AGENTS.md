@@ -25,10 +25,11 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 
 ## Search marks on the scroll bar
 
-`SearchTickOverlay` draws a mark on the scroll bar for the search matches. libghostty gives only the count of the matches, so `SearchTicks` finds the rows in the text of the scrollback.
+`SearchTickOverlay` draws a mark on the scroll bar for the search matches. libghostty gives the rows of the matches and of the selected match from the results of its own search (`SearchTicks.read`, fork patch 0038). Macterm reads no scrollback for them.
 
-- **The cost of a scroll update does not grow with the number of matches** (issue 1185). `SearchTickOverlay.update` only stores its input. The marks are made at the layout, one time for each frame, and the view draws again only when they changed. The height of the bar limits their number (`SearchTickOverlay.marks`). Never go through all the matches there.
-- **A read of the scrollback holds the main thread and the lock of the terminal**, and the C API reads only the whole of it. So the wait before a scan grows with the time of the last read (`SearchTicks.scanDelay`), the matches are found off the main thread, and a very large scrollback gets no marks (`SearchTicks.canScan`).
+- **The cost of an update does not grow with the number of matches** (issue 1185). A read gives at most one row for each point of the scroll bar. `SearchTickOverlay.update` only stores it. The marks are made at the layout, one time for each frame, and the view draws again only when they changed.
+- **A read is on the main thread and waits for the current step of the search thread.** So there is at most one read each `SearchTicks.readInterval`, also while a program writes without a stop.
+- **Read again on each `SEARCH_TOTAL`, `SEARCH_SELECTED` and scroll bar update** (`SurfaceScrollView.refreshSearchTicks`). A full scrollback drops its oldest rows, so the rows move while the count stays the same.
 
 ## Copy mode (fork patches 0013 to 0018)
 
