@@ -54,10 +54,20 @@ A tab shows the status of its program.
 
 Coding agents can use your tabs and panes through the [MCP server](https://macterm.thdxg.dev/docs/cli#mcp-server) of Macterm.
 
-<video src="../clips/08-mcp-server.mp4" autoplay loop></video>
+## More features
+
+- Set the terminal theme, font and window padding in Settings.
+- Context menus show the keybind of each action.
+- New extensions are available for GitHub and Tailscale.
+- Pick a color theme for the Dock icon.
+- Add a Git card to a project's screen to see its branch and changed files.
 
 ## Changes
 
 - Your windows and tabs opened again in the same folders.
 - Programs that run in your local panes continue after the update. A pane that waits at its prompt starts a new shell.
 - The MCP server replaces the Macterm skills for coding agents.
+- A command that runs for less than 5 seconds sends no notification when it ends.
+- A pane keeps more scrollback, up to 500 MB.
+- In scripts, `macterm api call` replaces the control socket.
+- The Background SSH switch and the tab status switches in Settings are gone.
