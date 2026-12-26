@@ -79,16 +79,25 @@ struct MarkdownViewTests {
         view.textView.scroll(toCharacter: (view.textView.string as NSString).range(of: text).location, offset: 0)
     }
 
+    /// An override of `mouseDown` turns off the gestures of macOS 27, and a
+    /// drag then scrolls slower at the edge (issue 1275).
+    @Test
+    func theTextDoesNotOverrideMouseDown() {
+        let mouseDown = #selector(NSResponder.mouseDown(with:))
+        #expect(MarkdownTextView.instanceMethod(for: mouseDown) == NSTextView.instanceMethod(for: mouseDown))
+    }
+
     /// A press selects the text under the pointer at each width (issue 1272).
-    @Test(arguments: [700, 1200, 1500, 1700, 1904])
-    func aPressSelectsTheTextUnderThePointer(width: CGFloat) async throws {
+    @Test(arguments: [700, 1200, 1500, 1700, 1904], [nil, MarkdownView.Key.zoomIn, .zoomOut])
+    func aPressSelectsTheTextUnderThePointer(width: CGFloat, zoom: MarkdownView.Key?) async throws {
         window.setContentSize(NSSize(width: width, height: 800))
         let view = try await view("Programs that run in your local panes continue after the update of the app.")
         defer { close() }
         showOffScreen()
         let text = view.textView
+        if let zoom { #expect(view.perform(zoom)) }
         // Over this limit, NSTextView gives the gestures a wrong column.
-        #expect(try (text.textContainerInset.width > #require(text.textContainer).size.width / 2) == (width >= 1500))
+        if zoom == nil { #expect(try (text.textContainerInset.width > #require(text.textContainer).size.width / 2) == (width >= 1500)) }
         for word in ["Programs", "run", "panes", "update"] {
             let rect = try rect(of: word, in: text)
             text.setSelectedRange(NSRange(location: 0, length: 0))
@@ -1031,16 +1040,20 @@ struct MarkdownViewTests {
         #expect(cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
         #expect(cursor(at: center(link)) == .pointingHand)
         #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
-        // A drag that goes into the margin keeps the I-beam until its end.
+        // A pointer that enters an area during a drag keeps the I-beam.
         #expect(cursor(at: center(first)) == .iBeam)
-        place = NSPoint(x: 5, y: first.midY)
-        text.setSelectedRanges([NSValue(range: NSRange(location: 0, length: 4))], affinity: .downstream, stillSelecting: true)
+        let location = text.pointerLocation
+        text.pointerLocation = { _ in nil }
+        let margin = NSPoint(x: 5, y: first.midY)
         try text.mouseEntered(with: #require(NSEvent.enterExitEvent(
-            with: .mouseEntered, location: text.convert(place, to: nil), modifierFlags: [], timestamp: 0,
+            with: .mouseEntered, location: text.convert(margin, to: nil), modifierFlags: [], timestamp: 0,
             windowNumber: self.window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
         )))
         #expect(NSCursor.current == .iBeam)
-        text.setSelectedRanges([NSValue(range: NSRange(location: 0, length: 4))], affinity: .downstream, stillSelecting: false)
+        // The end of the drag in the margin gives the arrow.
+        text.pointerLocation = location
+        place = margin
+        try drag(text, from: center(first), to: margin)
         await wait { NSCursor.current == .arrow }
         #expect(NSCursor.current == .arrow)
         // A scroll puts text under the pointer.
