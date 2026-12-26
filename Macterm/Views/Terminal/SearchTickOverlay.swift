@@ -8,10 +8,9 @@ import AppKit
 ///
 /// **The cost of an update does not grow with the number of matches** (issue
 /// 1185: a search during `yes` had 28,000 marks to draw at each scroll update,
-/// and the app froze). `update` only stores its input. `layout` makes the
-/// marks from it, at most one time for each frame, and the view draws again
-/// only when they changed. The number of marks has a limit from the height of
-/// the track (`marks(matchRows:totalRows:height:)`).
+/// and the app froze). `SearchTicks` has at most one row for each point of the
+/// track. `update` only stores it. `layout` makes the marks from it, at most
+/// one time for each frame, and the view draws again only when they changed.
 final class SearchTickOverlay: NSView {
     var tickColor: NSColor = .systemYellow {
         didSet { if tickColor != oldValue { needsDisplay = true } }
@@ -23,20 +22,16 @@ final class SearchTickOverlay: NSView {
 
     static let tickHeight: CGFloat = 4
 
-    private var matchRows: [Int] = []
-    private var selectedRow: Int?
-    private var totalRows = 0
+    private var ticks = SearchTicks()
 
     /// What the view draws. A mark is a range of point steps from the top of
     /// the track.
     private(set) var marks: [ClosedRange<Int>] = []
     private(set) var selectedStep: Int?
 
-    /// `matchRows` is in ascending order.
-    func update(matchRows: [Int], selectedRow: Int?, totalRows: Int) {
-        self.matchRows = matchRows
-        self.selectedRow = selectedRow
-        self.totalRows = totalRows
+    func update(_ ticks: SearchTicks) {
+        guard ticks != self.ticks else { return }
+        self.ticks = ticks
         needsLayout = true
     }
 
@@ -47,9 +42,9 @@ final class SearchTickOverlay: NSView {
 
     override func layout() {
         super.layout()
-        let marks = Self.marks(matchRows: matchRows, totalRows: totalRows, height: bounds.height)
-        let selectedStep = marks.isEmpty ? nil : selectedRow.map {
-            Self.step(row: $0, totalRows: totalRows, height: bounds.height)
+        let marks = Self.marks(matchRows: ticks.rows, totalRows: ticks.totalRows, height: bounds.height)
+        let selectedStep = marks.isEmpty ? nil : ticks.selectedRow.map {
+            Self.step(row: $0, totalRows: ticks.totalRows, height: bounds.height)
         }
         guard marks != self.marks || selectedStep != self.selectedStep else { return }
         self.marks = marks
@@ -61,32 +56,17 @@ final class SearchTickOverlay: NSView {
     ///
     /// The top of a tick is on a whole point, so many matches share one tick,
     /// and ticks that touch or overlap are one mark. Between two marks there is
-    /// a gap, so a track has at most `height / (tickHeight + 1) + 1` marks. A
-    /// binary search goes from one step that has a match to the next, so the
-    /// cost is the number of steps times the logarithm of the matches.
+    /// a gap, so a track has at most `height / (tickHeight + 1) + 1` marks.
     static func marks(matchRows: [Int], totalRows: Int, height: CGFloat) -> [ClosedRange<Int>] {
         guard totalRows > 0, height >= tickHeight else { return [] }
         var marks: [ClosedRange<Int>] = []
-        var index = 0
-        while index < matchRows.count {
-            let step = step(row: matchRows[index], totalRows: totalRows, height: height)
+        for row in matchRows {
+            let step = step(row: row, totalRows: totalRows, height: height)
             if let last = marks.last, step - last.upperBound <= Int(tickHeight) {
                 marks[marks.count - 1] = last.lowerBound ... max(last.upperBound, step)
             } else {
                 marks.append(step ... step)
             }
-            // The first match after this one that is on a later step.
-            var low = index + 1
-            var high = matchRows.count
-            while low < high {
-                let middle = (low + high) / 2
-                if Self.step(row: matchRows[middle], totalRows: totalRows, height: height) > step {
-                    high = middle
-                } else {
-                    low = middle + 1
-                }
-            }
-            index = low
         }
         return marks
     }
