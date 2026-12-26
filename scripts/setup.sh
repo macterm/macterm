@@ -105,7 +105,15 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # config update gives an open surface its new window padding. Patches 0005,
 # 0020 and 0026 are regenerated on upstream (macterm/ghostty#65). The C header
 # is byte-identical. The bundle has 338 new themes and no Zenbones Light.
-GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-22-147347d}"
+# build-2026-12-25-3d9b81c: + downstream patch 0036 (macterm/ghostty#69): the
+# search checks its results one time for each page, not for each match, so a
+# search with many matches does not hold the terminal lock for seconds. + patch
+# 0037 (macterm/ghostty#70): a pane narrower than its padding clips its picture
+# and does not press the text. + patch 0038 (macterm/ghostty#71):
+# `ghostty_surface_search_rows` gives the rows of the matches. New C API only.
+# The app does not call it (issue 1237). The bundled resources are
+# byte-identical.
+GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-25-3d9b81c}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the
 # same silent-staleness trap that makes symlinking these artifacts a bad idea.

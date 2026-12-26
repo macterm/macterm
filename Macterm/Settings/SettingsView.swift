@@ -787,8 +787,8 @@ private struct GeneralSettings: View {
                     Preferences.shared.textFilePlacement = v
                 }
                 Toggle(isOn: $previewMarkdownFiles) {
-                    Text("Preview Markdown files")
-                    Text("Shows a Markdown file that you open with Macterm or from the Files screen in a preview pane, not in the editor.")
+                    Text("Open Markdown files in a Markdown pane")
+                    Text("Shows a Markdown file that you open with Macterm or from the Files screen in a Markdown pane, not in the editor.")
                         .settingsDescription()
                 }
                 .onChange(of: previewMarkdownFiles) { _, v in
@@ -1283,19 +1283,14 @@ extension View {
 private struct FullDiskAccessBanner: View {
     var body: some View {
         Section {
-            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
-                Text("Full Disk Access is off")
-                Text("""
+            SettingsWarningBlock(
+                title: "Full Disk Access is off",
+                caption: """
                 macOS asks for each folder when a terminal command reads Documents, Downloads, \
                 or other protected places. One Full Disk Access grant covers all of them.
-                """)
-                .settingsSecondaryText()
-                if let url = FullDiskAccess.settingsURL {
-                    Button("Open System Settings…") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-            }
+                """,
+                settingsURL: FullDiskAccess.settingsURL
+            )
         }
     }
 }
@@ -1310,16 +1305,11 @@ private struct FullDiskAccessBanner: View {
 private struct NotificationPermissionBanner: View {
     var body: some View {
         Section {
-            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
-                Text("Macterm has no notification permission")
-                Text("Your Ghostty config asks for notifications.")
-                    .settingsSecondaryText()
-                if let url = NotificationHandler.settingsURL {
-                    Button("Open System Settings…") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-            }
+            SettingsWarningBlock(
+                title: "Macterm has no notification permission",
+                caption: "Your Ghostty config asks for notifications.",
+                settingsURL: NotificationHandler.settingsURL
+            )
         }
     }
 }

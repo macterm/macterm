@@ -70,6 +70,7 @@ Korean text follows the terms of macOS in Korean, so that the menus of Macterm a
 | project | 프로젝트 | |
 | tab | 탭 | |
 | pane | 페인 | The word of tmux users. 창 is the word for a window in many apps, so it is not clear. |
+| Markdown pane | Markdown 페인 | |
 | split | 분할 | "Split Right" is "오른쪽으로 분할". |
 | window | 윈도우 | As in the **Window** menu of macOS. |
 | session | 세션 | |
@@ -122,6 +123,7 @@ Simplified Chinese (`zh-Hans`) text follows the terms of macOS in Simplified Chi
 | project | 项目 | |
 | tab | 标签页 | |
 | pane | 窗格 | |
+| Markdown pane | Markdown 窗格 | |
 | split | 拆分 | "Split Right" is "向右拆分". |
 | window | 窗口 | |
 | session | 会话 | |
