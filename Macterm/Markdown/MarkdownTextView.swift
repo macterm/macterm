@@ -13,6 +13,25 @@ final class MarkdownTextView: NSTextView {
     /// The text took the keys.
     var onFocus: () -> Void = {}
 
+    /// Each request to draw the text again: a new text, the colors of code,
+    /// an image that arrived, the selection or a find match.
+    var onNeedsDisplay: () -> Void = {}
+
+    override func setNeedsDisplay(_ invalidRect: NSRect) {
+        super.setNeedsDisplay(invalidRect)
+        onNeedsDisplay()
+    }
+
+    /// The selection and the text's own changes ask through this one.
+    override func setNeedsDisplay(_ rect: NSRect, avoidAdditionalLayout flag: Bool) {
+        super.setNeedsDisplay(rect, avoidAdditionalLayout: flag)
+        onNeedsDisplay()
+    }
+
+    override var needsDisplay: Bool {
+        didSet { if needsDisplay { onNeedsDisplay() } }
+    }
+
     override func becomeFirstResponder() -> Bool {
         let took = super.becomeFirstResponder()
         if took { onFocus() }

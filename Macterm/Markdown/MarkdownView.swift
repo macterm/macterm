@@ -159,6 +159,8 @@ final class MarkdownView: NSView {
         scrollView.documentView = textView
         textView.delegate = self
         textView.onFocus = { [weak self] in self?.onFocus() }
+        textView.onNeedsDisplay = { [weak self] in self?.pictureChanged() }
+        outlineView.onLinesChange = { [weak self] in self?.pictureChanged() }
         scrollView.onFindBarChange = { [weak self] in self?.updateFindBarHeight() }
         addSubview(outlineView)
         outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
@@ -179,6 +181,82 @@ final class MarkdownView: NSView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    // MARK: The picture
+
+    /// Grows at each change of what the view shows: a new text or empty
+    /// state, a scroll, a size, the look, the window, and each request of
+    /// the text to draw again (an image, the colors of code, the selection,
+    /// a find match). `DocumentContent.preview` draws a new picture only
+    /// when it changed. A picture does not change it. The count is one for
+    /// all views, so a stamp never matches a picture of another view of the
+    /// same pane.
+    private(set) var pictureStamp = MarkdownView.nextPictureStamp()
+    private var isDrawingPicture = false
+    private static var lastPictureStamp = 0
+
+    private static func nextPictureStamp() -> Int {
+        lastPictureStamp &+= 1
+        return lastPictureStamp
+    }
+
+    private func pictureChanged() {
+        if !isDrawingPicture { pictureStamp = Self.nextPictureStamp() }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { pictureChanged() }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        pictureChanged()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        pictureChanged()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        pictureChanged()
+    }
+
+    /// A bitmap of what the view shows, at its size and the scale of its
+    /// window: the text or the empty state, and the lines of the outline.
+    /// The outline's panel is not in it. AppKit lays out each of its rows
+    /// (a button for each heading) again at each bitmap of the whole view,
+    /// which was most of the time of a bitmap of a long document.
+    func picture() -> NSBitmapImageRep? {
+        guard let shownView, bounds.width > 0, bounds.height > 0,
+              let rep = bitmapImageRepForCachingDisplay(in: bounds)
+        else { return nil }
+        isDrawingPicture = true
+        defer { isDrawingPicture = false }
+        // The incubator's window is never on screen, so it lays out nothing
+        // by itself: an empty state that came after the read has no layout.
+        shownView.layoutSubtreeIfNeeded()
+        // The views of the images go in before the draw: a window that left
+        // the view took them away, and a view that goes in during the draw
+        // is not in the bitmap (UI review 1252).
+        if shownView === scrollView { textView.placeMedia() }
+        shownView.cacheDisplay(in: shownView.bounds, to: rep)
+        let lines = outlineView.linesView
+        if !outlineView.isHidden, lines.bounds.width > 0, lines.bounds.height > 0,
+           let context = NSGraphicsContext(bitmapImageRep: rep)
+        {
+            let place = convert(lines.bounds, from: lines)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = context
+            context.cgContext.translateBy(x: place.minX, y: place.minY)
+            lines.displayIgnoringOpacity(lines.bounds, in: context)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        return rep
     }
 
     // MARK: Focus and keys
@@ -239,6 +317,7 @@ final class MarkdownView: NSView {
     /// Puts the text or an empty state in the view. The keys stay in it.
     private func show(_ view: NSView) {
         guard view.superview !== self else { return }
+        pictureChanged()
         let hadFocus = hasFocus
         shownView?.removeFromSuperview()
         shownView = view
@@ -253,6 +332,7 @@ final class MarkdownView: NSView {
     /// Tells the host the height of the find bar when it changes. An empty
     /// state takes the bar off the screen with the text, so the height is 0.
     private func updateFindBarHeight() {
+        pictureChanged()
         let bar = scrollView.superview != nil && scrollView.isFindBarVisible ? scrollView.findBarView : nil
         let height = bar?.frame.height ?? 0
         guard height != findBarHeight else { return }
@@ -615,6 +695,7 @@ final class MarkdownView: NSView {
     /// the text that is now under the pointer.
     @objc
     private func textScrolled() {
+        pictureChanged()
         textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top

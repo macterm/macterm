@@ -40,20 +40,12 @@ enum BackgroundTabLayout {
         return resized
     }
 
-    /// The view of `surface` that a layout may move: its terminal's scroll
-    /// view once the surface exists, or its document view. Nil for a view
-    /// that a window draws, and for a terminal with no surface, which a move
-    /// into a window would start.
+    /// The view of `surface` that a layout may move (`PaneContent.placeableView`):
+    /// its terminal's scroll view once the surface exists, or its document
+    /// view. Nil for a view that a window draws, and for a terminal with no
+    /// surface, which a move into a window would start.
     private static func movableView(of surface: PaneSurface) -> NSView? {
-        let view: NSView
-        if let terminal = surface.nsView {
-            guard terminal.surface != nil, let scroll = surface.scrollView else { return nil }
-            view = scroll
-        } else if let document = surface.markdownView {
-            view = document
-        } else {
-            return nil
-        }
+        guard let view = surface.content.placeableView else { return nil }
         guard view.window == nil || view.window is SurfaceIncubatorWindow else { return nil }
         return view
     }

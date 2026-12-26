@@ -2,7 +2,7 @@ import AppKit
 
 extension Pane {
     /// Connect the view's callbacks that feed the pane's own state.
-    /// `PaneSurface.ensureNSView` calls this when it makes the view, so the
+    /// `TerminalContent.ensureNSView` calls this when it makes the view, so the
     /// callbacks work before any window draws the pane. The callbacks that
     /// need the window that draws the pane (focus, splits, zoom, process
     /// exit, tab titles, links and the adaptive background) stay in
@@ -108,7 +108,7 @@ extension Pane {
     /// the focused pane of the key window. A notification is then not posted.
     private var isFocusedInKeyWindow: Bool {
         NSApp.isActive && SurfaceRegistry.shared.surfaces(of: self).contains {
-            guard let view = $0.nsView else { return false }
+            guard let view = $0.terminal?.nsView else { return false }
             return view.isFocused && view.window?.isKeyWindow == true
         }
     }
@@ -195,14 +195,14 @@ extension Pane {
         guard !all.isEmpty else { return }
         let preferred = registry.preferredSurface(of: self)
         let ordered = [preferred] + all.filter { $0 !== preferred }
-        ordered.lazy.compactMap(\.nsView).compactMap(\.onProcessExit).first?()
+        ordered.lazy.compactMap(\.terminal?.nsView).compactMap(\.onProcessExit).first?()
     }
 
     /// Tells the session that the user saw the pane, on the channel of one
     /// of its surfaces. Every client of the session then gets the cleared
     /// flags.
     func sendSeenToSession() {
-        let views = SurfaceRegistry.shared.surfaces(of: self).lazy.compactMap(\.nsView)
+        let views = SurfaceRegistry.shared.surfaces(of: self).lazy.compactMap(\.terminal?.nsView)
         views.first { $0.channelRuntime != nil }?.sendSeen()
     }
 }

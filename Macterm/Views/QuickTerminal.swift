@@ -451,7 +451,7 @@ final class QuickTerminalSplitState {
     @discardableResult
     func autoSplit(paneID: UUID, command: PaneStartCommand? = nil, env: [String: String]? = nil) -> UUID? {
         guard let app, let tab, let source = tab.splitRoot.findPane(id: paneID) else { return nil }
-        let size = SurfaceRegistry.shared.existingSurface(for: source, in: .quickTerminal)?.nsView?.bounds.size
+        let size = SurfaceRegistry.shared.existingSurface(for: source, in: .quickTerminal)?.terminal?.nsView?.bounds.size
         let newID = app.writer.paneSplit(
             tab: tab.id,
             target: paneID,
