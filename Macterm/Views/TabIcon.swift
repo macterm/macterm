@@ -87,10 +87,10 @@ struct TabStatusGlyph: View {
             TabRowIcon(symbol: symbol, index: index, agent: agent, agentTint: tint)
                 .foregroundStyle(iconStyle)
                 .tabStatusBadge(badge, scale: iconSize.glyphScale, tint: tint)
-                .help(badge?.help ?? String(localized: "Idle"))
+                .appKitHelp(verbatim: badge?.help ?? String(localized: "Idle"))
         } else if let badge {
             TabStatusBadge(badge: badge, side: 16 * iconSize.glyphScale, tint: tint)
-                .help(badge.help)
+                .appKitHelp(verbatim: badge.help)
         }
     }
 }

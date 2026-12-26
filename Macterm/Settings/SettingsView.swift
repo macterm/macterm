@@ -714,7 +714,7 @@ private struct GeneralSettings: View {
                     Button("Reload") {
                         commitGhosttyConfig()
                     }
-                    .help("Read your Ghostty config again. Click after you save an edit in another app.")
+                    .appKitHelp("Read your Ghostty config again. Click after you save an edit in another app.")
                 }
             } header: {
                 DocsSectionHeader("Ghostty Config", docs: .ghosttyConfig) {
@@ -730,7 +730,7 @@ private struct GeneralSettings: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Add a config file")
+                    .appKitHelp("Add a config file")
                 }
             }
 
@@ -1166,13 +1166,13 @@ private struct GhosttyDefaultLocationRow: View {
                     .linkPointer()
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(file.searchedPath)
+                    .appKitHelp(verbatim: file.searchedPath)
                 if let resolved = file.resolvedPath, resolved != file.searchedPath {
                     Text("Resolves to \((resolved as NSString).abbreviatingWithTildeInPath)")
                         .settingsSecondaryText()
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(resolved)
+                        .appKitHelp(verbatim: resolved)
                 }
             }
 
@@ -1215,7 +1215,7 @@ private struct GhosttyConfigFileRow: View {
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
-                .help(problem)
+                .appKitHelp(verbatim: problem)
             } else {
                 Image(systemName: "doc.text")
                     .foregroundStyle(.secondary)
@@ -1229,7 +1229,7 @@ private struct GhosttyConfigFileRow: View {
                 .truncationMode(.middle)
                 .disabled(problem != nil)
                 .linkPointer(problem == nil)
-                .help(path)
+                .appKitHelp(verbatim: path)
 
             Spacer(minLength: 8)
 
@@ -2362,13 +2362,13 @@ private struct KeymapSettings: View {
             Image(systemName: "globe")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(Self.globalTitle)
+                .appKitHelp(verbatim: Self.globalTitle)
         }
         if passthrough {
             Image(systemName: "arrow.turn.down.right")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(Self.passthroughTitle)
+                .appKitHelp(verbatim: Self.passthroughTitle)
         }
     }
 }
@@ -2407,7 +2407,12 @@ struct KeybindButton: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.bordered)
-        .help("Click, then press the keys. Press Delete to clear the keybind.")
+        .accessibilityHint(Text("Click, then press the keys. Press Delete to clear the keybind."))
+        .overlay {
+            Color.clear
+                .appKitHelp("Click, then press the keys. Press Delete to clear the keybind.")
+                .padding(.trailing, isUnmapped ? 0 : Self.badgeWidth)
+        }
         .overlay(alignment: .topTrailing) {
             Image(systemName: "xmark.circle.fill")
                 .foregroundStyle(isBadgePressed ? .primary : .secondary)
@@ -2416,7 +2421,7 @@ struct KeybindButton: View {
                 .accessibilityHidden(true)
                 .overlay(ClearBadgeButton(isHidden: isUnmapped, isPressed: $isBadgePressed, action: onClear))
                 .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
-                .help("Clear the keybind")
+                .appKitHelp(verbatim: isUnmapped ? "" : String(localized: "Clear the keybind"))
                 .accessibilityHidden(isUnmapped)
         }
         // The tracked area reaches past the button by the badge's overhang,
@@ -2425,6 +2430,14 @@ struct KeybindButton: View {
     }
 
     static let badgeOverhang: CGFloat = 5
+    /// The width of the clear badge, measured. The keybind's help leaves out
+    /// this strip at its trailing edge: where two help views overlap, AppKit
+    /// shows either text (UI review 1218). Both help areas follow
+    /// `isUnmapped`, not the hover: the pointer comes onto the badge before
+    /// SwiftUI applies the hover, and AppKit keeps the help that it found
+    /// first. The pointer over the badge is always a hover, so the badge
+    /// shows where its help is.
+    static let badgeWidth: CGFloat = 15
 
     private var showsBadge: Bool {
         (isHovered || isCapturing) && !isUnmapped

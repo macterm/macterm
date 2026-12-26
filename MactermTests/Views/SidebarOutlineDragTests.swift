@@ -942,6 +942,50 @@ struct SidebarOutlineDragTests {
         #expect(opaque < rep.pixelsWide * rep.pixelsHigh / 2)
     }
 
+    /// A help text is an AppKit view (`appKitHelp`), which `ImageRenderer`
+    /// draws as a yellow box. The drag images of a row leave it out (UI
+    /// review 1218). The same content in a plain render draws the box, so
+    /// the count can see one.
+    @Test
+    func the_drag_image_leaves_out_the_help_view() throws {
+        let cell = SidebarHostingCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 200, height: 28)
+        let window = NSWindow(contentRect: cell.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView?.addSubview(cell)
+        let content = HStack {
+            Image(systemName: "terminal").appKitHelp("Idle")
+            Text(verbatim: "zsh").appKitHelp(verbatim: "/Users/admin/notes.md")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        cell.configure(item: .project(outer), content: AnyView(content), passesMouse: { _, _, _ in false })
+        cell.layoutSubtreeIfNeeded()
+        let drag = try #require(cell.dragImage())
+        #expect(try yellowPixels(in: drag.image) == 0)
+        for conversion in [SidebarDragConversion.pinned, .scratch, .projectTab(fromPinned: true)] {
+            let image = try #require(SidebarRowDragImage.image(
+                row: AnyView(content), width: 200, isSelected: false, conversion: conversion, in: cell
+            ))
+            #expect(try yellowPixels(in: image) == 0)
+        }
+        let plain = ImageRenderer(content: content.frame(width: 200, height: 28))
+        plain.scale = 2
+        #expect(try yellowPixels(in: #require(plain.nsImage)) > 0)
+    }
+
+    private func yellowPixels(in image: NSImage) throws -> Int {
+        let rep = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
+        var yellow = 0
+        for x in 0 ..< rep.pixelsWide {
+            for y in 0 ..< rep.pixelsHigh {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { continue }
+                if color.redComponent > 0.8, color.greenComponent > 0.7, color.blueComponent < 0.3 { yellow += 1 }
+            }
+        }
+        return yellow
+    }
+
     /// The model's offset of a landing: the index of the row after it, or
     /// the end when that row is gone.
     @Test
