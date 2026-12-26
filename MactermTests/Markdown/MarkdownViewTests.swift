@@ -72,6 +72,49 @@ struct MarkdownViewTests {
         view.textView.scroll(toCharacter: (view.textView.string as NSString).range(of: text).location, offset: 0)
     }
 
+    /// A press selects the text under the pointer at each width (issue 1272).
+    /// The events go through the queue of the app, because a gesture recognizer
+    /// gets only those.
+    @Test(arguments: [700, 1200, 1500, 1700, 1904])
+    func aPressSelectsTheTextUnderThePointer(width: CGFloat) async throws {
+        window.styleMask = .borderless
+        window.setFrame(NSRect(x: -10000, y: -10000, width: width, height: 800), display: false)
+        window.alphaValue = 0
+        let view = try await view("Programs that run in your local panes continue after the update of the app.")
+        defer { close() }
+        window.orderFrontRegardless()
+        window.displayIfNeeded()
+        let text = view.textView
+        let manager = try #require(text.layoutManager)
+        let container = try #require(text.textContainer)
+        #expect(text.frame.width == width)
+        func drag(at character: Int) throws -> Int {
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            let rect = manager.boundingRect(forGlyphRange: NSRange(location: character, length: 1), in: container)
+                .offsetBy(dx: text.textContainerOrigin.x, dy: text.textContainerOrigin.y)
+            let start = text.convert(NSPoint(x: rect.minX + 1, y: rect.midY), to: nil)
+            for (type, distance) in [
+                (NSEvent.EventType.leftMouseDown, 0), (.leftMouseDragged, 20), (.leftMouseDragged, 40), (.leftMouseUp, 40),
+            ] as [(NSEvent.EventType, CGFloat)] {
+                try NSApp.postEvent(#require(NSEvent.mouseEvent(
+                    with: type, location: NSPoint(x: start.x + distance, y: start.y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                )), atStart: false)
+            }
+            let end = Date(timeIntervalSinceNow: 0.6)
+            while let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+            return text.selectedRange().length == 0 ? -1 : text.selectedRange().location
+        }
+        // The first press in a window that nobody used can be lost.
+        _ = try drag(at: 30)
+        for character in [3, 20, 60] {
+            #expect(try drag(at: character) == character)
+        }
+    }
+
     @Test
     func theTextIsOnTextKit1AndHasTheKeys() async throws {
         let view = try await view("# A")

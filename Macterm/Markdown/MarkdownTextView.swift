@@ -96,6 +96,13 @@ final class MarkdownTextView: NSTextView {
         cursor.set()
     }
 
+    /// This override itself is a fix: do not remove it, also if it only calls
+    /// `super`. With it, AppKit follows the mouse in `NSTextView.mouseDown`.
+    /// Without it, AppKit on macOS 27 selects with gesture recognizers
+    /// (`NSTextSelectionManager`). They subtract the side margin from the width
+    /// of the text column two times. In a pane wider than two text columns, a
+    /// press then selects text to the right of the pointer (issue 1272).
+    ///
     /// AppKit follows a selection drag in this call and keeps the I-beam. The
     /// button can go up over empty space.
     override func mouseDown(with event: NSEvent) {

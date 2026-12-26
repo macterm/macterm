@@ -25,6 +25,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **There is no web view, and no script of a file runs.** The HTML of a file is data. `MarkdownBuilder` has a list of the tags that show nothing, and any other unknown tag goes away while its text stays.
 - **The look is native, not GitHub's** (Ethan): system text styles, system colors and SF Symbols. Colors, fonts and `style` in a file have no effect.
 - **The view is on TextKit 1 on purpose** (`MarkdownTextView.make`). TextKit 2 draws no `NSTextTable` and no `NSTextBlock`. Use nothing that asks for `textLayoutManager`.
+- **Never remove the `mouseDown` override of `MarkdownTextView`. The override itself is a fix** (issue 1272): with it, AppKit uses its older mouse tracking. Without it, macOS 27 selects with gesture recognizers, and in a pane wider than two text columns a press selects text to the right of the pointer.
 - **Only the text on screen has a layout** (`allowsNonContiguousLayout`). Code that needs the place of a character asks `MarkdownTextView.top(ofCharacterAt:)`, which makes the layout above it first. `scroll(toCharacter:offset:)` makes the layout below it too, because the view is only as high as its laid-out text.
 - `MarkdownOutline` finds the headings and the sections before the text exists, because the text of a closed section is not built. Its anchors are those of GitHub.
 - A closed or open `<details>` section replaces only its own text (`MarkdownBuilder.setOpen`, found by the attribute `markdownSections`).
