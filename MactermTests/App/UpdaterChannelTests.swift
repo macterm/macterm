@@ -431,9 +431,15 @@ struct UpdaterChannelTests {
         )
         let parts = workflow.components(separatedBy: "\n  publish:\n")
         try #require(parts.count == 2)
-        #expect(parts[0].contains("group: release-tip-build\n      cancel-in-progress: true"))
+        #expect(parts[0].contains(
+            "group: release-tip-build\n      cancel-in-progress: ${{ github.run_attempt == 1 }}"
+        ))
         #expect(parts[1].contains("group: release-tip\n      cancel-in-progress: false\n      queue: max"))
         #expect(!workflow.contains("\nconcurrency:"))
+        // The check that counts is in the publish job, and an appcast that does
+        // not read (status 2) stops it.
+        #expect(parts[1].contains(#"appcast_has_version "$COMPARISON" || status=$?"#))
+        #expect(parts[1].contains("could not read the appcast; publishing nothing\" >&2\n              exit 1"))
     }
 
     private struct TipVersion {

@@ -37,9 +37,12 @@ jobs:
   # cancel-in-progress would also cancel the publish.
   build:
     name: Build
+    # A run that someone starts again waits, and cancels nothing. "Re-run failed
+    # jobs" does not run the gate again, so it builds its old commit. The publish
+    # job then drops that build if a newer tip is out.
     concurrency:
       group: release-tip-build
-      cancel-in-progress: true
+      cancel-in-progress: ${{ github.run_attempt == 1 }}
     permissions:
       # The server build writes to the `server-prebuilt` release.
       contents: write

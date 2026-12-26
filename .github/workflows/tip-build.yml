@@ -1,7 +1,7 @@
 name: Tip Build
 
 # The part of the tip channel that a newer commit can cancel: the gate, the
-# session server and the app. It changes nothing that a user can download.
+# session server and the app. It changes neither the `tip` release nor the feed.
 # release-tip.yml calls it from one job and publishes the DMG in a second job.
 #
 # A workflow of its own, not three jobs of release-tip.yml, because of the
@@ -50,9 +50,8 @@ jobs:
       sha: ${{ steps.decide.outputs.sha }}
     steps:
       # Every run builds the newest commit of main at its start, not the commit
-      # of its push. A run that starts late, or an old run that someone starts
-      # again, cancels the build that runs. It then builds the same commit or a
-      # newer one, never an older one.
+      # of its push. A run that starts late cancels the build that runs. It then
+      # builds the same commit or a newer one, never an older one.
       - name: Resolve target commit
         id: target
         run: |
