@@ -165,14 +165,20 @@ final class MarkdownTextView: NSTextView {
         return isEmpty ? .arrow : .iBeam
     }
 
+    /// The text is as wide as the scroll view's frame, also at a zoom
+    /// (`MarkdownView.zoom`, issue 1090). The clip view gives its document the
+    /// width of its bounds, which a zoom makes narrower, and the text would
+    /// then wrap again. A zoom only scales the text.
     override func setFrameSize(_ size: NSSize) {
+        var size = size
+        if let scrollView = enclosingScrollView { size.width = scrollView.contentSize.width }
         let clip = enclosingScrollView?.contentView
         let top = clip?.bounds.minY ?? 0
         let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
         if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
         super.setFrameSize(size)
         // AppKit moves the text here, for example while a new pane slides in.
-        if top <= 0, let clip, clip.bounds.minY > top { scroll(NSPoint(x: 0, y: top)) }
+        if top <= 0, let clip, clip.bounds.minY > top { scroll(NSPoint(x: clip.bounds.minX, y: top)) }
     }
 
     /// Escape goes to the document view, which closes the find bar.
@@ -320,7 +326,9 @@ final class MarkdownTextView: NSTextView {
         return layoutManager.characterIndexForGlyph(at: glyph)
     }
 
-    func scroll(toCharacter index: Int, offset: CGFloat = -12) {
+    /// `side` is the pan of a zoomed document (`MarkdownView.zoom`). Nil
+    /// keeps the pan, for a reload or a new text size.
+    func scroll(toCharacter index: Int, offset: CGFloat = -12, side: CGFloat? = nil) {
         let y = index == 0 && offset <= 0 ? 0 : max(0, top(ofCharacterAt: index) + offset)
         if let layoutManager, let textContainer {
             // The view is only as high as the text with a layout, so the text
@@ -329,7 +337,7 @@ final class MarkdownTextView: NSTextView {
             layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
             sizeToFit()
         }
-        scroll(NSPoint(x: 0, y: y))
+        scroll(NSPoint(x: side ?? enclosingScrollView?.contentView.bounds.minX ?? 0, y: y))
     }
 
     // MARK: Copy

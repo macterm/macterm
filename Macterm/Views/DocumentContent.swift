@@ -64,6 +64,13 @@ final class DocumentContent: PaneContent {
         view.layoutSubtreeIfNeeded()
     }
 
+    /// `MarkdownView.zoom`: the magnification of the document's scroll view.
+    var isZoomed: Bool { markdownView?.isZoomed ?? false }
+
+    func resetZoom() {
+        markdownView?.resetZoom()
+    }
+
     /// The document view. A move into the incubator's window starts nothing.
     var placeableView: NSView? { markdownView }
 

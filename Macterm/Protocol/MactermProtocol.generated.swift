@@ -6236,6 +6236,7 @@ extension MactermProtocol.PanePinch {
         var x: Double = 0
         var y: Double = 0
         var reset: Bool = false
+        var pane: String?
     }
 }
 
@@ -6246,6 +6247,7 @@ extension MactermProtocol.PanePinch.Args: ProtocolValue {
         var x: Double?
         var y: Double?
         var reset: Bool?
+        var pane: String?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -6253,6 +6255,7 @@ extension MactermProtocol.PanePinch.Args: ProtocolValue {
             case "x": x = try Double(from: &reader)
             case "y": y = try Double(from: &reader)
             case "reset": reset = try Bool(from: &reader)
+            case "pane": pane = try reader.readOptional(String.self)
             default: return false
             }
             return true
@@ -6262,11 +6265,13 @@ extension MactermProtocol.PanePinch.Args: ProtocolValue {
         self.x = x ?? 0
         self.y = y ?? 0
         self.reset = reset ?? false
+        self.pane = pane
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 4
         if factor != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -6280,6 +6285,10 @@ extension MactermProtocol.PanePinch.Args: ProtocolValue {
         y.encode(to: &writer)
         writer.writeString("reset")
         reset.encode(to: &writer)
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
     }
 }
 

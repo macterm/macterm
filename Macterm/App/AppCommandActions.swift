@@ -315,12 +315,12 @@ extension AppCommand {
             else { return nil }
             return { view.sendBindingAction("toggle_readonly") }
         case .resetZoom:
-            // The zoom of the focused pane's picture. At 1x there is nothing
-            // to reset.
+            // The zoom of the focused pane's picture, a terminal or a
+            // document. At 1x there is nothing to reset.
             guard let projectID, let pane = ctx.appState.focusedPane(for: projectID),
-                  let view = SurfaceRegistry.shared.view(of: pane), view.pictureZoom.isZoomed
+                  let content = SurfaceRegistry.shared.zoomedContent(of: pane)
             else { return nil }
-            return { view.pictureZoom.reset() }
+            return { content.resetZoom() }
         case .restartSession:
             // The active tab, when one of its sessions runs an older build
             // than the app. Without one there is nothing to restart.

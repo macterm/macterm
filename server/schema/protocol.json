@@ -838,7 +838,7 @@
       ],
       "args": "PanePinch.Args",
       "result": "PanePinch.Result",
-      "doc": "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.",
+      "doc": "Debug builds only. Zooms the picture of the pane that shows a session or a Markdown file, as a pinch does, then makes it sharp at once. Or sets it back to 1x. For a Markdown pane, the offset is where the top left of the document draws, so it has the scroll of the document too.",
       "debug_only": true
     },
     {
@@ -5268,7 +5268,7 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the session."
+          "doc": "The id of the session. Empty with pane."
         },
         {
           "name": "factor",
@@ -5300,6 +5300,13 @@
           "default": "false",
           "since": 3,
           "doc": "True: set the zoom back to 1x. The other fields are not used."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 4,
+          "doc": "The id of a pane that shows a Markdown file, which has no session. Null for the pane of the session id."
         }
       ],
       "cases": [],

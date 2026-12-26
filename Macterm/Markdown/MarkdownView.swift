@@ -79,9 +79,11 @@ final class MarkdownView: NSView {
         let openSections: [String: Bool]
     }
 
-    /// Where the view shows a document after its next load.
+    /// Where the view shows a document after its next load. `side` is the
+    /// pan of a zoomed document: a new page starts at its left edge, and
+    /// Back gives the old page its pan again.
     private enum Position {
-        case character(Int, offset: CGFloat)
+        case character(Int, offset: CGFloat, side: CGFloat = 0)
         case anchor(String)
 
         static let top = Position.character(0, offset: 0)
@@ -156,12 +158,16 @@ final class MarkdownView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 820, height: 800))
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
+        scrollView.allowsMagnification = true
+        scrollView.minMagnification = 1
+        scrollView.maxMagnification = Self.maxZoom
         scrollView.documentView = textView
         textView.delegate = self
         textView.onFocus = { [weak self] in self?.onFocus() }
         textView.onNeedsDisplay = { [weak self] in self?.pictureChanged() }
         outlineView.onLinesChange = { [weak self] in self?.pictureChanged() }
         scrollView.onFindBarChange = { [weak self] in self?.updateFindBarHeight() }
+        scrollView.onMagnify = { [weak self] event in self?.pinchBegan(event) }
         addSubview(outlineView)
         outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
         outlineView.onScrollWheel = { [weak self] event in self?.scrollView.scrollWheel(with: event) }
@@ -598,7 +604,7 @@ final class MarkdownView: NSView {
         colorCode(known: oldBlocks)
         switch position {
         case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
-        case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
+        case let .character(index, offset, side): textView.scroll(toCharacter: index, offset: offset, side: side)
         case let .anchor(name): scroll(toAnchor: name)
         }
         // A new text leaves the insertion point at its end, and AppKit
@@ -653,12 +659,13 @@ final class MarkdownView: NSView {
     }
 
     private func scroll(toAnchor name: String) {
-        guard !name.isEmpty else { return textView.scroll(toCharacter: 0) }
+        // A heading starts at the left edge, also in a zoomed document.
+        guard !name.isEmpty else { return textView.scroll(toCharacter: 0, side: 0) }
         for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
             setSection(key, open: true)
         }
         guard let index = index(ofAnchor: name) else { return }
-        textView.scroll(toCharacter: index)
+        textView.scroll(toCharacter: index, side: 0)
     }
 
     private func index(ofAnchor name: String) -> Int? {
@@ -709,7 +716,8 @@ final class MarkdownView: NSView {
             }
             pickedHeading = nil
         }
-        let index = textView.character(atY: clip.bounds.minY + clip.contentInsets.top + Self.currentSectionDepth)
+        // The depth is on screen, so it is shorter in the text at a zoom.
+        let index = textView.character(atY: clip.bounds.minY + (clip.contentInsets.top + Self.currentSectionDepth) / zoom)
         outlineView.current = MarkdownOutline.current(at: index, places: headingPlaces)
     }
 
@@ -748,6 +756,65 @@ final class MarkdownView: NSView {
             outlineView.current = index
         }
         focus()
+    }
+
+    // MARK: The zoom
+
+    /// The zoom of the picture, as a pinch zooms a terminal pane (issue
+    /// 1090, design/012): from 1x to `maxZoom`, about the pointer. It is the
+    /// magnification of the scroll view, so AppKit draws it, scrolls the
+    /// zoomed text in both directions and maps each mouse point. The text
+    /// keeps its layout: the text view keeps its frame, and only the bounds
+    /// of the clip view change. The outline and the find bar are not in the
+    /// clip view, so they keep their size. The text size (⌘= and ⌘-) lays
+    /// the text out again, under the zoom. The zoom is not persisted.
+    var zoom: CGFloat { scrollView.magnification }
+
+    var isZoomed: Bool { zoom > 1 }
+
+    /// The largest zoom, the largest of a terminal pane.
+    static let maxZoom = PaneZoom.maxScale
+
+    /// Scale the zoom by `magnification` (as `NSEvent.magnification`: 0.1
+    /// is 10% larger) about `point`, in points from the top left of the
+    /// view. The text under the point stays there. A trackpad pinch goes to
+    /// the scroll view itself; `pane pinch` comes here.
+    /// The document shows its text, so a pinch can zoom it. A spinner and an
+    /// empty state have no zoom.
+    var canZoom: Bool { shownView === scrollView }
+
+    func pinch(by magnification: CGFloat, at point: CGPoint) {
+        guard canZoom, magnification.isFinite else { return }
+        let next = min(max(zoom * (1 + magnification), 1), Self.maxZoom)
+        let inView = NSPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
+        scrollView.setMagnification(next, centeredAt: textView.convert(inView, from: self))
+    }
+
+    /// Back to 1x: the Reset Zoom command.
+    func resetZoom() {
+        scrollView.magnification = 1
+    }
+
+    /// Where the text draws in the clip view: a point `p` of the text view
+    /// draws at `zoom * p + zoomOffset`, in points from the top left of the
+    /// clip view. It has the scroll of the text.
+    var zoomOffset: CGPoint {
+        let origin = scrollView.contentView.bounds.origin
+        return CGPoint(x: -origin.x * zoom, y: -origin.y * zoom)
+    }
+
+    /// A pinch over the outline's lines comes here, past the scroll view.
+    override func magnify(with event: NSEvent) {
+        guard shownView === scrollView else { return super.magnify(with: event) }
+        scrollView.magnify(with: event)
+    }
+
+    /// The pane takes the focus at the start of a pinch, as a terminal pane
+    /// does, so that Reset Zoom acts on it.
+    private func pinchBegan(_ event: NSEvent) {
+        guard event.phase.contains(.began) || event.phase.isEmpty, window?.firstResponder !== textView else { return }
+        // The text view tells `onFocus` when it takes the focus.
+        window?.makeFirstResponder(textView)
     }
 
     // MARK: Code color
@@ -911,7 +978,7 @@ final class MarkdownView: NSView {
         let place = textView.firstVisible
         return Visit(
             url: url,
-            position: .character(place.index, offset: place.offset),
+            position: .character(place.index, offset: place.offset, side: scrollView.contentView.bounds.minX),
             openSections: builder?.openSections ?? [:]
         )
     }
@@ -964,6 +1031,12 @@ final class MarkdownView: NSView {
 private final class MarkdownScrollView: NSScrollView {
     var onFindBarChange: () -> Void = {}
     var onTile: () -> Void = {}
+    var onMagnify: (NSEvent) -> Void = { _ in }
+
+    override func magnify(with event: NSEvent) {
+        onMagnify(event)
+        super.magnify(with: event)
+    }
 
     override var isFindBarVisible: Bool {
         didSet { onFindBarChange() }

@@ -2050,25 +2050,28 @@ pub const PictureZoom = struct {
 /// change.
 pub const PanePinch = struct {
     pub const name = "pane.pinch";
-    pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.";
+    pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session or a Markdown file, as a pinch does, then makes it sharp at once. Or sets it back to 1x. For a Markdown pane, the offset is where the top left of the document draws, so it has the scroll of the document too.";
     pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
         pub const field_doc = .{
-            .id = "The id of the session.",
+            .id = "The id of the session. Empty with pane.",
             .factor = "Multiplies the scale by this value, about the point x, y. Null with reset.",
             .x = "The point that stays in place, in points from the left of the view.",
             .y = "The point that stays in place, in points from the top of the view.",
             .reset = "True: set the zoom back to 1x. The other fields are not used.",
+            .pane = "The id of a pane that shows a Markdown file, which has no session. Null for the pane of the session id.",
         };
+        pub const field_since = .{ .pane = 4 };
 
         id: []const u8,
         factor: ?f64 = null,
         x: f64 = 0,
         y: f64 = 0,
         reset: bool = false,
+        pane: ?[]const u8 = null,
     };
     pub const Result = struct {
         pub const field_doc = .{ .zoom = "The zoom after the action." };
