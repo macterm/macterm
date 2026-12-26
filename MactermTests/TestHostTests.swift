@@ -24,10 +24,10 @@ struct TestHostTests {
     @Test
     func keyboard_navigation_and_the_accessibility_settings_are_off() {
         #expect(!NSApp.isFullKeyboardAccessEnabled)
-        let workspace = NSWorkspace.shared
-        #expect(!workspace.accessibilityDisplayShouldReduceMotion)
-        #expect(!workspace.accessibilityDisplayShouldReduceTransparency)
-        #expect(!workspace.accessibilityDisplayShouldIncreaseContrast)
-        #expect(!workspace.accessibilityDisplayShouldDifferentiateWithoutColor)
+        let display = NSWorkspace.shared
+        #expect(!display.accessibilityDisplayShouldReduceMotion)
+        #expect(!display.accessibilityDisplayShouldReduceTransparency)
+        #expect(!display.accessibilityDisplayShouldIncreaseContrast)
+        #expect(!display.accessibilityDisplayShouldDifferentiateWithoutColor)
     }
 }
