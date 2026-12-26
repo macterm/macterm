@@ -1,0 +1,104 @@
+import AppKit
+@testable import Macterm
+import Testing
+
+@MainActor
+struct TerminalThemeSwatchTests {
+    /// The pixels drawn at this many pixels for each point, so that the
+    /// strokes of the letter fill whole pixels.
+    private let scale = 4
+
+    /// The sRGB pixels of the swatch, drawn in `appearance`, as `0xRRGGBB`, a
+    /// row at a time from the top.
+    private func pixels(_ image: NSImage, in appearance: NSAppearance.Name) throws -> [[UInt32]] {
+        let size = TerminalThemeSwatch.size
+        let width = Int(size.width) * scale
+        let height = Int(size.height) * scale
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )?.retagging(with: .sRGB))
+        bitmap.size = size
+        let context = try #require(NSGraphicsContext(bitmapImageRep: bitmap))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        try #require(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
+            image.draw(in: NSRect(origin: .zero, size: size))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return try (0 ..< height).map { y in
+            try (0 ..< width).map { x in
+                let color = try #require(bitmap.colorAt(x: x, y: y))
+                let components = [color.redComponent, color.greenComponent, color.blueComponent]
+                return components.reduce(0) { $0 << 8 | UInt32(($1 * 255).rounded()) }
+            }
+        }
+    }
+
+    /// The tile has the theme's background and the letter its text color,
+    /// the same in light and dark mode.
+    @Test
+    func the_colors_are_the_same_in_light_and_dark_mode() throws {
+        let colors = TerminalThemeCatalog.Colors(background: 0x21222C, foreground: 0xF8F8F2)
+        let image = TerminalThemeSwatch.image(colors)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let drawn = try pixels(image, in: appearance)
+            // Inside the border, at the side of the letter.
+            #expect(drawn[tileMiddleRow][2 * scale] == colors.background, "\(appearance.rawValue)")
+            let letter = drawn.joined().count(where: { $0 == colors.foreground })
+            #expect(letter > 2 * scale * scale, "\(appearance.rawValue)")
+        }
+    }
+
+    /// The row of the middle of the tile, which is at the bottom of the image.
+    private var tileMiddleRow: Int {
+        Int((TerminalThemeSwatch.size.height - TerminalThemeSwatch.tileRect.midY) * CGFloat(scale))
+    }
+
+    /// The letter is in the middle of the tile.
+    @Test
+    func the_letter_is_in_the_middle() throws {
+        let colors = TerminalThemeCatalog.Colors(background: 0x000000, foreground: 0xFFFFFF)
+        let drawn = try pixels(TerminalThemeSwatch.image(colors), in: .aqua)
+        var rows: [Int] = []
+        var columns: [Int] = []
+        for (y, row) in drawn.enumerated() {
+            for (x, pixel) in row.enumerated() where pixel == colors.foreground {
+                rows.append(y)
+                columns.append(x)
+            }
+        }
+        let rowCenter = try Double(#require(rows.min()) + #require(rows.max()) + 1) / 2
+        let columnCenter = try Double(#require(columns.min()) + #require(columns.max()) + 1) / 2
+        #expect(abs(rowCenter - Double(tileMiddleRow)) <= Double(scale))
+        #expect(abs(columnCenter - Double(TerminalThemeSwatch.tileRect.midX) * Double(scale)) <= Double(scale))
+    }
+
+    /// The image is taller than the tile, with the tile at its bottom, so a
+    /// menu row puts the tile lower. The alignment rect is above the tile and
+    /// wider, for the closed button.
+    @Test
+    func the_tile_is_at_the_bottom_of_the_image() {
+        let image = TerminalThemeSwatch.image(.ghosttyDefault)
+        #expect(image.size.height == TerminalThemeSwatch.tileSize.height + 2 * TerminalThemeSwatch.menuDrop)
+        #expect(TerminalThemeSwatch.tileRect.minY == 0)
+        #expect(image.alignmentRect == TerminalThemeSwatch.alignmentRect)
+        #expect(image.alignmentRect.minY == TerminalThemeSwatch.buttonDrop)
+        #expect(image.alignmentRect.width == TerminalThemeSwatch.tileSize.width + TerminalThemeSwatch.buttonGap)
+    }
+
+    /// The tile is drawn at the bottom of the image, and the space above it
+    /// is empty.
+    @Test
+    func the_tile_is_drawn_at_the_bottom() throws {
+        let colors = TerminalThemeCatalog.Colors(background: 0x21222C, foreground: 0xF8F8F2)
+        let drawn = try pixels(TerminalThemeSwatch.image(colors), in: .aqua)
+        let side = 2 * scale
+        // 2 pt above the bottom edge, inside the border.
+        #expect(drawn[drawn.count - 1 - side][side] == colors.background)
+        // Above the tile.
+        let space = Int(TerminalThemeSwatch.size.height - TerminalThemeSwatch.tileSize.height) * scale
+        #expect(drawn[space / 2][side] != colors.background)
+    }
+}

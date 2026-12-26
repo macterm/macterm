@@ -173,7 +173,7 @@ struct TerminalPane: View {
                             .transition(.opacity)
                     }
                 }
-                .modifier(PanePillRow())
+                .modifier(PanePillRow(surface: surface))
                 // The row's place in the corner animates too, so that no
                 // badge jumps when the remote-link or copy-mode badge comes
                 // or goes.
@@ -221,21 +221,23 @@ private struct LinkHoverBanner: View {
 
 /// The chrome and the place of the badge row of a pane, a terminal or a
 /// document. The glass pills of one row share one `GlassEffectContainer`, so
-/// that they sample what is behind them as one.
+/// that they sample what is behind them as one. The scroll bar of the pane
+/// starts under the row, so the row covers no part of it.
 struct PanePillRow: ViewModifier {
-    /// The space from the row to the top, left and bottom edges of the pane.
+    /// The space from the row to each edge of the pane.
     static let edgePadding: CGFloat = 8
-    /// The space from the row to the scroll bar.
+    /// The space from the row to the scroll bar under it.
     static let scrollerGap: CGFloat = 4
 
-    /// The space from the row to the right edge of the pane. The scroll bar is
-    /// always clear, also while it does not show, so the row does not move.
-    static var trailingPadding: CGFloat {
-        let widths = [NSScroller.Style.overlay, .legacy].map {
-            NSScroller.scrollerWidth(for: .regular, scrollerStyle: $0)
-        }
-        return (widths.max() ?? 0) + scrollerGap
+    /// How far below the top of the pane the scroll bar starts, for a row of
+    /// this height. A row with no pill has no height, and the scroll bar then
+    /// has the full height of the pane.
+    static func scrollerInset(rowHeight: CGFloat) -> CGFloat {
+        rowHeight > 0 ? edgePadding + rowHeight + scrollerGap : 0
     }
+
+    /// The surface whose scroll bar is under the row.
+    let surface: PaneSurface
 
     /// The height of a bar that the pane draws over its own top: the find bar
     /// of a document. The search bar of a terminal is not in the overlay of
@@ -244,9 +246,20 @@ struct PanePillRow: ViewModifier {
 
     func body(content: Content) -> some View {
         chrome(content)
-            .padding(.top, barHeight + Self.edgePadding)
-            .padding(.trailing, Self.trailingPadding)
-            .padding([.leading, .bottom], Self.edgePadding)
+            .onGeometryChange(for: Measure.self) { [id = surface.id] in
+                Measure(surface: id, height: $0.size.height)
+            } action: {
+                surface.scrollerTopInset = Self.scrollerInset(rowHeight: $0.height)
+            }
+            .padding(Self.edgePadding)
+            .padding(.top, barHeight)
+    }
+
+    /// The height of the row, with the surface that it is for: another surface
+    /// in the same view gets its inset too.
+    private struct Measure: Equatable {
+        let surface: PaneSurface.ID
+        let height: CGFloat
     }
 
     @ViewBuilder

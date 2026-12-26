@@ -79,6 +79,7 @@ final class TerminalContent: PaneContent {
     func ensureScrollView() -> SurfaceScrollView {
         if let existing = scrollView { return existing }
         let scroll = SurfaceScrollView(surfaceView: ensureNSView())
+        scroll.scrollerInsets.top = surface?.scrollerTopInset ?? 0
         scrollView = scroll
         return scroll
     }

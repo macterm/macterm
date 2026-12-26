@@ -616,9 +616,10 @@ struct MarkdownPaneTests {
     }
 
     /// The find bar and the pills are both whole, at a wide and at a narrow
-    /// width, and no pill is on the scroll bar.
-    @Test(arguments: [700, 260] as [CGFloat])
-    func the_pills_are_clear_of_the_find_bar_and_the_scroll_bar(width: CGFloat) async throws {
+    /// width, and the scroll bar starts under the pills, in both styles of the
+    /// scroll bar.
+    @Test(arguments: [700, 260] as [CGFloat], [NSScroller.Style.overlay, .legacy])
+    func the_pills_are_clear_of_the_find_bar_and_the_scroll_bar(width: CGFloat, style: NSScroller.Style) async throws {
         let folder = TestModel.folder("markdown-pills")
         let file = folder.appending(path: "a.md")
         try String(repeating: "Text\n\n", count: 200).write(to: file, atomically: true, encoding: .utf8)
@@ -648,7 +649,7 @@ struct MarkdownPaneTests {
         let view = try #require(document.markdownView)
         await view.waitForLoad()
         let scrollView = try #require(view.textView.enclosingScrollView)
-        scrollView.scrollerStyle = .legacy
+        scrollView.scrollerStyle = style
 
         /// The pills in the window. Each has one arrow area of its own size.
         func pills() -> [NSRect] {
@@ -662,8 +663,23 @@ struct MarkdownPaneTests {
         #expect(try await MarkdownMediaTests.poll { pills().count == 3 })
         #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.edgePadding) < 1 })
         let scroller = try #require(scrollView.verticalScroller)
-        let track = scroller.convert(scroller.bounds, to: nil)
-        #expect(pills().allSatisfy { $0.maxX <= track.minX && $0.minX >= 0 })
+        /// The scroll bar starts under the pills and ends at the bottom, and
+        /// the pills are as far from the right edge as from the top.
+        func expectScrollerUnderPills() throws {
+            let row = pills()
+            let track = scroller.convert(scroller.bounds, to: nil)
+            let bottom = try #require(row.map(\.minY).min())
+            #expect(abs(bottom - track.maxY - PanePillRow.scrollerGap) < 1, "pills \(row), track \(track)")
+            #expect(track.minY == 0)
+            #expect(try abs(width - #require(row.map(\.maxX).max()) - PanePillRow.edgePadding) < 1)
+            #expect(row.allSatisfy { $0.minX >= 0 })
+        }
+        try expectScrollerUnderPills()
+        let clip = scrollView.contentView
+        try PanePillRowTests.dragKnob(of: scroller, by: -400)
+        #expect(abs(clip.bounds.maxY - view.textView.frame.maxY) < 1)
+        try PanePillRowTests.dragKnob(of: scroller, by: 400)
+        #expect(clip.bounds.minY == 0)
 
         /// The places of the row for longer than an animation takes. A row
         /// that moves at once is only at the two ends.
@@ -685,6 +701,7 @@ struct MarkdownPaneTests {
         #expect(try await MarkdownMediaTests.poll { abs(top() - ends[1]) < 1 })
         let barRect = bar.convert(bar.bounds, to: nil)
         #expect(pills().allSatisfy { !$0.intersects(barRect) }, "bar \(barRect), pills \(pills())")
+        try expectScrollerUnderPills()
 
         view.cancelOperation(nil)
         let closing = try await places()

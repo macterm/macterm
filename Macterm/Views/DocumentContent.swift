@@ -41,6 +41,7 @@ final class DocumentContent: PaneContent {
         guard surface?.isDestroyed == false, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
         view.onFindBarHeight = { [weak self] in self?.findBarHeight = $0 }
+        view.scrollerTopInset = surface?.scrollerTopInset ?? 0
         markdownView = view
         return view
     }

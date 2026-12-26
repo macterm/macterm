@@ -101,6 +101,18 @@ final class PaneSurface: Identifiable {
         }
     }
 
+    /// How far below the top of the pane its scroll bar starts: under the
+    /// pills (`PanePillRow`), 0 with none. AppKit adds the height of a find
+    /// bar. Only the scroll bar moves, not the terminal or the document.
+    @ObservationIgnored
+    var scrollerTopInset: CGFloat = 0 {
+        didSet {
+            guard scrollerTopInset != oldValue else { return }
+            terminal?.scrollView?.scrollerInsets.top = scrollerTopInset
+            document?.markdownView?.scrollerTopInset = scrollerTopInset
+        }
+    }
+
     /// The surface's last frame, taken as it was torn down, for the animated
     /// split layout to slide out in its place (`AnimatedSplitView` ghosts).
     /// Only the model can take it: by the time SwiftUI sees the pane leave the
