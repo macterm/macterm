@@ -234,7 +234,9 @@ struct MarkdownViewTests {
     /// panel, over the lines and the start of the text.
     @Test
     func thePictureIsTheTextAndTheOutlineLines() async throws {
-        let text = (0 ..< 40).map { "\($0.isMultiple(of: 2) ? "#" : "##") Heading \($0)\n\nParagraph \($0)." }
+        let text = (0 ..< 40)
+            .map { "\($0.isMultiple(of: 2) ? "#" : "##") Heading \($0)\n\nParagraph \($0), with words that reach past the outline's panel."
+            }
             .joined(separator: "\n\n")
         let view = try await view(text)
         defer { close() }
