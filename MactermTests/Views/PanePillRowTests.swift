@@ -43,18 +43,18 @@ struct PanePillRowTests {
         let host = SurfaceHost.window(UUID())
         let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
         defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
-        let terminal = try #require(surface.terminal)
-        let view = terminal.ensureNSView()
+        let terminalContent = try #require(surface.terminal)
+        let view = terminalContent.ensureNSView()
         view.holdSurfaceCreation()
         // The inset of a row that is gone: a new scroll view takes it, and a
         // row with no pill clears it.
         surface.scrollerTopInset = 37
-        let scrollView = terminal.ensureScrollView()
+        let scrollView = terminalContent.ensureScrollView()
         #expect(scrollView.scrollerInsets.top == 37)
         let state = TestModel.appState()
         func content(isZoomed: Bool) -> some View {
             TerminalPane(
-                pane: pane, focused: false, isZoomed: isZoomed, onFocus: {}, onProcessExit: {},
+                pane: pane, surface: surface, terminal: terminalContent, focused: false, isZoomed: isZoomed, onFocus: {}, onProcessExit: {},
                 onAdaptiveBackgroundChange: { _ in }, onSplitRequest: { _, _ in }, onZoomRequest: {}
             ).environment(state).environment(\.paneHost, host)
         }
