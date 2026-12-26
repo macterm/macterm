@@ -153,17 +153,21 @@ struct PanePreviewTests {
         let first = PanePreviewCapture.capture(surface)
         try #require(first.image != nil)
         #expect(PanePreviewCapture.capture(surface, reusing: first).image === first.image)
-        // The renderer draws in turn into its 3 IOSurfaces, so the third
-        // frame after this one is in the same IOSurface.
+        // The renderer draws in turn into its 3 IOSurfaces, and a frame from
+        // the renderer thread can take a turn. Draw until a new frame is in
+        // the IOSurface that the layer shows now, for 4 rounds at most.
         let ghostty = try #require(view.surface)
         let shown = try #require(view.layer?.contents as? IOSurface)
-        for _ in 0 ..< 3 {
+        for _ in 0 ..< 12 {
             ghostty_surface_draw(ghostty)
+            if (view.layer?.contents as? IOSurface).map(IOSurfaceGetID) == IOSurfaceGetID(shown) { break }
         }
         let now = try #require(view.layer?.contents as? IOSurface)
-        #expect(IOSurfaceGetID(now) == IOSurfaceGetID(shown))
+        try #require(IOSurfaceGetID(now) == IOSurfaceGetID(shown))
         #expect(view.shownFrame != first.frame)
-        #expect(PanePreviewCapture.capture(surface, reusing: first).image !== first.image)
+        let again = PanePreviewCapture.capture(surface, reusing: first)
+        try #require(again.image != nil)
+        #expect(again.image !== first.image)
     }
 }
 #endif
