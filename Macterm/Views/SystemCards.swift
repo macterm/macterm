@@ -562,8 +562,14 @@ struct MemoryCardContent: View {
     var body: some View {
         switch layout {
         case .small:
+            // The total under the number, as the second line of the small
+            // CPU and Network cards: with the number alone, an empty band
+            // was between it and the chart (UI reviews 1265 and 1281).
             VStack(alignment: .leading, spacing: 0) {
-                SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
+                VStack(alignment: .leading, spacing: 2) {
+                    SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
+                    if let use { secondary(SystemCardText.ofTotal(use.total)) }
+                }
                 usedChart.smallChart()
             }
         case .medium:
