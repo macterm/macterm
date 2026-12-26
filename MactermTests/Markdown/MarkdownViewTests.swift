@@ -966,7 +966,19 @@ struct MarkdownViewTests {
             with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
         ))
+        // A pointer that only crosses the lines opens nothing.
+        let onLines = outline.convert(NSPoint(x: 4, y: 4), to: nil)
+        outline.pointerLocation = { _ in onLines }
         outline.mouseEntered(with: event)
+        #expect(!outline.isOpen)
+        outline.pointerLocation = { _ in NSPoint(x: 600, y: 100) }
+        outline.mouseExited(with: event)
+        try await Task.sleep(for: MarkdownOutlineView.restTime * 2)
+        #expect(!outline.isOpen)
+        // A pointer that rests on them opens the panel.
+        outline.pointerLocation = { _ in onLines }
+        outline.mouseEntered(with: event)
+        await wait { outline.isOpen }
         #expect(outline.isOpen)
         #expect(outline.frame.width > MarkdownOutlineView.lineColumnWidth)
         let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }

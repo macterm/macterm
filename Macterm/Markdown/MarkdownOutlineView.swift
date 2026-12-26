@@ -2,8 +2,8 @@ import AppKit
 
 /// The outline at the top left of a document (issue 1101), as in Notion: one
 /// short line for each heading, longer for a higher level. The line of the
-/// section on screen is darker. The pointer on the lines opens a panel with
-/// the names, and a click on a name scrolls to its heading. A document with
+/// section on screen is darker. A pointer that rests on the lines opens a panel
+/// with the names, and a click on a name scrolls to its heading. A document with
 /// fewer than `minimumHeadings` headings shows no outline.
 ///
 /// The view is only as large as its lines or its panel. The hover comes from
@@ -61,6 +61,10 @@ final class MarkdownOutlineView: NSView {
     /// How far to the left the panel starts and ends.
     private static let slide: CGFloat = 8
     private static let font = NSFont.preferredFont(forTextStyle: .callout)
+
+    /// How long the pointer rests on the lines before the panel opens.
+    static let restTime: Duration = .milliseconds(250)
+    private var opening: Task<Void, Never>?
 
     private let lines = Lines()
     let panel: NSView
@@ -257,15 +261,31 @@ final class MarkdownOutlineView: NSView {
         super.updateTrackingAreas()
     }
 
+    /// The panel opens when the pointer rests on the lines. A pointer that
+    /// only crosses them, on its way to the text, must not open it: the panel
+    /// covers the start of the headings there and takes the press (issue
+    /// 1263). A panel that still closes opens again at once.
     override func mouseEntered(with _: NSEvent) {
-        setOpen(true)
+        guard !isOpen else { return }
+        guard panel.isHidden else { return setOpen(true) }
+        opening?.cancel()
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: Self.restTime)
+            guard !Task.isCancelled, let self, self.hasPointer else { return }
+            self.setOpen(true)
+        }
+    }
+
+    private var hasPointer: Bool {
+        guard let window else { return false }
+        return bounds.contains(convert(pointerLocation(window), from: nil))
     }
 
     /// The real place of the pointer decides: AppKit can report an exit late.
     override func mouseExited(with _: NSEvent) {
-        guard let window else { return setOpen(false) }
-        let point = convert(pointerLocation(window), from: nil)
-        if !bounds.contains(point) { setOpen(false) }
+        guard !hasPointer else { return }
+        opening?.cancel()
+        setOpen(false)
     }
 
     override func cursorUpdate(with _: NSEvent) {
