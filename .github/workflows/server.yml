@@ -26,8 +26,8 @@ permissions:
   contents: read
 
 # A push cancels the runs of older commits of the same pull request or of
-# main. A cancelled main commit gets no tip build, and the run of the next
-# commit checks its changes (scripts/changed-areas.sh).
+# main. The run of the next commit checks the changes of a cancelled main
+# commit (scripts/changed-areas.sh).
 concurrency:
   group: server-${{ github.ref }}
   cancel-in-progress: true
