@@ -421,7 +421,7 @@ final class GhosttyApp {
     /// surface. Nil goes back to the app's config, as it was. A reload of
     /// the config (a choice in the menu saves, and reloads) ends a preview.
     func previewTheme(_ theme: String?) {
-        guard let app, let config else { return }
+        guard let app, config != nil else { return }
         guard theme != themePreview?.theme else { return }
         let oldScheme = terminalScheme
         let previous = themePreview

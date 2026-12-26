@@ -151,7 +151,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// freed.
     nonisolated(unsafe) private var channelRuntimeStorage: ChannelRuntime?
     private let channelRuntimeLock = NSLock()
-    var channelRuntime: ChannelRuntime? {
+    nonisolated var channelRuntime: ChannelRuntime? {
         get {
             channelRuntimeLock.lock()
             defer { channelRuntimeLock.unlock() }

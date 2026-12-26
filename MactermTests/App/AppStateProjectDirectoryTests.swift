@@ -48,15 +48,15 @@ struct AppStateProjectDirectoryTests {
         let root = try makeFolder()
         let sub = root + "/sub"
         let fixture = makeFixture(path: root)
-        var paneDirectory: String? = root
+        let paneDirectory = LockedBox<String?>(root)
         let made = fixture.state.changeProjectDirectoryInput(
             for: fixture.project,
             projectStore: fixture.store,
-            paneDirectory: { paneDirectory }
+            paneDirectory: { paneDirectory.value }
         )
         let input = made
         #expect(action(input, "", fixture) == nil, "the pane is in the project folder")
-        paneDirectory = sub + "/"
+        paneDirectory.mutate { $0 = sub + "/" }
         let row = try #require(action(input, "", fixture))
         #expect(row.title == "Current Pane's Directory")
         #expect(row.subtitle == sub)
@@ -228,7 +228,7 @@ struct AppStateProjectDirectoryTests {
         #expect(AppCommand.changeProjectDirectory.paletteDisabledHint(in: ctx) == nil)
 
         var asked: [(String, String)] = []
-        var answer = RemoteHosts.FolderCheck.missing
+        let answer = LockedBox(RemoteHosts.FolderCheck.missing)
         let input = fixture.state.changeProjectDirectoryInput(
             for: fixture.project,
             projectStore: fixture.store,
@@ -238,7 +238,7 @@ struct AppStateProjectDirectoryTests {
             hostPaneFolder: { nil },
             folderCheck: { folder, destination in
                 asked.append((folder, destination))
-                return answer
+                return answer.value
             }
         )
         let context = PaletteContext(appState: fixture.state, projectStore: fixture.store)
@@ -268,7 +268,7 @@ struct AppStateProjectDirectoryTests {
         #expect(!scope.takeCloseRequest())
         #expect(path(of: fixture) == "me@devbox:~/proj")
 
-        answer = .exists
+        answer.mutate { $0 = .exists }
         // The reason goes when the text changes.
         _ = try await settledItems(scope, "~/ap", context)
         let retyped = try await settledItems(scope, "~/api", context)
