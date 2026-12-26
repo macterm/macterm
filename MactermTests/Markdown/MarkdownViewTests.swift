@@ -919,17 +919,19 @@ struct MarkdownViewTests {
         #expect(view.pictureStamp != stamp)
         let zoomed = try #require(view.picture())
         #expect(zoomed.pixelsWide == flat.pixelsWide)
-        /// The title is twice as large: more of its row is ink.
-        func ink(_ rep: NSBitmapImageRep) -> Int {
-            var count = 0
-            for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
-                for y in stride(from: 0, to: rep.pixelsHigh / 8, by: 2) where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
-                    count += 1
-                }
+        /// The title is twice as tall: the first run of rows with ink, from
+        /// the top.
+        func titleHeight(_ rep: NSBitmapImageRep) -> Int {
+            var run = 0
+            for y in 0 ..< rep.pixelsHigh {
+                let inked = stride(from: 0, to: rep.pixelsWide, by: 2).contains { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.5 }
+                if inked { run += 1 } else if run > 0 { break }
             }
-            return count
+            return run
         }
-        #expect(ink(zoomed) > ink(flat) * 2)
+        let flatHeight = titleHeight(flat)
+        #expect(flatHeight > 0)
+        #expect(abs(Double(titleHeight(zoomed)) / Double(flatHeight) - 2) < 0.25)
     }
 
     /// A drag selects the words under the pointer at 2x too.

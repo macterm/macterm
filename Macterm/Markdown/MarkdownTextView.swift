@@ -165,7 +165,13 @@ final class MarkdownTextView: NSTextView {
         return isEmpty ? .arrow : .iBeam
     }
 
+    /// The text is as wide as the scroll view's frame, also at a zoom
+    /// (`MarkdownView.zoom`, issue 1090). The clip view gives its document the
+    /// width of its bounds, which a zoom makes narrower, and the text would
+    /// then wrap again. A zoom only scales the text.
     override func setFrameSize(_ size: NSSize) {
+        var size = size
+        if let scrollView = enclosingScrollView { size.width = scrollView.contentSize.width }
         let clip = enclosingScrollView?.contentView
         let top = clip?.bounds.minY ?? 0
         let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
