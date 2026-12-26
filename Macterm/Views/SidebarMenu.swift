@@ -33,13 +33,12 @@ struct SidebarMenuRow: Equatable {
 }
 
 /// The rows of the sidebar's context menus: the menu of a tab, of a
-/// project, and of a set of rows. The menu of a tab and of a project have
-/// one shape (design 013 §2.2): Rename, Move Up, Move Down, the move to a
-/// project, the items of the kind, a divider, then Remove ("Close Tab" or
-/// "Remove Project"). A tab's menu has no project actions (Ethan,
-/// ui-review 0697). A set has only the move to a project and Remove
-/// (§2.6), each with the count of the selected rows ("Move 2 Items to
-/// Project", "Remove 2 Items"). The words and the
+/// project, and of a set of rows. The menu of a tab and of a project are
+/// groups with a divider between them (Ethan, issue 1253). The last group
+/// is Remove ("Close Tab" or "Remove Project"). A tab's menu has no project
+/// actions (Ethan, ui-review 0697). A set has only the move to a project
+/// and Remove (design 013 §2.6), each with the count of the selected rows
+/// ("Move 2 Items to Project", "Remove 2 Items"). The words and the
 /// targets come from the engine of the palette (`AppCommand.title(for:)`,
 /// `AppState.canMove`), so that the menu and the palette say the same
 /// words.
@@ -112,41 +111,41 @@ enum SidebarMenu {
         // An unloaded pinned row is a record with no tab: it can move among
         // the pinned rows and unpin, and nothing else.
         let tab = appState.model.tabs(of: projectID).first { $0.id == tabID }
-        var rows: [SidebarMenuRow] = []
-        if tab != nil { rows.append(command(.renameTab, [item])) }
-        rows += moveRows(up: .moveTabUp, down: .moveTabDown, items: [item], appState: appState, store: store)
-        if tab != nil { rows.append(moveRow(.moveToProject, items: [item], store: store)) }
-        if pinned {
-            rows.append(command(.unpinTab, [item]))
-        } else {
-            if appState.model.project(projectID)?.sidebar != .bottom {
-                rows.append(SidebarMenuRow(kind: .moveToScratchTabs, title: String(localized: "Move to Scratch Tabs"), items: [item]))
-            }
-            rows.append(command(.pinTab, [item]))
+        var name: [SidebarMenuRow] = []
+        if tab != nil { name.append(command(.renameTab, [item])) }
+        name.append(command(pinned ? .unpinTab : .pinTab, [item]))
+        var moves = moveRows(up: .moveTabUp, down: .moveTabDown, items: [item], appState: appState, store: store)
+        if tab != nil { moves.append(moveRow(.moveToProject, items: [item], store: store)) }
+        if !pinned, appState.model.project(projectID)?.sidebar != .bottom {
+            moves.append(SidebarMenuRow(kind: .moveToScratchTabs, title: String(localized: "Move to Scratch Tabs"), items: [item]))
         }
-        if let tab, tab.splitRoot.allPanes().count > 1 {
-            rows.append(command(.separateAllPanes, [item]))
-        }
-        if tab != nil {
-            rows.append(.divider)
-            rows.append(removeRow([item]))
-        }
-        return rows
+        let isSplit = (tab?.splitRoot.allPanes().count ?? 0) > 1
+        return grouped([
+            name,
+            moves,
+            isSplit ? [command(.separateAllPanes, [item])] : [],
+            tab != nil ? [removeRow([item])] : [],
+        ])
     }
 
     private static func projectRows(_ id: UUID, appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
         guard let project = store.row(id) else { return [] }
         let item = [SidebarItem.project(id)]
-        var rows: [SidebarMenuRow] = [command(.renameProject, item)]
-        rows += moveRows(up: .moveProjectUp, down: .moveProjectDown, items: item, appState: appState, store: store)
-        rows.append(moveRow(.moveProjectToProject, items: item, store: store))
-        if project.parent != nil { rows.append(command(.moveOutOfProject, item)) }
-        rows.append(command(.newTab, item))
-        rows.append(command(.newProjectInside, item))
-        rows.append(SidebarMenuRow(kind: .color, title: "", items: item))
-        rows.append(.divider)
-        rows.append(removeRow(item))
-        return rows
+        var moves = moveRows(up: .moveProjectUp, down: .moveProjectDown, items: item, appState: appState, store: store)
+        moves.append(moveRow(.moveProjectToProject, items: item, store: store))
+        if project.parent != nil { moves.append(command(.moveOutOfProject, item)) }
+        return grouped([
+            [command(.newTab, item), command(.newProjectInside, item)],
+            [command(.renameProject, item), SidebarMenuRow(kind: .color, title: "", items: item)],
+            moves,
+            [removeRow(item)],
+        ])
+    }
+
+    /// The groups of a menu with a divider between them. A group with no
+    /// rows adds no divider.
+    private static func grouped(_ groups: [[SidebarMenuRow]]) -> [SidebarMenuRow] {
+        Array(groups.filter { !$0.isEmpty }.joined(separator: [.divider]))
     }
 
     private static func command(_ command: AppCommand, _ items: [SidebarItem]) -> SidebarMenuRow {
