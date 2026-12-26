@@ -154,7 +154,8 @@ final class SurfaceScrollView: NSScrollView {
         // titlebar band, and the automatic adjustment pushed the scroller's
         // track down so it started below the window top. With the chrome
         // visible the pane sits below the titlebar and the automatic insets
-        // are zero anyway, so this is a no-op there.
+        // are zero anyway, so this is a no-op there. The one inset of the
+        // scroller is the pane's own: `PaneSurface.scrollerTopInset`.
         automaticallyAdjustsContentInsets = false
         contentInsets = NSEdgeInsets()
         // The window composites its own translucency (see WindowAppearance);
