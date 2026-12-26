@@ -178,7 +178,7 @@ final class MarkdownTextView: NSTextView {
         if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
         super.setFrameSize(size)
         // AppKit moves the text here, for example while a new pane slides in.
-        if top <= 0, let clip, clip.bounds.minY > top { scroll(NSPoint(x: 0, y: top)) }
+        if top <= 0, let clip, clip.bounds.minY > top { scroll(NSPoint(x: clip.bounds.minX, y: top)) }
     }
 
     /// Escape goes to the document view, which closes the find bar.
@@ -335,7 +335,8 @@ final class MarkdownTextView: NSTextView {
             layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
             sizeToFit()
         }
-        scroll(NSPoint(x: 0, y: y))
+        // A zoomed document keeps its pan to the side (`MarkdownView.zoom`).
+        scroll(NSPoint(x: enclosingScrollView?.contentView.bounds.minX ?? 0, y: y))
     }
 
     // MARK: Copy

@@ -776,8 +776,12 @@ final class MarkdownView: NSView {
     /// is 10% larger) about `point`, in points from the top left of the
     /// view. The text under the point stays there. A trackpad pinch goes to
     /// the scroll view itself; `pane pinch` comes here.
+    /// The document shows its text, so a pinch can zoom it. A spinner and an
+    /// empty state have no zoom.
+    var canZoom: Bool { shownView === scrollView }
+
     func pinch(by magnification: CGFloat, at point: CGPoint) {
-        guard shownView === scrollView, magnification.isFinite else { return }
+        guard canZoom, magnification.isFinite else { return }
         let next = min(max(zoom * (1 + magnification), 1), Self.maxZoom)
         let inView = NSPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
         scrollView.setMagnification(next, centeredAt: textView.convert(inView, from: self))
@@ -806,7 +810,8 @@ final class MarkdownView: NSView {
     /// does, so that Reset Zoom acts on it.
     private func pinchBegan(_ event: NSEvent) {
         guard event.phase.contains(.began) || event.phase.isEmpty, window?.firstResponder !== textView else { return }
-        if window?.makeFirstResponder(textView) == true { onFocus() }
+        // The text view tells `onFocus` when it takes the focus.
+        window?.makeFirstResponder(textView)
     }
 
     // MARK: Code color

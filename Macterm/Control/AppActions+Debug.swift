@@ -352,6 +352,9 @@ extension AppActions {
         guard let view = SurfaceRegistry.shared.contentView(of: pane) as? MarkdownView else {
             throw Failure(code: "refused", message: "The pane has no view.")
         }
+        guard view.canZoom else {
+            throw Failure(code: "refused", message: "The pane shows no text yet.")
+        }
         if args.reset {
             view.resetZoom()
         } else {

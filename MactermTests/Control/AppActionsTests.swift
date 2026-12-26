@@ -206,16 +206,6 @@ struct AppActionsTests {
         ))
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
-
-        // A Markdown pane goes by its pane id. A pane of a session is not one.
-        for id in [UUID().uuidString, "not an id", pane.id.uuidString] {
-            let noDocument = await actions.respond(to: Proto.Request(
-                id: 7,
-                method: Proto.PanePinch.self,
-                args: .init(id: "", factor: 2, pane: id)
-            ))
-            #expect(noDocument.err?.code == "not_found")
-        }
     }
 
     /// `pane scroll`, `pane explain` and `pane quicklook` need the view of

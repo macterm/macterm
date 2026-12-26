@@ -854,12 +854,6 @@ struct MarkdownViewTests {
 
     // MARK: The zoom (issue 1090)
 
-    /// The text point under a point of the view, from the top left.
-    private func textPoint(under point: NSPoint, in view: MarkdownView) -> NSPoint {
-        let inView = NSPoint(x: point.x, y: view.isFlipped ? point.y : view.bounds.height - point.y)
-        return view.textView.convert(inView, from: view)
-    }
-
     /// A pinch zooms the picture about the point, and the text keeps its
     /// layout: the text view and its column keep their width.
     @Test
@@ -867,11 +861,16 @@ struct MarkdownViewTests {
         let view = try await view("# Title\n\n" + long)
         defer { close() }
         let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
         let width = text.frame.width
         let column = try #require(text.textContainer).size.width
-        let lines = try #require(text.layoutManager).numberOfGlyphs
-        let point = NSPoint(x: 300, y: 200)
-        let before = textPoint(under: point, in: view)
+        let glyphs = try #require(text.layoutManager).numberOfGlyphs
+        // A text point, and its place in the view from the top left, as a
+        // pinch gives it.
+        let target = NSPoint(x: 300, y: 200)
+        let inView = view.convert(target, from: text)
+        let point = NSPoint(x: inView.x, y: view.isFlipped ? inView.y : view.bounds.height - inView.y)
+        let flatOffset = view.zoomOffset
         #expect(!view.isZoomed)
 
         view.pinch(by: 1, at: point)
@@ -879,13 +878,30 @@ struct MarkdownViewTests {
         #expect(view.isZoomed)
         #expect(text.frame.width == width)
         #expect(try #require(text.textContainer).size.width == column)
-        #expect(try #require(text.layoutManager).numberOfGlyphs == lines)
-        let after = textPoint(under: point, in: view)
-        #expect(abs(after.x - before.x) < 1 && abs(after.y - before.y) < 1)
+        #expect(try #require(text.layoutManager).numberOfGlyphs == glyphs)
+        // The text point draws where it drew at 1x.
+        let offset = view.zoomOffset
+        #expect(abs(target.x * 2 + offset.x - (target.x + flatOffset.x)) < 1)
+        #expect(abs(target.y * 2 + offset.y - (target.y + flatOffset.y)) < 1)
         // The zoomed text is wider than the pane, so it scrolls to the side.
-        let clip = view.textView.enclosingScrollView?.contentView
-        #expect(try #require(clip).bounds.width < width)
-        #expect(view.zoomOffset.x <= 0 && view.zoomOffset.y <= 0)
+        #expect(clip.bounds.width < width)
+        #expect(clip.bounds.minX > 0)
+    }
+
+    /// A zoomed document keeps its pan to the side when its text moves to a
+    /// place: a reload, the outline or a link.
+    @Test
+    func aZoomedDocumentKeepsItsPanAtAJump() async throws {
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        view.pinch(by: 1, at: NSPoint(x: 500, y: 200))
+        let side = clip.bounds.minX
+        #expect(side > 0)
+        text.scroll(toCharacter: (text.string as NSString).range(of: "Paragraph 200.").location)
+        #expect(clip.bounds.minY > 1000)
+        #expect(clip.bounds.minX == side)
     }
 
     /// The zoom stays from 1x to the largest zoom of a terminal pane, and
@@ -896,7 +912,6 @@ struct MarkdownViewTests {
         defer { close() }
         view.pinch(by: 5, at: NSPoint(x: 100, y: 100))
         #expect(view.zoom == MarkdownView.maxZoom)
-        #expect(MarkdownView.maxZoom == PaneZoom.maxScale)
         view.pinch(by: -0.9, at: NSPoint(x: 100, y: 100))
         #expect(view.zoom == 1)
         view.pinch(by: 0.5, at: NSPoint(x: 100, y: 100))

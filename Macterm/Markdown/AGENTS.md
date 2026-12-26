@@ -20,7 +20,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
   - The text size (⌘= and ⌘-, `MarkdownView.scale`) lays the text out again. The zoom scales that text: the two multiply.
   - Reset Zoom resets it (`PaneContent.resetZoom`), and the context menu has Reset Zoom while the document is zoomed.
   - The preview is the zoomed view, as the pane shows it: a new zoom is a new picture (the bounds of the clip view change).
-  - `pane pinch` zooms a Markdown pane by its pane id (`PanePinch.Args.pane`), with no settle: AppKit applies the magnification at once. Its offset is where the top left of the document draws (`MarkdownView.zoomOffset`), so it has the scroll.
+  - `pane pinch` zooms a Markdown pane by its pane id (`PanePinch.Args.pane`), with no settle: AppKit applies the magnification at once. It refuses while the pane shows a spinner or an empty state (`MarkdownView.canZoom`). Its offset is where the top left of the document draws (`MarkdownView.zoomOffset`), so it has the scroll.
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
 - **A document pane gets each feature of a pane through `PaneContent`**, with no rule of its own in the feature's code. The previews (tab switcher, the sidebar's tab preview, Capture Pane, the fade on close) are a bitmap of the view (`DocumentContent.preview`, `MarkdownView.picture`). The incubator gives a document of a tab that no window shows its view (`DocumentContent.incubate`), so its tab has a picture.
 
