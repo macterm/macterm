@@ -20,6 +20,54 @@ struct SurfaceRegistryTests {
     }
 
     @Test
+    func a_surface_owns_the_content_of_its_pane() {
+        let terminal = makePane()
+        let document = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/README.md")
+        defer {
+            registry.destroySurfaces(of: terminal)
+            registry.destroySurfaces(of: document)
+        }
+        let terminalSurface = registry.surface(for: terminal, in: .incubator)
+        let documentSurface = registry.surface(for: document, in: .incubator)
+        #expect(terminalSurface.terminal != nil)
+        #expect(terminalSurface.document == nil)
+        #expect(terminalSurface.content === terminalSurface.terminal)
+        #expect(documentSurface.document != nil)
+        #expect(documentSurface.terminal == nil)
+        #expect(documentSurface.content === documentSurface.document)
+        // No view before the first ask.
+        #expect(terminalSurface.contentView == nil)
+        #expect(documentSurface.contentView == nil)
+    }
+
+    /// A preview goes through the content: with no view, each kind gives a
+    /// picture with no image on the surface's background.
+    @Test
+    func a_preview_with_no_view_has_the_background_and_no_image() {
+        let terminal = makePane()
+        let document = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/README.md")
+        defer {
+            registry.destroySurfaces(of: terminal)
+            registry.destroySurfaces(of: document)
+        }
+        for pane in [terminal, document] {
+            let surface = registry.surface(for: pane, in: .incubator)
+            let preview = PanePreviewCapture.capture(surface)
+            #expect(preview.image == nil)
+            #expect(preview.background == PanePreviewCapture.background(of: surface))
+        }
+    }
+
+    @Test
+    func a_destroyed_surface_makes_no_view() {
+        let document = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/README.md")
+        let surface = registry.surface(for: document, in: .incubator)
+        registry.destroySurfaces(of: document)
+        #expect(surface.content.ensureView() == nil)
+        #expect(surface.contentView == nil)
+    }
+
+    @Test
     func the_first_host_takes_the_incubator_surface() {
         let pane = makePane()
         let warm = registry.surface(for: pane, in: .incubator)

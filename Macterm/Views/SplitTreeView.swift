@@ -139,19 +139,26 @@ struct SplitLeafView: View {
     }
 
     var body: some View {
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
         Group {
-            if pane.markdownFile != nil {
+            // The one place that draws by kind: each content has its own view.
+            switch surface.kind {
+            case let .document(document):
                 MarkdownPane(
                     pane: pane,
+                    surface: surface,
+                    document: document,
                     focused: isFocused,
                     isZoomed: isZoomed,
                     onFocus: onFocus,
                     onSplitRequest: onSplitRequest,
                     onZoomRequest: onZoomRequest
                 )
-            } else {
+            case let .terminal(terminal):
                 TerminalPane(
                     pane: pane,
+                    surface: surface,
+                    terminal: terminal,
                     focused: isFocused,
                     isZoomed: isZoomed,
                     isNonLeaderMirror: isNonLeaderMirror,

@@ -42,9 +42,10 @@ struct PanePreview {
     /// to what was actually captured instead of cropping it to fit.
     let aspectRatio: CGFloat?
     /// The stamp of the frame that `image` was sampled from
-    /// (`GhosttyTerminalNSView.shownFrame`). The same stamp means that
-    /// nothing new was drawn, so the live sampling skips the copy for a pane
-    /// that sits still. nil when there is no frame.
+    /// (`GhosttyTerminalNSView.shownFrame`), or of what a document showed
+    /// (`MarkdownView.pictureStamp`). The same stamp means that nothing new
+    /// was drawn, so the live sampling skips the copy for a pane that sits
+    /// still. nil when there is no frame.
     let frame: Int?
     /// The display's backing scale when the frame was taken. `image.size` is
     /// in pixels; divided by this it is the size the pane occupied on screen
@@ -108,7 +109,9 @@ enum PanePreviewCapture {
         capture(SurfaceRegistry.shared.preferredSurface(of: pane), reusing: previous, longEdge: longEdge, fillsBackground: fillsBackground)
     }
 
-    /// The frame of one window's view of a pane.
+    /// The picture of one host's view of a pane, through its content
+    /// (`PaneContent.preview`): the frame of a terminal, a bitmap of a
+    /// document.
     @MainActor
     static func capture(
         _ surface: PaneSurface,
@@ -116,14 +119,22 @@ enum PanePreviewCapture {
         longEdge: CGFloat? = thumbnailLongEdge,
         fillsBackground: Bool = true
     ) -> PanePreview {
-        let background = background(of: surface)
-        if surface.nsView == nil, let document = surface.markdownView {
-            return snapshot(of: document, over: fillsBackground ? background : nil, longEdge: longEdge)
-        }
-        guard let view = surface.nsView else {
-            return PanePreview(image: nil, background: background, aspectRatio: nil)
-        }
+        surface.content.preview(
+            reusing: previous, background: background(of: surface), longEdge: longEdge, fillsBackground: fillsBackground
+        )
+    }
 
+    /// The last frame of a terminal view. When the frame on the layer is the
+    /// one that `previous` was sampled from (`GhosttyTerminalNSView.shownFrame`),
+    /// nothing was drawn since, and `previous` comes back as it is.
+    @MainActor
+    static func frame(
+        of view: GhosttyTerminalNSView,
+        reusing previous: PanePreview?,
+        background: NSColor,
+        longEdge: CGFloat?,
+        fillsBackground: Bool
+    ) -> PanePreview {
         let shown = view.shownFrame
         if let previous, previous.image != nil, previous.frame == shown, previous.background == background {
             return previous
@@ -176,23 +187,20 @@ enum PanePreviewCapture {
         return union.width / union.height
     }
 
-    /// A picture of a Markdown pane's document view (design/019 §2): AppKit
-    /// draws the view into a bitmap, at the size it has on screen. The view
-    /// draws no background, so `background` goes under it, as under a frame.
-    @MainActor
-    private static func snapshot(of view: NSView, over background: NSColor?, longEdge: CGFloat?) -> PanePreview {
-        let fill = background ?? .clear
-        let bounds = view.bounds
-        guard bounds.width > 0, bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else {
-            return PanePreview(image: nil, background: fill, aspectRatio: nil)
-        }
-        view.cacheDisplay(in: bounds, to: rep)
-        let scale = view.window?.backingScaleFactor ?? 1
+    /// A preview of a bitmap that AppKit drew, such as a document
+    /// (`MarkdownView.picture`). The view draws no background, so
+    /// `background` goes under it, as under a frame. `frame` is the stamp of
+    /// what the bitmap shows.
+    static func preview(
+        of rep: NSBitmapImageRep, background: NSColor, fillsBackground: Bool, longEdge: CGFloat?, frame: Int?
+    ) -> PanePreview {
         let pixels = CGSize(width: CGFloat(rep.pixelsWide), height: CGFloat(rep.pixelsHigh))
+        // The bitmap has the size of the view in points.
+        let scale = rep.size.width > 0 ? pixels.width / rep.size.width : 1
         let shrink = longEdge.map { min(1, $0 * scale / max(pixels.width, pixels.height)) } ?? 1
         let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
         let image = NSImage(size: size, flipped: false) { rect in
-            if let background {
+            if fillsBackground {
                 background.setFill()
                 rect.fill()
             }
@@ -201,8 +209,9 @@ enum PanePreviewCapture {
         }
         return PanePreview(
             image: image,
-            background: fill,
+            background: background,
             aspectRatio: size.width / max(size.height, 1),
+            frame: frame,
             pixelsPerPoint: scale * shrink
         )
     }
