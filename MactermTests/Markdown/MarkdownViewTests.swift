@@ -722,6 +722,10 @@ struct MarkdownViewTests {
         let to = try rect(of: "After.", in: text)
         try drag(text, from: NSPoint(x: from.minX + 1, y: from.midY), to: NSPoint(x: to.maxX - 1, y: to.midY))
         #expect(selected(text) == "Before.\nHotel eight\nAfter.")
+        // A drag from the margin, where the pointer is the arrow, selects too.
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        try drag(text, from: NSPoint(x: 5, y: from.midY), to: NSPoint(x: to.maxX - 1, y: to.midY))
+        #expect(selected(text) == "Before.\nHotel eight\nAfter.")
         let pasteboard = NSPasteboard.withUniqueName()
         #expect(text.writeSelection(to: pasteboard, type: .string))
         #expect(pasteboard.string(forType: .string) == "Before.\nHotel eight\nAfter.")
