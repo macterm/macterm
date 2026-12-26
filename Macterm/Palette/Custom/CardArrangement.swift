@@ -61,9 +61,10 @@ struct CardOffer: Equatable {
     let stackedRows: Int?
     /// Whether Macterm puts it on the project screen by itself, when it is
     /// new (`CardArrangement.resolve`). Macterm's cards for the screen that
-    /// are off by default (design 021, issue 1074) do not go there: the user
-    /// adds them from the gallery. A new card is in no file's `seen`, so
-    /// without this rule every file would get it at once.
+    /// are off by default (design 021: the Git, CPU, Memory and Network
+    /// cards) do not go there: the user adds them from the gallery. A new
+    /// card is in no file's `seen`, so without this rule every file would
+    /// get it at once.
     let joinsScreen: Bool
 
     init(
@@ -95,9 +96,21 @@ struct CardOffer: Equatable {
     /// large size. A medium card gives a long branch name more width.
     static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .small, sizes: [.small, .medium], joinsScreen: false)
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
+    /// The CPU, memory and network of this Mac, with a 2-minute chart
+    /// (`SystemCards`, design 021 §1). Off by default: the user adds them
+    /// from the gallery.
+    static let cpu = CardOffer(id: "macterm/cpu", places: [.screen], size: .medium, sizes: [.small, .medium, .large], joinsScreen: false)
+    static let memory = CardOffer(
+        id: "macterm/memory",
+        places: [.screen],
+        size: .medium,
+        sizes: [.small, .medium, .large],
+        joinsScreen: false
+    )
+    static let network = CardOffer(id: "macterm/network", places: [.screen], size: .medium, sizes: [.small, .medium], joinsScreen: false)
 
     /// Macterm's own cards, in the order of the default arrangement.
-    static let builtIn: [CardOffer] = [project, shortcuts, summary, suggested, git, recent]
+    static let builtIn: [CardOffer] = [project, shortcuts, summary, suggested, git, recent, cpu, memory, network]
 
     /// The rows that `card` spans while the cards are stacked: its
     /// offer's `stackedRows`, else the rows of `size`.
