@@ -228,9 +228,10 @@ struct SurfaceScrollViewSearchTests {
         let pane = Pane(projectPath: "/tmp", projectID: UUID())
         let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(UUID()))
         defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
-        let view = surface.ensureNSView()
+        let terminal = try #require(surface.terminal)
+        let view = terminal.ensureNSView()
         view.holdSurfaceCreation()
-        let reader = Reader(surface.ensureScrollView())
+        let reader = Reader(terminal.ensureScrollView())
         view.onSearchTotal?(3)
         try await Task.sleep(for: Self.settle)
         let reads = reader.steps.count
