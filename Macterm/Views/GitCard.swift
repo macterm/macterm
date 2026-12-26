@@ -176,7 +176,7 @@ struct GitCardReasonView: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .truncationMode(.tail)
-            .help(reason.text)
+            .appKitHelp(verbatim: reason.text)
             .accessibilityLabel(Text(verbatim: reason.text))
             .padding(ExtensionCardRow.insets)
     }
