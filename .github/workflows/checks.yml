@@ -39,10 +39,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/changed-areas.sh
 
-  # Format and Lint build nothing, so they run on Linux, not on a Mac
-  # (.github/AGENTS.md, "Format and Lint on Linux"). Each job installs only its
-  # own tool: mise.toml also has tools for the Mac only, and a `mise run` with
-  # auto-install would install them.
+  # Format and Lint run on Linux. Each job installs only its own tool
+  # (.github/AGENTS.md, "Format and Lint run on Linux").
   format:
     name: Format
     needs: changes
@@ -60,9 +58,8 @@ jobs:
       - name: Format
         run: mise run format --check --verbose
 
-  # SwiftLint on Linux needs the SourceKit of a Swift toolchain. Without it,
-  # SwiftLint stops with a fatal error. The image has the Swift of the Xcode
-  # that the Mac jobs use. Change the two together.
+  # SwiftLint needs SourceKit, from a Swift toolchain. Keep the Swift minor
+  # version of the image equal to that of the pinned Xcode (select-xcode).
   lint:
     name: Lint
     needs: changes
