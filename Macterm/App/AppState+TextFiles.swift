@@ -7,8 +7,8 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 /// `$EDITOR`; Settings → General → Opening Text Files picks a split or a tab) — a
 /// ⌘-click on a path in a pane, or a file opened WITH Macterm from Finder,
 /// the Dock or `open -a` (`FinderServiceProvider`). With Preview Markdown
-/// files on, a Markdown file of the second kind, or one picked in Files,
-/// shows in a Markdown pane (`openPreviewedMarkdown`).
+/// files on, a Markdown file of either kind, or one picked in Files, shows in
+/// a Markdown pane (`openPreviewedMarkdown`).
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
@@ -21,17 +21,25 @@ extension AppState {
     /// existing local file — a URL, a path that names nothing, any link in a
     /// remote pane other than a Markdown file (the file is on the host) —
     /// which the caller hands to the system opener exactly as before.
+    ///
+    /// With Preview Markdown files on, a Markdown file shows in a Markdown
+    /// pane beside `pane`, at its top: the pane has no lines, so a line in the
+    /// link is dropped. A desktop widget has no place for a split, so its
+    /// click opens the file as any other text file.
     func openClickedLink(_ text: String, in pane: Pane, projects: [Project]) -> Bool {
         guard let parsed = FileLink.parse(text) else { return false }
         if pane.isRemote { return openClickedHostFile(parsed.path, in: pane) }
         let anchor = editorAnchor(for: pane)
         let link = parsed.resolved(against: (anchor?.pane ?? pane).liveLocalWorkingDirectory())
         guard TextFileOpening.isRegularFile(link.path) else { return false }
+        if anchor != nil, let projectID = model.locate(pane: pane.id)?.projectID,
+           openPreviewedMarkdown(link.path, inProject: projectID, beside: pane.id) != nil
+        { return true }
         let url = URL(fileURLWithPath: link.path)
         guard opensTextFileHere(url) else {
             // Another app opens it, and none can be told a line.
             logger.info("link: opening \(link.path, privacy: .public) with its default app")
-            NSWorkspace.shared.open(url)
+            openWithDefaultApp(url)
             return true
         }
         let placed = openTextFile(
@@ -151,16 +159,16 @@ extension AppState {
     }
 
     /// The one test of Preview Markdown files, for a file opened with
-    /// Macterm and for a Files pick: with the setting on, a Markdown file
-    /// shows in a Markdown pane of `projectID` (`openMarkdown`). Returns nil
-    /// when the setting is off, the file is not Markdown or the server
-    /// refused the pane; the caller then opens the editor, so the file
-    /// still opens.
-    func openPreviewedMarkdown(_ path: String, inProject projectID: UUID) -> UUID? {
+    /// Macterm, a Files pick and a ⌘-click (`beside` is the clicked pane):
+    /// with the setting on, a Markdown file shows in a Markdown pane of
+    /// `projectID` (`openMarkdown`). Returns nil when the setting is off, the
+    /// file is not Markdown or the server refused the pane; the caller then
+    /// opens it as any other text file, so the file still opens.
+    func openPreviewedMarkdown(_ path: String, inProject projectID: UUID, beside paneID: UUID? = nil) -> UUID? {
         guard previewsMarkdownFiles(), Self.isMarkdown(URL(fileURLWithPath: path)) else { return nil }
         logger.info("open: \(path, privacy: .public) in a Markdown pane")
-        guard let pane = openMarkdown(path, projectID: projectID) else {
-            logger.info("open: no Markdown pane for \(path, privacy: .public), the editor opens it")
+        guard let pane = openMarkdown(path, projectID: projectID, beside: paneID) else {
+            logger.info("open: no Markdown pane for \(path, privacy: .public), it opens as a text file")
             return nil
         }
         return pane
