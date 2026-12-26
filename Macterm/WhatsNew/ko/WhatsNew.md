@@ -50,7 +50,14 @@ Markdown 파일이 터미널 옆에 열립니다.
 
 <video src="../clips/05-program-status.mp4" autoplay loop></video>
 
+## MCP 서버
+
+코딩 에이전트는 Macterm의 [MCP 서버](https://macterm.thdxg.dev/docs/cli#mcp-server)를 통해 탭과 페인을 사용할 수 있습니다.
+
+<video src="../clips/08-mcp-server.mp4" autoplay loop></video>
+
 ## 변경 사항
 
 - 윈도우와 탭이 같은 폴더에서 다시 열렸습니다.
 - 로컬 페인에서 실행 중인 프로그램은 업데이트 후에도 계속 실행됩니다. 프롬프트에서 대기하던 페인은 새 셸을 시작합니다.
+- 코딩 에이전트용 Macterm 스킬은 MCP 서버로 대체되었습니다.

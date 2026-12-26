@@ -50,7 +50,14 @@ A tab shows the status of its program.
 
 <video src="../clips/05-program-status.mp4" autoplay loop></video>
 
+## MCP server
+
+Coding agents can use your tabs and panes through the [MCP server](https://macterm.thdxg.dev/docs/cli#mcp-server) of Macterm.
+
+<video src="../clips/08-mcp-server.mp4" autoplay loop></video>
+
 ## Changes
 
 - Your windows and tabs opened again in the same folders.
 - Programs that run in your local panes continue after the update. A pane that waits at its prompt starts a new shell.
+- The MCP server replaces the Macterm skills for coding agents.

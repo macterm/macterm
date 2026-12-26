@@ -50,7 +50,14 @@ Markdown 文件会在终端旁边打开。
 
 <video src="../clips/05-program-status.mp4" autoplay loop></video>
 
+## MCP 服务器
+
+编码代理可以通过 Macterm 的 [MCP 服务器](https://macterm.thdxg.dev/docs/cli#mcp-server)使用你的标签页和窗格。
+
+<video src="../clips/08-mcp-server.mp4" autoplay loop></video>
+
 ## 更改
 
 - 你的窗口和标签页已在相同的文件夹中重新打开。
 - 在本地窗格中运行的程序会在更新后继续运行。在提示符处等待的窗格会启动新的 shell。
+- MCP 服务器取代了面向编码代理的 Macterm 技能。
