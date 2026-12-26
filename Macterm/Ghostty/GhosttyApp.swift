@@ -52,8 +52,8 @@ final class GhosttyApp {
     /// `GHOSTTY_ACTION_CONFIG_CHANGE` (see `adoptResolvedColors`) and preferred
     /// over the app-global config getters, which always collapse a split to its
     /// light side. Nil until the first surface reports its config. A test that
-    /// adopts a theme puts the value back here.
-    @ObservationIgnored
+    /// adopts a theme puts the value back here. It is observed, because a
+    /// view that draws a color from it must draw again when the side changes.
     var resolvedColors: ResolvedColors?
     /// Opt-in window-wide background inferred from a lone visible terminal
     /// pane. Split-pane colors stay local to their panes, so nil also means

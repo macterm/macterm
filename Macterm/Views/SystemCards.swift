@@ -315,7 +315,7 @@ struct SystemCardBox<Content: View>: View {
                 } else {
                     Image(systemName: "desktopcomputer")
                         .foregroundStyle(.tertiary)
-                        .help(SystemCardText.thisMac)
+                        .appKitHelp(verbatim: SystemCardText.thisMac)
                         .accessibilityLabel(Text(verbatim: SystemCardText.thisMac))
                 }
             }

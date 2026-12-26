@@ -26,7 +26,7 @@ struct MactermApp: App {
         // mutation has to land before `ghostty_init` captures environ.
         // See EnvironmentSetup for the full contract.
         EnvironmentSetup.runOnce()
-        // Faster tooltips app-wide (macOS defaults to ~1.5s before a .help
+        // Faster tooltips app-wide (macOS defaults to ~1.5s before a
         // tooltip appears). AppKit reads this knob only from the standard
         // defaults domain, so the Preferences seam can't carry it; register()
         // puts it in the volatile registration domain — never persisted, and

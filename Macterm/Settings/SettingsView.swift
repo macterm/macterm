@@ -1,5 +1,4 @@
 import AppKit
-import Carbon
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -715,7 +714,7 @@ private struct GeneralSettings: View {
                     Button("Reload") {
                         commitGhosttyConfig()
                     }
-                    .help("Read your Ghostty config again. Click after you save an edit in another app.")
+                    .appKitHelp("Read your Ghostty config again. Click after you save an edit in another app.")
                 }
             } header: {
                 DocsSectionHeader("Ghostty Config", docs: .ghosttyConfig) {
@@ -731,7 +730,7 @@ private struct GeneralSettings: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Add a config file")
+                    .appKitHelp("Add a config file")
                 }
             }
 
@@ -1167,13 +1166,13 @@ private struct GhosttyDefaultLocationRow: View {
                     .linkPointer()
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(file.searchedPath)
+                    .appKitHelp(verbatim: file.searchedPath)
                 if let resolved = file.resolvedPath, resolved != file.searchedPath {
                     Text("Resolves to \((resolved as NSString).abbreviatingWithTildeInPath)")
                         .settingsSecondaryText()
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(resolved)
+                        .appKitHelp(verbatim: resolved)
                 }
             }
 
@@ -1216,7 +1215,7 @@ private struct GhosttyConfigFileRow: View {
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
-                .help(problem)
+                .appKitHelp(verbatim: problem)
             } else {
                 Image(systemName: "doc.text")
                     .foregroundStyle(.secondary)
@@ -1230,7 +1229,7 @@ private struct GhosttyConfigFileRow: View {
                 .truncationMode(.middle)
                 .disabled(problem != nil)
                 .linkPointer(problem == nil)
-                .help(path)
+                .appKitHelp(verbatim: path)
 
             Spacer(minLength: 8)
 
@@ -1876,8 +1875,6 @@ private struct KeymapSettings: View {
     @State
     private var global: [String: Bool]
     @State
-    private var capturingActionID: String?
-    @State
     private var query = ""
     /// The blocks the user folded. A search folds in its own set, cleared
     /// with each change of the query, so its matches always show and the
@@ -2100,28 +2097,6 @@ private struct KeymapSettings: View {
         }
         .formStyle(.grouped)
         .onChange(of: query) { collapsedInSearch = [] }
-        .background(
-            HotkeyCaptureView(
-                capturingActionID: $capturingActionID,
-                onClear: { rowID in
-                    if let binding = Self.binding(forRow: rowID) { clearShortcut(binding) }
-                },
-                onCapture: { event, rowID in
-                    guard let shortcut = HotkeyRegistry.shortcutString(from: event) else { return }
-                    if let action = HotkeyAction(rawValue: rowID) {
-                        values[action.id] = shortcut
-                        HotkeyRegistry.setShortcutString(shortcut, for: action)
-                    } else if let paletteID = PaletteHotkeys.paletteID(fromRowID: rowID) {
-                        values[rowID] = shortcut
-                        PaletteHotkeys.shared.setShortcutString(shortcut, paletteID: paletteID)
-                    } else {
-                        return
-                    }
-                    capturingActionID = nil
-                    HotkeyCaptureState.shared.isCapturing = false
-                }
-            )
-        )
         .onAppear {
             appState.customPalettes.reloadIfChanged()
             // A reload can add palettes and their stored chords. Assign only
@@ -2130,10 +2105,6 @@ private struct KeymapSettings: View {
             if stored.values != values { values = stored.values }
             if stored.passthrough != passthrough { passthrough = stored.passthrough }
             if stored.global != global { global = stored.global }
-        }
-        .onDisappear {
-            capturingActionID = nil
-            HotkeyCaptureState.shared.isCapturing = false
         }
     }
 
@@ -2281,9 +2252,12 @@ private struct KeymapSettings: View {
         )
     }
 
-    private static func binding(forRow rowID: String) -> HotkeyBinding? {
-        if let action = HotkeyAction(rawValue: rowID) { return .action(action) }
-        return PaletteHotkeys.paletteID(fromRowID: rowID).map { .palette($0) }
+    private func setShortcut(_ shortcut: String, for binding: HotkeyBinding) {
+        values[binding.id] = shortcut
+        switch binding {
+        case let .action(action): HotkeyRegistry.setShortcutString(shortcut, for: action)
+        case let .palette(paletteID): PaletteHotkeys.shared.setShortcutString(shortcut, paletteID: paletteID)
+        }
     }
 
     private func clearShortcut(_ binding: HotkeyBinding) {
@@ -2292,10 +2266,7 @@ private struct KeymapSettings: View {
         case let .action(action): HotkeyRegistry.setShortcutString("disabled", for: action)
         case let .palette(paletteID): PaletteHotkeys.shared.clearShortcut(paletteID: paletteID)
         }
-        if capturingActionID == binding.id {
-            capturingActionID = nil
-            HotkeyCaptureState.shared.isCapturing = false
-        }
+        if HotkeyCaptureState.shared.recording == binding { HotkeyCaptureState.shared.recording = nil }
     }
 
     /// One row of the table: the title (with a glyph for each flag that is
@@ -2314,7 +2285,7 @@ private struct KeymapSettings: View {
         let rowID = binding.id
         let isAlwaysGlobal = if case let .action(action) = binding { action.isAlwaysGlobal } else { false }
         let partners = conflictPartners(forRow: rowID, in: context.chords)
-        let isCapturing = capturingActionID == rowID
+        let isCapturing = HotkeyCaptureState.shared.recording == binding
         let isUnmapped = HotkeyRegistry.displaySymbols(for: values[rowID] ?? "disabled").isEmpty
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: Self.columnGap) {
@@ -2332,13 +2303,17 @@ private struct KeymapSettings: View {
                     shortcut: values[rowID] ?? "disabled",
                     isCapturing: isCapturing,
                     isUnmapped: isUnmapped,
-                    onRecord: {
-                        HotkeyCaptureState.shared.isCapturing = true
-                        capturingActionID = rowID
-                    },
+                    onRecord: { HotkeyCaptureState.shared.recording = binding },
                     onClear: { clearShortcut(binding) }
                 )
                 .frame(width: Self.keybindColumn)
+                .background(HotkeyCaptureView(
+                    binding: binding,
+                    isCapturing: isCapturing,
+                    overhang: KeybindButton.badgeOverhang,
+                    onClear: { clearShortcut(binding) },
+                    onCapture: { setShortcut($0, for: binding) }
+                ))
 
                 KeymapRowMenu(
                     global: global,
@@ -2387,13 +2362,13 @@ private struct KeymapSettings: View {
             Image(systemName: "globe")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(Self.globalTitle)
+                .appKitHelp(verbatim: Self.globalTitle)
         }
         if passthrough {
             Image(systemName: "arrow.turn.down.right")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(Self.passthroughTitle)
+                .appKitHelp(verbatim: Self.passthroughTitle)
         }
     }
 }
@@ -2406,10 +2381,11 @@ private struct KeymapSettings: View {
 /// redraws one button and not the whole pane.
 ///
 /// The hover comes from `RowHoverTracker`, never `.onHover` (see
-/// `SidebarProjectHeader`). The badge is always in the view, and only its
-/// opacity and hit testing change: a view that comes and goes in a row of the
-/// table changes the row's structure.
-private struct KeybindButton: View {
+/// `SidebarProjectHeader`). The badge is always in the view, and the hover
+/// changes only its opacity: a view that comes and goes in a row of the
+/// table changes the row's structure. The hover does not decide what a press
+/// does (`ClearBadgeButton`). Not private, for `KeybindButtonTests`.
+struct KeybindButton: View {
     let shortcut: String
     let isCapturing: Bool
     let isUnmapped: Bool
@@ -2418,6 +2394,8 @@ private struct KeybindButton: View {
 
     @State
     private var isHovered = false
+    @State
+    private var isBadgePressed = false
 
     var body: some View {
         Button(action: onRecord) {
@@ -2429,32 +2407,118 @@ private struct KeybindButton: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.bordered)
-        .help("Click, then press the keys. Press Delete to clear the keybind.")
+        .accessibilityHint(Text("Click, then press the keys. Press Delete to clear the keybind."))
+        .overlay {
+            Color.clear
+                .appKitHelp("Click, then press the keys. Press Delete to clear the keybind.")
+                .padding(.trailing, isUnmapped ? 0 : Self.badgeWidth)
+        }
         .overlay(alignment: .topTrailing) {
-            Button(action: onClear) {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.secondary)
-                    .background(Circle().fill(.background))
-            }
-            .buttonStyle(.plain)
-            .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
-            .help("Clear the keybind")
-            .accessibilityLabel("Clear the keybind")
-            .opacity(showsBadge ? 1 : 0)
-            // Opacity alone still hit-tests: a click on the hidden badge
-            // would clear the keybind.
-            .allowsHitTesting(showsBadge)
-            .accessibilityHidden(isUnmapped)
+            Image(systemName: "xmark.circle.fill")
+                .foregroundStyle(isBadgePressed ? .primary : .secondary)
+                .background(Circle().fill(.background))
+                .opacity(showsBadge ? 1 : 0)
+                .accessibilityHidden(true)
+                .overlay(ClearBadgeButton(isHidden: isUnmapped, isPressed: $isBadgePressed, action: onClear))
+                .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
+                .appKitHelp(verbatim: isUnmapped ? "" : String(localized: "Clear the keybind"))
+                .accessibilityHidden(isUnmapped)
         }
         // The tracked area reaches past the button by the badge's overhang,
         // so the pointer on the badge's outer part keeps it shown.
         .background(RowHoverTracker(isHovered: $isHovered).padding(-Self.badgeOverhang))
     }
 
-    private static let badgeOverhang: CGFloat = 5
+    static let badgeOverhang: CGFloat = 5
+    /// The width of the clear badge, measured. The keybind's help leaves out
+    /// this strip at its trailing edge: where two help views overlap, AppKit
+    /// shows either text (UI review 1218). Both help areas follow
+    /// `isUnmapped`, not the hover: the pointer comes onto the badge before
+    /// SwiftUI applies the hover, and AppKit keeps the help that it found
+    /// first. The pointer over the badge is always a hover, so the badge
+    /// shows where its help is.
+    static let badgeWidth: CGFloat = 15
 
     private var showsBadge: Bool {
         (isHovered || isCapturing) && !isUnmapped
+    }
+}
+
+/// The part of the clear badge that takes the press. The badge that the user
+/// sees is under it.
+///
+/// It has one rule. A press that activates the app or makes the window the key
+/// window does only that. Each other press on the badge of a mapped keybind
+/// clears it, also before the hover shows the badge. AppKit applies the rule to
+/// each mouse-down (`acceptsFirstMouse`), so no state of the view can be late.
+/// `allowsWindowActivationEvents(false)` on a SwiftUI button also dropped the
+/// first press after the window was activated (UI review 1231), and macOS 14
+/// does not have it. Not private, for `KeybindButtonTests`.
+struct ClearBadgeButton: NSViewRepresentable {
+    let isHidden: Bool
+    @Binding
+    var isPressed: Bool
+    let action: () -> Void
+
+    func makeNSView(context _: Context) -> PressButton {
+        PressButton()
+    }
+
+    func updateNSView(_ button: PressButton, context _: Context) {
+        button.isHidden = isHidden
+        (button.cell as? PressCell)?.onHighlight = { isPressed = $0 }
+        button.onPress = action
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView _: PressButton, context _: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    final class PressButton: NSButton {
+        var onPress: () -> Void = {}
+
+        init() {
+            super.init(frame: .zero)
+            cell = PressCell()
+            title = ""
+            isTransparent = true
+            target = self
+            action = #selector(press)
+            setAccessibilityLabel(String(localized: "Clear the keybind"))
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) {
+            fatalError("init(coder:) is not supported")
+        }
+
+        override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
+            false
+        }
+
+        /// The circle of the badge. The field under it takes the other presses,
+        /// and all presses while there is no keybind to clear.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard !isHidden, NSBezierPath(ovalIn: bounds).contains(convert(point, from: superview)) else { return nil }
+            return self
+        }
+
+        @objc
+        private func press() {
+            onPress()
+        }
+    }
+
+    /// The button draws nothing, so the badge under it shows the press. AppKit
+    /// reports a press to the cell only, also when the pointer leaves the
+    /// button and comes back.
+    final class PressCell: NSButtonCell {
+        var onHighlight: (Bool) -> Void = { _ in }
+
+        override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+            super.highlight(flag, withFrame: cellFrame, in: controlView)
+            onHighlight(flag)
+        }
     }
 }
 
@@ -2548,76 +2612,6 @@ private struct KeymapRowMenu: NSViewRepresentable {
         @objc
         private func togglePassthrough() {
             parent.passthrough.wrappedValue.toggle()
-        }
-    }
-}
-
-private struct HotkeyCaptureView: NSViewRepresentable {
-    @Binding
-    var capturingActionID: String?
-    /// A bare Delete or Forward Delete while recording: clear the row. A
-    /// chord needs a modifier (`HotkeyRegistry.shortcutString`), so a bare
-    /// key can never be a binding and is free to mean "no keybind".
-    let onClear: (String) -> Void
-    let onCapture: (NSEvent, String) -> Void
-
-    func makeNSView(context: Context) -> NSView {
-        context.coordinator.view
-    }
-
-    func updateNSView(_: NSView, context: Context) {
-        context.coordinator.capturingActionID = capturingActionID
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onClear: onClear, onCapture: onCapture)
-    }
-
-    /// Every `addLocalMonitorForEvents` needs a paired `removeMonitor`, or each
-    /// visit to the Keymaps tab leaks a monitor (and one closure call per
-    /// keyDown) for the process lifetime. Removal happens here — a `@MainActor`
-    /// teardown hook — rather than in `deinit`, which is `nonisolated` under
-    /// Swift 6 and can't touch the coordinator's non-Sendable `monitor`.
-    static func dismantleNSView(_: NSView, coordinator: Coordinator) {
-        coordinator.tearDown()
-    }
-
-    @MainActor
-    final class Coordinator: NSObject {
-        let view: NSView
-        var capturingActionID: String?
-        private var monitor: Any?
-        private let onClear: (String) -> Void
-        private let onCapture: (NSEvent, String) -> Void
-
-        init(onClear: @escaping (String) -> Void, onCapture: @escaping (NSEvent, String) -> Void) {
-            self.onClear = onClear
-            self.onCapture = onCapture
-            view = NSView()
-            super.init()
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, let actionID = self.capturingActionID else { return event }
-                if Int(event.keyCode) == kVK_Escape {
-                    self.capturingActionID = nil
-                    HotkeyCaptureState.shared.isCapturing = false
-                    return nil
-                }
-                let isBareDelete = [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode))
-                    && event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
-                if isBareDelete {
-                    self.capturingActionID = nil
-                    HotkeyCaptureState.shared.isCapturing = false
-                    self.onClear(actionID)
-                    return nil
-                }
-                self.onCapture(event, actionID)
-                return nil
-            }
-        }
-
-        func tearDown() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
         }
     }
 }
