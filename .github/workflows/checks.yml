@@ -39,30 +39,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/changed-areas.sh
 
+  # Format and Lint build nothing, so they run on Linux, not on a Mac
+  # (.github/AGENTS.md, "Format and Lint on Linux"). Each job installs only its
+  # own tool: mise.toml also has tools for the Mac only, and a `mise run` with
+  # auto-install would install them.
   format:
     name: Format
     needs: changes
     if: needs.changes.outputs.style == 'true'
-    runs-on: xcode-27
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: jdx/mise-action@v5.6.2
+        with:
+          install_args: swiftformat
 
       - name: Format
         run: mise run format --check --verbose
 
+  # SwiftLint on Linux needs the SourceKit of a Swift toolchain. Without it,
+  # SwiftLint stops with a fatal error. The image has the Swift of the Xcode
+  # that the Mac jobs use. Change the two together.
   lint:
     name: Lint
     needs: changes
     if: needs.changes.outputs.style == 'true'
-    runs-on: xcode-27
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    container: swift:6.4.4-noble
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - uses: jdx/mise-action@v5.6.2
+        with:
+          install_args: swiftlint
 
       - name: Lint
         run: mise run lint --verbose
