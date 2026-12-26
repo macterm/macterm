@@ -73,7 +73,7 @@ START=$(now_s)
 pinch 1 "$IN" $((PAX - AX)) $((PAY - AY))
 sleep 0.8
 shot zoomed
-osascript -l JavaScript "$DESK_LIB_DIR/../scroll.js" "$PAX" "$PAY" -200 60 1.4 >/dev/null
+osascript -l JavaScript "$DESK_LIB_DIR/../scroll.js" "$PAX" "$PAY" -120 60 0.9 >/dev/null
 sleep 0.8
 shot moved
 pinch 1 "$OUT" $((PAX - AX)) $((PAY - AY))

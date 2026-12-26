@@ -30,6 +30,9 @@ pane_count() { [ "$(desk_cli pane list 2>/dev/null | grep -c "$1")" -ge 1 ]; }
 shot() { [ -z "${TAKE_SHOTS:-}" ] || screencapture -x "$DESK_OUT/$1.png"; }
 
 desk_begin 03-markdown-pane
+# The hover needs a real Command key, so release it on every exit.
+command_up() { osascript -e 'tell application "System Events" to key up command' >/dev/null 2>&1; }
+trap 'command_up; desk_end' EXIT
 desk_app "$APP"
 take_log "server: $(desk_cli status | tr '\n' ' ')"
 
@@ -67,10 +70,12 @@ START=$(now_s)
 # Zoom to the path. Command-hover underlines it, and a Command-click opens it.
 take_focus "$FX" "$FY" "$ZW" "$ZH"
 sleep 1.6 # the zoom in arrives
+desk_events 'key down command'
 desk_mouse move "$PX" "$PY" 0.8 cmd
 sleep 0.6 # a beat on the underline
 shot link
 desk_mouse click "$PX" "$PY" cmd
+command_up
 take_until 15 pane_count "guide.md" || take_die "no pane shows guide.md"
 sleep 0.8
 
@@ -79,7 +84,7 @@ take_focus $((FX + FW - ZW)) "$FY" "$ZW" "$ZH"
 sleep 1.9 # the pan arrives
 shot open
 osascript -l JavaScript "$DESK_LIB_DIR/../scroll.js" "$SX" "$SY" -260 60 1.6 >/dev/null
-sleep 1.0
+sleep 0.7
 shot scrolled
 
 # The outline: the pointer on its lines opens the names; a click goes there.
@@ -90,10 +95,10 @@ desk_mouse move "$HX" "$HY" 0.6
 desk_mouse click "$HX" "$HY"
 sleep 0.5
 desk_mouse move "$SX" "$SY" 0.7
-sleep 1.2
+sleep 0.5
 shot heading
 take_focus full
-sleep 1.7 # the zoom out arrives and holds
+sleep 1.4 # the zoom out arrives
 END=$(now_s)
 
 desk_rec_stop

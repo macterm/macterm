@@ -42,10 +42,10 @@ desk_cli tab select 1 --project garden >/dev/null
 sleep 3 # the shell of the new project starts
 desk_wait_prompt
 desk_cli tab new --project garden --no-focus --run "sh tools/watch.sh" >/dev/null
-desk_cli tab new --project garden --no-focus --run "ls -l docs tools" >/dev/null
+desk_cli tab new --project garden --no-focus --run "clear; ls docs tools" >/dev/null
 desk_cli tab new --project garden --no-focus --run "cat docs/beds.svg" >/dev/null
 sleep 3 # the shells of the new tabs start
-desk_cli pane split --project garden --tab 3 --no-focus --direction down --run "ls docs" >/dev/null
+desk_cli pane split --project garden --tab 3 --no-focus --direction down --run "clear; ls docs" >/dev/null
 desk_cli preview open "$REPO/docs/guide.md" --project garden --tab 4 --no-focus --direction right >/dev/null
 desk_cli tab rename 1 shell --project garden >/dev/null
 desk_cli tab rename 2 moisture --project garden >/dev/null

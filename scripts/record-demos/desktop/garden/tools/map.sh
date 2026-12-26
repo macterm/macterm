@@ -6,10 +6,10 @@ lines=$(tput lines)
 printf '\033[?1049h\033[H\033[2J\033[?25l'
 printf '  planting map\n'
 row=0
-while [ "$row" -lt $(((lines - 3) / 2)) ]; do
+while [ "$row" -lt $(((lines - 4) / 3)) ]; do
   line=' '
   col=0
-  while [ "$col" -lt $(((cols - 2) / 10)) ]; do
+  while [ "$col" -lt $(((cols - 2) / 18)) ]; do
     pick=$(((row * 3 + col * 5) % 6))
     case $pick in
       0) plant=basil color=2 ;;
@@ -19,10 +19,10 @@ while [ "$row" -lt $(((lines - 3) / 2)) ]; do
       4) plant=kale color=4 ;;
       *) plant=mint color=5 ;;
     esac
-    line="$line $(printf '\033[3%sm%-6s\033[0m\033[2m%02d\033[0m' "$color" "$plant" $(((row + col) % 90 + 1))) "
+    line="$line $(printf '\033[3%sm%-6s\033[0m\033[2m%02d\033[0m' "$color" "$plant" $(((row + col) % 90 + 1)))         "
     col=$((col + 1))
   done
-  printf '\n%s\n' "$line"
+  printf '\n\n%s\n' "$line"
   row=$((row + 1))
 done
 read -r _
