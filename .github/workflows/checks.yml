@@ -75,6 +75,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The image has no curl, and mise-action needs it to download mise.
+      - name: Install curl
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
+
       - uses: jdx/mise-action@v5.6.2
         with:
           install_args: swiftlint
