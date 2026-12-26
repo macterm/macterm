@@ -1,6 +1,6 @@
 import Foundation
 
-/// One row of a sidebar context menu (design 013 §2.2, §2.6). The view
+/// One row of a sidebar context menu (design 013 §2.6). The view
 /// draws it and runs its action on `items`.
 struct SidebarMenuRow: Equatable {
     enum Kind: Equatable {
@@ -33,9 +33,9 @@ struct SidebarMenuRow: Equatable {
 }
 
 /// The rows of the sidebar's context menus: the menu of a tab, of a
-/// project, and of a set of rows. The menu of a tab and of a project are
-/// groups with a divider between them (Ethan, issue 1253). The last group
-/// is Remove ("Close Tab" or "Remove Project"). A tab's menu has no project
+/// project, and of a set of rows. The menus of a tab and of a project are
+/// groups with a divider between them (Ethan, issue 1253). Remove ("Close
+/// Tab" or "Remove Project") is a group of its own at the end. A tab's menu has no project
 /// actions (Ethan, ui-review 0697). A set has only the move to a project
 /// and Remove (design 013 §2.6), each with the count of the selected rows
 /// ("Move 2 Items to Project", "Remove 2 Items"). The words and the
