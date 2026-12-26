@@ -79,13 +79,17 @@ extension AppState {
                     focus: focus
                 )
                 logger.info("open: \(path, privacy: .public) beside pane \(target.id, privacy: .public)")
+                // As `splitPane` does: a tab that no window shows gets the
+                // document's view off-screen, so its previews have a picture.
+                if !focus, id != nil { warmIfUnrendered(pane, in: tab) }
                 persistState()
                 return id
             }
         }
         let pane = Pane(projectPath: project.hasFolder ? project.path : "", projectID: projectID, markdown: path)
-        guard writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) != nil else { return nil }
+        guard let tab = writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) else { return nil }
         logger.info("open: \(path, privacy: .public) in a new tab")
+        if !focus { warmIfUnrendered(pane, in: tab) }
         persistState()
         return pane.id
     }

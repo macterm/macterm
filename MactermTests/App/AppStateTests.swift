@@ -131,6 +131,41 @@ struct AppStateTests {
         #expect(warmed.map(\.id) == (focus ? [] : [created.id]))
     }
 
+    /// A Markdown pane that opens with no focus in a tab that no window
+    /// shows gets its view off-screen, as a new shell does (issue 1286).
+    /// With no view, the tab had no picture of the document, so the sidebar
+    /// had no card for the whole tab.
+    @Test(arguments: [false, true])
+    func a_markdown_pane_with_no_focus_gets_its_view_off_screen(newTab: Bool) throws {
+        let state = makeAppState()
+        let project = seedProject(state)
+        let projectTabs = try #require(state.liveTabs[project.id])
+        let shell = try #require(projectTabs.activeTab?.focusedPane)
+        var warmed: [Pane] = []
+        state.incubatePane = { warmed.append($0) }
+
+        let path = NSTemporaryDirectory() + "issue-1286.md"
+        let id = try #require(state.openMarkdown(
+            path,
+            projectID: project.id,
+            beside: newTab ? nil : shell.id,
+            newTab: newTab,
+            focus: false
+        ))
+        #expect(warmed.map(\.id) == [id])
+        #expect(warmed.first?.markdownFile == path)
+
+        // With the focus, the window draws the pane, so nothing warms it.
+        warmed = []
+        _ = try #require(state.openMarkdown(
+            NSTemporaryDirectory() + "issue-1286-b.md",
+            projectID: project.id,
+            beside: newTab ? nil : shell.id,
+            newTab: newTab
+        ))
+        #expect(warmed.isEmpty)
+    }
+
     // MARK: - Splits
 
     @Test
