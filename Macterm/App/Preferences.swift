@@ -111,9 +111,9 @@ enum PasswordAutofillAuthentication: String, CaseIterable, Identifiable {
 enum UpdateChannel: String, CaseIterable, Identifiable {
     case stable
     case beta
-    /// The newest commit on main, built and published by
-    /// `.github/workflows/release-tip.yml` at each push, with no wait for CI.
-    /// A tip can fail CI, and it is not release-tested.
+    /// A recent commit on main. Each push starts a run of
+    /// `.github/workflows/release-tip.yml`, with no wait for CI. A tip can
+    /// fail CI, and it is not release-tested.
     case tip
 
     var id: String { rawValue }
