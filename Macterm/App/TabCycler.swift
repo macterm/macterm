@@ -33,6 +33,19 @@ final class TabCycler {
     /// erase a frame, so a card can only ever go from nothing to a picture.
     private(set) var panePreviews: [UUID: PanePreview] = [:]
 
+    /// The hover card's picture of each pane at a window opacity
+    /// (`PanePreviewCapture.translucentImage`), made again only for a new
+    /// stored image or another opacity.
+    @ObservationIgnored private var translucentPictures: [UUID: TranslucentPicture] = [:]
+
+    /// One picture of `translucentPictures`: `image` was made from `source`
+    /// at `opacity`.
+    private struct TranslucentPicture {
+        let source: NSImage
+        let opacity: CGFloat
+        let image: NSImage?
+    }
+
     /// Aspect ratio of the region a tab's panes fill on screen, so the
     /// switcher's cards can be shaped like the thing they picture rather than
     /// cropping it. Measured from whichever tab is visible; every tab fills
@@ -179,7 +192,9 @@ final class TabCycler {
     /// is the cost here, and only the panes that are actually moving pay it.
     private func captureLivePreviews() {
         for pane in livePreviewPanes {
-            store(PanePreviewCapture.capture(pane, reusing: panePreviews[pane.id]), for: pane.id)
+            // No fill: the switcher draws the background under the picture,
+            // and the hover card draws it at the window opacity.
+            store(PanePreviewCapture.capture(pane, reusing: panePreviews[pane.id], fillsBackground: false), for: pane.id)
         }
         onLiveSample?()
     }
@@ -228,6 +243,7 @@ final class TabCycler {
         let ids = Set(panes.map(\.id))
         for id in ids {
             panePreviews[id] = nil
+            translucentPictures[id] = nil
         }
         return previewedTabID != nil && livePreviewPanes.contains { ids.contains($0.id) }
     }
@@ -244,6 +260,19 @@ final class TabCycler {
     /// not erase a frame already collected, so a pane whose woken renderer has
     /// not drawn yet keeps showing its last picture rather than blanking.
     /// Not private, for tests.
+    /// The hover card's picture of a pane at the window `opacity`, or nil when
+    /// the card draws the stored image on its background
+    /// (`PanePreviewCapture.translucentImage`).
+    func translucentPicture(of paneID: UUID, opacity: CGFloat) -> NSImage? {
+        guard let preview = panePreviews[paneID], let source = preview.image else { return nil }
+        if let cached = translucentPictures[paneID], cached.source === source, cached.opacity == opacity {
+            return cached.image
+        }
+        let image = PanePreviewCapture.translucentImage(of: preview, opacity: opacity)
+        translucentPictures[paneID] = TranslucentPicture(source: source, opacity: opacity, image: image)
+        return image
+    }
+
     func store(_ preview: PanePreview, for paneID: UUID) {
         let last = panePreviews[paneID]
         if preview.image == nil, last?.image != nil { return }
