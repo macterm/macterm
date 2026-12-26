@@ -13,7 +13,8 @@ import SwiftUI
 /// theme on the way.
 ///
 /// The themes of the menu's side come first, then the others. Typing a name
-/// selects it, as in any native menu.
+/// selects it, as in any native menu. Each item, and the closed button, show
+/// the theme's swatch in front of its name (`TerminalThemeSwatch`).
 struct TerminalThemePopUp: NSViewRepresentable {
     /// True for the Light theme menu.
     let isLightSide: Bool
@@ -59,15 +60,15 @@ struct TerminalThemePopUp: NSViewRepresentable {
             self.parent = parent
         }
 
-        /// The items: the selection when no folder has it (a theme path),
-        /// then the themes of this side, then the others, each part under its
-        /// header.
+        /// The items: the selection when no folder has it (a theme path, with
+        /// a swatch when its file can be read), then the themes of this side,
+        /// then the others, each part under its header.
         func fill(_ button: NSPopUpButton) {
             guard let menu = button.menu else { return }
             menu.removeAllItems()
             let themes = parent.catalog.grouped(lightFirst: parent.isLightSide)
             if !parent.catalog.themes.contains(where: { $0.name == parent.selection }) {
-                menu.addItem(item(parent.selection))
+                menu.addItem(item(parent.selection, colors: TerminalThemeCatalog.colors(ofFile: parent.selection)))
                 menu.addItem(.separator())
             }
             let lightHeader = String(localized: "Light Themes", comment: "A header in the theme menus of Settings.")
@@ -78,7 +79,7 @@ struct TerminalThemePopUp: NSViewRepresentable {
             ] where !part.isEmpty {
                 menu.addItem(.sectionHeader(title: header))
                 for theme in part {
-                    menu.addItem(item(theme.name))
+                    menu.addItem(item(theme.name, colors: theme.colors))
                 }
             }
             if let selected = menu.items.first(where: { $0.representedObject as? String == parent.selection }) {
@@ -86,9 +87,10 @@ struct TerminalThemePopUp: NSViewRepresentable {
             }
         }
 
-        private func item(_ name: String) -> NSMenuItem {
+        private func item(_ name: String, colors: TerminalThemeCatalog.Colors?) -> NSMenuItem {
             let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
             item.representedObject = name
+            item.image = colors.map(TerminalThemeSwatch.image)
             return item
         }
 
