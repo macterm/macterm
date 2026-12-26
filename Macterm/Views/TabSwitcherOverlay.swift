@@ -451,24 +451,23 @@ private struct PaneMosaicLeaf: View {
         // An opaque pane fill stays opaque, as in the window.
         let opaque = backgroundOpacity >= 0.999 || preview?.paneFill == true
         let background = opaque ? paneColor : paneColor.opacity(backgroundOpacity)
-        let translucent = opaque ? nil : appState.tabCycler.translucentPicture(of: pane.id, opacity: backgroundOpacity)
-        let image = translucent ?? preview?.image
         // The pane's background is what defines this leaf's size. The preview
         // goes in an `overlay`, never in the layout: a `resizable` image sized
         // `.fill` reports its own (full-frame) dimensions, so as a ZStack child
         // it grew the leaf past its frame and carried the name chip out of the
         // clipped area with it — the chips were being drawn below the card.
-        if let translucent {
-            // The leaf's own frame gets the fill with a hole where the
-            // picture is, and the strips at its edges fill the safe area
-            // beside it.
+        if !opaque {
+            // The picture has its background in it, or there is no picture
+            // yet. The leaf's own frame gets the fill with a hole where the
+            // picture is, and the strips at its edges fill the safe area.
+            let translucent = appState.tabCycler.translucentPicture(of: pane.id, opacity: backgroundOpacity)
             Color.clear
                 .overlay(alignment: .topLeading) {
-                    Self.picture(translucent)
+                    if let translucent { Self.picture(translucent) }
                 }
                 .background {
                     GeometryReader { leaf in
-                        let shown = Self.fitted(translucent.size, in: leaf.size)
+                        let shown = Self.fitted(translucent?.size ?? .zero, in: leaf.size)
                         Path { path in
                             path.addRect(CGRect(origin: .zero, size: leaf.size))
                             path.addRect(CGRect(origin: .zero, size: shown))
@@ -492,16 +491,15 @@ private struct PaneMosaicLeaf: View {
             Rectangle()
                 .fill(background)
                 .overlay(alignment: .topLeading) {
-                    if let image { Self.picture(image) }
+                    if let image = preview?.image { Self.picture(image) }
                 }
                 .clipped()
                 .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
         }
     }
 
-    /// A line of no width or height at one edge of a leaf whose fill goes on
-    /// into the safe area at `edges`: the safe area beside the leaf, and not
-    /// the leaf itself.
+    /// A line of no width or height at one edge of a leaf. Its fill goes into
+    /// the safe area at `edges` only, so it does not cover the leaf.
     private static func strip(
         _ color: Color, width: CGFloat? = nil, height: CGFloat? = nil, edges: Edge.Set, fills: Bool
     ) -> some View {

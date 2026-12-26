@@ -28,12 +28,14 @@ private let logger = Logger(subsystem: appBundleID, category: "PanePreview")
 /// for tabs never seen; both existed only because off-screen panes could not
 /// be sampled, and went when they could.)
 ///
-/// The image is composited over the pane's effective background because
-/// `background-default-transparent` means unpainted cells arrive at alpha 0 —
-/// sampled raw, a thumbnail would be glyphs floating on glass.
+/// Under `background-default-transparent`, unpainted cells arrive at alpha 0.
+/// The live previews keep the frame so, and the view that shows one draws
+/// `background` under it: opaque in the tab switcher, at the window opacity
+/// in the sidebar's hover card (`PanePreviewCapture.translucentImage`).
 struct PanePreview {
-    /// Downsampled copy of the pane's last rendered frame, already composited
-    /// over `background`. nil when nothing has rendered yet.
+    /// Downsampled copy of the pane's last rendered frame, over `background`
+    /// only when the capture filled it (`fillsBackground`). nil when nothing
+    /// has rendered yet.
     let image: NSImage?
     /// The pane's effective background — the card's fill either way, so an
     /// image-less card still reads as that pane's terminal.
@@ -98,7 +100,7 @@ enum PanePreviewCapture {
     ///
     /// `longEdge` bounds the stored image; nil keeps the frame's own pixel
     /// size. `fillsBackground` paints the pane's background under the frame
-    /// (a card needs an opaque thumbnail); false keeps the frame as the
+    /// (Capture Pane needs an opaque image); false keeps the frame as the
     /// renderer wrote it — unpainted cells transparent, painted ones at the
     /// user's `background-opacity` — so drawn over the window's own tint it
     /// looks exactly like the live pane did. The closing-pane ghost in
@@ -179,11 +181,14 @@ enum PanePreviewCapture {
     /// `opacity`, as the window shows the pane over what is behind it.
     ///
     /// A cell that a program painted already has the window opacity
-    /// (`background-opacity-cells`, on in Macterm's defaults), and the window
-    /// puts no tint under it. So only a pixel whose alpha is below the opacity
-    /// (an unpainted cell, or the edge of a glyph on one) gets the
-    /// background. A pixel at the opacity or above stays as it is: a painted
-    /// cell, an opaque cell, the body of a glyph.
+    /// (`background-opacity-cells`, on in Macterm's defaults), and it must not
+    /// get the opacity again (issue 1136). So only a pixel whose alpha is
+    /// below the opacity (an unpainted cell, or the edge of a glyph on one)
+    /// gets the background. A pixel at the opacity or above stays as it is: a
+    /// painted cell, an opaque cell, the body of a glyph. In the window, the
+    /// tint is also under a painted cell, unless adaptive background cut it
+    /// (`AdaptiveTerminalChrome.paintRegion`), so there such a cell is a
+    /// little stronger than in the card.
     ///
     /// Nil at full opacity, for an opaque pane fill (`PanePreview.paneFill`)
     /// and with no image: the card then draws the background and the image

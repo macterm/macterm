@@ -256,10 +256,6 @@ final class TabCycler {
         endLivePreviews()
     }
 
-    /// Keep the best preview we have: a sample that came back frameless must
-    /// not erase a frame already collected, so a pane whose woken renderer has
-    /// not drawn yet keeps showing its last picture rather than blanking.
-    /// Not private, for tests.
     /// The hover card's picture of a pane at the window `opacity`, or nil when
     /// the card draws the stored image on its background
     /// (`PanePreviewCapture.translucentImage`).
@@ -273,6 +269,10 @@ final class TabCycler {
         return image
     }
 
+    /// Keep the best preview we have: a sample that came back frameless must
+    /// not erase a frame already collected, so a pane whose woken renderer has
+    /// not drawn yet keeps showing its last picture rather than blanking.
+    /// Not private, for tests.
     func store(_ preview: PanePreview, for paneID: UUID) {
         let last = panePreviews[paneID]
         if preview.image == nil, last?.image != nil { return }
