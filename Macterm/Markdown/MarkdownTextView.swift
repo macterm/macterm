@@ -88,6 +88,9 @@ final class MarkdownTextView: NSTextView {
         window.isKeyWindow && NSEvent.pressedMouseButtons == 0 ? window.mouseLocationOutsideOfEventStream : nil
     }
 
+    /// A test sets it.
+    var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+
     /// NSTextView sets its cursor on these events in its whole tracking area.
     /// The text sets it only where it owns the pointer, so the arrow of a
     /// pill over the text stays. Over empty space, the cursor is the arrow
@@ -110,16 +113,31 @@ final class MarkdownTextView: NSTextView {
         // The hit test of NSTextView ends at the right edge of the text column.
         // The clip view gets the pointer in the margin after it.
         guard (enclosingScrollView?.contentView ?? self).ownsPointer(at: event.locationInWindow) else { return }
+        // A drag keeps its cursor. No mouse-moved event comes during a drag,
+        // but the pointer can enter an area.
+        guard event.type == .mouseMoved || !isButtonDown() else { return }
         let cursor = cursor(at: convert(event.locationInWindow, from: nil))
         if cursor != .arrow { textView() }
         cursor.set()
     }
 
-    /// AppKit follows a selection drag in this call and keeps the I-beam. The
-    /// button can go up over empty space.
-    override func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
-        updatePointer()
+    /// The place of the text column, for the gestures that select text on
+    /// macOS 27 (`NSTextSelectionManager`, whose delegate is the text view).
+    /// NSTextView subtracts the side margin from the width of the column two
+    /// times. In a pane wider than two columns, a press then selects text to
+    /// the right of the pointer (issue 1272).
+    ///
+    /// The header of NSTextView does not say that NSTextView is that delegate.
+    /// `textSelectionManager` says so at run time. If a later macOS does not
+    /// use this answer and still has the fault,
+    /// `aPressSelectsTheTextUnderThePointer` fails.
+    ///
+    /// Do not override `mouseDown` in this class: AppKit then uses its older
+    /// mouse tracking, which scrolls slower at the edge (issue 1275).
+    @available(macOS 27.0, *)
+    @objc(selectionManager:frameOfTextContainerAtPoint:)
+    func selectionManager(_: NSTextSelectionManager, frameOfTextContainerAt _: NSPoint) -> NSRect {
+        bounds.insetBy(dx: textContainerInset.width, dy: textContainerInset.height)
     }
 
     /// Sets the cursor for a pointer that did not move: the text moved under
@@ -424,6 +442,9 @@ final class MarkdownTextView: NSTextView {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         let whole = ranges.map { NSValue(range: withMedia($0.rangeValue)) }
         super.setSelectedRanges(whole, affinity: affinity, stillSelecting: stillSelecting)
+        // A drag can end over empty space. AppKit is done with it in the next
+        // turn. While the button is down, `updatePointer` does nothing.
+        if !stillSelecting { DispatchQueue.main.async { [weak self] in self?.updatePointer() } }
     }
 
     /// The place of a match is the place of its cell.
