@@ -251,7 +251,7 @@ jobs:
   # Only on a push to main, not on a pull request: this job and the two Smoke
   # jobs take three macOS runners for each run. A failure here therefore shows
   # after the merge. release-tip.yml does not wait for this run, so a commit
-  # that fails here can ship as tip.
+  # that fails Smoke can ship as tip.
   release-build:
     name: Release Build
     needs: [changes, server]
