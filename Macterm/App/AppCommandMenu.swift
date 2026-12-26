@@ -49,15 +49,16 @@ struct AppCommandMenuItem: View {
     }
 }
 
-/// View → Toggle Project Insights, there only while Project Insights is on
-/// (Settings → Intelligence). A view of its own, because a `.commands` tree
-/// is not built again from observable state, but a view's body is.
+/// View → Toggle Project Insights, there only while the key window's project
+/// offers it (`ProjectMemory.offersToggle`). A view of its own, because a
+/// `.commands` tree is not built again from observable state, but a view's
+/// body is.
 struct ProjectInsightsMenuItem: View {
     let appState: AppState
     let projectStore: ProjectStore
 
     var body: some View {
-        if ProjectMemory.isEnabled {
+        if ProjectMemory.offersToggle(for: appState.activeProjectID.flatMap { appState.model.project($0) }) {
             AppCommandMenuItem(
                 command: .toggleProjectMemory,
                 appState: appState,

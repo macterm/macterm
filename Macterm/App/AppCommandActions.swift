@@ -399,10 +399,11 @@ extension AppCommand {
         case .toggleSidebar:
             return { ctx.appState.sidebarVisible.toggle() }
         case .toggleProjectMemory:
-            // Only while Project Insights is on (Settings → Intelligence),
-            // and never below macOS 26. With no action the command is not in
-            // the palette or the menu, and its chord does nothing.
-            guard ProjectMemory.isEnabled else { return nil }
+            // Only where the key window's project offers it
+            // (`ProjectMemory.offersToggle`). With no action the command is
+            // not in the palette or the menu, and its chord does nothing.
+            let project = ctx.appState.activeProjectID.flatMap { ctx.appState.model.project($0) }
+            guard ProjectMemory.offersToggle(for: project) else { return nil }
             return { ctx.appState.projectMemoryPanelVisible.toggle() }
         case .editCards:
             // Only while the key window shows a project screen and does not

@@ -30,8 +30,12 @@ final class MarkdownOutlineView: NSView {
             guard current != oldValue else { return }
             lines.needsDisplay = true
             styleRows()
+            onLinesChange()
         }
     }
+
+    /// The lines changed: another current heading, or another place.
+    var onLinesChange: () -> Void = {}
 
     /// A click on a name, with the index of its heading.
     var onPick: (Int) -> Void = { _ in }
@@ -45,6 +49,10 @@ final class MarkdownOutlineView: NSView {
     }
 
     private(set) var isOpen = false
+
+    /// The view of the lines, which a picture of the document draws
+    /// (`MarkdownView.picture`). The panel and its rows are not in a picture.
+    var linesView: NSView { lines }
     /// Where the pointer is, in the window. A test sets it.
     var pointerLocation: (NSWindow) -> NSPoint = { $0.mouseLocationOutsideOfEventStream }
 
@@ -184,6 +192,7 @@ final class MarkdownOutlineView: NSView {
             row.toolTip = row.attributedTitle.size().width > row.frame.width ? headings[index].title : nil
         }
         lines.needsDisplay = true
+        onLinesChange()
         window?.invalidateCursorRects(for: self)
     }
 

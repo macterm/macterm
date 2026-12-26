@@ -92,7 +92,7 @@ final class Pane: Identifiable {
     /// while no remote process name is known). nil for local panes.
     let remoteHost: String?
     /// The parsed scp-style spec for a remote pane (`.remote(user,host,dir)`),
-    /// or nil for a local pane. Cached at init so the spawn (`ensureNSView`)
+    /// or nil for a local pane. Cached at init so the spawn (`TerminalContent.ensureNSView`)
     /// and teardown (`killPersistentSession`) paths don't re-parse
     /// `projectPath` — they read this instead.
     @ObservationIgnored

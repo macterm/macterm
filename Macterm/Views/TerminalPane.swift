@@ -11,6 +11,11 @@ extension EnvironmentValues {
 
 struct TerminalPane: View {
     let pane: Pane
+    /// This host's view of the pane: its own view and its own client of the
+    /// session.
+    let surface: PaneSurface
+    /// The terminal of `surface`: its search, copy mode and read-only state.
+    let terminal: TerminalContent
     let focused: Bool
     let isZoomed: Bool
     /// Dimmed because another pane drives this session's size (#345).
@@ -22,15 +27,10 @@ struct TerminalPane: View {
     let onZoomRequest: () -> Void
     @Environment(AppState.self)
     private var appState: AppState?
-    @Environment(\.paneHost)
-    private var host
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
     var body: some View {
-        // This window's view of the pane: its own search, copy mode and
-        // read-only state, its own view, its own client of the session.
-        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
         // A plain ssh shell (a host with no server) runs in one surface only,
         // and no window can take it. The other surfaces show a notice in
         // place of the terminal, from the first frame, also in the key
@@ -39,13 +39,13 @@ struct TerminalPane: View {
         // The search bar sits above the terminal surface in a VStack, so showing
         // it pushes the terminal content down rather than overlaying it.
         VStack(spacing: 0) {
-            if surface.searchState.isVisible {
+            if terminal.searchState.isVisible {
                 TerminalSearchBar(
-                    searchState: surface.searchState,
-                    onNavigateNext: { surface.nsView?.navigateSearch(direction: .next) },
-                    onNavigatePrevious: { surface.nsView?.navigateSearch(direction: .previous) },
+                    searchState: terminal.searchState,
+                    onNavigateNext: { terminal.nsView?.navigateSearch(direction: .next) },
+                    onNavigatePrevious: { terminal.nsView?.navigateSearch(direction: .previous) },
                     onClose: {
-                        guard let view = surface.nsView else { return }
+                        guard let view = terminal.nsView else { return }
                         view.endSearch()
                         // Return focus to the terminal so typing resumes without
                         // a click. Closing the search bar removes it from the
@@ -61,13 +61,14 @@ struct TerminalPane: View {
             TerminalSurface(
                 pane: pane,
                 surface: surface,
+                terminal: terminal,
                 focused: focused,
                 isZoomed: isZoomed,
                 isNonLeaderMirror: isNonLeaderMirror,
                 // Read here (not just passed through) so the observation
                 // dependency registers: an orphaned-with-no-host bump must
-                // re-render this subtree — see PaneSurface.reattachTick.
-                reattachTick: surface.reattachTick,
+                // re-render this subtree — see TerminalContent.reattachTick.
+                reattachTick: terminal.reattachTick,
                 onFocus: onFocus,
                 onProcessExit: onProcessExit,
                 onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
@@ -90,7 +91,7 @@ struct TerminalPane: View {
             // Overlays anchor to the surface, not the VStack, so the search
             // bar (above) never shifts them.
             .overlay(alignment: .bottomLeading) {
-                if let url = surface.hoverURL {
+                if let url = terminal.hoverURL {
                     LinkHoverBanner(url: url)
                 }
             }
@@ -104,13 +105,13 @@ struct TerminalPane: View {
                 HStack(spacing: 6) {
                     // Read-Only pill: libghostty sends no input to the pty.
                     // A click turns read-only off.
-                    if surface.isReadOnly {
+                    if terminal.isReadOnly {
                         ModePill(
                             title: String(localized: "Read-Only"),
                             systemImage: "eye",
                             help: String(localized: "Turn off read-only")
-                        ) { [weak surface] in
-                            surface?.nsView?.sendBindingAction("toggle_readonly")
+                        ) { [weak terminal] in
+                            terminal?.nsView?.sendBindingAction("toggle_readonly")
                         }
                     }
                     // Copy-mode pill: the pane's keys move the selection, not
@@ -119,14 +120,14 @@ struct TerminalPane: View {
                     // A change of the mode (Copy Mode to Visual) changes the
                     // title of the same pill, so an open pill changes its
                     // text and its width in place.
-                    if let label = surface.copyModeLabel {
+                    if let label = terminal.copyModeLabel {
                         ModePill(
                             title: label,
                             systemImage: "character.cursor.ibeam",
                             help: String(localized: "Leave copy mode"),
                             peeksOnChange: true
-                        ) { [weak surface] in
-                            surface?.nsView?.copyMode.exit()
+                        ) { [weak terminal] in
+                            terminal?.nsView?.copyMode.exit()
                         }
                         .transition(.opacity)
                     }
@@ -178,7 +179,7 @@ struct TerminalPane: View {
                 // or goes.
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
-                .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.copyModeLabel)
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: terminal.copyModeLabel)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge)
                 // A new message or progress changes the width of the program
                 // status pill, which always shows its title.
@@ -421,12 +422,13 @@ struct SecureInputBadge: View {
 }
 
 /// The real terminal NSView, hosted via NSViewRepresentable.
-/// The NSView itself is owned by its `PaneSurface` (`SurfaceRegistry`) — this representable just returns the
+/// The NSView itself is owned by its `TerminalContent` (`SurfaceRegistry`) — this representable just returns the
 /// stored instance so SwiftUI lifecycle events (tab switches, split reshapes)
 /// don't destroy the underlying ghostty surface.
 private struct TerminalSurface: NSViewRepresentable {
     let pane: Pane
     let surface: PaneSurface
+    let terminal: TerminalContent
     let focused: Bool
     let isZoomed: Bool
     /// Another pane drives this session's pty size (#345), so this surface's
@@ -489,9 +491,9 @@ private struct TerminalSurface: NSViewRepresentable {
         let host = ScrollHostView()
         // The pane is gone (`PaneSurface.isDestroyed`): an empty container.
         guard !surface.isDestroyed else { return host }
-        let scroll = surface.ensureScrollView()
+        let scroll = terminal.ensureScrollView()
         attach(scroll, to: host)
-        let view = surface.ensureNSView()
+        let view = terminal.ensureNSView()
         configure(view)
         // Defer surface creation until the view is actually in a window — the
         // Metal layer needs a non-zero size to initialize. The re-attach also
@@ -519,7 +521,7 @@ private struct TerminalSurface: NSViewRepresentable {
     /// while `host` is off-window so a dying container can't steal the view.
     private func attach(_ scroll: SurfaceScrollView, to host: ScrollHostView) {
         host.scroll = scroll
-        scroll.onOrphaned = { [weak surface] in surface?.requestReattach() }
+        scroll.onOrphaned = { [weak terminal] in terminal?.requestReattach() }
         // Adopt (and point `reattachHost` at this host) only when the host is
         // already in the window, or the scroll has no home at all. A host
         // that is off-window while the scroll lives elsewhere must NOT
@@ -536,9 +538,9 @@ private struct TerminalSurface: NSViewRepresentable {
         // SwiftUI updates the leaf of a closed pane one more time. Make no
         // view for it (`PaneSurface.isDestroyed`).
         guard !surface.isDestroyed else { return }
-        let scroll = surface.ensureScrollView()
+        let scroll = terminal.ensureScrollView()
         attach(scroll, to: host)
-        let view = surface.ensureNSView()
+        let view = terminal.ensureNSView()
         configure(view)
 
         // Create the surface now if it's still pending (e.g. the view was

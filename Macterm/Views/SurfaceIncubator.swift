@@ -1,6 +1,8 @@
 import AppKit
 
-/// Starts a pane's shell process *before* its tab is ever viewed.
+/// Gives a pane a view *before* its tab is ever viewed: a terminal starts its
+/// shell, and a document reads its file, so both have a picture for the
+/// previews.
 ///
 /// A pane's shell spawns only when its `GhosttyTerminalNSView.createSurface()`
 /// succeeds, which needs the view to be in a window with a non-zero size. SwiftUI
@@ -10,9 +12,11 @@ import AppKit
 /// The incubator is a single never-shown `NSWindow` that gives those off-screen
 /// panes a real window + size, so `createSurface()` succeeds and the shell runs.
 /// Surface *creation* is enough to start the process — rendering stays lazy. When
-/// the tab is finally viewed, SwiftUI adopts the same pane-owned scroll view; the
-/// `TerminalSurface` representable removes it from the incubator first (a view
-/// can't live in two superviews), and the already-created surface is reused.
+/// the tab is finally viewed, SwiftUI adopts the same surface-owned view; the
+/// representable removes it from the incubator first (a view can't live in two
+/// superviews), and the already-created surface is reused.
+///
+/// Each content decides what it does here (`PaneContent.incubate`).
 @MainActor
 final class SurfaceIncubator {
     static let shared = SurfaceIncubator()
@@ -28,34 +32,49 @@ final class SurfaceIncubator {
             defer: false
         )
         win.isReleasedWhenClosed = false
+        win.appearance = MactermTheme.appearance
         win.orderOut(nil)
         return win
     }()
 
-    private init() {}
+    /// Calls `followTheme` at each change of the config or of the system's
+    /// look.
+    private var themeObserver: NSObjectProtocol?
 
-    /// Start `pane`'s surface (and thus its shell) off-screen if it isn't running
-    /// yet. Idempotent: a no-op once the surface exists. The pane's scroll view is
-    /// parked in the incubator window only long enough for `createSurface()` to
-    /// succeed; `TerminalSurface.makeNSView` pulls it back out when the tab is
-    /// viewed. A pane with no session has no shell, so it gets no view.
+    private init() {
+        themeObserver = NotificationCenter.default.addObserver(
+            forName: .mactermConfigDidChange, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { SurfaceIncubator.shared.followTheme() }
+        }
+    }
+
+    /// Give the window the light or dark look of the main windows now
+    /// (`MactermTheme.appearance`). A config reload and a change of the
+    /// system's look call it. SwiftUI gives that look only to the windows
+    /// that it shows. With the system's look, a document drew black text on
+    /// a dark theme in the previews of a tab that no window showed (UI review
+    /// 1122). A terminal takes its scheme from the theme, not from the
+    /// window, so this changes nothing for it.
+    func followTheme() {
+        let appearance = MactermTheme.appearance
+        if window.appearance?.name != appearance?.name { window.appearance = appearance }
+    }
+
+    /// The look of the window, for a test.
+    var appearance: NSAppearance? { window.appearance }
+
+    /// Give `pane`'s content a view off-screen if it has none yet
+    /// (`PaneContent.incubate`): a terminal starts its shell, a document
+    /// reads its file. Idempotent.
     ///
     /// `size` is the pane's size in a window's pane area
-    /// (`AppState.backgroundPaneSize`), so the pty opens at the size that the
-    /// tab gets when a window shows it. Nil (no window settled its pane area
-    /// yet) keeps the incubator's own size.
+    /// (`AppState.backgroundPaneSize`), so the view starts at the size that
+    /// the tab gets when a window shows it. Nil (no window settled its pane
+    /// area yet) keeps the incubator's own size.
     func warm(_ pane: Pane, size: CGSize? = nil) {
-        guard pane.sessionName != nil else { return }
-        guard SurfaceRegistry.shared.view(of: pane)?.surface == nil else { return }
-        let scroll = SurfaceRegistry.shared.ensureScrollView(of: pane)
         guard let content = window.contentView else { return }
-        scroll.frame = CGRect(origin: .zero, size: size ?? content.bounds.size)
-        content.addSubview(scroll)
-        scroll.layoutSubtreeIfNeeded()
-        // The pane connected the view's callbacks when it made the view
-        // (`Pane.connectViewCallbacks`). AppState's shared `warmPane` connects
-        // `onProcessExit` after every warm, so never-viewed panes close too.
-        SurfaceRegistry.shared.view(of: pane)?.createSurface()
+        SurfaceRegistry.shared.preferredSurface(of: pane).content.incubate(in: content, size: size)
     }
 
     /// Put `view` in the incubator's window at `size`: the view of a pane of

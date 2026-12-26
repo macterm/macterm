@@ -40,7 +40,7 @@ final class TabCycler {
     private(set) var paneContainerAspect: CGFloat?
 
     /// The panes whose renderers a cycle in flight is keeping awake
-    /// (`GhosttyTerminalNSView.rendersForPreview`), and the timer re-sampling
+    /// (`PaneContent.rendersForPreview`), and the timer re-sampling
     /// them. Remembered as panes, not looked up from the cycle order: a tab
     /// that closes mid-gesture must still get its override cleared. Both are
     /// empty whenever no cycle shows the switcher and no sidebar preview
@@ -61,11 +61,15 @@ final class TabCycler {
     /// Whether a cycle or a sidebar preview is re-sampling its panes.
     var isLivePreviewing: Bool { livePreviewTimer != nil }
 
-    /// Wakes (true) or parks (false) the renderer of a pane. A seam, so a
-    /// test counts the calls without a surface.
+    /// Wakes (true) or parks (false) what draws a pane's picture
+    /// (`PaneContent.rendersForPreview`). A seam, so a test counts the calls
+    /// without a surface.
     @ObservationIgnored
     var setRendersForPreview: (Pane, Bool) -> Void = { pane, on in
-        SurfaceRegistry.shared.view(of: pane)?.rendersForPreview = on
+        // Make no surface for a pane that has none, such as a pane that
+        // closed during the cycle.
+        guard SurfaceRegistry.shared.contentView(of: pane) != nil else { return }
+        SurfaceRegistry.shared.preferredSurface(of: pane).content.rendersForPreview = on
     }
 
     /// The tab that the sidebar preview shows (`SidebarTabPreview`, issue

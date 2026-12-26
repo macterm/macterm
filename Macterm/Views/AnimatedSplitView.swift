@@ -313,7 +313,7 @@ struct AnimatedSplitView: View {
                         .transition(.identity)
                         .onAppear { settle(leaf.id, pane: leaf.pane) }
                         .onChange(of: leaf.hidden, initial: true) { _, hidden in
-                            SurfaceRegistry.shared.existingSurface(for: leaf.pane, in: host)?.nsView?.hiddenInLayout = hidden
+                            SurfaceRegistry.shared.existingSurface(for: leaf.pane, in: host)?.terminal?.nsView?.hiddenInLayout = hidden
                         }
                 }
 
@@ -574,13 +574,13 @@ struct AnimatedSplitView: View {
     /// slide stops (`GhosttyTerminalNSView.holdSurfaceCreation`).
     private func settle(_ id: UUID, pane: Pane? = nil) {
         guard let settled = settledIDs, !settled.contains(id) else { return }
-        guard let animation, let pane, pane.sessionName != nil else {
+        guard let animation, let pane, let terminal = SurfaceRegistry.shared.surface(for: pane, in: host).terminal else {
             withAnimation(animation) {
                 _ = settledIDs?.insert(id)
             }
             return
         }
-        let view = SurfaceRegistry.shared.surface(for: pane, in: host).ensureNSView()
+        let view = terminal.ensureNSView()
         view.holdSurfaceCreation()
         withAnimation(animation, completionCriteria: .removed) {
             _ = settledIDs?.insert(id)

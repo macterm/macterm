@@ -24,8 +24,8 @@ struct PanePreviewTests {
     private func pane(in window: NSWindow, size: CGSize) throws -> (Pane, PaneSurface, GhosttyTerminalNSView) {
         let pane = Pane(projectPath: "/tmp", projectID: UUID())
         let surface = SurfaceRegistry.shared.surface(for: pane, in: .incubator)
-        let scroll = surface.ensureScrollView()
-        let view = surface.ensureNSView()
+        let scroll = try #require(surface.terminal).ensureScrollView()
+        let view = try #require(surface.terminal).ensureNSView()
         view.holdSurfaceCreation()
         scroll.frame = NSRect(origin: .zero, size: size)
         try #require(window.contentView).addSubview(scroll)

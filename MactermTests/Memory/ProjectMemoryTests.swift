@@ -35,6 +35,7 @@ struct ProjectMemoryTests {
         }
         memory.modelReader = { .available }
         memory.refreshModelAvailability()
+        TestModel.project(state)
 
         let window = WindowState()
         window.projectMemoryPanelVisible = true
@@ -450,9 +451,53 @@ struct ProjectMemoryTests {
         #expect(FileManager.default.fileExists(atPath: store.fileURL(for: project).path))
     }
 
+    /// Pinned tabs and Scratch Tabs offer no toggle: no button, menu item,
+    /// palette row or keybind (issue 1269). The window keeps its panel flag,
+    /// so the panel shows again in a project with a folder.
+    @Test
+    func pinned_and_scratch_tabs_offer_no_toggle() {
+        let state = TestModel.appState()
+        let ctx = AppCommandContext(appState: state, projectStore: TestModel.projectStore(state))
+        let preferences = Preferences.shared
+        let memory = ProjectMemory.shared
+        let (wasOn, wasReader) = (preferences.projectMemory, memory.modelReader)
+        defer {
+            (preferences.projectMemory, memory.modelReader) = (wasOn, wasReader)
+            memory.refreshModelAvailability()
+        }
+        memory.modelReader = { .available }
+        memory.refreshModelAvailability()
+        preferences.projectMemory = true
+
+        let folder = TestModel.project(state)
+        let window = WindowState(activeProjectID: folder.id)
+        window.projectMemoryPanelVisible = true
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        #expect(ProjectMemory.offersToggle(for: folder))
+        #expect(AppCommand.toggleProjectMemory.action(in: ctx) != nil)
+
+        for hidden in [state.ensurePinnedProject(), state.ensureScratchProject()] {
+            let project = hidden.flatMap { state.model.project($0) }
+            #expect(project != nil)
+            state.activeProjectID = hidden
+            #expect(window.activeProjectID == hidden)
+            #expect(!ProjectMemory.offersToggle(for: project))
+            #expect(AppCommand.toggleProjectMemory.action(in: ctx) == nil)
+            #expect(window.projectMemoryPanelVisible)
+        }
+
+        state.activeProjectID = folder.id
+        #expect(window.activeProjectID == folder.id)
+        #expect(AppCommand.toggleProjectMemory.action(in: ctx) != nil)
+        #expect(ProjectMemory.showsPanel(in: window))
+        #expect(!ProjectMemory.offersToggle(for: nil))
+    }
+
     @Test
     func memory_covers_projects_only() {
         #expect(ProjectMemory.covers(Project(name: "p", path: "/tmp")))
+        #expect(ProjectMemory.covers(Project(name: "r", path: "devbox:~/proj")))
         #expect(!ProjectMemory.covers(nil))
         // A project of the tree with no folder.
         #expect(!ProjectMemory.covers(Project(name: "g", path: "")))
