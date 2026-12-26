@@ -26,6 +26,12 @@ Markdown 文件会在终端旁边打开。
 
 <video src="../clips/06-tab-previews.mp4" autoplay loop></video>
 
+## 捏合放大
+
+在触控板上张开双指，即可放大窗格的画面。
+
+<video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
+
 ## 远程项目
 
 远程主机无需设置，只需登录一次。

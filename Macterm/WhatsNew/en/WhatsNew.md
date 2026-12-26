@@ -26,6 +26,12 @@ Rest the pointer on a tab in the sidebar to see what is in it.
 
 <video src="../clips/06-tab-previews.mp4" autoplay loop></video>
 
+## Pinch to zoom
+
+Pinch on the trackpad to make the picture of a pane larger.
+
+<video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
+
 ## Remote projects
 
 A remote host needs no set-up and only one login.
