@@ -127,6 +127,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .renameProject: ["Rename Current Project"]
         case .moveToProject: ["Move to Project"]
         case .openGhosttyConfig: ["Open Macterm Config"]
+        case .previewMarkdownFile: ["Preview Markdown File"]
         default: []
         }
     }

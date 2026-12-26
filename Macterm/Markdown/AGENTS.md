@@ -1,4 +1,4 @@
-# Markdown pane
+# Markdown Pane
 
 This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has the build, the architecture and the conventions. The design is 019 of the pm folder.
 

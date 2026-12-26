@@ -382,6 +382,7 @@ struct HotkeysTests {
         #expect(HotkeyAction.previewMarkdownFile.title == "Open Markdown Pane…")
         #expect(AppCommand.previewMarkdownFile.hotkeyAction == .previewMarkdownFile)
         #expect(AppCommand.previewMarkdownFile.category == .panes)
+        #expect(AppCommand.previewMarkdownFile.searchAliases.contains("Preview Markdown File"))
     }
 
     @Test
