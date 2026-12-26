@@ -55,6 +55,32 @@ struct SettingsInfoBlock<Content: View>: View {
     }
 }
 
+/// A permission warning at the top of General: what is wrong, and a button that
+/// opens the pane of System Settings that corrects it. The button is outside the
+/// tight stack of the two texts, so it gets the standard space of a control.
+struct SettingsWarningBlock: View {
+    let title: LocalizedStringKey
+    let caption: LocalizedStringKey
+    let settingsURL: URL?
+
+    var body: some View {
+        SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
+            VStack(alignment: .leading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(caption)
+                        .settingsSecondaryText()
+                }
+                if let settingsURL {
+                    Button("Open System Settings…") {
+                        NSWorkspace.shared.open(settingsURL)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The icon of an info block: the glyph in white, centered on a tile of the
 /// tint, as in System Settings. The tile is the same size in every pane, so
 /// the text column starts at the same x in every pane, whatever the width of

@@ -1,5 +1,6 @@
 import AppKit
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// The view in a window that the test does not show, next to another view
@@ -679,6 +680,253 @@ struct MarkdownViewTests {
         #expect(try await !hasColor("```\nlet let let\n```"))
     }
 
+    // MARK: Selection of headings (issue 1250)
+
+    /// Presses at a place of the text, drags to another, and lets go, through
+    /// the window.
+    private func drag(_ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1) throws {
+        let window = try #require(text.window)
+        func event(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: text.convert(point, to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
+            ))
+        }
+        for click in 1 ... clicks {
+            if let to { try window.postEvent(event(.leftMouseDragged, to, click), atStart: false) }
+            try window.postEvent(event(.leftMouseUp, to ?? from, click), atStart: false)
+            try window.sendEvent(event(.leftMouseDown, from, click))
+        }
+    }
+
+    private func selected(_ text: MarkdownTextView) -> String {
+        (text.string as NSString).substring(with: text.selectedRange())
+    }
+
+    private func checkHeadings(in text: MarkdownTextView) throws {
+        for word in ["Alpha one", "Bravo two", "Charlie three", "Delta four", "Echo five", "Foxtrot six", "Golf seven", "Hotel eight"] {
+            let rect = try rect(of: word, in: text)
+            let start = NSPoint(x: rect.minX + 1, y: rect.midY)
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: start, to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == word, "a drag on \(word)")
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 8, y: rect.midY), clicks: 2)
+            #expect(selected(text) == word.split(separator: " ").first.map(String.init), "a double-click on \(word)")
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 8, y: rect.midY), clicks: 3)
+            #expect(selected(text).contains(word), "a triple-click on \(word)")
+        }
+        let from = try rect(of: "Before.", in: text)
+        let to = try rect(of: "After.", in: text)
+        try drag(text, from: NSPoint(x: from.minX + 1, y: from.midY), to: NSPoint(x: to.maxX - 1, y: to.midY))
+        #expect(selected(text) == "Before.\nHotel eight\nAfter.")
+        // A drag from the margin, where the pointer is the arrow, selects too.
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        try drag(text, from: NSPoint(x: 5, y: from.midY), to: NSPoint(x: to.maxX - 1, y: to.midY))
+        #expect(selected(text) == "Before.\nHotel eight\nAfter.")
+        let pasteboard = NSPasteboard.withUniqueName()
+        #expect(text.writeSelection(to: pasteboard, type: .string))
+        #expect(pasteboard.string(forType: .string) == "Before.\nHotel eight\nAfter.")
+    }
+
+    private static let allHeadings = """
+    # Alpha one
+
+    ## Bravo two
+
+    ### Charlie three
+
+    #### Delta four
+
+    ##### Echo five
+
+    ###### Foxtrot six
+
+    <details open><summary>More</summary>
+
+    ## Golf seven
+
+    </details>
+
+    Before.
+
+    ## Hotel eight
+
+    After.
+    """
+
+    @Test
+    func headingsCanBeSelected() async throws {
+        let view = try await view(Self.allHeadings)
+        defer { close() }
+        showOffScreen()
+        try checkHeadings(in: view.textView)
+    }
+
+    /// A press and a cursor need a window that shows. This one is off the
+    /// screen and transparent.
+    private func showOffScreen() {
+        window.styleMask = .borderless
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+    }
+
+    /// The same through the split tree and the pane.
+    @Test(arguments: [500, 1200], [false, true])
+    func headingsCanBeSelectedInAPane(width: Int, isSplit: Bool) async throws {
+        let file = try write(Self.allHeadings)
+        defer { close() }
+        let state = TestModel.appState()
+        let path = folder.path(percentEncoded: false)
+        let project = TestModel.project(state, name: "p", path: path)
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        #expect(state.writer.paneReplace(
+            terminal.id, with: Pane(projectPath: path, projectID: project.id, markdown: file.path(percentEncoded: false))
+        ))
+        let document = try #require(state.model.tab(tab.id)?.splitRoot.allPanes().first)
+        let windowID = UUID()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: width, height: 800),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: SplitTreeView(
+            node: .pane(document),
+            focusedPaneID: document.id,
+            isActiveProject: true,
+            projectID: project.id,
+            isSplit: isSplit,
+            onFocusPane: { _ in },
+            onSplit: { _, _, _ in },
+            onClosePane: { _ in },
+            onAdaptiveBackgroundChange: { _, _ in }
+        ).environment(state).environment(\.paneHost, .window(windowID)))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.contentView = nil }
+        let surface = try #require(SurfaceRegistry.shared.existingSurface(for: document, in: .window(windowID)))
+        await wait { surface.markdownView?.window === window && surface.markdownView?.textView.string.isEmpty == false }
+        let text = try #require(surface.markdownView?.textView)
+        window.contentView?.layoutSubtreeIfNeeded()
+        try checkHeadings(in: text)
+    }
+
+    // MARK: Pointer (issue 1250)
+
+    /// The place of the glyphs of a text in the view.
+    private func rect(of text: String, in view: MarkdownTextView) throws -> NSRect {
+        let layoutManager = try #require(view.layoutManager)
+        let container = try #require(view.textContainer)
+        let range = (view.string as NSString).range(of: text)
+        try #require(range.location != NSNotFound)
+        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        return layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+    }
+
+    private func center(_ rect: NSRect) -> NSPoint {
+        NSPoint(x: rect.midX, y: rect.midY)
+    }
+
+    @Test(arguments: [false, true])
+    func onlyTextHasTheIBeam(zoomed: Bool) async throws {
+        let view = try await view("""
+        # Title
+
+        First line.
+
+        ## Second title
+
+        - An item
+
+        ---
+
+        | Cell | Other |
+        | --- | --- |
+        | one | two |
+
+        ```
+        code line
+        ```
+
+        [A link](https://example.com)
+
+        ![Alt text](missing.png)
+
+        Last line.
+        """)
+        defer { close() }
+        if zoomed { #expect(view.perform(.zoomIn)) }
+        let text = view.textView
+        for word in ["Title", "First", "Second title", "An item", "Cell", "two", "code line", "A link", "Last line."] {
+            let rect = try rect(of: word, in: text)
+            #expect(text.cursor(at: center(rect)) == (word == "A link" ? .pointingHand : .iBeam), "on \(word)")
+        }
+        for word in ["Title", "First line.", "An item", "two", "code line", "A link", "Last line."] {
+            let rect = try rect(of: word, in: text)
+            #expect(text.cursor(at: NSPoint(x: rect.maxX + 20, y: rect.midY)) == .arrow, "after \(word)")
+        }
+        let first = try rect(of: "First line.", in: text)
+        #expect(text.cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: first.midX, y: 5)) == .arrow)
+        // The space of the paragraphs above and under it.
+        let second = try rect(of: "Second title", in: text)
+        let item = try rect(of: "An item", in: text)
+        #expect(text.cursor(at: NSPoint(x: second.minX + 5, y: second.maxY + 2)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: second.minX + 5, y: (first.midY + second.midY) / 2)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: item.minX - 4, y: item.midY)) == .arrow)
+        // The line between the blocks, and the place of the image.
+        #expect(try text.cursor(at: NSPoint(x: item.minX, y: rect(of: "\u{A0}\n", in: text).midY)) == .arrow)
+        #expect(try text.cursor(at: center(rect(of: "\u{FFFC}", in: text))) == .arrow)
+        let last = try rect(of: "Last line.", in: text)
+        #expect(text.cursor(at: NSPoint(x: last.midX, y: last.maxY + 10)) == .arrow)
+    }
+
+    @Test
+    func theCursorFollowsTheTextUnderAPointerThatDoesNotMove() async throws {
+        let view = try await view("First line.\n\n[A link](https://example.com)\n\n" + long)
+        defer {
+            NSCursor.arrow.set()
+            close()
+        }
+        showOffScreen()
+        let text = view.textView
+        var place = NSPoint.zero
+        text.pointerLocation = { _ in text.convert(place, to: nil) }
+        func cursor(at point: NSPoint) -> NSCursor {
+            place = point
+            text.updatePointer()
+            return NSCursor.current
+        }
+        let first = try rect(of: "First line.", in: text)
+        let link = try rect(of: "A link", in: text)
+        #expect(cursor(at: center(first)) == .iBeam)
+        #expect(cursor(at: NSPoint(x: first.maxX + 40, y: first.midY)) == .arrow)
+        // A jump from text into the margin on each side of the text column,
+        // then a move in the margin.
+        let column = try text.textContainerOrigin.x + #require(text.textContainer).size.width
+        #expect(cursor(at: center(first)) == .iBeam)
+        #expect(cursor(at: NSPoint(x: column + 10, y: first.midY)) == .arrow)
+        #expect(cursor(at: NSPoint(x: column + 20, y: first.midY + 5)) == .arrow)
+        #expect(cursor(at: center(first)) == .iBeam)
+        #expect(cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
+        #expect(cursor(at: center(link)) == .pointingHand)
+        #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
+        // A scroll puts text under the pointer.
+        let paragraph = try rect(of: "Paragraph 40.", in: text)
+        let window = text.convert(NSPoint(x: paragraph.midX, y: 5), to: nil)
+        text.pointerLocation = { _ in window }
+        text.updatePointer()
+        #expect(NSCursor.current == .arrow)
+        text.scroll(NSPoint(x: 0, y: paragraph.midY - 5))
+        #expect(NSCursor.current == .iBeam)
+    }
+
     // MARK: Outline (issue 1101)
 
     private var sections: String {
@@ -726,7 +974,19 @@ struct MarkdownViewTests {
             with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
         ))
+        // A pointer that only crosses the lines opens nothing.
+        let onLines = outline.convert(NSPoint(x: 4, y: 4), to: nil)
+        outline.pointerLocation = { _ in onLines }
         outline.mouseEntered(with: event)
+        #expect(!outline.isOpen)
+        outline.pointerLocation = { _ in NSPoint(x: 600, y: 100) }
+        outline.mouseExited(with: event)
+        try await Task.sleep(for: MarkdownOutlineView.restTime * 2)
+        #expect(!outline.isOpen)
+        // A pointer that rests on them opens the panel.
+        outline.pointerLocation = { _ in onLines }
+        outline.mouseEntered(with: event)
+        await wait { outline.isOpen }
         #expect(outline.isOpen)
         #expect(outline.frame.width > MarkdownOutlineView.lineColumnWidth)
         let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
@@ -743,6 +1003,53 @@ struct MarkdownViewTests {
         outline.mouseExited(with: event)
         #expect(!outline.isOpen)
         #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+    }
+
+    @Test
+    func theOutlinePanelAnimatesAndTheHoverTargetChangesAtOnce() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.reduceMotion = { false }
+        let text = view.textView.frame
+        outline.setOpen(true)
+        let open = outline.frame
+        #expect(open.width == outline.panelWidth)
+        #expect(outline.panel.layer?.animation(forKey: "opacity") != nil)
+        #expect(outline.panel.layer?.animation(forKey: "transform.translation.x") != nil)
+        #expect(outline.panel.alphaValue == 1)
+        outline.setOpen(false)
+        // The panel still shows with its size, and takes no click.
+        #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+        #expect(!outline.panel.isHidden)
+        #expect(outline.panel.frame.width == open.width)
+        #expect(view.hitTest(NSPoint(x: outline.frame.midX, y: outline.frame.midY)) === outline)
+        #expect(view.hitTest(NSPoint(x: open.maxX - 10, y: open.midY)) === view.textView)
+        // The end of the first close does not hide a panel that opened again.
+        outline.setOpen(true)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!outline.panel.isHidden)
+        outline.setOpen(false)
+        await wait { outline.panel.isHidden }
+        #expect(outline.panel.isHidden)
+        #expect(outline.panel.alphaValue == 0)
+        #expect(view.textView.frame == text)
+    }
+
+    @Test
+    func theOutlinePanelDoesNotMoveWithReduceMotion() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.reduceMotion = { true }
+        outline.setOpen(true)
+        #expect(outline.panel.layer?.animation(forKey: "opacity") == nil)
+        #expect(outline.panel.layer?.animation(forKey: "transform.translation.x") == nil)
+        #expect(outline.panel.alphaValue == 1)
+        outline.setOpen(false)
+        #expect(outline.panel.alphaValue == 0)
+        await wait { outline.panel.isHidden }
+        #expect(outline.panel.isHidden)
     }
 
     @Test
