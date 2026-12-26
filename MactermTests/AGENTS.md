@@ -23,6 +23,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `ProjectCardMenuTests` asks the real project screen for its context menus, in a window that it does not show, because which menu a click gets, the key that it shows, and that a closed menu answers no chord are facts of SwiftUI and AppKit.
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.
   - Another exception: `PanePillTests` moves the pointer over a pill on the real `MarkdownTextView` in a window that it shows, because the text sets its cursor only in a window on screen.
+  - Another exception: `PanePillRowTests` drags the scroll bar of the real `TerminalPane`, with a manual surface, in a window that it does not show, because the place of the pills and the range of the scroll bar are facts of the laid-out view.
   - Another exception: `MarkdownPaneTests` hosts `SplitTreeView` in a window that it does not show, because only a body shows that a leaf with a Markdown file makes no terminal view.
   - Another exception: `AppCommandMenuTests` reads the real menu bar of the test host, because the key of an item is what SwiftUI writes to the `NSMenuItem` at an update of the menu.
   - Another exception: `SearchTickOverlayTests` puts the real overlay in a window that it does not show, because a view with no window never asks for a draw. `SurfaceScrollViewSearchTests` runs the real search of a manual surface.

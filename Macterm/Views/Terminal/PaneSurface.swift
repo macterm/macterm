@@ -144,6 +144,7 @@ final class PaneSurface: Identifiable {
         guard !isDestroyed, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
         view.onFindBarHeight = { [weak self] in self?.markdownFindBarHeight = $0 }
+        view.scrollerTopInset = scrollerTopInset
         _markdownView = view
         return view
     }
@@ -160,8 +161,21 @@ final class PaneSurface: Identifiable {
     func ensureScrollView() -> SurfaceScrollView {
         if let existing = _scrollView { return existing }
         let scroll = SurfaceScrollView(surfaceView: ensureNSView())
+        scroll.scrollerInsets.top = scrollerTopInset
         _scrollView = scroll
         return scroll
+    }
+
+    /// How far below the top of the pane its scroll bar starts: under the
+    /// pills (`PanePillRow`), 0 with none. AppKit adds the height of a find
+    /// bar. Only the scroll bar moves, not the terminal or the document.
+    @ObservationIgnored
+    var scrollerTopInset: CGFloat = 0 {
+        didSet {
+            guard scrollerTopInset != oldValue else { return }
+            _scrollView?.scrollerInsets.top = scrollerTopInset
+            _markdownView?.scrollerTopInset = scrollerTopInset
+        }
     }
 
     /// The surface's last frame, taken as it was torn down, for the animated
