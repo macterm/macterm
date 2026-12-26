@@ -223,6 +223,8 @@ struct MainWindow: View {
                         ) {
                             windowState.projectMemoryPanelVisible.toggle()
                         }
+                        // AppKit draws this toolbar item, and its help shows (issue 1198).
+                        // swiftlint:disable:next no_swiftui_help
                         .help(String(localized: "Show or hide the Project Insights panel"))
                     }
                 }
@@ -1250,7 +1252,7 @@ struct ModePill: View {
 
     var body: some View {
         PanePill(title: title, peeksOnChange: peeksOnChange, action: action) { Image(systemName: systemImage) }
-            .help(help)
+            .appKitHelp(verbatim: help)
     }
 }
 

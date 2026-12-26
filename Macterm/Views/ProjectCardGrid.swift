@@ -425,7 +425,7 @@ struct ProjectNameCard: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                    .help(path)
+                    .appKitHelp(verbatim: path)
             }
         }
     }
@@ -624,7 +624,7 @@ struct ExtensionCardProblem: View {
             .multilineTextAlignment(.center)
             .lineLimit(ExtensionCardMetrics.problemLines)
             .truncationMode(.tail)
-            .help(text)
+            .appKitHelp(verbatim: text)
             .padding(ExtensionCardRow.insets)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -699,7 +699,7 @@ struct ExtensionCardTitle: View {
         if let problem {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(Color(nsColor: .systemRed))
-                .help(problem)
+                .appKitHelp(verbatim: problem)
                 .accessibilityLabel(problem)
         }
     }

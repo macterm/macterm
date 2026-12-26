@@ -93,3 +93,15 @@ identifier_name:
 
 vertical_whitespace:
   max_empty_lines: 1
+
+custom_rules:
+  # SwiftUI's `.help` does not show at the app's tooltip delay when the
+  # pointer comes from inside the window (issue 1198). `appKitHelp` shows.
+  no_swiftui_help:
+    name: "No SwiftUI help"
+    included: "(^|/)Macterm/.*\\.swift"
+    regex: "\\.help\\s*\\("
+    match_kinds:
+      - identifier
+    message: "Use .appKitHelp(_:) in place of .help(_:) (issue 1198, Macterm/Views/AppKitHelp.swift)."
+    severity: error

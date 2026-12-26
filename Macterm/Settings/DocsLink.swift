@@ -55,7 +55,7 @@ struct DocsLink: View {
     var body: some View {
         HelpLink(destination: section.url)
             .controlSize(.small)
-            .help("Open the docs for this section")
+            .appKitHelp("Open the docs for this section")
     }
 }
 
