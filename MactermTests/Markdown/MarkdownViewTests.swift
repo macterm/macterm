@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// A window that can say that it is the key window. The gestures that select
-/// text do nothing in another window, and the app of the tests is not active.
+/// A window that can say that it is the key window. The app of the tests is
+/// not active, so none of its windows is the key window.
 private final class KeyWindow: NSWindow {
     var saysKey = false
     override var isKeyWindow: Bool { saysKey || super.isKeyWindow }
@@ -799,6 +799,7 @@ struct MarkdownViewTests {
     /// events go through the queue of the app, as those of a mouse: a gesture
     /// recognizer gets only these.
     private func drag(_ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1) throws {
+        _ = Self.textTakesTheFirstPress
         let window = try #require(text.window)
         func post(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws {
             try NSApp.postEvent(#require(NSEvent.mouseEvent(
@@ -815,10 +816,23 @@ struct MarkdownViewTests {
             }
             try post(.leftMouseUp, to ?? from, click)
         }
-        while let event = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
-            NSApp.sendEvent(event)
-        }
+        // A gesture can select a moment after the last event.
+        let limit = Date(timeIntervalSinceNow: 1)
+        repeat {
+            while let event = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+        } while text.selectedRange().length == 0 && Date() < limit
     }
+
+    /// The app of the tests is not active, and AppKit drops the first press in
+    /// a window of such an app. This makes the text take it.
+    private static let textTakesTheFirstPress: Void = {
+        let answer: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+        class_addMethod(
+            MarkdownTextView.self, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@"
+        )
+    }()
 
     private func selected(_ text: MarkdownTextView) -> String {
         (text.string as NSString).substring(with: text.selectedRange())
@@ -1042,8 +1056,7 @@ struct MarkdownViewTests {
         #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
         // A pointer that enters an area during a drag keeps the I-beam.
         #expect(cursor(at: center(first)) == .iBeam)
-        let location = text.pointerLocation
-        text.pointerLocation = { _ in nil }
+        text.isButtonDown = { true }
         let margin = NSPoint(x: 5, y: first.midY)
         try text.mouseEntered(with: #require(NSEvent.enterExitEvent(
             with: .mouseEntered, location: text.convert(margin, to: nil), modifierFlags: [], timestamp: 0,
@@ -1051,7 +1064,7 @@ struct MarkdownViewTests {
         )))
         #expect(NSCursor.current == .iBeam)
         // The end of the drag in the margin gives the arrow.
-        text.pointerLocation = location
+        text.isButtonDown = { false }
         place = margin
         try drag(text, from: center(first), to: margin)
         await wait { NSCursor.current == .arrow }

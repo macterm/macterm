@@ -69,6 +69,9 @@ final class MarkdownTextView: NSTextView {
         window.isKeyWindow && NSEvent.pressedMouseButtons == 0 ? window.mouseLocationOutsideOfEventStream : nil
     }
 
+    /// A test sets it.
+    var isButtonDown: () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+
     /// NSTextView sets its cursor on these events in its whole tracking area.
     /// The text sets it only where it owns the pointer, so the arrow of a
     /// pill over the text stays. Over empty space, the cursor is the arrow
@@ -93,7 +96,7 @@ final class MarkdownTextView: NSTextView {
         guard (enclosingScrollView?.contentView ?? self).ownsPointer(at: event.locationInWindow) else { return }
         // A drag keeps its cursor. No mouse-moved event comes during a drag,
         // but the pointer can enter an area.
-        guard event.type == .mouseMoved || window.flatMap(pointerLocation) != nil else { return }
+        guard event.type == .mouseMoved || !isButtonDown() else { return }
         let cursor = cursor(at: convert(event.locationInWindow, from: nil))
         if cursor != .arrow { textView() }
         cursor.set()
