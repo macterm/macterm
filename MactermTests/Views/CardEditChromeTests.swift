@@ -70,19 +70,28 @@ struct CardEditChromeTests {
         return (rep, CGFloat(rep.pixelsWide) / view.bounds.width)
     }
 
+    private static func channels(of rep: NSBitmapImageRep, x: Int, y: Int) -> [CGFloat] {
+        guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return [] }
+        return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+    }
+
+    /// Whether two pixels differ by more than `limit` in a color channel.
+    /// Never compare two pixels by `brightnessComponent`: a blue accent color
+    /// has the brightness of white.
+    private static func differ(_ first: [CGFloat], _ second: [CGFloat], by limit: CGFloat) -> Bool {
+        zip(first, second).contains { abs($0 - $1) > limit }
+    }
+
     /// The left edge of the card's outline, in the row of pixels at `y`:
     /// the first pixel that is not the background. The grid is centered, and
     /// a Mac with no trackpad (CI) has a scroller that takes width from it,
     /// so the edge is measured and not calculated.
     private static func firstInk(in view: NSView, y: CGFloat) throws -> CGFloat {
         let (rep, scale) = try capture(view)
-        func channels(_ x: Int) -> [CGFloat] {
-            guard let color = rep.colorAt(x: x, y: Int(y * scale))?.usingColorSpace(.sRGB) else { return [] }
-            return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
-        }
-        let background = channels(0)
+        let row = Int(y * scale)
+        let background = channels(of: rep, x: 0, y: row)
         let first = (0 ..< rep.pixelsWide).first { x in
-            zip(channels(x), background).contains { abs($0 - $1) > 0.2 }
+            differ(channels(of: rep, x: x, y: row), background, by: 0.2)
         }
         return try CGFloat(#require(first, "the card has an outline")) / scale
     }
@@ -206,9 +215,6 @@ struct CardEditChromeTests {
         defer { window.close() }
         view.layoutSubtreeIfNeeded()
         let (rep, scale) = try capture(view)
-        func brightness(_ x: Int, _ y: Int) -> CGFloat {
-            rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 0
-        }
         return try layout.frames.map { frame in
             let rect = frame.rect.offsetBy(dx: margin, dy: margin)
             // Under the button (14 pt) and over the bottom corners of the
@@ -219,8 +225,10 @@ struct CardEditChromeTests {
             @MainActor
             func drawn(_ range: ClosedRange<CGFloat>) throws -> (CGFloat, CGFloat) {
                 let columns = Int(range.lowerBound * scale) ..< Int(range.upperBound * scale)
-                let background = brightness(columns.lowerBound, rows.lowerBound)
-                let ink = columns.filter { x in rows.contains { abs(brightness(x, $0) - background) > 0.1 } }
+                let background = channels(of: rep, x: columns.lowerBound, y: rows.lowerBound)
+                let ink = columns.filter { x in
+                    rows.contains { differ(channels(of: rep, x: x, y: $0), background, by: 0.1) }
+                }
                 return try (
                     CGFloat(#require(ink.first)) / scale - rect.minX,
                     CGFloat(#require(ink.last) + 1) / scale - rect.minX
