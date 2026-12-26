@@ -894,10 +894,10 @@ struct MainWindow: View {
         appState.selectedTab(for: project.id, in: windowState) != nil
     }
 
-    /// Project Insights is on (Settings → Intelligence) and its button is not
-    /// hidden (Settings → Appearance → Toolbar).
+    /// The window's project offers the toggle (`ProjectMemory.offersToggle`)
+    /// and its button is not hidden (Settings → Appearance → Toolbar).
     private var showsProjectInsightsButton: Bool {
-        ProjectMemory.isEnabled && preferences.showProjectInsightsButton
+        ProjectMemory.offersToggle(for: activeProject) && preferences.showProjectInsightsButton
     }
 
     private var activeTabTitle: String {

@@ -101,6 +101,16 @@ final class ProjectMemory {
         project?.hasFolder == true
     }
 
+    /// Whether a window that shows `project` offers Toggle Project Insights:
+    /// the feature is on and memory covers the project. The toolbar button,
+    /// the View menu item, the palette row and the keybind ask it, so a
+    /// pinned tab and a scratch tab have none of them (issue 1269). The
+    /// window keeps its panel flag, and the panel shows again in a project
+    /// that memory covers.
+    static func offersToggle(for project: Project?) -> Bool {
+        isEnabled && covers(project)
+    }
+
     // MARK: - Recording
 
     /// Whether a window shows the memory panel for a project. Set by
