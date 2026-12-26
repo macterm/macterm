@@ -64,7 +64,7 @@ struct MarkdownPane: View {
                                 .transition(.opacity)
                         }
                     }
-                    .modifier(PanePillRow(barHeight: surface.markdownFindBarHeight))
+                    .modifier(PanePillRow(surface: surface, barHeight: surface.markdownFindBarHeight))
                     // The find bar shows and goes at once, so the row moves at
                     // once too. With an animation it slides across Done.
                     .animation(nil, value: surface.markdownFindBarHeight)
