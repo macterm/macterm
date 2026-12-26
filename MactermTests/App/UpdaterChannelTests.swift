@@ -58,7 +58,7 @@ struct UpdaterChannelTests {
             contentsOf: root.appendingPathComponent(".github/actions/build-release/action.yml"),
             encoding: .utf8
         )
-        let releaseWorkflows = try [".github/workflows/release.yml", ".github/workflows/release-tip.yml"].map {
+        let releaseWorkflows = try [".github/workflows/release.yml", ".github/workflows/tip-build.yml"].map {
             try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8)
         }
 
@@ -112,16 +112,13 @@ struct UpdaterChannelTests {
         #expect(publishScript.contains(#"NOTES_REL_PATH="notes/${TAG}.html""#))
 
         // The repository behind that proxy is the store the publisher writes and
-        // the tip workflow's "already published?" gate reads. All three name
+        // the tip channel's "already published?" check reads. All three name
         // it by hand, so a rename on one side either publishes into a branch
         // nobody serves or gates against one nobody writes.
-        let tipWorkflow = try String(
-            contentsOf: root.appendingPathComponent(".github/workflows/release-tip.yml"),
-            encoding: .utf8
-        )
+        let library = try String(contentsOf: root.appendingPathComponent("scripts/_lib.sh"), encoding: .utf8)
         #expect(publishScript.contains(#"FEED_REPOSITORY="macterm/appcast""#))
         #expect(publishScript.contains(#"FEED_BRANCH="main""#))
-        #expect(tipWorkflow.contains("git fetch --depth=1 https://github.com/macterm/appcast.git main"))
+        #expect(library.contains("git fetch --depth=1 https://github.com/macterm/appcast.git main"))
     }
 
     /// `publish-appcast.sh` no longer hardcodes a channel name — it interpolates
@@ -410,16 +407,33 @@ struct UpdaterChannelTests {
         }
         let tipWorkflow = try read(".github/workflows/release-tip.yml")
         let testWorkflow = try read(".github/workflows/test.yml")
-        for workflow in [tipWorkflow, testWorkflow] {
+        let tipBuild = try read(".github/workflows/tip-build.yml")
+        for workflow in [tipBuild, testWorkflow] {
             #expect(workflow.contains(#"TIP="$(macterm_tip_version)""#))
             #expect(workflow.contains(#"read -r VERSION COMPARISON <<< "$TIP""#))
             #expect(workflow.contains("build-number: ${{ steps.version.outputs.comparison }}"))
         }
-        #expect(tipWorkflow.contains("COMPARISON_VERSION: ${{ steps.version.outputs.comparison }}"))
+        #expect(tipWorkflow.contains("COMPARISON_VERSION: ${{ needs.build.outputs.comparison }}"))
         let recipe = try read(".github/actions/build-release/action.yml")
         #expect(recipe.contains("BUILD_NUMBER: ${{ inputs.build-number }}"))
         #expect(try read("scripts/build.sh").contains(#"CURRENT_PROJECT_VERSION="$BUILD_NUMBER""#))
         #expect(try read("scripts/publish-appcast.sh").contains("<sparkle:version>${COMPARISON_VERSION}</sparkle:version>"))
+    }
+
+    /// A newer push cancels a tip build and never a publish. A cancel between
+    /// the upload of the DMG and the push of the appcast leaves a DMG that the
+    /// feed does not name.
+    @Test
+    func a_newer_push_cancels_a_tip_build_and_never_a_publish() throws {
+        let workflow = try String(
+            contentsOf: repoRoot().appendingPathComponent(".github/workflows/release-tip.yml"),
+            encoding: .utf8
+        )
+        let parts = workflow.components(separatedBy: "\n  publish:\n")
+        try #require(parts.count == 2)
+        #expect(parts[0].contains("group: release-tip-build\n      cancel-in-progress: true"))
+        #expect(parts[1].contains("group: release-tip\n      cancel-in-progress: false\n      queue: max"))
+        #expect(!workflow.contains("\nconcurrency:"))
     }
 
     private struct TipVersion {

@@ -1,0 +1,217 @@
+name: Tip Build
+
+# The part of the tip channel that a newer commit can cancel: the gate, the
+# session server and the app. It changes nothing that a user can download.
+# release-tip.yml calls it from one job and publishes the DMG in a second job.
+#
+# A workflow of its own, not three jobs of release-tip.yml, because of the
+# concurrency group. The calling job holds the group from the start of the run
+# to the end of the build. With a group on each job, the build job of an older
+# run could start late, enter the group after the build of a newer commit, and
+# cancel it.
+on:
+  workflow_call:
+    secrets:
+      MACTERM_SIGNING_CERT_P12:
+        required: true
+      MACTERM_SIGNING_CERT_PASSWORD:
+        required: true
+      SPARKLE_ED_PUBLIC_KEY:
+        required: true
+    outputs:
+      build:
+        description: '"true" when this commit gets a tip.'
+        value: ${{ jobs.gate.outputs.build }}
+      sha:
+        description: The commit of the tip.
+        value: ${{ jobs.gate.outputs.sha }}
+      version:
+        description: The name of the tip version.
+        value: ${{ jobs.build.outputs.version }}
+      comparison:
+        description: The comparison version (CFBundleVersion).
+        value: ${{ jobs.build.outputs.comparison }}
+      commit:
+        description: The short SHA of the commit.
+        value: ${{ jobs.build.outputs.commit }}
+
+jobs:
+  # Decide whether this commit gets a tip build, before spending ~20 minutes of
+  # macOS runner on it. Ubuntu, seconds, no checkout of the tree beyond git.
+  gate:
+    name: Gate
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.decide.outputs.sha }}
+    steps:
+      # Every run builds the newest commit of main at its start, not the commit
+      # of its push. A run that starts late, or an old run that someone starts
+      # again, cancels the build that runs. It then builds the same commit or a
+      # newer one, never an older one.
+      - name: Resolve target commit
+        id: target
+        run: |
+          SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Target commit: $SHA"
+
+      - uses: useblacksmith/checkout@v1
+        with:
+          # Full history AND tags: macterm_tip_version needs the newest release
+          # tag and the commit count of HEAD, and the skip checks below
+          # diff against the current `tip` tag. `fetch-tags` is explicit rather
+          # than relying on fetch-depth: 0 implying it — with no tags,
+          # macterm_tip_version has no base and the whole channel is dead.
+          fetch-depth: 0
+          fetch-tags: true
+          # This job reads commits, trees and tags and never opens a file, so
+          # skip blobs entirely. A full-history clone here drags in ~58MB of
+          # demo videos that live only in HISTORY (assets/demo-*.mov, removed
+          # from the tree long ago) and it measured ~5 minutes on run
+          # 33108265939 — pure waste on every commit to main, for a job whose
+          # real work takes seconds. `git diff --name-only` compares tree
+          # entries, so it needs no blob content.
+          filter: blob:none
+          ref: ${{ steps.target.outputs.sha }}
+
+      - name: Decide
+        id: decide
+        env:
+          SHA: ${{ steps.target.outputs.sha }}
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          skip() { echo "build=false" >> "$GITHUB_OUTPUT"; echo "SKIP: $1"; exit 0; }
+
+          # Already built? The `tip` tag IS the ledger — the publish job moves it
+          # only after the release itself lands, so it points at the commit of
+          # the last SUCCESSFULLY published tip build and a second run of the
+          # commit costs nothing. (Ghostty gets the same idempotency from
+          # a HEAD against its per-commit R2 object; we have no such object, and
+          # a tag needs no extra state either.)
+          #
+          # A workflow_dispatch deliberately IGNORES the ledger: it is the manual
+          # recovery path, and must not skip itself. Re-running a commit whose
+          # build is already in the feed is safe because the build job and the
+          # publish job notice, and the run only moves the tag.
+          if git rev-parse -q --verify refs/tags/tip >/dev/null; then
+            TIP_SHA=$(git rev-parse refs/tags/tip^{commit})
+            if [[ "$TIP_SHA" == "$SHA" && "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]]; then
+              skip "tip is already at $SHA"
+            fi
+
+            # The publish job checks this too, but only after the build.
+            if [[ "$TIP_SHA" != "$SHA" ]] && git merge-base --is-ancestor "$SHA" "$TIP_SHA"; then
+              skip "tip is already at $TIP_SHA, which is newer than $SHA"
+            fi
+
+            # Nothing that ships changed since the last tip build. A universal
+            # Release build is ~20 minutes of macOS runner; spending it so
+            # followers can install a byte-identical app with a higher version
+            # number is pure waste. Mirrors ghostty's paths-filter with
+            # `base: tip`, expressed in git so a missing tag is simply "build".
+            CHANGED=$(git diff --name-only "$TIP_SHA" "$SHA" \
+              | grep -vE '^(README\.md|(.*/)?(AGENTS|CLAUDE)\.md$|LICENSE|\.github/(ISSUE_TEMPLATE/|.*\.md$))' \
+              || true)
+            if [[ -z "$CHANGED" ]]; then
+              skip "only docs changed since $TIP_SHA"
+            fi
+          fi
+
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "Building tip for $SHA"
+
+  # The session server, built from the commit of this tip, never taken from
+  # a prebuilt (server-build.yml).
+  server:
+    name: Bundled Server
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/server-build.yml
+    with:
+      prebuilt: false
+      ref: ${{ needs.gate.outputs.sha }}
+
+  build:
+    name: Build
+    needs: [gate, server]
+    if: needs.gate.outputs.build == 'true'
+    runs-on: xcode-27
+    # A build takes about 20 minutes. One that hangs keeps its runner until this
+    # limit when no newer commit cancels it.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      comparison: ${{ steps.version.outputs.comparison }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # See the gate job's checkout: tags are load-bearing for the version.
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Derive tip version
+        id: version
+        run: |
+          source scripts/_lib.sh
+          # The name and the comparison version come from one call: the name
+          # does not say if the tip is built on a beta, so the comparison
+          # version cannot be read back from it.
+          TIP="$(macterm_tip_version)"
+          read -r VERSION COMPARISON <<< "$TIP"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "comparison=$COMPARISON" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Tip version: $VERSION  ($COMPARISON)"
+
+      # A version that is already in the feed needs no build: the publish job then
+      # only moves the tag. The publish job makes the check that counts. This one
+      # only saves the time of a build, so a feed that does not read means "build".
+      - name: Check whether this version is already published
+        id: published
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMPARISON: ${{ steps.version.outputs.comparison }}
+        run: |
+          source scripts/_lib.sh
+          if appcast_has_version "$COMPARISON"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "$VERSION is already in the appcast; skipping the build."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The same recipe as stable releases and as the "Release Build" check of
+      # every pull request, with the SAME certificate stable and beta use:
+      # signing tip with a different identity (or ad-hoc) would reset the TCC
+      # privacy grants of everyone who follows tip on every single build.
+      # build.sh bakes MactermUpdateChannel=tip into the bundle, so this DMG
+      # defaults to following tip even if someone downloads it by hand.
+      - name: Build Universal Tip Artifact
+        if: steps.published.outputs.published != 'true'
+        uses: ./.github/actions/build-release
+        with:
+          version: ${{ steps.version.outputs.version }}
+          build-number: ${{ steps.version.outputs.comparison }}
+          certificate-p12: ${{ secrets.MACTERM_SIGNING_CERT_P12 }}
+          certificate-password: ${{ secrets.MACTERM_SIGNING_CERT_PASSWORD }}
+          sparkle-public-key: ${{ secrets.SPARKLE_ED_PUBLIC_KEY }}
+
+      - name: Upload the DMG
+        if: steps.published.outputs.published != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: dmg
+          path: build/*.dmg
+          if-no-files-found: error
+          retention-days: 3

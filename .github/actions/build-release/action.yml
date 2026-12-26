@@ -5,7 +5,7 @@ description: >-
   certificate and the Sparkle public key.
 
 # One recipe for every Release build. release.yml (stable and beta),
-# release-tip.yml (tip) and test.yml ("Release Build", on every pull request)
+# tip-build.yml (tip) and test.yml ("Release Build", on every pull request)
 # use it, so a pull request builds the app exactly as a release does. The
 # test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder
 # key, and is never published. Each caller keeps its own job, so its
