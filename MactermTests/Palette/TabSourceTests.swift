@@ -34,6 +34,7 @@ struct TabSourceTests {
         return tab
     }
 
+    @discardableResult
     private func addTab(_ state: AppState, in project: Project, program: String? = nil) throws -> TerminalTab {
         let id = try #require(state.createTab(projectID: project.id, projectPath: project.path))
         let tab = try #require(state.model.tab(id))

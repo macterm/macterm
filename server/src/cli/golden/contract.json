@@ -3832,7 +3832,7 @@
       "usage" : "macterm grid <shape> [--run <run>] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Show files in preview panes.",
+      "abstract" : "Show files in Markdown panes.",
       "arguments" : [
 
       ],
@@ -3860,7 +3860,7 @@
       "usage" : "macterm preview <subcommand>"
     },
     {
-      "abstract" : "Show a file in a preview pane, beside the focused pane or the pane that you are in.",
+      "abstract" : "Show a file in a Markdown pane, beside the focused pane or the pane that you are in.",
       "arguments" : [
         {
           "abstract" : "File to show, absolute or relative to the current folder.",

@@ -236,7 +236,7 @@ struct ProjectMemoryPanel: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help(title)
+                    .appKitHelp(verbatim: title)
             }
         }
     }
@@ -275,7 +275,7 @@ struct ProjectMemoryPanel: View {
             .cardRow(cornerRadius: Self.rowCornerRadius)
         }
         .buttonStyle(RowButtonStyle())
-        .help(action.command)
+        .appKitHelp(verbatim: action.command)
     }
 
     // MARK: - Git
@@ -350,7 +350,7 @@ struct ProjectMemoryPanel: View {
             .cardRow(cornerRadius: Self.rowCornerRadius, isHighlighted: isCurrent)
         }
         .buttonStyle(RowButtonStyle())
-        .help(branchHelp(branch, isCurrent: isCurrent))
+        .appKitHelp(verbatim: branchHelp(branch, isCurrent: isCurrent))
     }
 
     /// A branch row types into the current pane: `cd` to the worktree that
@@ -412,7 +412,7 @@ struct ProjectMemoryPanel: View {
         }
         .buttonStyle(.plain)
         .disabled(entry.command == nil || entry.command.map(MemoryCommand.isMasked) == true)
-        .help(recentHelp(entry))
+        .appKitHelp(verbatim: recentHelp(entry))
     }
 
     private func recentHelp(_ entry: MemoryEntry) -> String {

@@ -80,6 +80,8 @@ struct TabSwitcherToolbarItem: View {
             // Keyed on the labels rather than `windowTabs.count`: a digit
             // flipping to `⋯` changes the ideal width at a constant count.
             .id(labels.joined(separator: "\u{1F}"))
+            // AppKit draws this toolbar item, and its help shows (issue 1198).
+            // swiftlint:disable:next no_swiftui_help
             .help("Cmd+1…\(tabs.count) to switch tabs")
         }
     }

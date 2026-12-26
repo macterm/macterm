@@ -26,7 +26,7 @@ struct MactermApp: App {
         // mutation has to land before `ghostty_init` captures environ.
         // See EnvironmentSetup for the full contract.
         EnvironmentSetup.runOnce()
-        // Faster tooltips app-wide (macOS defaults to ~1.5s before a .help
+        // Faster tooltips app-wide (macOS defaults to ~1.5s before a
         // tooltip appears). AppKit reads this knob only from the standard
         // defaults domain, so the Preferences seam can't carry it; register()
         // puts it in the volatile registration domain — never persisted, and
@@ -72,7 +72,7 @@ struct MactermApp: App {
                         delegate?.openInitialWindow()
                     }
                     appDelegate.projectStore = projectStore
-                    projectStore.onAdd = { [weak appState] project in appState?.projectAdded(project) }
+                    projectStore.onAdd = { [appState] in appState.projectAdded($0) }
                     NotificationHandler.shared.appState = appState
                     Updater.shared.presentToast = { [appState] in appState.presentToast($0) }
                     // Termination persists the snapshot AND refreshes the
@@ -1098,8 +1098,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A folder opened with Macterm — Finder's "Open With", a drop on the Dock
     /// icon, `open -a Macterm <dir>` — becomes a project, always a new one,
     /// and a file opens in the user's terminal editor in the project holding
-    /// it, or in a Markdown pane with Preview Markdown files on (see
-    /// `DocumentOpenRequest`, `AppState.openFileOpenedWithMacterm`). Reached through SwiftUI's forwarding
+    /// it, or in a Markdown pane with `Preferences.previewMarkdownFiles`
+    /// on (see `DocumentOpenRequest`, `AppState.openFileOpenedWithMacterm`). Reached through SwiftUI's forwarding
     /// delegate, which passes this method on to the adaptor.
     ///
     /// On a cold launch this arrives during launch handling, before the window

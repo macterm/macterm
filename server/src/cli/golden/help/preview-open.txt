@@ -1,4 +1,4 @@
-OVERVIEW: Show a file in a preview pane, beside the focused pane or the pane
+OVERVIEW: Show a file in a Markdown pane, beside the focused pane or the pane
 that you are in.
 
 The file must be on this Mac. Only Markdown files (.md or .markdown) can show

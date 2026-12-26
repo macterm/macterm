@@ -5,8 +5,6 @@ import Testing
 @MainActor
 struct PasswordPaletteScopeTests {
     private func makeContext(seedProject: Bool = true) -> PaletteContext {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
         let filesDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let state = TestModel.appState(

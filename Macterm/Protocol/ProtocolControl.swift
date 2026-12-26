@@ -10,8 +10,9 @@ protocol ProtocolMessage: ProtocolValue {
 }
 
 /// A request method of the schema, with the types of its arguments and its
-/// result.
-protocol ProtocolMethod {
+/// result. A request goes from task to task with its method's type, so the
+/// metatype is `Sendable`, and the conformance belongs to no actor.
+protocol ProtocolMethod: SendableMetatype {
     associatedtype Args: ProtocolValue
     associatedtype Result: ProtocolValue
     static var name: String { get }

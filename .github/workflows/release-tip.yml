@@ -1,19 +1,17 @@
 name: Release Tip
 
-# The `tip` channel: a universal Release build of the newest CI-passing commit
-# on main, published to a rolling `tip` prerelease and offered by Sparkle to
-# anyone who set Settings → Updates → Channel to Tip. A push to main cancels
-# the Test and Checks runs of older main commits, so an older commit gets a
-# tip build only when its Test run passed before the next push.
+# The `tip` channel: a universal Release build of main, published to a rolling
+# `tip` prerelease and offered by Sparkle to anyone who set Settings → Updates
+# → Channel to Tip. Each push to main starts a run at once. It does not wait
+# for Test or Checks, so a tip can be a commit that fails them (Ethan,
+# 2026-12-26: "for now", because the runs of main were often cancelled for no
+# runner and no tip came out). A build that fails publishes nothing.
 #
-# Modelled on ghostty's release-tip.yml (workflow_run after Test, a force-moved
-# `tip` tag, one permanent prerelease whose assets are overwritten in place), with
-# three deliberate differences:
+# Modelled on ghostty's release-tip.yml (a force-moved `tip` tag, one permanent
+# prerelease whose assets are overwritten in place), with three deliberate
+# differences:
 #
-#   1. We gate on Test having PASSED. Ghostty's tip fires on Test *completing*
-#      and carries no `conclusion` check anywhere, so it ships builds from red
-#      commits. "Every ci-passing commit" is the whole contract here, so the gate
-#      job below requires both Test and Checks to be green for this exact SHA.
+#   1. Ghostty builds after its Test run. We build on the push.
 #   2. Artifacts live on the GitHub release, not a per-commit blob store.
 #      Ghostty writes immutable `/<sha>/Ghostty.dmg` objects to R2 and can
 #      therefore keep 16 tip items in its appcast; we have one mutable release,
@@ -21,15 +19,26 @@ name: Release Tip
 #   3. One feed, one more Sparkle channel — not a second appcast file. See the
 #      header of scripts/publish-appcast.sh.
 on:
-  workflow_run:
-    workflows: [Test]
-    types: [completed]
+  push:
     branches: [main]
   # Manual re-run for a wedged tip (a cancelled publish, a failed push to the
   # appcast, a failed tag push). Builds whatever main is at now — or, if
   # that exact version is already in the feed, only moves the tag (see the
   # build job's "Check whether this version is already published").
   workflow_dispatch:
+
+# One run at a time, so two publishes never interleave. A run that started
+# finishes, also when it still waits for a runner: with cancel-in-progress, a
+# row of merges could cancel each build and publish nothing. GitHub keeps one
+# waiting run per group and cancels an older waiting run for a newer one, so the
+# newest commit builds next and has the changes of the commits it replaced.
+#
+# On the workflow, not on the build job. The jobs of two runs often finish out
+# of order, and an older commit could then replace a newer one that waits. The
+# waiting run also reads the `tip` tag only after the run before it moved it.
+concurrency:
+  group: release-tip
+  cancel-in-progress: false
 
 jobs:
   # Decide whether this commit gets a tip build, before spending ~20 minutes of
@@ -39,31 +48,21 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
-      actions: read
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    # `workflow_run` fires for failures and cancellations too, and for PR runs of
-    # Test (the `branches:` filter above matches the head branch, so a PR whose
-    # head branch is literally `main` in a fork would slip through — hence the
-    # explicit event check as well).
-    if: >-
-      github.event_name == 'workflow_dispatch'
-      || (github.event.workflow_run.event == 'push'
-          && github.event.workflow_run.conclusion == 'success')
     outputs:
       build: ${{ steps.decide.outputs.build }}
       sha: ${{ steps.decide.outputs.sha }}
     steps:
-      # The SHA to build is the one Test ran against, NOT github.sha (which for
-      # a workflow_run event is main's tip at dispatch time and can already have
-      # moved on to a commit nothing has tested).
+      # A push builds its own commit. A manual run builds the newest commit of
+      # main at its start.
       - name: Resolve target commit
         id: target
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')
           else
-            SHA="${{ github.event.workflow_run.head_sha }}"
+            SHA="$GITHUB_SHA"
           fi
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Target commit: $SHA"
@@ -87,65 +86,18 @@ jobs:
           filter: blob:none
           ref: ${{ steps.target.outputs.sha }}
 
-      # Test passing is not "CI passing" — checks.yml (Format, Lint) is the other
-      # half. Test takes 15–30 minutes against Checks' ~2, so Checks is
-      # essentially always settled by the time we get here; poll briefly anyway
-      # rather than racing it.
-      #
-      # `skipped` counts as passing: both workflows' paths filters skip their
-      # jobs for a change touching no Swift, and the workflow conclusion is then
-      # `success` with nothing having run. That is a legitimately green commit.
-      #
-      # `cancelled`: a push of a newer commit to main cancelled this Checks run
-      # (the concurrency group of checks.yml). This commit gets no tip build;
-      # the newer commit's Checks run decides for it.
-      - name: Require Checks green for this commit
-        id: checks
-        env:
-          SHA: ${{ steps.target.outputs.sha }}
-        run: |
-          for attempt in $(seq 1 20); do
-            CONCLUSION=$(gh api \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?head_sha=$SHA&event=push" \
-              --jq '.workflow_runs[0].conclusion // ""')
-            case "$CONCLUSION" in
-              success|skipped)
-                echo "Checks: $CONCLUSION"
-                exit 0
-                ;;
-              cancelled)
-                echo "Checks of $SHA was cancelled by a newer commit on main."
-                echo "superseded=true" >> "$GITHUB_OUTPUT"
-                exit 0
-                ;;
-              "" | null)
-                echo "Checks not concluded yet for $SHA (attempt $attempt); waiting…"
-                sleep 30
-                ;;
-              *)
-                echo "error: Checks concluded '$CONCLUSION' for $SHA — not a ci-passing commit" >&2
-                exit 1
-                ;;
-            esac
-          done
-          echo "error: Checks never concluded for $SHA after 10 minutes" >&2
-          exit 1
-
       - name: Decide
         id: decide
         env:
           SHA: ${{ steps.target.outputs.sha }}
-          SUPERSEDED: ${{ steps.checks.outputs.superseded }}
         run: |
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           skip() { echo "build=false" >> "$GITHUB_OUTPUT"; echo "SKIP: $1"; exit 0; }
 
-          [[ "$SUPERSEDED" != "true" ]] || skip "a newer commit on main cancelled the Checks run of $SHA"
-
           # Already built? The `tip` tag IS the ledger — the publish job moves it
           # only after the release itself lands, so it points at the commit of
-          # the last SUCCESSFULLY published tip build and a re-delivered
-          # workflow_run costs nothing. (Ghostty gets the same idempotency from
+          # the last SUCCESSFULLY published tip build and a second run of the
+          # commit costs nothing. (Ghostty gets the same idempotency from
           # a HEAD against its per-commit R2 object; we have no such object, and
           # a tag needs no extra state either.)
           #
@@ -159,6 +111,12 @@ jobs:
               skip "tip is already at $SHA"
             fi
 
+            # An old run that someone starts again. The build job checks this
+            # too, but only after the build.
+            if [[ "$TIP_SHA" != "$SHA" ]] && git merge-base --is-ancestor "$SHA" "$TIP_SHA"; then
+              skip "tip is already at $TIP_SHA, which is newer than $SHA"
+            fi
+
             # Nothing that ships changed since the last tip build. A universal
             # Release build is ~20 minutes of macOS runner; spending it so
             # followers can install a byte-identical app with a higher version
@@ -170,30 +128,6 @@ jobs:
             if [[ -z "$CHANGED" ]]; then
               skip "only docs changed since $TIP_SHA"
             fi
-          fi
-
-          # Skip a commit CI has already moved past. Test runs aren't ordered,
-          # so this commit's Test can finish after a newer commit's — and with
-          # the build job cancelling in progress, an older run arriving last
-          # would kill the newer build and publish a stale tip. A newer commit
-          # with Test AND Checks green has a tip run of its own (or had one),
-          # which ships everything this commit does. Checks matters: a newer
-          # commit with red Checks never builds, so it must not starve this one.
-          # A manual dispatch builds main's HEAD and has nothing newer to defer to.
-          if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]]; then
-            git fetch --quiet origin main
-            for OTHER in $(gh api \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=main&event=push&status=success&per_page=30" \
-              --jq '.workflow_runs[].head_sha' | sort -u); do
-              [[ "$OTHER" != "$SHA" ]] || continue
-              git merge-base --is-ancestor "$SHA" "$OTHER" 2>/dev/null || continue
-              CHECKS=$(gh api \
-                "repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?head_sha=$OTHER&event=push" \
-                --jq '.workflow_runs[0].conclusion // ""')
-              case "$CHECKS" in
-                success|skipped) skip "newer commit $OTHER has already passed CI; its tip run supersedes this one" ;;
-              esac
-            done
           fi
 
           echo "build=true" >> "$GITHUB_OUTPUT"
@@ -217,25 +151,9 @@ jobs:
     needs: [gate, server]
     if: needs.gate.outputs.build == 'true'
     runs-on: xcode-27
-    # The newest commit replaces an older one still building: a tip build is
-    # ~20 minutes of macOS runner, and finishing one that a newer commit has
-    # already outdated only publishes it for a newer one to overwrite.
-    #
-    # On this job, not the workflow, so only a commit that has PASSED the gate
-    # can cancel a build — a workflow-level group let a red commit, or a
-    # docs-only one, kill a good build while its gate was still polling Checks,
-    # and then publish nothing itself. The gate also refuses an older commit
-    # whose Test happened to finish last (the gate's Decide step), which would
-    # otherwise cancel a newer build.
-    #
-    # One group still means one build at a time, so two publishes never
-    # interleave. A cancel that lands mid-publish leaves the feed, the release
-    # and the tag each at this build or the previous one, never naming a DMG
-    # that isn't attached (prune keeps $KEEP_ASSETS), and the tag moving LAST
-    # means the cancelling run simply publishes over it.
-    concurrency:
-      group: release-tip
-      cancel-in-progress: true
+    # A build takes about 20 minutes. One that hangs holds the concurrency group,
+    # and no newer commit gets a tip until it ends.
+    timeout-minutes: 60
     permissions:
       contents: write
     env:
@@ -336,12 +254,10 @@ jobs:
       # and the run threw away a finished 20-minute universal build to report a
       # green no-op with no release. Any merge landing during a build did that.
       #
-      # Main moving does NOT make this build unpublishable. A newer commit that
-      # passes CI cancels this job through the concurrency group, so a build
-      # that got this far is the newest one CI has passed. The only genuinely
-      # stale case is a tip that has ALREADY been published from a commit at or
-      # ahead of ours, which the gate's out-of-order check narrows but can't
-      # close (it reads Test runs, not other tip runs).
+      # Main moving does NOT make this build unpublishable: the run of the newer
+      # commit waits for this one (the concurrency group). The only genuinely
+      # stale case is a tip that has ALREADY been published from a commit ahead
+      # of ours, for example when someone starts an old run again.
       #
       # The `tip` tag records precisely that, because it moves LAST, after a
       # successful publish: if it is not an ancestor of the commit we built, a
@@ -394,7 +310,7 @@ jobs:
 
           [Commit](https://github.com/$GITHUB_REPOSITORY/commit/$SHA) · [Changes since $BASE_TAG](https://github.com/$GITHUB_REPOSITORY/compare/$BASE_TAG...$SHA)
 
-          Tip builds are cut from every commit that passes CI. They are not
+          Tip builds are cut from \`main\` and do not wait for CI. They are not
           release-tested — expect breakage, and prefer the stable or beta
           channel if that matters to you. Set **Settings → Updates → Channel**
           to **Tip** to follow them automatically.

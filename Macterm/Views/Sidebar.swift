@@ -169,7 +169,7 @@ struct SidebarContent: View {
                 isPresented: showNewProjectButton && !footerInAccessory,
                 paintsFallbackBackground: !isOverlay
             ) {
-                SidebarFooter(padding: SidebarFooter.barPadding, onNewProject: openNewProjectScreen)
+                SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(from:))
             }
             .onChange(of: orderedItems, initial: true) { _, items in
                 presentation.orderedItems = items
@@ -281,10 +281,10 @@ struct SidebarContent: View {
         }
         .background {
             if #available(macOS 26.0, *) {
-                let state = appState
+                let context = AppCommandContext(appState: appState, projectStore: projectStore)
                 SidebarFooterAccessory(
-                    footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) {
-                        state.openCommandPalette(scope: .input(.newProject))
+                    footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) { button in
+                        SidebarAddMenu.popUp(in: context, from: button)
                     }),
                     isOn: showNewProjectButton && !isOverlay,
                     isInstalled: $footerInAccessory
@@ -436,7 +436,7 @@ struct SidebarContent: View {
                         Image(systemName: PinnedTabs.iconSymbol)
                             .foregroundStyle(.tertiary)
                     }
-                    .help("Not running. Select it to restore it from its saved layout.")
+                    .appKitHelp("Not running. Select it to restore it from its saved layout.")
                 }
             }
         }
@@ -733,6 +733,10 @@ struct SidebarContent: View {
         appState.requestRemove(items, in: windowState, store: projectStore)
     }
 
+    private func openAddMenu(from button: NSView) {
+        SidebarAddMenu.popUp(in: AppCommandContext(appState: appState, projectStore: projectStore), from: button)
+    }
+
     /// The New Project screen in this window's palette.
     private func openNewProjectScreen() {
         appState.openCommandPalette(scope: .input(.newProject))
@@ -899,7 +903,7 @@ private struct SidebarProjectHeader: View {
         // nobody can see.
         .allowsHitTesting(isRevealed)
         .padding(.trailing, projectActionTrailingInset)
-        .help("New Tab")
+        .appKitHelp("New Tab")
         // Left reachable by VoiceOver at all times: a pointer-only
         // affordance is no affordance for a keyboard or VoiceOver user, and
         // hit testing and accessibility are separate gates.
@@ -983,7 +987,7 @@ private struct SidebarProjectRow: View {
         }
         .font(.caption2)
         .fontWeight(onProminentSelection ? .bold : nil)
-        .help(help)
+        .appKitHelp(verbatim: help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(help)
     }
@@ -1007,7 +1011,7 @@ private struct SidebarProjectRow: View {
                     Image(systemName: "exclamationmark.circle")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .help(String(
+                        .appKitHelp(verbatim: String(
                             localized: "Macterm has no server on \(host). Shells of this project stop when the connection stops.",
                             comment: "Help of the sidebar mark on a remote project whose host has no Macterm server."
                         ))
@@ -1160,7 +1164,7 @@ private struct SidebarTabRow: View {
         }
         // The title is only the name of the file, so a file on a host says
         // where it is.
-        .help(tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
+        .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
         .onChange(of: appState.renamingTabID) { _, id in
             if id == tab.id { beginRename() }
         }
@@ -1192,8 +1196,9 @@ private struct SidebarTabRow: View {
     }
 }
 
-/// The New Project button at the foot of the sidebar: the New Project
-/// screen of the palette (a typed path, a remote spec, or Select in Finder).
+/// The plus button at the foot of the sidebar (Ethan, issue 1057). It opens
+/// `SidebarAddMenu`: New Project…, New Pinned Tab and New Scratch Tab.
+/// The button replaced the New Project button.
 struct SidebarFooter: View {
     /// The footer as a SwiftUI bar (before macOS 26). The edges pad the label's
     /// *layout* box, whose slack differs for each edge. The leading side
@@ -1203,19 +1208,38 @@ struct SidebarFooter: View {
     /// 16/20 puts the ink an equal 20.5 pt off the left and the bottom
     /// edges, and a top of 17 puts it 20.5 pt below the separator line at
     /// the top of the bar (ui-review 0807: 36 put it 39.5 pt below).
-    static let barPadding = EdgeInsets(top: 17, leading: 16, bottom: 20, trailing: 16)
+    /// The values are less `hitInset` at each edge.
+    static let barPadding = EdgeInsets(
+        top: 17 - hitInset,
+        leading: 16 - hitInset,
+        bottom: 20 - hitInset,
+        trailing: 16 - hitInset
+    )
+
+    /// The space around the symbol that a click also hits. `barPadding`
+    /// is that much less, so the symbol stays where the measures put it.
+    static let hitInset: CGFloat = 6
 
     let padding: EdgeInsets
-    let onNewProject: () -> Void
+    /// Opens the menu above the button that it gets.
+    let onAdd: (NSView) -> Void
 
     var body: some View {
+        let title = String(
+            localized: "sidebar.addButton.label",
+            defaultValue: "Add",
+            comment: "Accessibility label of the plus button at the foot of the sidebar"
+        )
         HStack(spacing: 0) {
-            Button(action: onNewProject) {
-                Label("New Project", systemImage: "plus")
-                    .font(.body)
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
+            // The hidden label gives the button the size and place that the
+            // measures above are for.
+            Label(title, systemImage: "plus")
+                .labelStyle(.iconOnly)
+                .font(.body)
+                .padding(Self.hitInset)
+                .hidden()
+                .overlay(SidebarAddButton(title: title, onPress: onAdd))
+                .fixedSize()
             Spacer()
         }
         .padding(padding)

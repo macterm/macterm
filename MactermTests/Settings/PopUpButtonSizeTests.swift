@@ -38,4 +38,28 @@ struct PopUpButtonSizeTests {
         let menu = button(["Menlo", longName], selected: 1)
         #expect(menu.sizeFittingSelection.width == NSPopUpButton.maxFittingWidth)
     }
+
+    /// The swatch of a theme is part of the selected item, so the button
+    /// makes space for it. The maximum grows by the width of the swatch.
+    @Test
+    func the_image_of_the_selected_item_counts() throws {
+        let swatch = TerminalThemeSwatch.image(.ghosttyDefault)
+        let plain = button(["Dracula"])
+        let swatched = button(["Dracula"])
+        swatched.itemArray.first?.image = swatch
+        #expect(swatched.sizeFittingSelection.width >= plain.sizeFittingSelection.width + TerminalThemeSwatch.size.width)
+
+        let long = button(["Rainbows and Unicorns Workbench"])
+        try #require(long.sizeFittingSelection.width < NSPopUpButton.maxFittingWidth)
+        long.itemArray.first?.image = swatch
+        try #require(long.intrinsicContentSize.width > NSPopUpButton.maxFittingWidth)
+        #expect(long.sizeFittingSelection.width == min(
+            long.intrinsicContentSize.width,
+            NSPopUpButton.maxFittingWidth + TerminalThemeSwatch.size.width
+        ))
+
+        let longer = button([longName], selected: 0)
+        longer.itemArray.first?.image = swatch
+        #expect(longer.sizeFittingSelection.width == NSPopUpButton.maxFittingWidth + TerminalThemeSwatch.size.width)
+    }
 }

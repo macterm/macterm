@@ -7,6 +7,8 @@ import Testing
 /// reviews 0985, 0998 and 1005): it is a circle, its center is on the card's top-left corner, and the part outside
 /// the card draws and takes a click. The real project screen runs in a
 /// window that is not shown, because both are facts of the laid-out view.
+/// It also measures the text of Macterm's own cards (UI review 1189) and the
+/// outlines of all cards (UI review 1201).
 @MainActor
 @Suite(.serialized)
 struct CardEditChromeTests {
@@ -55,9 +57,10 @@ struct CardEditChromeTests {
         let frame = try #require(layout.frames.first { $0.card == CardOffer.project.id })
         let top = ProjectScreenGrid.padding + frame.rect.minY
         let left = try Self.firstInk(in: #require(window.contentView), y: top + frame.rect.height / 2)
+        // The outline is outside the card.
         return Harness(
             state: state, windowState: windowState, window: window,
-            corner: CGPoint(x: left, y: top)
+            corner: CGPoint(x: left + CardEditMetrics.lineWidth, y: top)
         )
     }
 
@@ -67,19 +70,28 @@ struct CardEditChromeTests {
         return (rep, CGFloat(rep.pixelsWide) / view.bounds.width)
     }
 
+    private static func channels(of rep: NSBitmapImageRep, x: Int, y: Int) -> [CGFloat] {
+        guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return [] }
+        return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+    }
+
+    /// Whether two pixels differ by more than `limit` in a color channel.
+    /// Never compare two pixels by `brightnessComponent`: a blue accent color
+    /// has the brightness of white.
+    private static func differ(_ first: [CGFloat], _ second: [CGFloat], by limit: CGFloat) -> Bool {
+        zip(first, second).contains { abs($0 - $1) > limit }
+    }
+
     /// The left edge of the card's outline, in the row of pixels at `y`:
     /// the first pixel that is not the background. The grid is centered, and
     /// a Mac with no trackpad (CI) has a scroller that takes width from it,
     /// so the edge is measured and not calculated.
     private static func firstInk(in view: NSView, y: CGFloat) throws -> CGFloat {
         let (rep, scale) = try capture(view)
-        func channels(_ x: Int) -> [CGFloat] {
-            guard let color = rep.colorAt(x: x, y: Int(y * scale))?.usingColorSpace(.sRGB) else { return [] }
-            return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
-        }
-        let background = channels(0)
+        let row = Int(y * scale)
+        let background = channels(of: rep, x: 0, y: row)
         let first = (0 ..< rep.pixelsWide).first { x in
-            zip(channels(x), background).contains { abs($0 - $1) > 0.2 }
+            differ(channels(of: rep, x: x, y: row), background, by: 0.2)
         }
         return try CGFloat(#require(first, "the card has an outline")) / scale
     }
@@ -124,8 +136,8 @@ struct CardEditChromeTests {
         #expect(try await !removes(at: CGSize(width: x, height: 0)), "\(x)")
     }
 
-    /// The card's own content is not the button: its title and its icon
-    /// start under the circle.
+    /// The rest of the card is not the button: a click under the circle,
+    /// inside the outline, does nothing.
     @Test
     func a_click_inside_the_card_removes_nothing() async throws {
         #expect(try await !removes(at: CGSize(width: 15, height: 18)))
@@ -149,5 +161,110 @@ struct CardEditChromeTests {
         }
         #expect(hasInk(-3), "the part outside the card")
         #expect(hasInk(3), "the part inside the card")
+    }
+
+    // MARK: - The text and the outlines on the grid
+
+    /// The drawn columns of one card, from the card's left and right edges
+    /// in the grid: negative on the left is outside the card.
+    private struct Ink {
+        /// The first and last column of the card's text.
+        let textLeft: CGFloat
+        let textRight: CGFloat
+        /// The first and last column of all that draws, the outline too.
+        let left: CGFloat
+        let right: CGFloat
+    }
+
+    /// The ink of the project card, Shortcuts and an extension card, on the
+    /// real grid at `width`. It reads the rows under the remove button.
+    private static func ink(width: CGFloat, isEditing: Bool, appearance: NSAppearance.Name) throws -> [Ink] {
+        let state = TestModel.appState()
+        // A name that is longer than the card, so it goes to the right edge.
+        let project = TestModel.project(state, name: String(repeating: "n", count: 200))
+        let counts = ExtensionCard(
+            id: "github/Counts", runID: "r", extensionName: "GitHub", icon: .symbol("square"), name: "Counts",
+            paletteID: "github/counts", node: "counts", interval: .seconds(60), places: [.screen], size: .medium,
+            template: .stats
+        )
+        let placed = [
+            CardArrangement.Placed(card: CardOffer.project.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 0)),
+            CardArrangement.Placed(card: CardOffer.shortcuts.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 1)),
+            CardArrangement.Placed(card: counts.id, size: .medium, cell: CardLattice.Cell(column: 0, row: 2)),
+        ]
+        let layout = ProjectScreenGrid.layout(placed, width: width)
+        let margin = ProjectScreenGrid.padding
+        let view = NSHostingView(rootView: ProjectCardGrid(
+            project: project, layout: layout, extensionCards: [counts.id: counts],
+            arrangement: CardArrangement(screen: placed, insights: [], seen: []), isEditing: isEditing
+        )
+        .padding(margin)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .environment(state)
+        .environment(WindowState(activeProjectID: project.id))
+        .environment(TestModel.projectStore(state)))
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: view.fittingSize),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = view
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.close() }
+        view.layoutSubtreeIfNeeded()
+        let (rep, scale) = try capture(view)
+        return try layout.frames.map { frame in
+            let rect = frame.rect.offsetBy(dx: margin, dy: margin)
+            // Under the button (14 pt) and over the bottom corners of the
+            // outline.
+            let rows = Int((rect.minY + 16) * scale) ..< Int((rect.maxY - CardEditMetrics.cornerRadius - 1) * scale)
+            /// The first and last drawn column in `range`, against the
+            /// color of its first column.
+            @MainActor
+            func drawn(_ range: ClosedRange<CGFloat>) throws -> (CGFloat, CGFloat) {
+                let columns = Int(range.lowerBound * scale) ..< Int(range.upperBound * scale)
+                let background = channels(of: rep, x: columns.lowerBound, y: rows.lowerBound)
+                let ink = columns.filter { x in
+                    rows.contains { differ(channels(of: rep, x: x, y: $0), background, by: 0.1) }
+                }
+                return try (
+                    CGFloat(#require(ink.first)) / scale - rect.minX,
+                    CGFloat(#require(ink.last) + 1) / scale - rect.minX
+                )
+            }
+            // Inside the outline, and inside the edge of a box.
+            let inner: CGFloat = CardOffer.owner(of: frame.card) == CardOffer.macterm ? 0 : 3
+            let text = try drawn(rect.minX + inner ... rect.maxX - inner)
+            let all = try drawn(rect.minX - 5 ... rect.maxX + 5)
+            return Ink(textLeft: text.0, textRight: text.1 - rect.width, left: all.0, right: all.1 - rect.width)
+        }
+    }
+
+    /// The text of the own cards goes from edge to edge of the card, with no
+    /// inner space, and does not move when an edit starts or ends (Ethan, UI
+    /// review 1189). The outline of every card is on its edges in the grid,
+    /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
+    /// columns and stacked.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(900), 360, 300])
+    func the_text_and_every_outline_are_on_the_edges_of_the_grid(appearance: NSAppearance.Name, width: CGFloat) throws {
+        let live = try Self.ink(width: width, isEditing: false, appearance: appearance)
+        let editing = try Self.ink(width: width, isEditing: true, appearance: appearance)
+        try #require(live.count == 3 && editing.count == 3)
+        for (before, after) in zip(live, editing) {
+            #expect(abs(before.textLeft - after.textLeft) <= 0.5, "\(before) \(after)")
+            #expect(abs(before.textRight - after.textRight) <= 0.5, "\(before) \(after)")
+        }
+        for card in editing.prefix(2) {
+            // A glyph starts up to 2 pt inside its own frame, and a cut name
+            // ends up to one letter before the edge.
+            #expect(card.textLeft >= -0.5 && card.textLeft <= 2, "\(card)")
+            #expect(card.textRight <= 0.5 && card.textRight >= -12, "\(card)")
+        }
+        for card in editing {
+            #expect(abs(card.left + CardEditMetrics.lineWidth) <= 0.5, "\(card)")
+            #expect(abs(card.right - CardEditMetrics.lineWidth) <= 0.5, "\(card)")
+        }
     }
 }

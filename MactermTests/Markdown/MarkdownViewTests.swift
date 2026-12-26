@@ -445,7 +445,7 @@ struct MarkdownViewTests {
         let view = try await view("before ![A grey cat](cat.png) after\n\n<video src=\"clip.webm\"></video>")
         defer { close() }
         let text = view.textView
-        let value = try #require(text.accessibilityValue() as? String)
+        let value = try #require(text.accessibilityValue())
         #expect(value.contains("A grey cat"))
         #expect(value.contains("clip.webm"))
         let image = imageRange(view, label: "A grey cat")
