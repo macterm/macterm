@@ -1945,6 +1945,11 @@ final class AppState {
         }
     }
 
+    /// Every new pane comes here, with or without the focus (issue 1286): a
+    /// pane that no window draws gets its view off-screen, so its shell
+    /// starts and its tab has a picture for the previews. The focus does not
+    /// show a tab of another project, or a background tab of a split.
+    ///
     /// Let SwiftUI start visible children at their actual split size, not the
     /// incubator's oversized grid. An ordered-out owner's SwiftUI tree still
     /// mounts new children (covered by the hidden-window E2E). Zoom is different:
@@ -2856,10 +2861,10 @@ final class AppState {
         guard model.project(projectID) != nil else { return nil }
         let pane = Pane(projectPath: projectPath, projectID: projectID, sessionSlug: sessionSlug, start: command, env: env)
         guard let tab = writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) else { return nil }
-        if !focus {
-            for pane in tab.splitRoot.allPanes() {
-                warmIfUnrendered(pane, in: tab)
-            }
+        // The focus does not show the tab: it can be in a project that no
+        // window shows (issue 1286).
+        for pane in tab.splitRoot.allPanes() {
+            warmIfUnrendered(pane, in: tab)
         }
         logger.debug("createTab: project=\(projectID, privacy: .public) tabs=\(self.model.tabs(of: projectID).count, privacy: .public)")
         persistState()
@@ -3491,7 +3496,9 @@ final class AppState {
             position: position,
             focus: focus
         )
-        if !focus, newID != nil {
+        // The focus does not show the tab: it can be a tab that no window
+        // shows (issue 1286).
+        if newID != nil {
             warmIfUnrendered(pane, in: tab)
         }
         persistState()
@@ -3526,6 +3533,9 @@ final class AppState {
         }
         // One request: the server makes the whole grid or nothing.
         guard writer.paneGrid(tab: tab.id, target: paneID, rows: rows, columns: columns, new: panes) else { return [] }
+        for pane in panes {
+            warmIfUnrendered(pane, in: tab)
+        }
         persistState()
         return panes.map(\.id)
     }

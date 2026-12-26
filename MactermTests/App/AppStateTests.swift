@@ -105,6 +105,8 @@ struct AppStateTests {
         let originalTab = try #require(projectTabs.activeTab)
         let source = try #require(originalTab.focusedPane)
         let environment = ["MACTERM_TEST_ENV": "literal $value with spaces"]
+        // A window on the project draws a pane that gets the focus.
+        state.registerWindow(WindowState(activeProjectID: project.id))
         var warmed: [Pane] = []
         state.incubatePane = { warmed.append($0) }
 
@@ -131,39 +133,60 @@ struct AppStateTests {
         #expect(warmed.map(\.id) == (focus ? [] : [created.id]))
     }
 
-    /// A Markdown pane that opens with no focus in a tab that no window
-    /// shows gets its view off-screen, as a new shell does (issue 1286).
-    /// With no view, the tab had no picture of the document, so the sidebar
-    /// had no card for the whole tab.
+    /// A new pane in a tab that no window shows gets its view off-screen,
+    /// with or without the focus (issue 1286). With no view, a Markdown
+    /// pane had no picture, so the sidebar had no card for the whole tab.
+    /// The focus does not show a tab of a project that no window shows.
     @Test(arguments: [false, true])
-    func a_markdown_pane_with_no_focus_gets_its_view_off_screen(newTab: Bool) throws {
+    func a_markdown_pane_that_no_window_shows_gets_its_view_off_screen(newTab: Bool) throws {
         let state = makeAppState()
         let project = seedProject(state)
+        let other = seedProject(state, name: "other", path: "/other")
         let projectTabs = try #require(state.liveTabs[project.id])
         let shell = try #require(projectTabs.activeTab?.focusedPane)
+        let window = WindowState(activeProjectID: project.id)
+        state.registerWindow(window)
         var warmed: [Pane] = []
         state.incubatePane = { warmed.append($0) }
+        func open(_ name: String, focus: Bool) throws -> UUID {
+            try #require(state.openMarkdown(
+                NSTemporaryDirectory() + name,
+                projectID: project.id,
+                beside: newTab ? nil : shell.id,
+                newTab: newTab,
+                focus: focus
+            ))
+        }
 
-        let path = NSTemporaryDirectory() + "issue-1286.md"
-        let id = try #require(state.openMarkdown(
-            path,
-            projectID: project.id,
-            beside: newTab ? nil : shell.id,
-            newTab: newTab,
-            focus: false
-        ))
-        #expect(warmed.map(\.id) == [id])
-        #expect(warmed.first?.markdownFile == path)
-
-        // With the focus, the window draws the pane, so nothing warms it.
-        warmed = []
-        _ = try #require(state.openMarkdown(
-            NSTemporaryDirectory() + "issue-1286-b.md",
-            projectID: project.id,
-            beside: newTab ? nil : shell.id,
-            newTab: newTab
-        ))
+        // With the focus, the window on the project draws the pane.
+        _ = try open("issue-1286-a.md", focus: true)
         #expect(warmed.isEmpty)
+
+        // With no focus, a new tab is not shown. A split of the shown tab is.
+        let unfocused = try open("issue-1286-b.md", focus: false)
+        #expect(warmed.map(\.id) == (newTab ? [unfocused] : []))
+
+        // The window shows another project: no window draws the pane, also
+        // with the focus.
+        warmed = []
+        window.activeProjectID = other.id
+        let hidden = try open("issue-1286-c.md", focus: true)
+        #expect(warmed.map(\.id) == [hidden])
+        #expect(warmed.first?.markdownFile == NSTemporaryDirectory() + "issue-1286-c.md")
+    }
+
+    /// The new panes of a grid in a tab that no window shows get their
+    /// views off-screen (issue 1286).
+    @Test
+    func a_grid_that_no_window_shows_gets_its_views_off_screen() throws {
+        let state = makeAppState()
+        let project = seedProject(state)
+        let pane = try #require(state.liveTabs[project.id]?.activeTab?.focusedPane)
+        var warmed: [Pane] = []
+        state.incubatePane = { warmed.append($0) }
+        let ids = state.makeGrid(pane.id, rows: 2, columns: 2, projectID: project.id, projectDirectory: project.path)
+        #expect(ids.count == 3)
+        #expect(warmed.map(\.id) == ids)
     }
 
     // MARK: - Splits
