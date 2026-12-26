@@ -133,6 +133,10 @@ extension AppCommand {
             // A tab that belongs to no project (#665). It applies with no
             // project selected too: that is the one New Tab cannot serve.
             return { ctx.appState.createScratchTab() }
+        case .newPinnedTab:
+            // A new tab in the pinned project. It applies with no project
+            // selected too, as New Scratch Tab.
+            return { ctx.appState.createPinnedTab() }
         case .closePane:
             guard let projectID else { return nil }
             return {

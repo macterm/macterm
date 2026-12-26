@@ -537,12 +537,13 @@ struct MainWindow: View {
     }
 
     private func recordNativeSidebarWidth(_ width: CGFloat) {
-        // Only while the native column is on screen. A hidden column still
-        // reports a width (its launch width, or a frame of the collapse), and
-        // recording it wrote that width over the window's own (#552). The
-        // overlay records its own drags.
-        guard windowState.sidebarVisible || activePeekStyle == .resizeTerminal,
-              let accepted = sidebarWidthHandoff.nativeMeasured(width)
+        // The overlay records its own drags. `columnMeasured` says which
+        // native widths count.
+        guard let accepted = sidebarWidthHandoff.columnMeasured(
+            width,
+            shown: windowState.sidebarVisible || activePeekStyle == .resizeTerminal,
+            restored: attachedWindow.map { !WindowAppearance.isAwaitingSidebarWidthRestore(for: $0) } ?? false
+        )
         else { return }
         persistSidebarWidth(accepted)
     }
@@ -1156,6 +1157,11 @@ struct TabContentView: View {
         )
         .environment(\.paneHost, .window(windowState.id))
         .environment(\.modelWriter, appState.writer)
+        // The size of the pane area, for the tabs of the project that no
+        // window shows (`AppState.paneAreaChanged`, `BackgroundTabLayout`).
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            appState.paneAreaChanged(size, project: project.id, in: windowState)
+        }
         // Pane grab-handle drags and sidebar tab drags are both captured
         // per leaf (see LeafDropDelegate for why there is no whole-area
         // target), sharing one resolution rendered here (#227). Uses
