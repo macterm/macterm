@@ -14,6 +14,12 @@ A project can contain tabs and other projects.
 
 <video src="../clips/01-nested-projects.mp4" autoplay loop></video>
 
+## Markdown Pane
+
+A Markdown file opens beside your terminal.
+
+<video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
+
 ## Remote projects
 
 A remote host needs no set-up and only one login.
@@ -22,7 +28,7 @@ A remote host needs no set-up and only one login.
 
 ## Project Insights
 
-Project Insights shows where you stopped in a project.
+Project Insights shows where you stopped in a project. It uses Apple Intelligence on your Mac, so it is available only on Macs with Apple Intelligence.
 
 <video src="../clips/04-project-insights.mp4" autoplay loop></video>
 

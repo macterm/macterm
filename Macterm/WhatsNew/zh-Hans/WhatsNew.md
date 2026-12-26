@@ -14,6 +14,12 @@
 
 <video src="../clips/01-nested-projects.mp4" autoplay loop></video>
 
+## Markdown 窗格
+
+Markdown 文件会在终端旁边打开。
+
+<video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
+
 ## 远程项目
 
 远程主机无需设置，只需登录一次。
@@ -22,7 +28,7 @@
 
 ## 项目洞察
 
-项目洞察显示你在项目中停下的位置。
+项目洞察显示你在项目中停下的位置。它使用 Mac 上的 Apple 智能，因此仅在支持 Apple 智能的 Mac 上可用。
 
 <video src="../clips/04-project-insights.mp4" autoplay loop></video>
 

@@ -14,6 +14,12 @@
 
 <video src="../clips/01-nested-projects.mp4" autoplay loop></video>
 
+## Markdown 페인
+
+Markdown 파일이 터미널 옆에 열립니다.
+
+<video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
+
 ## 원격 프로젝트
 
 원격 호스트는 설정이 필요 없고 로그인은 한 번이면 됩니다.
@@ -22,7 +28,7 @@
 
 ## 프로젝트 인사이트
 
-프로젝트 인사이트는 프로젝트에서 멈춘 곳을 보여 줍니다.
+프로젝트 인사이트는 프로젝트에서 멈춘 곳을 보여 줍니다. Mac의 Apple Intelligence를 사용하므로 Apple Intelligence를 지원하는 Mac에서만 사용할 수 있습니다.
 
 <video src="../clips/04-project-insights.mp4" autoplay loop></video>
 
