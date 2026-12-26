@@ -196,7 +196,7 @@ struct PanePillTests {
         text.string = String(repeating: "x", count: 5000)
         let view = TextUnderPill(text: text)
             .overlay(alignment: .topTrailing) {
-                ModePill(title: "Edit", systemImage: "pencil", help: "") {}.padding(8)
+                ModePill(title: "Edit", systemImage: "pencil", help: "") {}.padding(.top, 8).padding(.trailing, 80)
             }
             .frame(width: 400, height: 300)
         let host = NSHostingView(rootView: view)
