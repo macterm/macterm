@@ -9,7 +9,7 @@ name: Bump GhosttyKit
 # GhosttyKit cache key (every workflow keys on hashFiles('scripts/setup.sh')),
 # so the run downloads the NEW pin from scratch and puts it through Unit.
 # End-to-End and Smoke run on the push to main after the merge, and
-# release-tip.yml does not ship a commit that fails them. They are the checks
+# release-tip.yml does not wait for them. They are the checks
 # that would have caught the sentry-init crash before it shipped in a release.
 #
 # Dependabot can't do this — a GitHub release asset is not a package ecosystem —
