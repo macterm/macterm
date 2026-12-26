@@ -472,12 +472,13 @@ struct ProjectCardMenuTests {
             #expect(screen.keyEquivalent == "e")
             #expect(screen.keyEquivalentModifierMask == [.command, .option])
 
+            let windowNumber = harness.window.windowNumber
             /// The menus are closed: their chord reaches no item, while the
             /// chord of a plain button in the same window runs it.
             func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
                 try #require(NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
-                    windowNumber: harness.window.windowNumber, context: nil, characters: key,
+                    windowNumber: windowNumber, context: nil, characters: key,
                     charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
                 ))
             }

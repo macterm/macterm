@@ -116,13 +116,9 @@ struct StillCardTests {
 
     /// The accessibility elements of a view, each as its role and its text.
     /// SwiftUI makes them only while an assistive app runs, which this
-    /// attribute says. The function has no `await`, so no other test of the
-    /// main actor runs before the attribute goes off again.
+    /// environment value says for the one view.
     private static func elements(_ content: some View) throws -> [String] {
-        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-        NSApp.accessibilitySetValue(true, forAttribute: enhanced)
-        defer { NSApp.accessibilitySetValue(false, forAttribute: enhanced) }
-        let window = window(content)
+        let window = window(content.environment(\.accessibilityEnabled, true))
         defer { window.close() }
         /// SwiftUI's elements answer the selectors, but do not have the
         /// protocol of AppKit.
