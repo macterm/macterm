@@ -157,14 +157,14 @@ struct SystemSamplerTests {
     @Test
     func a_short_pause_leaves_a_gap_in_the_history() async throws {
         let sampler = makeSampler()
-        var open = true
-        let id = sampler.acquire { open }
+        let open = LockedBox(true)
+        let id = sampler.acquire { open.value }
         try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
         try await step(sampler)
-        open = false
+        open.mutate { $0 = false }
         clock.advance(by: .seconds(2))
         try await waitFor { sampler.isWaiting }
-        open = true
+        open.mutate { $0 = true }
         sampler.gateMayHaveOpened()
         try await waitFor { sampler.reads == 3 && clock.sleeping == 1 }
         try await step(sampler)
