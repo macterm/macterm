@@ -39,30 +39,46 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/changed-areas.sh
 
+  # Format and Lint run on Linux. Each job installs only its own tool
+  # (.github/AGENTS.md, "Format and Lint run on Linux").
   format:
     name: Format
     needs: changes
     if: needs.changes.outputs.style == 'true'
-    runs-on: xcode-27
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: useblacksmith/checkout@v1
 
       - uses: jdx/mise-action@v5.6.2
+        with:
+          install_args: swiftformat
 
       - name: Format
         run: mise run format --check --verbose
 
+  # SwiftLint needs SourceKit, from a Swift toolchain. Keep the Swift minor
+  # version of the image equal to that of the pinned Xcode (select-xcode).
   lint:
     name: Lint
     needs: changes
     if: needs.changes.outputs.style == 'true'
-    runs-on: xcode-27
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    container: swift:6.4.4-noble
+    env:
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The image has no curl, and mise-action needs it to download mise.
+      - name: Install curl
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
+
       - uses: jdx/mise-action@v5.6.2
+        with:
+          install_args: swiftlint
 
       - name: Lint
         run: mise run lint --verbose
