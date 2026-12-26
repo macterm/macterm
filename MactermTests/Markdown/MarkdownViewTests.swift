@@ -114,6 +114,95 @@ struct MarkdownViewTests {
         #expect(screenText(view) == "Paragraph 200.\n")
     }
 
+    /// The stamp of the picture changes with what the view shows, and not
+    /// with a picture.
+    @Test
+    func thePictureStampChangesOnlyWithWhatTheViewShows() async throws {
+        let view = try await view(long)
+        defer { close() }
+        var stamp = view.pictureStamp
+        func changed() -> Bool {
+            defer { stamp = view.pictureStamp }
+            return view.pictureStamp != stamp
+        }
+        _ = view.picture()
+        _ = view.picture()
+        #expect(!changed())
+        scroll(view, to: "Paragraph 200.")
+        #expect(changed())
+        view.setFrameSize(NSSize(width: 700, height: 600))
+        #expect(changed())
+        view.setFrameSize(NSSize(width: 700, height: 600))
+        #expect(!changed())
+        view.textView.setSelectedRange(NSRange(location: 0, length: 4))
+        #expect(changed())
+        // An image that arrived and the colors of code ask the text to draw
+        // again.
+        view.textView.needsDisplay = true
+        #expect(changed())
+        view.appearance = NSAppearance(named: view.effectiveAppearance.isDark ? .aqua : .darkAqua)
+        #expect(changed())
+        _ = try write("New text.\n\n" + long)
+        await wait { view.textView.string.hasPrefix("New text.") }
+        #expect(changed())
+        _ = view.picture()
+        #expect(!changed())
+    }
+
+    /// The picture is the text and the outline's lines, one line for each
+    /// heading. A bitmap of the whole view also draws the outline's hidden
+    /// panel, as a dark bar over the lines.
+    @Test
+    func thePictureIsTheTextAndTheOutlineLines() async throws {
+        let text = (0 ..< 40).map { "\($0.isMultiple(of: 2) ? "#" : "##") Heading \($0)\n\nParagraph \($0)." }
+            .joined(separator: "\n\n")
+        let view = try await view(text)
+        defer { close() }
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.outlineView.isHidden)
+        let picture = try #require(view.picture())
+        let whole = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: whole)
+        #expect(picture.pixelsWide == whole.pixelsWide && picture.pixelsHigh == whole.pixelsHigh)
+        let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        func alpha(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> CGFloat {
+            rep.colorAt(x: x, y: y)?.alphaComponent ?? 0
+        }
+        // Down the middle of the lines: a gap between each two lines. From
+        // the top, a line of a higher heading is longer, and the line of the
+        // current heading (the first) is darker.
+        let lines = view.convert(view.outlineView.linesView.bounds, from: view.outlineView.linesView)
+        let column = Int(lines.midX * scale)
+        var inked = false
+        var drawn: [(width: Int, alpha: CGFloat)] = []
+        for y in Int((view.bounds.height - lines.maxY) * scale) ..< Int((view.bounds.height - lines.minY) * scale) {
+            let ink = alpha(picture, column, y) > 0.1
+            if ink, !inked {
+                let row = Int(lines.minX * scale) ..< Int(lines.maxX * scale)
+                drawn.append((row.count { alpha(picture, $0, y + 1) > 0.1 }, alpha(picture, column, y + 1)))
+            }
+            inked = ink
+        }
+        #expect(drawn.count == view.outlineView.headings.count)
+        #expect(drawn.indices.dropLast().allSatisfy { index in
+            index.isMultiple(of: 2) ? drawn[index].width > drawn[index + 1].width : drawn[index].width < drawn[index + 1].width
+        })
+        #expect(view.outlineView.current == 0)
+        #expect(drawn.count > 1 && drawn[0].alpha > drawn[2].alpha)
+        // The text is the same as in the bitmap of the whole view.
+        var differ = 0
+        var inkedText = 0
+        for x in stride(from: Int(lines.maxX * scale) + 10, to: picture.pixelsWide - 40, by: 3) {
+            for y in stride(from: 0, to: picture.pixelsHigh, by: 3) {
+                let a = alpha(picture, x, y)
+                if a > 0.2 { inkedText += 1 }
+                if abs(a - alpha(whole, x, y)) > 0.1 { differ += 1 }
+            }
+        }
+        #expect(inkedText > 100)
+        #expect(differ == 0)
+    }
+
     /// Edit → Copy is on with a selection, and Paste is off: the text is
     /// read-only. AppKit's own validation of the text view decides both.
     @Test
@@ -922,6 +1011,10 @@ struct MarkdownViewTests {
         // The names have the width of the panel, not of the closed column.
         #expect(row.frame.width > 100)
     }
+}
+
+private extension NSAppearance {
+    var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
 }
 
 private extension NSView {

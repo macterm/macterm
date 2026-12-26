@@ -223,6 +223,27 @@ struct BackgroundTabLayoutTests {
         #expect(view.frame.size == CGSize(width: 700, height: 500))
     }
 
+    /// A document at rest gives its last picture to each sample, so a card
+    /// that stays up draws nothing. A scroll gives a new picture.
+    @Test
+    func a_document_at_rest_gives_its_last_picture() async throws {
+        let pane = try documentPane()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        SurfaceIncubator.shared.warm(pane, size: CGSize(width: 620, height: 480))
+        let view = try #require(SurfaceRegistry.shared.preferredSurface(of: pane).document?.markdownView)
+        await view.waitForLoad()
+        let first = PanePreviewCapture.capture(pane)
+        #expect(first.image != nil)
+        // A picture that asked for a later change would show here.
+        try await Task.sleep(for: .milliseconds(200))
+        let again = PanePreviewCapture.capture(pane, reusing: first)
+        #expect(again.image === first.image)
+        view.textView.scroll(toCharacter: view.textView.string.count / 2, offset: 0)
+        let scrolled = PanePreviewCapture.capture(pane, reusing: again)
+        #expect(scrolled.image != nil)
+        #expect(scrolled.image !== first.image)
+    }
+
     /// A document of a tab that a window stopped showing is in no window.
     /// Its next sample puts it in the incubator's window at its size, so the
     /// picture has the look of the theme and the window's backing scale.

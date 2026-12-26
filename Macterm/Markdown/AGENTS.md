@@ -16,7 +16,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **The pills are below the find bar** (`DocumentContent.findBarHeight`, which `MarkdownView.onFindBarHeight` writes), so they cover none of its controls. They move at once, as the bar does: an animation takes them across Done. An empty state has no find bar, so the height is then 0.
 - **The text sets its cursor only where it owns the pointer** (`MarkdownTextView.mouseMoved`, `ownsPointer(at:)`), so the arrow of a pill over the text stays. NSTextView sets its cursor on an entry, a move and a cursor update in its whole tracking area.
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
-- **A document pane gets each feature of a pane through `PaneContent`**, with no rule of its own in the feature's code. The previews (tab switcher, the sidebar's tab preview, Capture Pane, the fade on close) are a bitmap of the view (`DocumentContent.preview`, `PanePreviewCapture.snapshot`). The incubator gives a document of a tab that no window shows its view (`DocumentContent.incubate`), so its tab has a picture.
+- **A document pane gets each feature of a pane through `PaneContent`**, with no rule of its own in the feature's code. The previews (tab switcher, the sidebar's tab preview, Capture Pane, the fade on close) are a bitmap of the view (`DocumentContent.preview`, `MarkdownView.picture`). The incubator gives a document of a tab that no window shows its view (`DocumentContent.incubate`), so its tab has a picture.
 
 ## The text
 

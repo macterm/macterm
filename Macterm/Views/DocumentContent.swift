@@ -66,17 +66,17 @@ final class DocumentContent: PaneContent {
     /// The document view. A move into the incubator's window starts nothing.
     var placeableView: NSView? { markdownView }
 
-    /// A bitmap of the view, drawn now at the view's size. The view draws no
-    /// background, so `background` goes under it, as under a frame of a
-    /// terminal.
+    /// A bitmap of the view at the view's size (`MarkdownView.picture`). The
+    /// view draws no background, so `background` goes under it, as under a
+    /// frame of a terminal.
     ///
     /// A document has no frames, so its rule for a new and whole picture is
-    /// its own (`hasWholePicture`). Each ask draws again: a scroll, a find
-    /// match, a GIF or a video changes the picture with no change that the
-    /// content sees, so a kept picture could be wrong. Before the first read
-    /// of the file shows text or an empty state, the picture has no image, and
-    /// `TabCycler.store` keeps the last one.
-    func preview(reusing _: PanePreview?, background: NSColor, longEdge: CGFloat?, fillsBackground: Bool) -> PanePreview {
+    /// its own. A new picture comes only after a change of what the view
+    /// shows (`MarkdownView.pictureStamp`). With no change, `previous` comes
+    /// back as it is, so a card that stays up costs nothing. Before the first
+    /// read of the file shows text or an empty state (`hasWholePicture`), the
+    /// picture has no image, and `TabCycler.store` keeps the last one.
+    func preview(reusing previous: PanePreview?, background: NSColor, longEdge: CGFloat?, fillsBackground: Bool) -> PanePreview {
         guard let markdownView, hasWholePicture else {
             return PanePreview(image: nil, background: background, aspectRatio: nil)
         }
@@ -86,11 +86,15 @@ final class DocumentContent: PaneContent {
         if markdownView.window == nil {
             SurfaceIncubator.shared.place(markdownView, size: markdownView.frame.size)
         }
-        // A layout can move or size the view between two samples: lay out the
-        // text at its width before the bitmap.
-        markdownView.layoutSubtreeIfNeeded()
-        return PanePreviewCapture.snapshot(
-            of: markdownView, background: background, fillsBackground: fillsBackground, longEdge: longEdge
+        let stamp = markdownView.pictureStamp
+        if let previous, previous.image != nil, previous.frame == stamp, previous.background == background {
+            return previous
+        }
+        guard let rep = markdownView.picture() else {
+            return PanePreview(image: nil, background: background, aspectRatio: nil)
+        }
+        return PanePreviewCapture.preview(
+            of: rep, background: background, fillsBackground: fillsBackground, longEdge: longEdge, frame: stamp
         )
     }
 
@@ -105,8 +109,8 @@ final class DocumentContent: PaneContent {
         markdownView?.focus()
     }
 
-    /// AppKit draws the view into the bitmap at each ask, so there is no
-    /// renderer to wake.
+    /// AppKit draws the view into the bitmap when a sample asks, so there is
+    /// no renderer to wake.
     var rendersForPreview: Bool {
         get { false }
         set { _ = newValue }
