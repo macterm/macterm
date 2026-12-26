@@ -1,6 +1,6 @@
 import Foundation
 
-/// A file on an ssh host, for the Markdown view (design 019 §5). Its URL has
+/// A file on an ssh host, for a Markdown pane (design 019 §5). Its URL has
 /// a scheme of its own, so no code can take it for a file of this Mac.
 struct RemoteFile: Hashable {
     static let scheme = "macterm-host"

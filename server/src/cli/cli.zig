@@ -2180,7 +2180,7 @@ test "the root help lists the ported commands as the golden text does, and markd
         \\  pane                    List, inspect, split, focus and close panes, and run
         \\                          commands in them.
         \\  grid                    Split a pane into an equal ROWSxCOLS grid.
-        \\  preview                 Show files in preview panes.
+        \\  preview                 Show files in Markdown panes.
         \\  session                 Inspect and kill terminal sessions that zmx runs.
         \\  layout                  Apply or save the declarative layout file of a
         \\                          project.

@@ -822,7 +822,7 @@ pub const CommandRun = struct {
 /// read.
 pub const read_max = 1024 * 1024;
 
-/// Reads a part of a file on the machine of the server: the Markdown view of
+/// Reads a part of a file on the machine of the server: the Markdown pane of
 /// a remote project reads its file and the images and videos of the file
 /// with it (design/019 §5). A client that may run a command may read a file
 /// with `command.run` and `cat`, so this gives no new access. It reads only
@@ -2928,12 +2928,12 @@ pub const PaneNew = struct {
     };
 };
 
-/// The app opens the file, so that the CLI puts the pane where Preview
-/// Markdown File… puts it (design/019 §3). The name is not "markdown":
+/// The app opens the file, so that the CLI puts the pane where Open
+/// Markdown Pane… puts it (design/019 §3). The name is not "markdown":
 /// other kinds of preview can use the same method (Ethan, UI review 1049).
 pub const PreviewOpen = struct {
     pub const name = "preview.open";
-    pub const doc = "Shows a file of this Mac in a preview pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.";
+    pub const doc = "Shows a file of this Mac in a Markdown pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.";
     pub const since = 4;
     pub const senders: []const Trust = &.{.local};
 
