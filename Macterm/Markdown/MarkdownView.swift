@@ -601,9 +601,11 @@ final class MarkdownView: NSView {
         textScrolled()
     }
 
-    /// Marks the heading of the section on screen.
+    /// Marks the heading of the section on screen, and sets the cursor for
+    /// the text that is now under the pointer.
     @objc
     private func textScrolled() {
+        textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
         // inset (the find bar).

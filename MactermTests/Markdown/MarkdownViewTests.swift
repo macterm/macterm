@@ -679,6 +679,108 @@ struct MarkdownViewTests {
         #expect(try await !hasColor("```\nlet let let\n```"))
     }
 
+    // MARK: Pointer (issue 1250)
+
+    /// The place of the glyphs of a text in the view.
+    private func rect(of text: String, in view: MarkdownTextView) throws -> NSRect {
+        let layoutManager = try #require(view.layoutManager)
+        let container = try #require(view.textContainer)
+        let range = (view.string as NSString).range(of: text)
+        try #require(range.location != NSNotFound)
+        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        return layoutManager.boundingRect(forGlyphRange: glyphs, in: container)
+            .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+    }
+
+    private func center(_ rect: NSRect) -> NSPoint {
+        NSPoint(x: rect.midX, y: rect.midY)
+    }
+
+    @Test(arguments: [false, true])
+    func onlyTextHasTheIBeam(zoomed: Bool) async throws {
+        let view = try await view("""
+        # Title
+
+        First line.
+
+        ## Second title
+
+        - An item
+
+        ---
+
+        | Cell | Other |
+        | --- | --- |
+        | one | two |
+
+        ```
+        code line
+        ```
+
+        [A link](https://example.com)
+
+        ![Alt text](missing.png)
+
+        Last line.
+        """)
+        defer { close() }
+        if zoomed { #expect(view.perform(.zoomIn)) }
+        let text = view.textView
+        for word in ["Title", "First", "Second title", "An item", "Cell", "two", "code line", "A link", "Last line."] {
+            let rect = try rect(of: word, in: text)
+            #expect(text.isText(at: center(rect)), "on \(word)")
+        }
+        for word in ["Title", "First line.", "An item", "two", "code line", "A link", "Last line."] {
+            let rect = try rect(of: word, in: text)
+            #expect(!text.isText(at: NSPoint(x: rect.maxX + 20, y: rect.midY)), "after \(word)")
+        }
+        let first = try rect(of: "First line.", in: text)
+        #expect(!text.isText(at: NSPoint(x: 5, y: first.midY)))
+        #expect(!text.isText(at: NSPoint(x: first.midX, y: 5)))
+        // The space of the paragraphs above and under it.
+        let second = try rect(of: "Second title", in: text)
+        let item = try rect(of: "An item", in: text)
+        #expect(!text.isText(at: NSPoint(x: second.minX + 5, y: second.maxY + 2)))
+        #expect(!text.isText(at: NSPoint(x: second.minX + 5, y: (first.midY + second.midY) / 2)))
+        #expect(!text.isText(at: NSPoint(x: item.minX - 4, y: item.midY)))
+        // The line between the blocks, and the place of the image.
+        #expect(!text.isText(at: NSPoint(x: item.minX, y: rect(of: "\u{A0}\n", in: text).midY)))
+        #expect(try !text.isText(at: center(rect(of: "\u{FFFC}", in: text))))
+        let last = try rect(of: "Last line.", in: text)
+        #expect(!text.isText(at: NSPoint(x: last.midX, y: last.maxY + 10)))
+    }
+
+    @Test
+    func theCursorFollowsTheTextUnderAPointerThatDoesNotMove() async throws {
+        let view = try await view("First line.\n\n[A link](https://example.com)\n\n" + long)
+        defer {
+            NSCursor.arrow.set()
+            close()
+        }
+        let text = view.textView
+        var place = NSPoint.zero
+        text.pointerLocation = { _ in text.convert(place, to: nil) }
+        func cursor(at point: NSPoint) -> NSCursor {
+            place = point
+            text.updatePointer()
+            return NSCursor.current
+        }
+        let first = try rect(of: "First line.", in: text)
+        let link = try rect(of: "A link", in: text)
+        #expect(cursor(at: center(first)) == .iBeam)
+        #expect(cursor(at: NSPoint(x: first.maxX + 40, y: first.midY)) == .arrow)
+        #expect(cursor(at: center(link)) == .pointingHand)
+        #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
+        // A scroll puts text under the pointer.
+        let paragraph = try rect(of: "Paragraph 40.", in: text)
+        let window = text.convert(NSPoint(x: paragraph.midX, y: 5), to: nil)
+        text.pointerLocation = { _ in window }
+        text.updatePointer()
+        #expect(NSCursor.current == .arrow)
+        text.scroll(NSPoint(x: 0, y: paragraph.midY - 5))
+        #expect(NSCursor.current == .iBeam)
+    }
+
     // MARK: Outline (issue 1101)
 
     private var sections: String {
@@ -743,6 +845,53 @@ struct MarkdownViewTests {
         outline.mouseExited(with: event)
         #expect(!outline.isOpen)
         #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+    }
+
+    @Test
+    func theOutlinePanelAnimatesAndTheHoverTargetChangesAtOnce() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.reduceMotion = { false }
+        let text = view.textView.frame
+        outline.setOpen(true)
+        let open = outline.frame
+        #expect(open.width == outline.panelWidth)
+        #expect(outline.panel.layer?.animation(forKey: "opacity") != nil)
+        #expect(outline.panel.layer?.animation(forKey: "transform.translation.x") != nil)
+        #expect(outline.panel.alphaValue == 1)
+        outline.setOpen(false)
+        // The panel still shows with its size, and takes no click.
+        #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+        #expect(!outline.panel.isHidden)
+        #expect(outline.panel.frame.width == open.width)
+        #expect(view.hitTest(NSPoint(x: outline.frame.midX, y: outline.frame.midY)) === outline)
+        #expect(view.hitTest(NSPoint(x: open.maxX - 10, y: open.midY)) === view.textView)
+        // The end of the first close does not hide a panel that opened again.
+        outline.setOpen(true)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!outline.panel.isHidden)
+        outline.setOpen(false)
+        await wait { outline.panel.isHidden }
+        #expect(outline.panel.isHidden)
+        #expect(outline.panel.alphaValue == 0)
+        #expect(view.textView.frame == text)
+    }
+
+    @Test
+    func theOutlinePanelDoesNotMoveWithReduceMotion() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.reduceMotion = { true }
+        outline.setOpen(true)
+        #expect(outline.panel.layer?.animation(forKey: "opacity") == nil)
+        #expect(outline.panel.layer?.animation(forKey: "transform.translation.x") == nil)
+        #expect(outline.panel.alphaValue == 1)
+        outline.setOpen(false)
+        #expect(outline.panel.alphaValue == 0)
+        await wait { outline.panel.isHidden }
+        #expect(outline.panel.isHidden)
     }
 
     @Test
