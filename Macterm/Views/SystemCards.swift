@@ -222,7 +222,10 @@ enum SystemChart {
 }
 
 /// A 2-minute line in the accent color, with a light area under it. A
-/// second line (`Point.line` 1) is in the secondary color.
+/// second line (`Point.line` 1) is in the secondary color, or in its color
+/// of `lineColors`, and has no area: the two light areas mixed where they
+/// overlap, and the area under the orange up line of the Network card was
+/// gray (Ethan, UI review 1265).
 struct SystemLineChart: View {
     let points: [SystemChart.Point]
     var yDomain: ClosedRange<Double>?
@@ -235,13 +238,15 @@ struct SystemLineChart: View {
 
     var body: some View {
         Chart(points) { point in
-            AreaMark(
-                x: .value(SystemChart.Plot.time, point.age),
-                y: .value(SystemChart.Plot.value, point.value),
-                series: .value(SystemChart.Plot.run, point.series),
-                stacking: .unstacked
-            )
-            .foregroundStyle(style(point).opacity(0.2))
+            if point.line == 0 {
+                AreaMark(
+                    x: .value(SystemChart.Plot.time, point.age),
+                    y: .value(SystemChart.Plot.value, point.value),
+                    series: .value(SystemChart.Plot.run, point.series),
+                    stacking: .unstacked
+                )
+                .foregroundStyle(style(point).opacity(0.2))
+            }
             LineMark(
                 x: .value(SystemChart.Plot.time, point.age),
                 y: .value(SystemChart.Plot.value, point.value),
@@ -342,7 +347,7 @@ private struct SystemCardNumber: View {
     /// the metrics of the two fonts, so it follows a change of either.
     static var networkTopInset: CGFloat {
         let number = NSFont.systemFont(ofSize: size, weight: .semibold)
-        let rate = NSFont.preferredFont(forTextStyle: .headline)
+        let rate = NSFont.preferredFont(forTextStyle: .body)
         return max(capTop(of: number) - capTop(of: rate), 0)
     }
 
@@ -691,10 +696,11 @@ struct NetworkCardContent: View {
     /// The font of both rates (Ethan, UI review 1235: the two lines had
     /// different sizes and styles). Down and up are equal values, so neither
     /// is the main number, and only the color of the arrow tells the lines
-    /// apart. It is the largest style in which a long rate ("987.6 MB/s")
-    /// fits the width of a small card: `.title3` is 3 pt too wide
-    /// (`SystemCardsTests`).
-    static let rateFont = Font.headline
+    /// apart. The text is regular and in the secondary color, as the second
+    /// line of the CPU and Memory cards (Ethan, UI review 1265: "not bold
+    /// and gray"). A long rate ("987.6 MB/s") fits the width of a small
+    /// card (`SystemCardsTests`).
+    static let rateFont = Font.body
 
     let rate: NetworkReader.Rate?
     let points: [SystemChart.Point]
@@ -753,6 +759,8 @@ struct NetworkCardContent: View {
             }
         }
         .font(Self.rateFont)
+        // The arrows have their own colors, which win over this one.
+        .foregroundStyle(.secondary)
         .monospacedDigit()
         .lineLimit(1)
     }
