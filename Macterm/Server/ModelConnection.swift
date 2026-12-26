@@ -151,7 +151,8 @@ final class ModelConnection {
         do {
             // `macterm status` prints this version on its first line, as v1 did.
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            try link.callBlocking(MactermProtocol.AppServe.self, .init(version: version), timeout: Self.requestTimeout)
+            // The result has no fields. A refusal throws.
+            _ = try link.callBlocking(MactermProtocol.AppServe.self, .init(version: version), timeout: Self.requestTimeout)
         } catch {
             logger.error("model: app.serve failed: \(String(describing: error), privacy: .public)")
             Task { [weak self, weak link] in
@@ -166,7 +167,6 @@ final class ModelConnection {
     /// the main actor, and sends the response on the connection that got it.
     private func requestHandler(_ link: ServerConnection) -> @Sendable (MactermProtocol.Request) -> Void {
         { [weak self, weak link] request in
-            nonisolated(unsafe) let request = request
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let answer = self?.appActions else {

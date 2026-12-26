@@ -215,8 +215,7 @@ struct MoveToProjectPaletteScopeTests {
 
     @Test
     func move_to_project_is_off_with_no_target() throws {
-        let f = try makeFixture()
-        // A model of its own, with one project: no other project to move to.
+        // A model with one project: no other project to move to.
         let state = TestModel.appState()
         let lone = TestModel.projectStore(state)
         let only = try #require(lone.create(name: "only", path: "/tmp"))

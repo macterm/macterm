@@ -102,7 +102,6 @@ final class SSHDHost {
         #expect(try signalConnections(signal) == 0, "no master to kill")
     }
 
-    @discardableResult
     private func signalConnections(_ signal: String) throws -> Int32 {
         let pkill = Process()
         pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
@@ -116,7 +115,7 @@ final class SSHDHost {
         try? await stopServer()
         await connections.disconnect("box")
         // A master that a test stopped does not end by itself.
-        try? signalConnections("KILL")
+        _ = try? signalConnections("KILL")
         sshd.stop()
         try? FileManager.default.removeItem(at: home.deletingLastPathComponent())
     }

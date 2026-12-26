@@ -20,6 +20,9 @@ struct HotkeysTests {
         #expect(HotkeyAction.closeTab.defaultShortcut == "none")
         #expect(HotkeyAction.removeProject.defaultShortcut == "none")
         #expect(HotkeyAction.closePane.defaultShortcut == "cmd+w")
+        // New Pinned Tab has no default keybind, as Pin Tab.
+        #expect(HotkeyAction.newPinnedTab.defaultShortcut == "none")
+        #expect(MactermKeybind(rawValue: "new_pinned_tab")?.hotkeyAction == .newPinnedTab)
         #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
     }
 
@@ -376,9 +379,10 @@ struct HotkeysTests {
     @Test
     func previewMarkdownFile_is_command_shift_m() {
         #expect(HotkeyAction.previewMarkdownFile.defaultShortcut == "cmd+shift+m")
-        #expect(HotkeyAction.previewMarkdownFile.title == "Preview Markdown File…")
+        #expect(HotkeyAction.previewMarkdownFile.title == "Open Markdown Pane…")
         #expect(AppCommand.previewMarkdownFile.hotkeyAction == .previewMarkdownFile)
         #expect(AppCommand.previewMarkdownFile.category == .panes)
+        #expect(AppCommand.previewMarkdownFile.searchAliases.contains("Preview Markdown File"))
     }
 
     @Test

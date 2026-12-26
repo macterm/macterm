@@ -6,7 +6,7 @@
 //! `grid`) that the server relays to the app, which makes the panes. The
 //! app answers the new ids, and the CLI reads the model and prints the rows
 //! as the other model verbs do. `preview open` (`preview.open`) shows a
-//! file in a preview pane (design/019 §3), with the options of
+//! file in a Markdown pane (design/019 §3), with the options of
 //! `pane split`.
 
 const std = @import("std");
@@ -67,7 +67,7 @@ pub const grid_command: Command = .{
 
 pub const preview_open_command: Command = .{
     .name = "open",
-    .abstract = "Show a file in a preview pane, beside the focused pane or the pane that you are in.",
+    .abstract = "Show a file in a Markdown pane, beside the focused pane or the pane that you are in.",
     .discussion = "The file must be on this Mac. Only Markdown files (.md or .markdown) can show now. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
     .options = &([_]Option{
         .{ .names = &.{"--direction"}, .value = "direction", .abstract = "right, left, down, up, or auto (longer on-screen axis).", .default = "auto" },
@@ -78,7 +78,7 @@ pub const preview_open_command: Command = .{
 
 pub const preview_command: Command = .{
     .name = "preview",
-    .abstract = "Show files in preview panes.",
+    .abstract = "Show files in Markdown panes.",
     .subcommands = &.{&preview_open_command},
 };
 

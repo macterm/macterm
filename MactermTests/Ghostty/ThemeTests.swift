@@ -78,4 +78,46 @@ struct ThemeTests {
 
         #expect(flag.wasInvalidated)
     }
+
+    /// The dim of an unfocused split follows the side of a theme pair at each
+    /// change, both ways, also after a surface reported its colors. SwiftUI
+    /// draws it again only if the read of the color is observed.
+    @Test
+    func theSplitDimFollowsEachChangeOfTheThemeSide() throws {
+        let app = GhosttyApp.shared
+        let preferences = Preferences.shared
+        let saved = (preferences.terminalLightTheme, preferences.terminalDarkTheme, app.resolvedColors)
+        defer {
+            app.setWindowThemeOverride(nil)
+            preferences.terminalLightTheme = saved.0
+            preferences.terminalDarkTheme = saved.1
+            app.reloadConfig()
+            app.resolvedColors = saved.2
+        }
+        preferences.terminalLightTheme = "Builtin Tango Light"
+        preferences.terminalDarkTheme = "Builtin Tango Dark"
+        app.setWindowThemeOverride(.light)
+        app.reloadConfig()
+        var shown = try #require(app.splitThemeColors(.light))
+        app.adoptResolvedColors(shown)
+
+        for (override, side) in [(WindowTheme.Override.dark, ThemeResolver.Scheme.dark), (.light, .light), (.dark, .dark)] {
+            let flag = ObservationFlag()
+            withObservationTracking {
+                _ = MactermTheme.dimOverlay
+            } onChange: {
+                MainActor.assumeIsolated { flag.wasInvalidated = true }
+            }
+
+            app.setWindowThemeOverride(override)
+            // The report of a surface on the new side.
+            let next = try #require(app.splitThemeColors(side))
+            #expect(next != shown)
+            app.adoptResolvedColors(next)
+            shown = next
+
+            #expect(flag.wasInvalidated)
+            #expect(try app.unfocusedSplitFill.isVisuallyEqual(to: BundledTheme.rgb(#require(next.background))))
+        }
+    }
 }

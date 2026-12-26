@@ -124,8 +124,10 @@ extension GhosttyTerminalNSView {
     }
 
     /// Ends the reading and cuts the host from the surface, before the
-    /// surface is freed. The session keeps running.
-    func stopChannel() {
+    /// surface is freed. The session keeps running. The view's `deinit` calls
+    /// it, on any thread: the property and the host have locks, and the
+    /// route's stop goes to the main actor.
+    nonisolated func stopChannel() {
         guard let runtime = channelRuntime else { return }
         channelRuntime = nil
         runtime.host.invalidate()

@@ -1,0 +1,170 @@
+import AppKit
+import GhosttyKit
+@testable import Macterm
+import Testing
+
+/// The size of each pane of a tab that no window shows (`BackgroundTabLayout`).
+@MainActor
+struct BackgroundTabLayoutTests {
+    private func tab(_ spec: TreeSpec) -> (TerminalTab, [String: UUID]) {
+        let (tree, ids) = build(spec)
+        return (TerminalTab(id: UUID(), splitRoot: tree, focusedPaneID: tree.allPanes().first?.id), ids)
+    }
+
+    /// The leaves of the window's own layout, with the hairline between them.
+    @Test
+    func a_split_gives_each_pane_its_part_of_the_pane_area() {
+        let (tab, ids) = tab(H(pane("left"), V(pane("top"), pane("bottom"))))
+        let sizes = BackgroundTabLayout.paneSizes(of: tab, in: CGSize(width: 801, height: 501))
+        #expect(ids["left"].flatMap { sizes[$0] } == CGSize(width: 400, height: 501))
+        #expect(ids["top"].flatMap { sizes[$0] } == CGSize(width: 400, height: 250))
+        #expect(ids["bottom"].flatMap { sizes[$0] } == CGSize(width: 400, height: 250))
+    }
+
+    @Test
+    func a_zoomed_pane_fills_the_pane_area() throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let left = Pane(projectPath: "/tmp", projectID: project.id)
+        let right = Pane(projectPath: "/tmp", projectID: project.id)
+        let root = SplitNode.split(SplitBranch(direction: .horizontal, first: .pane(left), second: .pane(right)))
+        let created = try #require(state.writer.tabCreate(in: project.id, root: root))
+        state.writer.paneZoom(tab: created.id, pane: right.id)
+        let tab = try #require(state.model.tabs(of: project.id).first { $0.id == created.id })
+        let sizes = BackgroundTabLayout.paneSizes(of: tab, in: CGSize(width: 800, height: 500))
+        #expect(sizes[right.id] == CGSize(width: 800, height: 500))
+        #expect(sizes[left.id] == CGSize(width: 399.5, height: 500))
+    }
+
+    @Test
+    func an_empty_pane_area_gives_no_size() {
+        let (tab, _) = tab(pane("only"))
+        #expect(BackgroundTabLayout.paneSizes(of: tab, in: .zero).isEmpty)
+    }
+
+    #if DEBUG
+    /// A real window that is never on screen, as a host that draws a pane.
+    private func hostWindow() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 1024, height: 768),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    /// A pane whose scroll view and manual surface (no pty, no shell) exist,
+    /// made in `window` at 1024×768. The view stays in `window` while `keep`.
+    private func paneWithSurface(in window: NSWindow, keep: Bool = false, lines: Int = 0) throws -> Pane {
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .incubator)
+        let scroll = surface.ensureScrollView()
+        let view = surface.ensureNSView()
+        view.holdSurfaceCreation()
+        scroll.frame = NSRect(x: 0, y: 0, width: 1024, height: 768)
+        try #require(window.contentView).addSubview(scroll)
+        scroll.layoutSubtreeIfNeeded()
+        try #require(view.makeManualSurfaceForTesting())
+        if lines > 0, let ghostty = view.surface {
+            let text = (0 ..< lines).map { "line \($0) " + String(repeating: "lorem ipsum dolor sit amet ", count: 6) }
+                .joined(separator: "\r\n")
+            Array(text.utf8).withUnsafeBufferPointer { buffer in
+                buffer.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buffer.count) {
+                    ghostty_surface_feed(ghostty, $0, UInt(buffer.count))
+                }
+            }
+        }
+        // A tab that a window stopped showing: its host left the window.
+        if !keep { scroll.removeFromSuperview() }
+        return pane
+    }
+
+    private func gridWidth(_ pane: Pane) -> UInt32? {
+        SurfaceRegistry.shared.view(of: pane)?.surface.map { ghostty_surface_size($0).width_px }
+    }
+
+    /// A view that no window draws moves into the incubator's window at its
+    /// size, and its surface takes that size.
+    @Test
+    func a_view_that_no_window_draws_takes_its_size() throws {
+        let window = hostWindow()
+        defer { window.close() }
+        let pane = try paneWithSurface(in: window)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        let before = gridWidth(pane)
+        let resized = BackgroundTabLayout.layOut(tab, in: CGSize(width: 620, height: 480))
+        let scroll = try #require(SurfaceRegistry.shared.preferredSurface(of: pane).scrollView)
+        #expect(resized.map(\.id) == [pane.id])
+        #expect(scroll.frame.size == CGSize(width: 620, height: 480))
+        #expect(scroll.window is SurfaceIncubatorWindow)
+        #expect(gridWidth(pane) != before)
+        // The same size again moves nothing.
+        #expect(BackgroundTabLayout.layOut(tab, in: CGSize(width: 620, height: 480)).isEmpty)
+    }
+
+    /// A view that a window draws stays where it is.
+    @Test
+    func a_view_in_a_window_stays() throws {
+        let window = hostWindow()
+        defer { window.close() }
+        let pane = try paneWithSurface(in: window, keep: true)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        #expect(BackgroundTabLayout.layOut(tab, in: CGSize(width: 620, height: 480)).isEmpty)
+        let scroll = try #require(SurfaceRegistry.shared.preferredSurface(of: pane).scrollView)
+        #expect(scroll.window === window)
+        #expect(scroll.frame.size == CGSize(width: 1024, height: 768))
+    }
+
+    /// A view with no surface stays: a move into a window would start its
+    /// shell.
+    @Test
+    func a_view_with_no_surface_stays() {
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .incubator)
+        let scroll = surface.ensureScrollView()
+        surface.ensureNSView().holdSurfaceCreation()
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        #expect(BackgroundTabLayout.layOut(tab, in: CGSize(width: 620, height: 480)).isEmpty)
+        #expect(scroll.window == nil)
+        #expect(surface.nsView?.surface == nil)
+    }
+
+    /// The cost of one layout of many background panes, each with a long
+    /// scrollback, on manual surfaces. A layout runs on the main thread when
+    /// a window resize ends. The reflow of the scrollback is libghostty's.
+    @Test
+    func a_layout_of_many_background_panes_is_quick() throws {
+        let window = hostWindow()
+        defer { window.close() }
+        let count = 24
+        let lines = 3000
+        var panes: [Pane] = []
+        defer { panes.forEach { SurfaceRegistry.shared.destroySurfaces(of: $0) } }
+        for _ in 0 ..< count {
+            try panes.append(paneWithSurface(in: window, lines: lines))
+        }
+        let tabs = panes.map { TerminalTab(id: UUID(), splitRoot: .pane($0), focusedPaneID: $0.id) }
+        let before = panes.map(gridWidth)
+        let start = Date()
+        for tab in tabs {
+            BackgroundTabLayout.layOut(tab, in: CGSize(width: 620, height: 480))
+        }
+        let mainThread = Date().timeIntervalSince(start)
+        let deadline = Date().addingTimeInterval(10)
+        func settled() -> Bool {
+            zip(panes, before).allSatisfy { gridWidth($0) != $1 }
+        }
+        while !settled(), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        let total = Date().timeIntervalSince(start)
+        let times = "main thread \(Int(mainThread * 1000)) ms, all grids \(Int(total * 1000)) ms"
+        print("BackgroundTabLayout: \(count) panes x \(lines) lines: \(times)")
+        #expect(settled())
+        #expect(mainThread < 2)
+    }
+    #endif
+}

@@ -1,0 +1,169 @@
+import AppKit
+import GhosttyKit
+@testable import Macterm
+import Testing
+
+#if DEBUG
+/// The frame that a picture of a pane is taken from (`PanePreviewCapture`),
+/// on manual surfaces (no pty, no shell) in a window that is never on screen,
+/// as the incubator's window.
+@MainActor
+struct PanePreviewTests {
+    private func window() -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1024, height: 768),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.orderOut(nil)
+        return window
+    }
+
+    /// A pane of `size` with lines on colored backgrounds, no focus and a
+    /// sleeping renderer, as a pane of a tab that no window shows.
+    private func pane(in window: NSWindow, size: CGSize) throws -> (Pane, PaneSurface, GhosttyTerminalNSView) {
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .incubator)
+        let scroll = surface.ensureScrollView()
+        let view = surface.ensureNSView()
+        view.holdSurfaceCreation()
+        scroll.frame = NSRect(origin: .zero, size: size)
+        try #require(window.contentView).addSubview(scroll)
+        scroll.layoutSubtreeIfNeeded()
+        try #require(view.makeManualSurfaceForTesting())
+        let ghostty = try #require(view.surface)
+        ghostty_surface_set_focus(ghostty, false)
+        // A new surface starts visible. A wake and a park send the
+        // occlusion of the window, which is not on screen.
+        view.rendersForPreview = true
+        view.rendersForPreview = false
+        let text = (0 ..< 300).map {
+            "\u{1b}[4\($0 % 7 + 1)mline \($0) " + String(repeating: "lorem ipsum dolor sit amet ", count: 3 + $0 % 5) + "\u{1b}[0m"
+        }.joined(separator: "\r\n")
+        Array(text.utf8).withUnsafeBufferPointer { buffer in
+            buffer.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buffer.count) {
+                ghostty_surface_feed(ghostty, $0, UInt(buffer.count))
+            }
+        }
+        return (pane, surface, view)
+    }
+
+    private func resize(_ view: GhosttyTerminalNSView, to size: CGSize) throws {
+        var parent = view.superview
+        while let next = parent, !(next is NSScrollView) {
+            parent = next.superview
+        }
+        let scroll = try #require(parent)
+        scroll.frame = NSRect(origin: .zero, size: size)
+        scroll.layoutSubtreeIfNeeded()
+    }
+
+    /// Run the main run loop until `done` is true, for 3 s at most.
+    private func wait(
+        until done: () -> Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+        let end = Date().addingTimeInterval(3)
+        while !done(), Date() < end {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        try #require(done(), sourceLocation: sourceLocation)
+    }
+
+    /// The painted pixels (alpha above 0) in the right tenth of the frame on
+    /// the view's layer. The old grid of a narrower view leaves that strip
+    /// empty, and the reflowed grid has text there.
+    private func paintedAtRightEdge(of view: GhosttyTerminalNSView) throws -> Int {
+        let surface = try #require(view.layer?.contents as? IOSurface)
+        var seed: UInt32 = 0
+        IOSurfaceLock(surface, [.readOnly], &seed)
+        defer { IOSurfaceUnlock(surface, [.readOnly], &seed) }
+        let width = IOSurfaceGetWidth(surface), height = IOSurfaceGetHeight(surface)
+        let row = IOSurfaceGetBytesPerRow(surface)
+        let base = IOSurfaceGetBaseAddress(surface).assumingMemoryBound(to: UInt8.self)
+        var painted = 0
+        for y in stride(from: 0, to: height, by: 2) {
+            for x in stride(from: width * 9 / 10, to: width, by: 2) where base[y * row + x * 4 + 3] > 0 {
+                painted += 1
+            }
+        }
+        return painted
+    }
+
+    /// Run the main run loop until no frame came for 0.3 s, for 3 s at
+    /// most.
+    private func waitForQuiet(_ view: GhosttyTerminalNSView) throws {
+        var last = view.shownFrame
+        var quietSince = Date()
+        try wait {
+            if view.shownFrame != last {
+                last = view.shownFrame
+                quietSince = Date()
+            }
+            return Date().timeIntervalSince(quietSince) >= 0.3
+        }
+    }
+
+    /// Resize a sleeping pane to 1200×900, and wait for its frame.
+    private func resizeAsleep(_ view: GhosttyTerminalNSView) throws {
+        try waitForQuiet(view)
+        let before = view.shownFrame
+        try resize(view, to: CGSize(width: 1200, height: 900))
+        try wait { view.shownFrame != before }
+    }
+
+    /// Wake the pane, and draw the cells that the wake built. In the test
+    /// host, no frame of the renderer thread came after a wake, so the test
+    /// draws on the main thread.
+    private func wake(_ view: GhosttyTerminalNSView) throws {
+        let surface = try #require(view.surface)
+        view.rendersForPreview = true
+        try wait {
+            ghostty_surface_draw(surface)
+            return (try? paintedAtRightEdge(of: view)) ?? 0 > 0
+        }
+    }
+
+    /// A frame that came while the renderer slept gives no picture. A frame
+    /// after the wake gives one (issue 1103).
+    @Test
+    func a_frame_of_a_sleeping_renderer_gives_no_picture() throws {
+        let window = window()
+        defer { window.close() }
+        let (pane, surface, view) = try pane(in: window, size: CGSize(width: 1024, height: 768))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        try resizeAsleep(view)
+        #expect(!view.frameIsWhole)
+        #expect(PanePreviewCapture.capture(surface).image == nil)
+        try wake(view)
+        #expect(view.frameIsWhole)
+        #expect(PanePreviewCapture.capture(surface).image != nil)
+    }
+
+    /// A picture is reused while no new frame is on the layer, and taken
+    /// again after one, also when the new frame is in the same IOSurface.
+    @Test
+    func a_new_frame_takes_the_picture_again() throws {
+        let window = window()
+        defer { window.close() }
+        let (pane, surface, view) = try pane(in: window, size: CGSize(width: 1024, height: 768))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        try resizeAsleep(view)
+        try wake(view)
+        let first = PanePreviewCapture.capture(surface)
+        try #require(first.image != nil)
+        #expect(PanePreviewCapture.capture(surface, reusing: first).image === first.image)
+        // The renderer draws in turn into its 3 IOSurfaces, so the third
+        // frame after this one is in the same IOSurface.
+        let ghostty = try #require(view.surface)
+        let shown = try #require(view.layer?.contents as? IOSurface)
+        for _ in 0 ..< 3 {
+            ghostty_surface_draw(ghostty)
+        }
+        let now = try #require(view.layer?.contents as? IOSurface)
+        #expect(IOSurfaceGetID(now) == IOSurfaceGetID(shown))
+        #expect(view.shownFrame != first.frame)
+        #expect(PanePreviewCapture.capture(surface, reusing: first).image !== first.image)
+    }
+}
+#endif

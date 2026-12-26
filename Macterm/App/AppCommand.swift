@@ -16,6 +16,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     // Tabs
     case newTab
     case newScratchTab
+    case newPinnedTab
     case closePane
     case closeTab
     case renameTab
@@ -126,6 +127,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .renameProject: ["Rename Current Project"]
         case .moveToProject: ["Move to Project"]
         case .openGhosttyConfig: ["Open Macterm Config"]
+        case .previewMarkdownFile: ["Preview Markdown File"]
         default: []
         }
     }
@@ -140,6 +142,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newTab: "New Tab"
         case .newScratchTab: "New Scratch Tab"
+        case .newPinnedTab: "New Pinned Tab"
         case .closePane: "Close Pane"
         case .closeTab: "Close Tab"
         case .renameTab: "Rename Tab"
@@ -179,7 +182,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .resetZoom: "Reset Zoom"
         case .restartSession: "Restart Session"
         case .explainOutput: "Explain Output"
-        case .previewMarkdownFile: "Preview Markdown File…"
+        case .previewMarkdownFile: "Open Markdown Pane…"
         case .autofillPassword: "Autofill Password"
         case .passwordManager: "Password Manager"
         case .newProject: "New Project"
@@ -222,6 +225,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .files: .palettes
         case .newTab,
              .newScratchTab,
+             .newPinnedTab,
              .closePane,
              .closeTab,
              .renameTab,
@@ -300,6 +304,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newTab: .newTab
         case .newScratchTab: .newScratchTab
+        case .newPinnedTab: .newPinnedTab
         case .closePane: .closePane
         case .closeTab: .closeTab
         case .nextTab: .nextGlobalTab

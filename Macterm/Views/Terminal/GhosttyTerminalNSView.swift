@@ -151,7 +151,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// freed.
     nonisolated(unsafe) private var channelRuntimeStorage: ChannelRuntime?
     private let channelRuntimeLock = NSLock()
-    var channelRuntime: ChannelRuntime? {
+    nonisolated var channelRuntime: ChannelRuntime? {
         get {
             channelRuntimeLock.lock()
             defer { channelRuntimeLock.unlock() }
@@ -799,6 +799,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
                 prepareChannel(launch: channelLaunch)
             }
             surface = ghostty_surface_new(app, &config)
+            observeFrames()
             if isCursorDisabled { applyCursorConfig() }
         }
         func makeSurface() {
@@ -871,6 +872,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             windowHasReportedOcclusion: window.map(WindowOcclusionReports.hasReported) ?? false
         )
         ghostty_surface_set_occlusion(surface, visible)
+        reportsVisible = visible
         if let runtime = channelRuntime, runtime.visible != visible {
             runtime.visible = visible
             runtime.route.input.setVisible(visible)
@@ -903,8 +905,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// told otherwise. Flipping it back on makes the renderer rebuild the
     /// cells and draw at once (its `.visible` mailbox message), so no separate
     /// refresh is needed, and clearing it re-derives occlusion from the window
-    /// as before. A detached view keeps its last frame size, so the frame it
-    /// draws has the pane's real proportions rather than the incubator's.
+    /// as before. The size of a view that no window draws comes from a
+    /// window's pane area after that window settled it
+    /// (`BackgroundTabLayout`).
     var rendersForPreview = false {
         didSet {
             guard oldValue != rendersForPreview else { return }
@@ -943,6 +946,50 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         dialog.ask(request)
     }
 
+    // MARK: - Frames on the layer
+
+    /// The last stamp that a frame of any terminal view got.
+    private static var lastFrameStamp = 0
+
+    /// The stamp of the frame on the layer, for `PanePreviewCapture`: a new
+    /// value means a new frame. libghostty sets each frame as the layer's
+    /// `contents` (`IOSurfaceLayer.setSurface`). It does so also for a frame
+    /// in the IOSurface that the layer shows already, so the identity of the
+    /// IOSurface does not show a new frame. Each frame of each view gets a
+    /// new stamp, so a stamp never matches a frame of another view.
+    private(set) var shownFrame = 0
+
+    /// Whether `syncOcclusion` last reported the surface as visible when the
+    /// frame came to the main thread. A sleeping renderer builds no cells. A
+    /// size change draws the cells that it built last: the old grid at the
+    /// new size, with the rest empty. The wake builds the cells again and
+    /// draws them (libghostty's `.visible` message).
+    private(set) var frameIsWhole = true
+
+    /// The visibility that `syncOcclusion` last sent to libghostty. A new
+    /// surface starts visible (`SurfaceVisibility`).
+    private var reportsVisible = true
+
+    private var frameObservation: NSKeyValueObservation?
+    private weak var observedLayer: CALayer?
+
+    /// Observe the layer that libghostty draws to. It sets the view's layer
+    /// when it makes the surface, so this runs again before each size change.
+    private func observeFrames() {
+        guard surface != nil, let layer, layer !== observedLayer else { return }
+        observedLayer = layer
+        frameObservation = layer.observe(\.contents, options: []) { [weak self] _, _ in
+            // libghostty sets the contents on the main thread.
+            MainActor.assumeIsolated { self?.frameDidShow() }
+        }
+    }
+
+    private func frameDidShow() {
+        Self.lastFrameStamp += 1
+        shownFrame = Self.lastFrameStamp
+        frameIsWhole = reportsVisible
+    }
+
     func destroySurface() {
         isDestroyed = true
         clipboardRequest?.answer(false)
@@ -956,6 +1003,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         discardMarkedText()
         if let surface { ghostty_surface_free(surface) }
         surface = nil
+        frameObservation = nil
+        observedLayer = nil
         surfaceIsFocused = false
         accessibilityScreenContentsCache = nil
         configCStrings.forEach { free($0) }
@@ -1089,17 +1138,18 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         syncColorScheme()
     }
 
-    /// Push the app's scheme into libghostty — `GhosttyApp.windowScheme`,
+    /// Push the terminal's scheme into libghostty — `GhosttyApp.terminalScheme`,
     /// never this view's `effectiveAppearance`, which our own
     /// preferredColorScheme pins (issue #144).
     func syncColorScheme() {
         guard let surface else { return }
-        let isDark = GhosttyApp.shared.windowScheme == .dark
+        let isDark = GhosttyApp.shared.terminalScheme == .dark
         ghostty_surface_set_color_scheme(surface, isDark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 
     private func updateMetalLayerSize() {
         guard let surface, window != nil else { return }
+        observeFrames()
         let scaledSize = convertToBacking(bounds).size
         guard scaledSize.width > 0, scaledSize.height > 0 else { return }
         let scale = Double(window?.backingScaleFactor ?? 2.0)
@@ -2401,6 +2451,7 @@ extension GhosttyTerminalNSView {
         config.initial_height_px = UInt32(backing.height)
         PreviewSurfaceView.enableManualIO(&config)
         surface = ghostty_surface_new(app, &config)
+        observeFrames()
         updateMetalLayerSize()
         return surface != nil
     }
