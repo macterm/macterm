@@ -223,4 +223,59 @@ struct CardArrangementTests {
         #expect(resolved.screen == [Self.placed("macterm/project", .wide, 0, 0)])
         #expect(resolved.seen == ["macterm/shortcuts"] + Self.builtInInsights + ["macterm/project"])
     }
+
+    // MARK: - The Git card (issue 1074)
+
+    @Test
+    func the_git_card_offers_the_screen_and_insights_and_is_off_on_the_screen() {
+        #expect(CardOffer.git.places == [.screen, .insights])
+        // No list of files (UI review 1167): a large card would show no more.
+        #expect(CardOffer.git.size == .small)
+        #expect(CardOffer.git.sizes == [.small, .medium])
+        #expect(!CardOffer.git.joinsScreen)
+        #expect(CardOffer.project.joinsScreen && CardOffer.shortcuts.joinsScreen)
+    }
+
+    @Test
+    func a_file_does_not_get_the_git_card_on_the_screen() {
+        let resolved = CardArrangement.resolve(stored: Self.stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(!resolved.screen.contains { $0.card == "macterm/git" })
+        // A file that never saw the card (written by hand, or before it was
+        // an offer) gets it in Insights only.
+        var unseen = Self.stored
+        unseen.seen.removeAll { $0 == "macterm/git" }
+        unseen.insights.removeAll { $0 == "macterm/git" }
+        let added = CardArrangement.resolve(stored: unseen, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(added.screen == Self.stored.screen)
+        #expect(added.insights.contains("macterm/git"))
+        #expect(added.seen.contains("macterm/git"))
+    }
+
+    @Test
+    func a_git_card_that_the_user_added_stays_on_the_screen() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/git", .small, 0, 1))
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen.contains(Self.placed("macterm/git", .small, 0, 1)))
+    }
+
+    /// A large Git card of a file from before UI review 1167 becomes small,
+    /// at the same cell.
+    @Test
+    func a_large_git_card_becomes_small() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/git", .large, 0, 1))
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen.contains(Self.placed("macterm/git", .small, 0, 1)))
+    }
+
+    @Test
+    func the_default_and_the_first_edit_have_no_git_card_on_the_screen() {
+        for offers in [[], [Self.containers, Self.images, Self.pulls]] {
+            #expect(!CardArrangement.derived(extensionOffers: offers).screen.contains { $0.card == "macterm/git" })
+            let firstEdit = CardArrangement.firstEdit(extensionOffers: offers, drawing: [])
+            #expect(!firstEdit.screen.contains { $0.card == "macterm/git" })
+            #expect(firstEdit.insights.contains("macterm/git"))
+        }
+    }
 }

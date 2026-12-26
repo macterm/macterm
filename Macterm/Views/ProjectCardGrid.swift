@@ -81,7 +81,7 @@ struct ProjectCardGrid: View {
                 .contextMenu { menu(for: frame) }
                 .modifier(CardEditChrome(
                     isEditing: isEditing,
-                    isBuiltIn: CardOffer.owner(of: frame.card) == CardOffer.macterm,
+                    hasNoBox: ProjectCardView.hasNoBox(frame.card),
                     title: title,
                     remove: { remove(frame.card) }
                 ))
@@ -358,13 +358,20 @@ struct CardButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-/// One card in the card's frame. An extension card is a native
-/// `GroupBox`. Macterm's own cards have no box, no fill and no border: only
-/// their content shows (Ethan, UI review 0935), from edge to edge of the
-/// card, with no inner space (Ethan, UI review 1189). `onLattice` is false while
+/// One card in the card's frame. An extension card and the Git card are a
+/// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
+/// box, no fill and no border: only their content shows (Ethan, UI review
+/// 0935), from edge to edge of the card, with no inner space (Ethan, UI
+/// review 1189). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
 struct ProjectCardView: View {
+    /// The cards that draw no box: the project card and Shortcuts. Edit
+    /// mode tints their bounds (`CardEditChrome`).
+    static func hasNoBox(_ card: String) -> Bool {
+        card == CardOffer.project.id || card == CardOffer.shortcuts.id
+    }
+
     let card: String
     let extensionCard: ExtensionCard?
     let size: CardSize
@@ -399,6 +406,8 @@ struct ProjectCardView: View {
             ProjectNameCard(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
         case CardOffer.shortcuts.id:
             ShortcutsCard()
+        case CardOffer.git.id:
+            GitCard(project: project)
         default:
             EmptyView()
         }
@@ -522,16 +531,11 @@ private struct ExtensionCardView: View {
 
     var body: some View {
         let display = card.shown(appState.cardRuns.card(card, in: project).display)
-        GroupBox {
-            VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
-                ExtensionCardTitle(name: card.name, icon: card.icon, problem: oldRowsProblem(display), open: openPalette)
-                content(display)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .padding(ExtensionCardMetrics.padding)
+        CardBox(accessibilityLabel: card.name) {
+            ExtensionCardTitle(name: card.name, icon: card.icon, problem: oldRowsProblem(display), open: openPalette)
+        } content: {
+            content(display)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: card.name))
     }
 
     /// The error that the title's warning glyph shows: only a failed run
@@ -627,6 +631,49 @@ struct ExtensionCardProblem: View {
             .appKitHelp(verbatim: text)
             .padding(ExtensionCardRow.insets)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The box of a card in the style of an extension card (Ethan, UI review
+/// 0935): a native `GroupBox`, its title line, then the content under it,
+/// with the insets of `ExtensionCardMetrics`. An extension card and the
+/// Git card use it (Ethan, UI review 1204: the Git card had another
+/// style). The content's lines are rows with `ExtensionCardRow.insets`, so
+/// the last row has its own half gap under it.
+struct CardBox<Title: View, Content: View>: View {
+    let accessibilityLabel: String
+    @ViewBuilder let title: Title
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
+                title
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .padding(ExtensionCardMetrics.padding)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: accessibilityLabel))
+    }
+}
+
+/// The title line of a card of Macterm in a `CardBox`: a symbol and the
+/// card's name, muted and not bold, as the title of an extension card
+/// (`ExtensionCardTitle`), with no action.
+struct CardBoxTitle: View {
+    let name: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(verbatim: name)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.secondary)
     }
 }
 
