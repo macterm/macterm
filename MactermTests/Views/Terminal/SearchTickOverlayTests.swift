@@ -57,7 +57,7 @@ struct SearchTickOverlayTests {
         #expect(SearchTickOverlay.marks(matchRows: [1], totalRows: 10, height: 0).isEmpty)
     }
 
-    /// The scrollback got shorter than the last scan.
+    /// A row that is not in the scrollback.
     @Test
     func rows_past_the_end_stay_on_the_track() {
         let marks = SearchTickOverlay.marks(matchRows: [5, 50, 5000], totalRows: 10, height: height)
@@ -72,12 +72,12 @@ struct SearchTickOverlayTests {
     @Test
     func an_update_makes_the_marks_at_the_next_layout() {
         let overlay = makeOverlay()
-        overlay.update(matchRows: [0, 999], selectedRow: 999, totalRows: 1000)
+        overlay.update(SearchTicks(rows: [0, 999], selectedRow: 999, totalRows: 1000))
         #expect(overlay.marks.isEmpty)
         overlay.layoutSubtreeIfNeeded()
         #expect(overlay.marks == [0 ... 0, 796 ... 796])
         #expect(overlay.selectedStep == 796)
-        overlay.update(matchRows: [], selectedRow: nil, totalRows: 1000)
+        overlay.update(SearchTicks(rows: [], selectedRow: nil, totalRows: 1000))
         overlay.layoutSubtreeIfNeeded()
         #expect(overlay.marks.isEmpty)
         #expect(overlay.selectedStep == nil)
@@ -92,14 +92,14 @@ struct SearchTickOverlayTests {
         window.contentView = overlay
         defer { window.close() }
         overlay.needsDisplay = false
-        overlay.update(matchRows: Array(0 ..< 30000), selectedRow: nil, totalRows: 30000)
+        overlay.update(SearchTicks(rows: Array(0 ..< 30000), selectedRow: nil, totalRows: 30000))
         overlay.layoutSubtreeIfNeeded()
         #expect(overlay.needsDisplay)
         overlay.display()
-        overlay.update(matchRows: Array(0 ..< 30100), selectedRow: nil, totalRows: 30100)
+        overlay.update(SearchTicks(rows: Array(0 ..< 30100), selectedRow: nil, totalRows: 30100))
         overlay.layoutSubtreeIfNeeded()
         #expect(!overlay.needsDisplay)
-        overlay.update(matchRows: Array(0 ..< 30100), selectedRow: 15000, totalRows: 30100)
+        overlay.update(SearchTicks(rows: Array(0 ..< 30100), selectedRow: 15000, totalRows: 30100))
         overlay.layoutSubtreeIfNeeded()
         #expect(overlay.needsDisplay)
     }

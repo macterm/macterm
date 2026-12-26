@@ -22,6 +22,7 @@ app                .github/actions/*
 app                .github/workflows/test.yml
 app                .github/workflows/release.yml
 app                .github/workflows/release-tip.yml
+app                .github/workflows/tip-build.yml
 app,bench          .github/workflows/server-build.yml
 app,docs           assets/*
 # `macterm mcp` embeds these two schemas (server/build.zig).
