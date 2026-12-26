@@ -2,8 +2,8 @@
 # 01-nested-projects.sh: demo 1 of design 012 §5, on the desktop. Nested
 # projects: one real mouse drag of a project onto another project's header,
 # and the sidebar tree grows. The projects are set up before the take, off
-# camera. The sidebar is the outline sidebar (design 016), which `main` has
-# off by default.
+# camera. The pointer waits over the pane, so that no tab preview and no help
+# text shows before the drag.
 #
 #   scripts/record-demos/desktop/01-nested-projects.sh <path/to/Macterm Debug.app>
 #
@@ -18,6 +18,8 @@ FX=${FX:-420} FY=${FY:-120} FW=${FW:-1120} FH=${FH:-700}
 # The row of notes (picked up), the header of acme (the drop).
 NOTES_X=${NOTES_X:-490} NOTES_Y=${NOTES_Y:-388}
 ACME_X=${ACME_X:-490} ACME_Y=${ACME_Y:-292}
+# Where the pointer waits, over the pane.
+PARK_X=${PARK_X:-$((FX + FW - 200))} PARK_Y=${PARK_Y:-$((FY + FH - 100))}
 # The region that the zoom shows: the sidebar, around the two rows.
 ZX=${ZX:-$FX} ZY=${ZY:-$((FY + 60))} ZW=${ZW:-560} ZH=${ZH:-350}
 
@@ -26,7 +28,6 @@ listed() { desk_cli project list 2>/dev/null | grep -Eq "$1"; }
 until_listed() { take_until 30 listed "$1" || take_die "project list has no line that matches: $1"; }
 
 desk_begin 01-nested-projects
-desk_pref macterm.sidebar.outline -bool true
 desk_app "$APP"
 take_log "server: $(desk_cli status | tr '\n' ' ')"
 
@@ -42,6 +43,7 @@ desk_cli project select acme >/dev/null
 desk_cli tab select 1 --project acme >/dev/null # the shell, not the project screen
 desk_wait_prompt
 desk_window "$FX" "$FY" "$FW" "$FH"
+desk_cli pane run --project acme clear >/dev/null # no welcome text of the shell
 sleep 2 # the window settles
 if [ -n "${TRIAL:-}" ]; then
   screencapture -x "$DESK_OUT/trial.png"
@@ -49,6 +51,7 @@ if [ -n "${TRIAL:-}" ]; then
   exit 0
 fi
 desk_preflight
+desk_mouse move "$PARK_X" "$PARK_Y"
 desk_rec_start
 sleep 1.5 # a beat on the first picture
 START=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MARK")
