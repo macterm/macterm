@@ -339,6 +339,22 @@ schemes:
       # run in English whatever the language of the Mac is.
       language: en
       region: US
+      # Every Mac draws the tests with the look of a CI runner: the blue
+      # accent and highlight colors, scroll bars that take width, the light
+      # look, no keyboard navigation, and no accessibility setting of the
+      # display. The arguments change the test host only. `TestHostTests`
+      # checks what they do.
+      commandLineArguments:
+        "-AppleAccentColor 4": true
+        "-AppleAquaColorVariant 1": true
+        '-AppleHighlightColor "0.698039 0.843137 1.000000 Blue"': true
+        "-AppleShowScrollBars Always": true
+        "-NSRequiresAquaSystemAppearance YES": true
+        "-AppleKeyboardUIMode 0": true
+        "-reduceMotion 0": true
+        "-reduceTransparency 0": true
+        "-increaseContrast 0": true
+        "-differentiateWithoutColor 0": true
       targets:
         - MactermTests
     archive:

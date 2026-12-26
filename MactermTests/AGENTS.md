@@ -29,6 +29,12 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `HotkeyCaptureViewTests` runs `HotkeyCaptureView` behind two fields in a window that it does not show, because the keys and the clicks that end a recording come from an event monitor.
   - One exception: `CommandPaletteTests` runs `CommandPalettePanel` in a window that it does not show, because the selection of the field is a fact of the AppKit field editor, and the row that has the highlight is a fact of the drawn list. It types, presses keys and clicks with synthetic events, and reads the pixels of the list.
 - **A test never opens a menu, an alert or another modal loop.** Ask `NSView.menu(for:)` for the menu, from the view at the click point outward (`ProjectCardMenuTests`). A test that sends a mouse-down to a view that tracks the click puts the mouse-up in the event queue first (`CardEditChromeTests`).
+- **The test host has the look of a CI runner on every Mac.** The launch arguments of the test scheme (`project.yml`) set the language, the region, the accent and highlight colors, the scroll bars, the light look, keyboard navigation, and the accessibility settings of the display. They change no setting of the user. `TestHostTests` checks the look.
+- These settings of the Mac still reach a test, because no launch argument sets them. A test must pass with each value:
+  - The scale of the screen: 1x on a runner, 2x on a Retina Mac. A bitmap at 1x of a window at 2x is not a test of 1x: it blurs the lines. Use a window that has 1x as its `backingScaleFactor`.
+  - The color profile and the size of the screen.
+  - The time zone.
+  - The dark look of macOS where the app reads it past AppKit (`GhosttyApp`, `AppleInterfaceStyle`), when the app sets its own look.
 - A wait that polls for a condition must sleep. Do not use `Task.yield()` in a loop with a fixed count.
 - An `AppState` of a test does not poll (`AppState.pollsPanes`, set in `TestModel.appState` and `TestModel.relaunch`). A test calls the poll's steps itself (`settleAllPanes`, `notePinnedForegroundChangesIfNeeded`).
 - **The CLI contract** is in `server/src/cli/golden/` (`CLIContractTests` writes and checks it; `server/src/cli/contract.zig` reads it for the Zig CLI). `MACTERM_UPDATE_GOLDEN=1 mise run test` writes it again after a change on purpose. A change there changes the server build key.
