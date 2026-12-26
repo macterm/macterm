@@ -20,6 +20,12 @@ Markdown 文件会在终端旁边打开。
 
 <video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
 
+## 标签页预览
+
+将指针停在边栏中的标签页上，即可查看其内容。
+
+<video src="../clips/06-tab-previews.mp4" autoplay loop></video>
+
 ## 远程项目
 
 远程主机无需设置，只需登录一次。

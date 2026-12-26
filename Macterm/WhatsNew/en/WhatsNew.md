@@ -20,6 +20,12 @@ A Markdown file opens beside your terminal.
 
 <video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
 
+## Tab previews
+
+Rest the pointer on a tab in the sidebar to see what is in it.
+
+<video src="../clips/06-tab-previews.mp4" autoplay loop></video>
+
 ## Remote projects
 
 A remote host needs no set-up and only one login.

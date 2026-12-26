@@ -20,6 +20,12 @@ Markdown 파일이 터미널 옆에 열립니다.
 
 <video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
 
+## 탭 미리 보기
+
+사이드바의 탭에 포인터를 올려놓으면 탭의 내용이 보입니다.
+
+<video src="../clips/06-tab-previews.mp4" autoplay loop></video>
+
 ## 원격 프로젝트
 
 원격 호스트는 설정이 필요 없고 로그인은 한 번이면 됩니다.
