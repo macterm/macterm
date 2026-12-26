@@ -473,6 +473,7 @@ struct ProjectMemoryTests {
         let window = WindowState(activeProjectID: folder.id)
         window.projectMemoryPanelVisible = true
         state.registerWindow(window)
+        state.noteKeyWindow(window)
         #expect(ProjectMemory.offersToggle(for: folder))
         #expect(AppCommand.toggleProjectMemory.action(in: ctx) != nil)
 
@@ -480,12 +481,14 @@ struct ProjectMemoryTests {
             let project = hidden.flatMap { state.model.project($0) }
             #expect(project != nil)
             state.activeProjectID = hidden
+            #expect(window.activeProjectID == hidden)
             #expect(!ProjectMemory.offersToggle(for: project))
             #expect(AppCommand.toggleProjectMemory.action(in: ctx) == nil)
             #expect(window.projectMemoryPanelVisible)
         }
 
         state.activeProjectID = folder.id
+        #expect(window.activeProjectID == folder.id)
         #expect(AppCommand.toggleProjectMemory.action(in: ctx) != nil)
         #expect(ProjectMemory.showsPanel(in: window))
         #expect(!ProjectMemory.offersToggle(for: nil))
@@ -494,6 +497,7 @@ struct ProjectMemoryTests {
     @Test
     func memory_covers_projects_only() {
         #expect(ProjectMemory.covers(Project(name: "p", path: "/tmp")))
+        #expect(ProjectMemory.covers(Project(name: "r", path: "devbox:~/proj")))
         #expect(!ProjectMemory.covers(nil))
         // A project of the tree with no folder.
         #expect(!ProjectMemory.covers(Project(name: "g", path: "")))

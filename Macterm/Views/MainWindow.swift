@@ -178,8 +178,8 @@ struct MainWindow: View {
             // Project memory: a floating glass panel over the terminal, on
             // the trailing side. It covers the panes; it never resizes them.
             .overlay(alignment: .trailing) {
-                if #available(macOS 26.0, *), ProjectMemory.showsPanel(in: windowState),
-                   let project = activeProject, ProjectMemory.covers(project)
+                if #available(macOS 26.0, *), windowState.projectMemoryPanelVisible,
+                   let project = activeProject, ProjectMemory.offersToggle(for: project)
                 {
                     ProjectMemoryPanel(project: project)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
