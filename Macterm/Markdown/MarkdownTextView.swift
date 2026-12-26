@@ -326,7 +326,9 @@ final class MarkdownTextView: NSTextView {
         return layoutManager.characterIndexForGlyph(at: glyph)
     }
 
-    func scroll(toCharacter index: Int, offset: CGFloat = -12) {
+    /// `side` is the pan of a zoomed document (`MarkdownView.zoom`). Nil
+    /// keeps the pan, for a reload or a new text size.
+    func scroll(toCharacter index: Int, offset: CGFloat = -12, side: CGFloat? = nil) {
         let y = index == 0 && offset <= 0 ? 0 : max(0, top(ofCharacterAt: index) + offset)
         if let layoutManager, let textContainer {
             // The view is only as high as the text with a layout, so the text
@@ -335,8 +337,7 @@ final class MarkdownTextView: NSTextView {
             layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
             sizeToFit()
         }
-        // A zoomed document keeps its pan to the side (`MarkdownView.zoom`).
-        scroll(NSPoint(x: enclosingScrollView?.contentView.bounds.minX ?? 0, y: y))
+        scroll(NSPoint(x: side ?? enclosingScrollView?.contentView.bounds.minX ?? 0, y: y))
     }
 
     // MARK: Copy

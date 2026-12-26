@@ -79,9 +79,11 @@ final class MarkdownView: NSView {
         let openSections: [String: Bool]
     }
 
-    /// Where the view shows a document after its next load.
+    /// Where the view shows a document after its next load. `side` is the
+    /// pan of a zoomed document: a new page starts at its left edge, and
+    /// Back gives the old page its pan again.
     private enum Position {
-        case character(Int, offset: CGFloat)
+        case character(Int, offset: CGFloat, side: CGFloat = 0)
         case anchor(String)
 
         static let top = Position.character(0, offset: 0)
@@ -602,7 +604,7 @@ final class MarkdownView: NSView {
         colorCode(known: oldBlocks)
         switch position {
         case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
-        case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
+        case let .character(index, offset, side): textView.scroll(toCharacter: index, offset: offset, side: side)
         case let .anchor(name): scroll(toAnchor: name)
         }
         // A new text leaves the insertion point at its end, and AppKit
@@ -657,12 +659,13 @@ final class MarkdownView: NSView {
     }
 
     private func scroll(toAnchor name: String) {
-        guard !name.isEmpty else { return textView.scroll(toCharacter: 0) }
+        // A heading starts at the left edge, also in a zoomed document.
+        guard !name.isEmpty else { return textView.scroll(toCharacter: 0, side: 0) }
         for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
             setSection(key, open: true)
         }
         guard let index = index(ofAnchor: name) else { return }
-        textView.scroll(toCharacter: index)
+        textView.scroll(toCharacter: index, side: 0)
     }
 
     private func index(ofAnchor name: String) -> Int? {
@@ -975,7 +978,7 @@ final class MarkdownView: NSView {
         let place = textView.firstVisible
         return Visit(
             url: url,
-            position: .character(place.index, offset: place.offset),
+            position: .character(place.index, offset: place.offset, side: scrollView.contentView.bounds.minX),
             openSections: builder?.openSections ?? [:]
         )
     }

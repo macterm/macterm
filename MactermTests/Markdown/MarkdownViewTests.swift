@@ -904,6 +904,32 @@ struct MarkdownViewTests {
         #expect(clip.bounds.minX == side)
     }
 
+    /// A link at a zoom opens the other page at its left edge and its top,
+    /// at the same zoom. Back gives the first page its place and its pan
+    /// again (UI review 1289: a kept pan showed a blank page).
+    @Test
+    func aLinkAtAZoomOpensThePageAtItsLeftEdgeAndBackKeepsThePan() async throws {
+        let other = try write("# Other\n\n" + long, "b.md")
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.pinch(by: 1, at: NSPoint(x: 600, y: 200))
+        scroll(view, to: "Paragraph 200.")
+        let side = clip.bounds.minX
+        #expect(side > 0)
+
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(view.zoom == 2)
+        #expect(clip.bounds.minX == 0)
+        #expect(screenText(view).hasPrefix("Other"))
+
+        view.goBack()
+        await view.waitForLoad()
+        #expect(screenText(view) == "Paragraph 200.\n")
+        #expect(abs(clip.bounds.minX - side) < 1)
+    }
+
     /// The zoom stays from 1x to the largest zoom of a terminal pane, and
     /// Reset Zoom sets it back to 1x.
     @Test
