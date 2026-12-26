@@ -342,7 +342,7 @@ private struct SystemCardNumber: View {
     /// the metrics of the two fonts, so it follows a change of either.
     static var networkTopInset: CGFloat {
         let number = NSFont.systemFont(ofSize: size, weight: .semibold)
-        let rate = NSFont.preferredFont(forTextStyle: .title3)
+        let rate = NSFont.preferredFont(forTextStyle: .headline)
         return max(capTop(of: number) - capTop(of: rate), 0)
     }
 
@@ -688,6 +688,14 @@ struct NetworkCardContent: View {
     static let downColor = Color(nsColor: .systemBlue)
     static let upColor = Color(nsColor: .systemOrange)
 
+    /// The font of both rates (Ethan, UI review 1235: the two lines had
+    /// different sizes and styles). Down and up are equal values, so neither
+    /// is the main number, and only the color of the arrow tells the lines
+    /// apart. It is the largest style in which a long rate ("987.6 MB/s")
+    /// fits the width of a small card: `.title3` is 3 pt too wide
+    /// (`SystemCardsTests`).
+    static let rateFont = Font.headline
+
     let rate: NetworkReader.Rate?
     let points: [SystemChart.Point]
     let layout: SystemCardLayout
@@ -737,16 +745,14 @@ struct NetworkCardContent: View {
                 Image(systemName: "arrow.down")
                     .foregroundStyle(Self.downColor)
             }
-            .font(.title3.weight(.semibold))
             Label {
                 Text(verbatim: rate.map { SystemCardText.rate($0.sent) } ?? SystemCardText.noValue)
             } icon: {
                 Image(systemName: "arrow.up")
                     .foregroundStyle(Self.upColor)
             }
-            .font(.callout)
-            .foregroundStyle(.secondary)
         }
+        .font(Self.rateFont)
         .monospacedDigit()
         .lineLimit(1)
     }

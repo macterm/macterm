@@ -202,6 +202,21 @@ struct SystemCardsTests {
         #expect(needed + Self.room <= card, "Network \(size): \(needed) pt of \(card) pt")
     }
 
+    /// A long rate with its arrow fits the text width of a small card in
+    /// the one font of both rates (UI review 1235).
+    @Test
+    func a_long_rate_fits_a_small_card() {
+        let text = SystemCardText.rate(987_600_000)
+        let label = Label { Text(verbatim: text) } icon: { Image(systemName: "arrow.down") }
+            .font(NetworkCardContent.rateFont)
+            .monospacedDigit()
+            .fixedSize()
+        let width = NSHostingView(rootView: label).fittingSize.width
+        // The card's inset and the 5 pt of the `GroupBox` on each side.
+        let body = ProjectScreenGrid.length(CardSize.small.span.columns) - 2 * (ExtensionCardMetrics.inset + 5)
+        #expect(width <= body, "\(text): \(width) pt of \(body) pt")
+    }
+
     // MARK: - Insets
 
     /// The axis of a large chart has 0, 50 and 100 only, and each label
