@@ -255,9 +255,10 @@ final class PaneSurface: Identifiable {
             }
         }
         view.onSearchSelected = { [weak self] sel in
-            self?.searchState.selected = sel
-            // The end of a search clears the selection too.
-            if sel != nil { self?.scrollView?.refreshSearchTicks() }
+            guard let self else { return }
+            searchState.selected = sel
+            // The end of a search clears the count, and then the selection.
+            if searchState.total != nil { scrollView?.refreshSearchTicks() }
         }
         view.onLinkHover = { [weak self] url in
             self?.hoverURL = url

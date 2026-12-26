@@ -64,6 +64,10 @@ final class SurfaceScrollView: NSScrollView {
     /// The matches or their rows changed after the last read.
     private var searchTicksAreStale = false
     private var searchTickReads: Task<Void, Never>?
+    /// The matches for a scroll bar of so many steps. A test replaces it.
+    lazy var readSearchTicks: (Int) -> SearchTicks? = { [weak surfaceView] steps in
+        surfaceView?.surface.flatMap { SearchTicks.read(from: $0, steps: steps) }
+    }
 
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
 
@@ -298,22 +302,26 @@ final class SurfaceScrollView: NSScrollView {
     /// Read the rows of the matches again. Called on every `SEARCH_TOTAL` and
     /// `SEARCH_SELECTED`. The first read is at once. While updates stream, one
     /// read each `SearchTicks.readInterval` answers all of them.
+    ///
+    /// The last read is one interval after the last update. After a reflow, the
+    /// scroll bar update comes before the search thread finds the matches at
+    /// their new rows. No other update follows if their count stays the same.
     func refreshSearchTicks() {
-        if !showsSearchTicks {
-            showsSearchTicks = true
-            // Once for each search: these read the ghostty config file of the
-            // user.
-            searchTicks.tickColor = MactermTheme.nsSearchTick
-            searchTicks.selectedColor = MactermTheme.nsSearchTickSelected
-        }
+        showsSearchTicks = true
         searchTicksAreStale = true
         guard searchTickReads == nil else { return }
+        // These read the ghostty config file of the user.
+        searchTicks.tickColor = MactermTheme.nsSearchTick
+        searchTicks.selectedColor = MactermTheme.nsSearchTickSelected
         searchTickReads = Task { [weak self] in
-            while !Task.isCancelled, self?.readSearchTicks() == true {
+            while !Task.isCancelled, self?.searchTicksAreStale == true {
+                self?.updateSearchTicks()
                 try? await Task.sleep(for: SearchTicks.readInterval)
             }
             // A cancelled run does not own `searchTickReads` any more.
-            if !Task.isCancelled { self?.searchTickReads = nil }
+            guard !Task.isCancelled else { return }
+            self?.updateSearchTicks()
+            self?.searchTickReads = nil
         }
     }
 
@@ -324,16 +332,10 @@ final class SurfaceScrollView: NSScrollView {
         searchTicks.update(SearchTicks())
     }
 
-    /// False if nothing changed after the last read.
-    private func readSearchTicks() -> Bool {
-        guard searchTicksAreStale else { return false }
+    private func updateSearchTicks() {
         searchTicksAreStale = false
         // One step for each point: a mark is on a whole point.
-        let ticks = surfaceView.surface.flatMap {
-            SearchTicks.read(from: $0, steps: Int(searchTicks.bounds.height))
-        }
-        searchTicks.update(ticks ?? SearchTicks())
-        return true
+        searchTicks.update(readSearchTicks(Int(searchTicks.bounds.height)) ?? SearchTicks())
     }
 
     // MARK: - UI → Core

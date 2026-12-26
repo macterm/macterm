@@ -160,5 +160,87 @@ struct SurfaceScrollViewSearchTests {
         #expect(h.marks.isEmpty)
         #expect(try await h.waitForMarks { $0.count == 2 })
     }
+
+    /// Counts the reads and answers them.
+    @MainActor
+    private final class Reader {
+        var steps: [Int] = []
+        var answer: (Int) -> SearchTicks? = { _ in nil }
+
+        init(_ scrollView: SurfaceScrollView) {
+            scrollView.readSearchTicks = { [weak self] steps in
+                guard let self else { return nil }
+                self.steps.append(steps)
+                return answer(self.steps.count)
+            }
+        }
+    }
+
+    /// Long enough for the last read after an update, on a slow runner too.
+    private static let settle: Duration = .seconds(1)
+
+    @Test
+    func a_stream_of_updates_has_a_limited_number_of_reads() async throws {
+        let h = try Harness(lines: [])
+        defer { h.close() }
+        let reader = Reader(h.scrollView)
+        let start = ContinuousClock.now
+        while ContinuousClock.now - start < SearchTicks.readInterval * 5 {
+            h.scrollView.refreshSearchTicks()
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        let passed = ContinuousClock.now - start
+        #expect(reader.steps.count >= 2)
+        #expect(Double(reader.steps.count) <= passed / SearchTicks.readInterval + 1)
+    }
+
+    /// After a reflow, the first read finds no rows, and no update follows.
+    @Test
+    func one_update_has_a_second_read_later() async throws {
+        let h = try Harness(lines: [])
+        defer { h.close() }
+        let reader = Reader(h.scrollView)
+        reader.answer = { $0 == 1 ? SearchTicks() : SearchTicks(rows: [5], totalRows: 10) }
+        h.scrollView.refreshSearchTicks()
+        try await Task.sleep(for: Self.settle)
+        #expect(h.marks.count == 1)
+        #expect(reader.steps.count == 2)
+    }
+
+    @Test
+    func a_new_height_of_the_scroll_bar_reads_again() async throws {
+        let h = try Harness(lines: [])
+        defer { h.close() }
+        let reader = Reader(h.scrollView)
+        h.scrollView.refreshSearchTicks()
+        try await Task.sleep(for: Self.settle)
+        h.window.setContentSize(NSSize(width: 600, height: 300))
+        h.scrollView.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: Self.settle)
+        #expect(reader.steps.first == 400)
+        #expect(reader.steps.last == 300)
+    }
+
+    /// The core clears the selection of a live search, and at its end first
+    /// the count and then the selection.
+    @Test
+    func a_cleared_selection_reads_again_only_during_a_search() async throws {
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(UUID()))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let view = surface.ensureNSView()
+        view.holdSurfaceCreation()
+        let reader = Reader(surface.ensureScrollView())
+        view.onSearchTotal?(3)
+        try await Task.sleep(for: Self.settle)
+        let reads = reader.steps.count
+        view.onSearchSelected?(nil)
+        try await Task.sleep(for: Self.settle)
+        #expect(reader.steps.count == reads + 2)
+        view.onSearchTotal?(nil)
+        view.onSearchSelected?(nil)
+        try await Task.sleep(for: Self.settle)
+        #expect(reader.steps.count == reads + 2)
+    }
 }
 #endif

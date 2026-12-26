@@ -29,7 +29,7 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 
 - **The cost of an update does not grow with the number of matches** (issue 1185). A read gives at most one row for each point of the scroll bar. `SearchTickOverlay.update` only stores it. The marks are made at the layout, one time for each frame, and the view draws again only when they changed.
 - **A read is on the main thread and waits for the current step of the search thread.** So there is at most one read each `SearchTicks.readInterval`, also while a program writes without a stop.
-- **Read again on each `SEARCH_TOTAL`, `SEARCH_SELECTED` and scroll bar update** (`SurfaceScrollView.refreshSearchTicks`). A full scrollback drops its oldest rows, so the rows move while the count stays the same.
+- **Read again on each `SEARCH_TOTAL`, `SEARCH_SELECTED` and scroll bar update** (`SurfaceScrollView.refreshSearchTicks`). A full scrollback drops its oldest rows, so the rows move while the count stays the same. The last read is one interval after the last update, because a scroll bar update after a reflow comes before the new rows.
 
 ## Copy mode (fork patches 0013 to 0018)
 
