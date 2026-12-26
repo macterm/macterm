@@ -1581,10 +1581,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         onFocus?()
         let pt = mousePoint(from: event)
         // libghostty looks for a link when the pointer changes its cell or
-        // when the pane with the keys gets a modifier key. This pane did not
-        // have the keys, so a Command that went down over it is news, and the
-        // release would open no link. A pointer that leaves and comes back
-        // makes libghostty look again.
+        // when the pane with the keys gets a modifier key. A pane without the
+        // keys learns of Command only here, and the release would open no
+        // link. So on each Command-press the pointer leaves and comes back,
+        // which makes libghostty look again.
         if event.modifierFlags.contains(.command) { ghostty_surface_mouse_pos(surface, -1, -1, mods(event)) }
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
         _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, mods(event))

@@ -30,8 +30,12 @@ struct WindowAppearanceTests {
     func theQuickTerminalPanelHasTheLookOfTheWindows(_ look: WindowTheme.Override) {
         let app = GhosttyApp.shared
         let saved = app.windowThemeOverride
+        let colors = app.resolvedColors
         app.setWindowThemeOverride(look)
-        defer { app.setWindowThemeOverride(saved) }
+        defer {
+            app.setWindowThemeOverride(saved)
+            app.resolvedColors = colors
+        }
         let panel = QuickTerminalPanel(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true

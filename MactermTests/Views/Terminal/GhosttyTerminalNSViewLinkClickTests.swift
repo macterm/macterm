@@ -7,7 +7,7 @@ import Testing
 /// A Command-click on a path in the text of a manual surface (no pty, no
 /// shell), in a window that is never on screen.
 @MainActor
-struct LinkClickTests {
+struct GhosttyTerminalNSViewLinkClickTests {
     /// libghostty looks for a link when the pointer comes to a cell, or when
     /// a modifier key goes to the pane with the keys. A pane without them
     /// gets no modifier key, so it learns of Command at the click (UI review
