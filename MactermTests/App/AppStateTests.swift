@@ -130,7 +130,9 @@ struct AppStateTests {
         }
         #expect(created.env == environment)
         #expect(created.start == .typed("test-command"))
-        #expect(warmed.map(\.id) == (focus ? [] : [created.id]))
+        // Only a new tab with no focus is not shown: a split goes into the
+        // tab that the window shows.
+        #expect(warmed.map(\.id) == (kind == "tab" && !focus ? [created.id] : []))
     }
 
     /// A new pane in a tab that no window shows gets its view off-screen,
