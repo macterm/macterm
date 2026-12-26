@@ -8145,6 +8145,38 @@
         }
       }
     },
+    "Open Markdown Pane…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 페인 열기…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Markdown 窗格…"
+          }
+        }
+      }
+    },
+    "Open Markdown files in a Markdown pane" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 파일을 Markdown 페인에서 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Markdown 窗格中打开 Markdown 文件"
+          }
+        }
+      }
+    },
     "Open System Settings…" : {
       "localizations" : {
         "ko" : {
@@ -8906,38 +8938,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
-          }
-        }
-      }
-    },
-    "Preview Markdown File…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 파일 미리 보기…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown 文件…"
-          }
-        }
-      }
-    },
-    "Preview Markdown files" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 파일 미리 보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown 文件"
           }
         }
       }

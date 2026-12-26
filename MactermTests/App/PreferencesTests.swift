@@ -105,7 +105,7 @@ struct PreferencesTests {
         let prior = Preferences.shared.previewMarkdownFiles
         defer { Preferences.shared.previewMarkdownFiles = prior }
 
-        // Fresh (wiped) test suite → a Markdown file opens in a preview pane.
+        // Fresh (wiped) test suite → a Markdown file opens in a Markdown pane.
         #expect(Preferences.shared.previewMarkdownFiles)
 
         Preferences.shared.previewMarkdownFiles = false

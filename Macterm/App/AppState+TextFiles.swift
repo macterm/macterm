@@ -6,9 +6,9 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 /// Opening a text file in the user's terminal editor (`$VISUAL`, else
 /// `$EDITOR`; Settings → General → Opening Text Files picks a split or a tab) — a
 /// ⌘-click on a path in a pane, or a file opened WITH Macterm from Finder,
-/// the Dock or `open -a` (`FinderServiceProvider`). With Preview Markdown
-/// files on, a Markdown file of either kind, or one picked in Files, shows in
-/// a Markdown pane (`openPreviewedMarkdown`).
+/// the Dock or `open -a` (`FinderServiceProvider`). With
+/// `Preferences.previewMarkdownFiles` on, a Markdown file of either kind, or
+/// one picked in Files, shows in a Markdown pane (`openPreviewedMarkdown`).
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
@@ -22,8 +22,8 @@ extension AppState {
     /// remote pane other than a Markdown file (the file is on the host) —
     /// which the caller hands to the system opener exactly as before.
     ///
-    /// With Preview Markdown files on, a Markdown file shows in a Markdown
-    /// pane beside `pane`, at its top: the pane has no lines, so a line in the
+    /// With `Preferences.previewMarkdownFiles` on, a Markdown file shows in a
+    /// Markdown pane beside `pane`, at its top: the pane has no lines, so a line in the
     /// link is dropped. A desktop widget has no place for a split, so its
     /// click opens the file as any other text file.
     func openClickedLink(_ text: String, in pane: Pane, projects: [Project]) -> Bool {
@@ -149,8 +149,8 @@ extension AppState {
     }
 
     /// A file that Finder, the Dock or `open -a` opens with Macterm, in
-    /// `projectID`: a Markdown pane when Preview Markdown files is on and the
-    /// file is Markdown (`openPreviewedMarkdown`), else the editor
+    /// `projectID`: a Markdown pane when `Preferences.previewMarkdownFiles` is
+    /// on and the file is Markdown (`openPreviewedMarkdown`), else the editor
     /// (`openTextFile`). Returns the new pane.
     @discardableResult
     func openFileOpenedWithMacterm(_ path: String, inProject projectID: UUID, projects: [Project]) -> UUID? {
@@ -158,8 +158,8 @@ extension AppState {
             ?? openTextFile(path, line: nil, inProject: projectID, projects: projects)
     }
 
-    /// The one test of Preview Markdown files, for a file opened with
-    /// Macterm, a Files pick and a ⌘-click (`beside` is the clicked pane):
+    /// The one test of `Preferences.previewMarkdownFiles`, for a file opened
+    /// with Macterm, a Files pick and a ⌘-click (`beside` is the clicked pane):
     /// with the setting on, a Markdown file shows in a Markdown pane of
     /// `projectID` (`openMarkdown`). Returns nil when the setting is off, the
     /// file is not Markdown or the server refused the pane; the caller then

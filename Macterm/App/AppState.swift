@@ -1263,8 +1263,8 @@ final class AppState {
     @ObservationIgnored
     var textFilePlacement: () -> TextFilePlacement = { Preferences.shared.textFilePlacement }
 
-    /// Settings → General → Opening Text Files → Preview Markdown files, read
-    /// when Finder, Files or a ⌘-click opens a file. Injectable for the same reason.
+    /// Settings → General → Opening Text Files → Open Markdown files in a Markdown pane,
+    /// read when Finder, Files or a ⌘-click opens a file. Injectable for the same reason.
     @ObservationIgnored
     var previewsMarkdownFiles: () -> Bool = { Preferences.shared.previewMarkdownFiles }
 

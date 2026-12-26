@@ -1,5 +1,5 @@
 //! `file.read`: a part of a file on the server's machine, for the Markdown
-//! view of a remote project (design/019 §5).
+//! pane of a remote project (design/019 §5).
 
 const std = @import("std");
 const protocol = @import("protocol/protocol.zig");

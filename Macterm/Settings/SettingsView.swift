@@ -787,7 +787,7 @@ private struct GeneralSettings: View {
                     Preferences.shared.textFilePlacement = v
                 }
                 Toggle(isOn: $previewMarkdownFiles) {
-                    Text("Preview Markdown files")
+                    Text("Open Markdown files in a Markdown pane")
                     Text("Applies to a Markdown file that you Command-click, open with Macterm, or select in the Files screen.")
                         .settingsDescription()
                 }

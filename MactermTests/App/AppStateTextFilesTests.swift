@@ -348,7 +348,7 @@ struct AppStateTextFilesTests {
         #expect(projectTabs.activeTab?.focusedPaneID == newID)
     }
 
-    // MARK: - Preview Markdown files (issue 1039)
+    // MARK: - Open Markdown files in a Markdown pane (issue 1039)
 
     @Test
     func a_markdown_file_opened_with_macterm_goes_to_the_editor_with_the_setting_off() throws {
