@@ -12,12 +12,19 @@ import Foundation
 /// 4 GiB, each 13 s at 330 MB/s, and the reader counts through the wrap
 /// (UI review 1281: the line broke into short strokes at high rates).
 ///
-/// A counter that goes down is a wrap when the interface did not change
-/// state between the reads (`Counters.lastChange`) and the step is at most
-/// `wrapWindow`. An interface that went down and came back has a new
-/// `lastChange`: its counters started again, so it is not counted in that
-/// step. A longer step gives no rate, never a guess: a second wrap could
-/// hide in it.
+/// A byte counter that goes up is always a rate. A byte counter that goes
+/// down is one wrap when the packet counters of the interface went up, and
+/// the step is at most `wrapWindow`. When a packet counter went down too,
+/// the interface started again (it went away and came back): it is not
+/// counted in that step. The packet counters are exact and far from 2^32,
+/// so they wrap only after billions of packets.
+///
+/// `ifi_lastchange` is no sign of a restart: under traffic, en0 of a VM and
+/// the bridge of its host get a new value each second (UI review 1284,
+/// where the card showed 0 at every rate).
+///
+/// A longer step gives no rate, never a guess: a second wrap could hide in
+/// it. At a doubt, a missing step is better than a false spike.
 @MainActor
 final class NetworkReader: SystemReader {
     struct Rate: Equatable {
@@ -29,10 +36,10 @@ final class NetworkReader: SystemReader {
     struct Counters: Equatable {
         var received: UInt64
         var sent: UInt64
-        /// The time of the last change of the interface's state
-        /// (`ifi_lastchange`, in microseconds). A new value means that the
-        /// interface went down and came back, and its counters started again.
-        var lastChange: Int64 = 0
+        /// The packets in and out. They go down only when the interface
+        /// started again, so they tell a restart from a wrap of the bytes.
+        var packetsIn: UInt64 = 0
+        var packetsOut: UInt64 = 0
     }
 
     /// The longest step in which a counter can wrap once and not twice:
@@ -65,19 +72,24 @@ final class NetworkReader: SystemReader {
     }
 
     /// The rate between two reads, over the interfaces in both. An
-    /// interface that came, went or started again between the reads is not
-    /// counted in that step. Nil when no time passed, or when the step is
-    /// longer than `wrapWindow` and a 32-bit counter could have wrapped
-    /// twice, or wrapped once and gone past its old value.
+    /// interface that came, went or started again between the reads (a
+    /// packet counter went down) is not counted in that step. Nil when no
+    /// time passed, or when the step is longer than `wrapWindow` and a
+    /// 32-bit counter could have wrapped twice, or wrapped once and gone past
+    /// its old value.
     static func rate(from old: Read, to new: Read, over elapsed: Duration) -> Rate? {
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         guard seconds > 0 else { return nil }
         var received: UInt64 = 0
         var sent: UInt64 = 0
         for (index, after) in new {
-            guard let before = old[index], before.lastChange == after.lastChange else { continue }
-            guard let down = bytes(from: before.received, to: after.received, over: elapsed),
-                  let up = bytes(from: before.sent, to: after.sent, over: elapsed)
+            guard let before = old[index],
+                  after.packetsIn >= before.packetsIn, after.packetsOut >= before.packetsOut
+            else { continue }
+            guard let down = bytes(
+                from: before.received, to: after.received, packetsMoved: after.packetsIn > before.packetsIn, over: elapsed
+            ),
+                let up = bytes(from: before.sent, to: after.sent, packetsMoved: after.packetsOut > before.packetsOut, over: elapsed)
             else { return nil }
             received += down
             sent += up
@@ -85,14 +97,17 @@ final class NetworkReader: SystemReader {
         return Rate(received: Double(received) / seconds, sent: Double(sent) / seconds)
     }
 
-    /// The bytes between two values of one counter. A counter that stays
-    /// under 2^32 can wrap, so it counts only in a step of `wrapWindow` or
-    /// less, and a value that went down is one wrap. A wider counter does not
-    /// wrap.
-    private static func bytes(from before: UInt64, to after: UInt64, over elapsed: Duration) -> UInt64? {
+    /// The bytes between two values of one counter, of an interface that did
+    /// not start again. A counter that stays under 2^32 can wrap, so it
+    /// counts only in a step of `wrapWindow` or less, and a value that went
+    /// down is one wrap when packets of its direction moved. A value that went
+    /// down with no packet is a doubt, and gives no rate: never a false spike.
+    /// A wider counter does not wrap.
+    private static func bytes(from before: UInt64, to after: UInt64, packetsMoved: Bool, over elapsed: Duration) -> UInt64? {
         guard before < wrap, after < wrap else { return after >= before ? after - before : nil }
         guard elapsed <= wrapWindow else { return nil }
-        return after >= before ? after - before : after + wrap - before
+        if after >= before { return after - before }
+        return packetsMoved ? after + wrap - before : nil
     }
 
     /// The 64-bit byte counters of the interfaces that are up and are not
@@ -115,11 +130,11 @@ final class NetworkReader: SystemReader {
                     let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
                     let flags = message.ifm_flags
                     if flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 {
-                        let change = message.ifm_data.ifi_lastchange
                         counters[UInt32(message.ifm_index)] = Counters(
                             received: message.ifm_data.ifi_ibytes,
                             sent: message.ifm_data.ifi_obytes,
-                            lastChange: Int64(change.tv_sec) * 1_000_000 + Int64(change.tv_usec)
+                            packetsIn: message.ifm_data.ifi_ipackets,
+                            packetsOut: message.ifm_data.ifi_opackets
                         )
                     }
                 }
