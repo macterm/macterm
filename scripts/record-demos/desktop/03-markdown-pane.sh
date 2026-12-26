@@ -18,10 +18,10 @@ source "$(dirname "$0")/lib.sh"
 FX=${FX:-420} FY=${FY:-120} FW=${FW:-1280} FH=${FH:-800}
 # The path that `ls` prints, in the shell. In the Markdown pane: the point that
 # scrolls, the lines of the outline, and the name "Harvest" in the open outline.
-PX=${PX:-$((FX + 270))} PY=${PY:-$((FY + 66))}
+PX=${PX:-$((FX + 293))} PY=${PY:-$((FY + 95))}
 SX=${SX:-$((FX + 1010))} SY=${SY:-$((FY + 450))}
-OX=${OX:-$((FX + 757))} OY=${OY:-$((FY + 80))}
-HX=${HX:-$((FX + 820))} HY=${HY:-$((FY + 150))}
+OX=${OX:-$((FX + 764))} OY=${OY:-$((FY + 80))}
+HX=${HX:-$((FX + 812))} HY=${HY:-$((FY + 170))}
 # The two views of the zoom (2x): the path, then the Markdown pane.
 ZW=${ZW:-640} ZH=${ZH:-400}
 

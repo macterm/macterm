@@ -17,7 +17,7 @@ source "$(dirname "$0")/lib.sh"
 FX=${FX:-420} FY=${FY:-120} FW=${FW:-1280} FH=${FH:-800}
 # The sidebar rows of the three tabs that get a preview, and a point in the
 # pane, away from the rows.
-RX=${RX:-$((FX + 100))} RY=${RY:-$((FY + 140))} RH=${RH:-32}
+RX=${RX:-$((FX + 100))} RY=${RY:-$((FY + 236))} RH=${RH:-32}
 AX=${AX:-$((FX + 900))} AY=${AY:-$((FY + 600))}
 # The view of the zoom: the rows and the preview beside them.
 ZW=${ZW:-800} ZH=${ZH:-500}
@@ -26,6 +26,8 @@ now_s() { perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_
 shot() { [ -z "${TAKE_SHOTS:-}" ] || screencapture -x "$DESK_OUT/$1.png"; }
 
 desk_begin 06-tab-previews
+# Full opacity, so that the preview card matches the window (issue 1136).
+desk_pref macterm.window.opacity -float 1
 desk_app "$APP"
 take_log "server: $(desk_cli status | tr '\n' ' ')"
 
@@ -51,6 +53,13 @@ desk_cli tab rename 3 files --project garden >/dev/null
 desk_cli tab rename 4 guide --project garden >/dev/null
 desk_window "$FX" "$FY" "$FW" "$FH"
 desk_activate
+# Off camera: show the Markdown tab one time, because a Markdown pane that was
+# never shown has no picture for its preview. Then clear the shell.
+desk_cli tab select 4 --project garden >/dev/null
+sleep 2
+desk_cli tab select 1 --project garden >/dev/null
+sleep 1
+desk_cli pane run --project garden clear >/dev/null
 desk_mouse move "$AX" "$AY" 0.3
 sleep 3 # the background tabs take the size of the pane area
 if [ -n "${TRIAL:-}" ]; then

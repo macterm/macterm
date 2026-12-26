@@ -43,6 +43,7 @@ desk_cli project select acme >/dev/null
 desk_cli tab select 1 --project acme >/dev/null # the shell, not the project screen
 desk_wait_prompt
 desk_window "$FX" "$FY" "$FW" "$FH"
+desk_cli pane run --project acme clear >/dev/null # no welcome text of the shell
 sleep 2 # the window settles
 if [ -n "${TRIAL:-}" ]; then
   screencapture -x "$DESK_OUT/trial.png"
