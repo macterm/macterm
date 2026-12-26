@@ -87,7 +87,8 @@ struct MarkdownViewTests {
         defer { close() }
         showOffScreen()
         let text = view.textView
-        #expect(text.frame.width == width)
+        // Over this limit, NSTextView gives the gestures a wrong column.
+        #expect(try (text.textContainerInset.width > #require(text.textContainer).size.width / 2) == (width >= 1500))
         for word in ["Programs", "run", "panes", "update"] {
             let rect = try rect(of: word, in: text)
             text.setSelectedRange(NSRange(location: 0, length: 0))
