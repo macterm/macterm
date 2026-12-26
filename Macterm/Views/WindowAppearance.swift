@@ -925,6 +925,9 @@ enum WindowAppearance {
     /// double-paint problem `macterm-overrides.conf` sets
     /// `background-default-transparent` to avoid.
     static func syncPanel(_ panel: NSPanel) {
+        // SwiftUI gives the main windows their look (`preferredColorScheme`).
+        // The panel is ours, and with none it takes the look of macOS.
+        panel.appearance = NSAppearance(named: GhosttyApp.shared.windowScheme == .dark ? .darkAqua : .aqua)
         let opacity = Preferences.shared.windowOpacity
         // Deliberately the configured background, not `nsBg`: the adaptive
         // tint is sampled from the main window's terminal, and the panel is a

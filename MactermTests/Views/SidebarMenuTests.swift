@@ -2,10 +2,10 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The rows of the sidebar's context menus (design 013 §2.2, §2.6): the
-/// menu of a tab and of a project have one shape, each with the rows of
-/// its own kind only (ui-review 0697), and a set has only the move to a
-/// project and Remove. `SidebarMenu.rows(for:appState:store:)`.
+/// The rows of the sidebar's context menus (design 013 §2.6): the menu of a
+/// tab and of a project have groups with dividers (issue 1253), each with
+/// the rows of its own kind only (ui-review 0697), and a set has only the
+/// move to a project and Remove. `SidebarMenu.rows(for:appState:store:)`.
 @MainActor
 struct SidebarMenuTests {
     /// Two top-level projects, `a` and `b`, each with its first tab, and a
@@ -122,11 +122,12 @@ struct SidebarMenuTests {
         let tab = try f.tab(of: f.a.id)
         #expect(f.labels([tab]) == [
             "Rename Tab",
+            "Pin Tab",
+            "-",
             "Move Tab Up (off)",
             "Move Tab Down (off)",
             "Move Tab to Project",
             "Move to Scratch Tabs",
-            "Pin Tab",
             "-",
             "Close Tab",
         ])
@@ -141,34 +142,51 @@ struct SidebarMenuTests {
         let tabs = f.state.model.tabs(of: f.a.id)
         let pane = try #require(tabs[0].splitRoot.allPanes().first)
         _ = try #require(f.state.splitPane(pane.id, direction: .horizontal, projectID: f.a.id, projectDirectory: "/tmp"))
-        let labels = f.labels([first])
-        #expect(labels.contains("Move Tab Down"))
-        #expect(labels.contains("Move Tab Up (off)"))
-        #expect(labels.contains("Separate All Panes"))
+        #expect(f.labels([first]) == [
+            "Rename Tab",
+            "Pin Tab",
+            "-",
+            "Move Tab Up (off)",
+            "Move Tab Down",
+            "Move Tab to Project",
+            "Move to Scratch Tabs",
+            "-",
+            "Separate All Panes",
+            "-",
+            "Close Tab",
+        ])
     }
 
     @Test
-    func a_project_has_only_project_rows_in_the_same_order() throws {
+    func a_project_has_only_project_rows_in_groups() throws {
         let f = try Fixture()
         let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
         #expect(f.labels([.project(f.b.id)]) == [
+            "New Tab",
+            "New Project Inside",
+            "-",
             "Rename Project",
+            "<color>",
+            "-",
             "Move Project Up",
             "Move Project Down (off)",
             "Move into Project",
-            "New Tab",
-            "New Project Inside",
-            "<color>",
             "-",
             "Remove Project",
         ])
-        let childLabels = f.labels([.project(child.id)])
-        #expect(childLabels.prefix(5) == [
+        #expect(f.labels([.project(child.id)]) == [
+            "New Tab",
+            "New Project Inside",
+            "-",
             "Rename Project",
+            "<color>",
+            "-",
             "Move Project Up (off)",
             "Move Project Down (off)",
             "Move into Project",
             "Move Out of Project",
+            "-",
+            "Remove Project",
         ])
     }
 
@@ -218,10 +236,11 @@ struct SidebarMenuTests {
         let pinned = try #require(f.state.pinnedProjectID)
         #expect(f.labels([.tab(projectID: pinned, tabID: tabID)]) == [
             "Rename Tab",
+            "Unpin Tab",
+            "-",
             "Move Tab Up (off)",
             "Move Tab Down (off)",
             "Move Tab to Project",
-            "Unpin Tab",
             "-",
             "Close Tab",
         ])
@@ -235,10 +254,11 @@ struct SidebarMenuTests {
         let scratch = try #require(f.state.scratchProjectID)
         #expect(f.labels([.tab(projectID: scratch, tabID: tabID)]) == [
             "Rename Tab",
+            "Pin Tab",
+            "-",
             "Move Tab Up (off)",
             "Move Tab Down (off)",
             "Move Tab to Project",
-            "Pin Tab",
             "-",
             "Close Tab",
         ])
@@ -251,11 +271,12 @@ struct SidebarMenuTests {
         let tab = try f.newTab(in: child)
         #expect(f.labels([.tab(projectID: child.id, tabID: tab)]) == [
             "Rename Tab",
+            "Pin Tab",
+            "-",
             "Move Tab Up",
             "Move Tab Down (off)",
             "Move Tab to Project",
             "Move to Scratch Tabs",
-            "Pin Tab",
             "-",
             "Close Tab",
         ])
@@ -281,7 +302,7 @@ struct SidebarMenuTests {
         let row = SidebarItem.tab(projectID: pinned, tabID: tabID)
         f.state.requestRemove([row], store: f.store)
         try #require(!f.state.isPinnedTabLoaded(tabID))
-        #expect(f.labels([row]) == ["Move Tab Up (off)", "Move Tab Down (off)", "Unpin Tab"])
+        #expect(f.labels([row]) == ["Unpin Tab", "-", "Move Tab Up (off)", "Move Tab Down (off)"])
         let aTab = try f.tab(of: f.a.id)
         #expect(f.labels([row, aTab]) == ["Close 2 Tabs"], "a set with a dead row has no move")
     }

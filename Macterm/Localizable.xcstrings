@@ -1602,6 +1602,22 @@
         }
       }
     },
+    "Applies to a Markdown file that you Command-click, open with Macterm, or select in the Files screen." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Command-클릭하거나 Macterm으로 열거나 파일 화면에서 선택한 Markdown 파일에 적용됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适用于按住 Command 键点按、用 Macterm 打开或在“文件”屏幕中选择的 Markdown 文件。"
+          }
+        }
+      }
+    },
     "Apply" : {
       "localizations" : {
         "ko" : {
@@ -11428,22 +11444,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在另一个窗口中显示"
-          }
-        }
-      }
-    },
-    "Shows a Markdown file that you open with Macterm or from the Files screen in a Markdown pane, not in the editor." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm으로 열거나 파일 화면에서 연 Markdown 파일을 편집기 대신 Markdown 페인에 표시합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 Markdown 窗格（而不是编辑器）中显示用 Macterm 或从“文件”屏幕打开的 Markdown 文件。"
           }
         }
       }
