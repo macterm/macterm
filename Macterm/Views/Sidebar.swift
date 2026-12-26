@@ -436,7 +436,7 @@ struct SidebarContent: View {
                         Image(systemName: PinnedTabs.iconSymbol)
                             .foregroundStyle(.tertiary)
                     }
-                    .help("Not running. Select it to restore it from its saved layout.")
+                    .appKitHelp("Not running. Select it to restore it from its saved layout.")
                 }
             }
         }
@@ -903,7 +903,7 @@ private struct SidebarProjectHeader: View {
         // nobody can see.
         .allowsHitTesting(isRevealed)
         .padding(.trailing, projectActionTrailingInset)
-        .help("New Tab")
+        .appKitHelp("New Tab")
         // Left reachable by VoiceOver at all times: a pointer-only
         // affordance is no affordance for a keyboard or VoiceOver user, and
         // hit testing and accessibility are separate gates.
@@ -987,7 +987,7 @@ private struct SidebarProjectRow: View {
         }
         .font(.caption2)
         .fontWeight(onProminentSelection ? .bold : nil)
-        .help(help)
+        .appKitHelp(verbatim: help)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(help)
     }
@@ -1011,7 +1011,7 @@ private struct SidebarProjectRow: View {
                     Image(systemName: "exclamationmark.circle")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .help(String(
+                        .appKitHelp(verbatim: String(
                             localized: "Macterm has no server on \(host). Shells of this project stop when the connection stops.",
                             comment: "Help of the sidebar mark on a remote project whose host has no Macterm server."
                         ))
@@ -1164,7 +1164,7 @@ private struct SidebarTabRow: View {
         }
         // The title is only the name of the file, so a file on a host says
         // where it is.
-        .help(tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
+        .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
         .onChange(of: appState.renamingTabID) { _, id in
             if id == tab.id { beginRename() }
         }

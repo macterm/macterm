@@ -86,7 +86,7 @@ struct ProjectsSettings: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Add a project")
+                    .appKitHelp("Add a project")
                 }
             }
 

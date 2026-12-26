@@ -58,7 +58,7 @@ struct WidgetsSettings: View {
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
-                    .help("Add a widget at the center of the desktop")
+                    .appKitHelp("Add a widget at the center of the desktop")
                 }
             }
         }
