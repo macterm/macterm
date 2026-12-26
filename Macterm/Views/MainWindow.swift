@@ -178,8 +178,8 @@ struct MainWindow: View {
             // Project memory: a floating glass panel over the terminal, on
             // the trailing side. It covers the panes; it never resizes them.
             .overlay(alignment: .trailing) {
-                if #available(macOS 26.0, *), ProjectMemory.showsPanel(in: windowState),
-                   let project = activeProject, ProjectMemory.covers(project)
+                if #available(macOS 26.0, *), windowState.projectMemoryPanelVisible,
+                   let project = activeProject, ProjectMemory.offersToggle(for: project)
                 {
                     ProjectMemoryPanel(project: project)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -894,10 +894,10 @@ struct MainWindow: View {
         appState.selectedTab(for: project.id, in: windowState) != nil
     }
 
-    /// Project Insights is on (Settings → Intelligence) and its button is not
-    /// hidden (Settings → Appearance → Toolbar).
+    /// The window's project offers the toggle (`ProjectMemory.offersToggle`)
+    /// and its button is not hidden (Settings → Appearance → Toolbar).
     private var showsProjectInsightsButton: Bool {
-        ProjectMemory.isEnabled && preferences.showProjectInsightsButton
+        ProjectMemory.offersToggle(for: activeProject) && preferences.showProjectInsightsButton
     }
 
     private var activeTabTitle: String {
