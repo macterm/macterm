@@ -1167,6 +1167,7 @@ struct MarkdownViewTests {
         for x in [5, text.bounds.maxX - 20] {
             text.setSelectedRange(NSRange(location: 0, length: 5))
             try drag(text, from: NSPoint(x: x, y: last.midY))
+            await wait { text.selectedRange().length == 0 }
             #expect(text.selectedRange().length == 0, "a click at \(x)")
         }
         try drag(text, from: NSPoint(x: text.bounds.maxX - 20, y: last.midY), to: NSPoint(x: first.minX + 1, y: first.midY))
@@ -1176,7 +1177,7 @@ struct MarkdownViewTests {
         #expect(selected(text) == "First line.\nMiddle line.\nLast line.")
     }
 
-    /// The controls of a video take the press (issue 1288).
+    /// The player keeps a press on its picture (issue 1288).
     @Test
     func aDragFromAVideoWithControlsSelectsNothing() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
