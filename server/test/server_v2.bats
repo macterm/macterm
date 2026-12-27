@@ -595,6 +595,57 @@ n.call("session.kill", id="att")
 PY
 }
 
+@test "server: a list and an info wait for all that a session says when the server connects" {
+  # A session says hello, its state, its flags and its exit status, in this
+  # order. This one waits before the flags, as a slow session does.
+  python3 - "$RT" <<'PY' &
+import os, socket, sys, threading, time
+sys.path.insert(0, os.environ["PYTHONPATH"])
+from v2client import pack, frame, unpack, MSG, CONTROL, PANE
+rt = sys.argv[1]
+open(os.path.join(rt, "fake.pid"), "w").write(str(os.getpid()))
+os.makedirs(os.environ["MACTERM_RUNTIME_DIR"], mode=0o700, exist_ok=True)
+l = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+l.bind(os.path.join(os.environ["MACTERM_RUNTIME_DIR"], "slow"))
+l.listen(4)
+open(os.path.join(rt, "fake.ready"), "w").close()
+def serve(conn):
+    try:
+        conn.sendall(frame(CONTROL, MSG, pack({"level": 1, "min_level": 1, "build": "slow", "role": "session",
+                                                "epoch": 9, "caps": []})))
+        conn.sendall(frame(PANE, MSG, pack({"t": "state", "a": {"pid": os.getpid(), "shell_pid": os.getpid(),
+                                             "pty": b"/dev/ttys999", "cols": 80, "rows": 24}})))
+        time.sleep(0.7)
+        conn.sendall(frame(PANE, MSG, pack({"t": "attention", "a": {"unseen": True, "failed": False, "bell": True, "output": False}})))
+        conn.sendall(frame(PANE, MSG, pack({"t": "exit", "a": {"code": 7}})))
+        data = b""
+        while chunk := conn.recv(4096):
+            data += chunk
+            while len(data) >= 9 and len(data) >= 9 + int.from_bytes(data[:4], "little"):
+                msg, end = unpack(data, 9)
+                data = data[end:]
+                if "m" in msg:
+                    conn.sendall(frame(CONTROL, MSG, pack({"re": msg["id"], "err": {"code": "unknown_method", "message": "no"}})))
+    except OSError:
+        pass  # The server's check connects and closes at once.
+    conn.close()
+while True:
+    threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()
+PY
+  for _ in $(seq 50); do [[ -f "$RT/fake.ready" ]] && break; sleep 0.1; done
+  "$ZMX" _internal server
+  python3 - <<'PY'
+from v2client import CONTROL, ServerClient
+c = ServerClient()
+c.send_msg(CONTROL, {"id": 900, "m": "session.info", "a": {"id": "slow"}})
+listed = c.sessions()["slow"]
+info = [v for v in c.control() if isinstance(v, dict) and v.get("re") == 900][0]["ok"]["session"]
+for s in (listed, info):
+    assert s["unseen"] is True and s["bell"] is True, s
+    assert s["state"] == "exited" and s["code"] == 7, s
+PY
+}
+
 @test "server: link.open opens a UDP port for the link, link.close frees it" {
   MACTERM_LINK_PORTS=62501-62599 "$ZMX" _internal server
   python3 - <<'PY'

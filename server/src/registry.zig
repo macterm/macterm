@@ -84,6 +84,11 @@ pub const Input = union(enum) {
 /// an error when this time ends.
 pub const wait_grace_ms = 2000;
 
+/// The request that marks the end of a session's greeting. A session sends
+/// its hello, its state, its flags and its exit status, and then answers this
+/// one: it has no methods, so the answer is an error, in every build.
+const greeting_end: m.Request = .{ .id = 1, .m = "greeting.end" };
+
 /// The server's connection to one session process.
 pub const Entry = struct {
     id: []u8,
@@ -105,6 +110,10 @@ pub const Entry = struct {
     tty_read: bool = false,
     refused: bool = false,
     state: ?State = null,
+    /// The session answered `greeting_end`, or did not in `settle_ms`: its
+    /// flags and its exit status are in. A list that read them before would
+    /// show an exited session as running.
+    complete: bool = false,
     /// The session's attention flags, from its last `attention` message.
     attention: m.Attention = .{},
     exit: ?session.ExitStatus = null,
@@ -135,9 +144,9 @@ pub const Entry = struct {
         clients: ?u16 = null,
     };
 
-    /// Its state or its refusal is in, or it was silent too long.
+    /// Its greeting or its refusal is in, or it was silent too long.
     pub fn settled(e: *const Entry, now: i64) bool {
-        return e.state != null or e.refused or now - e.connected_at >= settle_ms;
+        return e.complete or e.refused or now - e.connected_at >= settle_ms;
     }
 
     /// The server can say something true about it.
@@ -222,6 +231,7 @@ pub fn connectEntry(s: *Server, id: []const u8) !void {
     errdefer s.gpa.free(e.id);
     try s.entries.append(s.gpa, e);
     sendEntryControl(s, e, s.hello());
+    sendEntryControl(s, e, greeting_end);
 }
 
 pub fn findEntry(s: *Server, id: []const u8) ?*Entry {
@@ -266,6 +276,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
                 std.log.info("server: session {s} refused the server: {s}", .{ e.id, r.reason });
                 refuseEntry(s, e);
             },
+            .response => |r| if (r.re == greeting_end.id) completeEntry(s, e),
             else => {},
         }
         return;
@@ -286,7 +297,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
         state.pty_len = @min(st.pty.bytes.len, state.pty_buf.len);
         @memcpy(state.pty_buf[0..state.pty_len], st.pty.bytes[0..state.pty_len]);
         e.state = state;
-        if (first) settle(s, e);
+        if (first) answerCreates(s, e);
     } else if (std.mem.eql(u8, msg.t, m.Attention.name)) {
         const a = m.decodePane(m.Attention, arena, msg) catch return brokenEntry(s, e, "a bad attention");
         const changed = !std.meta.eql(e.attention, a);
@@ -357,7 +368,27 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
     // `lead` and later messages: not the server's.
 }
 
-/// The session's state is in: the requests that wait for it get it.
+/// The session's state is in: a create needs no more.
+fn answerCreates(s: *Server, e: *Entry) void {
+    var i: usize = 0;
+    while (i < e.waiters.items.len) {
+        if (e.waiters.items[i].kind != .create) {
+            i += 1;
+            continue;
+        }
+        const w = e.waiters.orderedRemove(i);
+        peers.reply(s, w.peer, w.re, m.SessionCreate, .{ .session = e.info() });
+    }
+}
+
+/// The session's greeting is in, or its time ended (`Server.timers`).
+pub fn completeEntry(s: *Server, e: *Entry) void {
+    if (e.complete or e.state == null) return;
+    e.complete = true;
+    settle(s, e);
+}
+
+/// The session is known, or refused: the requests that wait for it get it.
 pub fn settle(s: *Server, e: *Entry) void {
     const waiters = e.waiters.toOwnedSlice(s.gpa) catch return;
     defer s.gpa.free(waiters);
@@ -1021,13 +1052,13 @@ pub fn listRead(s: *Server) void {
     for (s.entries.items) |e| if (e.listed() and e.exit != null) statusRead(s, e);
 }
 
-/// `session.info`: the reply goes when the session is listed. A session on
+/// `session.info`: the reply goes when the session's greeting is in. A session on
 /// a host is read through the host's server (`forward.zig`).
 pub fn readInfo(s: *Server, p: *Peer, re: u64, id: []const u8) void {
     if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .info);
     const e = findEntry(s, id) orelse
         return peers.replyError(s, p.id, re, .not_found, "No session has this id.");
-    if (e.listed()) return replyInfo(s, p.id, re, e);
+    if (e.refused or e.complete) return replyInfo(s, p.id, re, e);
     wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .info });
 }
 
