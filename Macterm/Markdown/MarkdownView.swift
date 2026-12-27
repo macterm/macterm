@@ -703,6 +703,8 @@ final class MarkdownView: NSView {
     @objc
     private func textScrolled() {
         pictureChanged()
+        // A zoom changes the bounds of the clip view, with no tile.
+        placeOutline()
         textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
@@ -723,10 +725,14 @@ final class MarkdownView: NSView {
 
     /// The outline is at the top left of the text, under the find bar. The
     /// find bar is a top inset of the clip view, which the scroll view sets
-    /// when it tiles, with no notification.
+    /// when it tiles, with no notification. A zoomed document has no outline
+    /// (Ethan, UI review of PR 1287): the zoomed words go under the lines. A
+    /// hidden outline takes no pointer and is not in the picture.
     private func placeOutline() {
         let clip = scrollView.contentView
-        guard shownView === scrollView, clip.frame.width >= outlineMinimumWidth else { return outlineView.area = .zero }
+        guard shownView === scrollView, !isZoomed, clip.frame.width >= outlineMinimumWidth else {
+            return outlineView.area = .zero
+        }
         var area = convert(clip.frame, from: scrollView)
         area.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
         if !isFlipped { area.origin.y += clip.contentInsets.bottom }

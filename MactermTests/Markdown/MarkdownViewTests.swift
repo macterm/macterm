@@ -930,6 +930,30 @@ struct MarkdownViewTests {
         #expect(abs(clip.bounds.minX - side) < 1)
     }
 
+    /// A zoomed document has no outline, because the zoomed words go under
+    /// its lines (UI review of PR 1287). The hidden lines take no pointer
+    /// and are not in the picture. At 1x they come back.
+    @Test
+    func aZoomedDocumentHidesTheOutlineUntilItIsBackAt1x() async throws {
+        let text = (0 ..< 20).map { "# Heading \($0)\n\nParagraph \($0)." }.joined(separator: "\n\n")
+        let view = try await view(text)
+        defer { close() }
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.outlineView.isHidden)
+        let lines = view.convert(view.outlineView.linesView.bounds, from: view.outlineView.linesView)
+        let onLines = NSPoint(x: lines.midX, y: lines.midY)
+        #expect(view.hitTest(view.convert(onLines, to: view.superview)).map { $0.isDescendant(of: view.outlineView) } == true)
+
+        view.pinch(by: 0.5, at: NSPoint(x: 400, y: 200))
+        #expect(view.isZoomed)
+        #expect(view.outlineView.isHidden)
+        let hit = view.hitTest(view.convert(onLines, to: view.superview))
+        #expect(hit.map { !$0.isDescendant(of: view.outlineView) } ?? true, "the hidden lines take no pointer")
+
+        view.resetZoom()
+        #expect(!view.outlineView.isHidden)
+    }
+
     /// The zoom stays from 1x to the largest zoom of a terminal pane, and
     /// Reset Zoom sets it back to 1x.
     @Test
