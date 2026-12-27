@@ -57,14 +57,13 @@ PY
 # child. fish and nushell keep a group of their own. This is the line that
 # Macterm types to open an editor (`TextFileEditor.typedCommand`).
 check_exec() {
-  local shell=$1
-  [[ -x "$shell" ]] || skip "$shell is not installed"
-  "$ZMX" _internal create-session s1 -- /usr/bin/login -flpq "$(id -un)" "$shell"
-  python3 - "$shell" <<'PY'
+  local shell=$1 name="s-${1##*/}"
+  "$ZMX" _internal create-session "$name" -- /usr/bin/login -flpq "$(id -un)" "$shell"
+  python3 - "$shell" "$name" <<'PY'
 import os, sys
 from v2client import Client
 shell = os.path.basename(sys.argv[1]).encode()
-c = Client("s1")
+c = Client(sys.argv[2])
 c.attach(foreground=True)
 def last():
     return c.messages("foreground")[-1]["a"]
@@ -83,10 +82,12 @@ PY
   check_exec /bin/bash
 }
 
-@test "events: fish under login(1) gives the foreground to the program that it starts with exec" {
-  check_exec "$(command -v fish || echo /nonexistent/fish)"
-}
-
-@test "events: nushell under login(1) gives the foreground to the program that it starts with exec" {
-  check_exec "$(command -v nu || echo /nonexistent/nu)"
+# CI installs fish and nushell on macOS (`server.yml`). Elsewhere this test
+# runs the ones that are installed, and skips none.
+@test "events: fish and nushell under login(1) give the foreground to the program that they start with exec" {
+  local shell
+  for shell in fish nu; do
+    command -v "$shell" >/dev/null || continue
+    check_exec "$(command -v "$shell")"
+  done
 }
