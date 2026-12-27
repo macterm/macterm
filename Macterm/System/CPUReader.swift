@@ -11,6 +11,9 @@ final class CPUReader: SystemReader {
         /// The busy part of all cores, 0 to 1.
         let usage: Double
         let cores: Int
+        /// The load average of the last 1, 5 and 15 minutes (`getloadavg`).
+        /// Empty when the call fails.
+        var loadAverage: [Double] = []
     }
 
     /// The ticks of one core since the boot.
@@ -25,10 +28,15 @@ final class CPUReader: SystemReader {
     }
 
     private let source: () -> [Ticks]?
+    private let loadAverage: () -> [Double]
     private var last: [Ticks]?
 
-    init(source: @escaping () -> [Ticks]? = CPUReader.processorTicks) {
+    init(
+        source: @escaping () -> [Ticks]? = CPUReader.processorTicks,
+        loadAverage: @escaping () -> [Double] = CPUReader.systemLoadAverage
+    ) {
         self.source = source
+        self.loadAverage = loadAverage
     }
 
     func reset() {
@@ -38,8 +46,14 @@ final class CPUReader: SystemReader {
     func read(at _: ContinuousClock.Instant) async -> Load? {
         let ticks = source()
         defer { last = ticks }
-        guard let ticks, let last else { return nil }
-        return Self.load(from: last, to: ticks)
+        guard let ticks, let last, var load = Self.load(from: last, to: ticks) else { return nil }
+        load.loadAverage = loadAverage()
+        return load
+    }
+
+    nonisolated static func systemLoadAverage() -> [Double] {
+        var values = [Double](repeating: 0, count: 3)
+        return getloadavg(&values, 3) == 3 ? values : []
     }
 
     /// The load between two reads, or nil when the cores changed, a counter

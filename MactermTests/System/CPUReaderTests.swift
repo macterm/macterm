@@ -11,14 +11,14 @@ struct CPUReaderTests {
             [Ticks(user: 10, system: 10, idle: 80, nice: 0)],
             [Ticks(user: 40, system: 20, idle: 140, nice: 0)],
         ]
-        let reader = CPUReader { reads.removeFirst() }
+        let reader = CPUReader(source: { reads.removeFirst() }, loadAverage: { [1, 2, 3] })
         #expect(await reader.read(at: .now) == nil)
-        #expect(await reader.read(at: .now) == CPUReader.Load(usage: 0.4, cores: 1))
+        #expect(await reader.read(at: .now) == CPUReader.Load(usage: 0.4, cores: 1, loadAverage: [1, 2, 3]))
     }
 
     @Test
     func a_reset_starts_a_new_difference() async {
-        let reader = CPUReader { [Ticks(user: 1, system: 1, idle: 1, nice: 0)] }
+        let reader = CPUReader(source: { [Ticks(user: 1, system: 1, idle: 1, nice: 0)] }, loadAverage: { [] })
         _ = await reader.read(at: .now)
         reader.reset()
         #expect(await reader.read(at: .now) == nil)
