@@ -317,20 +317,15 @@ struct PaneAreasTests {
 
     // MARK: - The window's content area (UI review 1304)
 
-    /// A window that shows `content` beside the reporter, as the detail of
-    /// `MainWindow` does. The window is not on screen.
-    private func hosted(
-        _ state: AppState, _ windowState: WindowState, in window: NSWindow, @ViewBuilder content: () -> some View
-    ) {
+    /// Show the content of a window (`WindowContentView`) in `window`, which
+    /// is not on screen.
+    private func host(_ state: AppState, _ windowState: WindowState, in window: NSWindow) {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
-            rootView: ZStack {
-                PaneAreaReporter()
-                content()
-            }
-            .environment(state)
-            .environment(windowState)
-            .environment(TestModel.projectStore(state))
+            rootView: WindowContentView()
+                .environment(state)
+                .environment(windowState)
+                .environment(TestModel.projectStore(state))
         )
         window.alphaValue = 0
         window.orderFrontRegardless()
@@ -372,7 +367,7 @@ struct PaneAreasTests {
         }
         #expect(state.paneAreaAspect(in: windowState) == nil)
 
-        hosted(state, windowState, in: window) { EmptyProjectView(project: project) }
+        host(state, windowState, in: window)
         try await waitUntil { laidOut.count == 2 }
 
         #expect(laidOut == [active.id: area, grid.id: area])
@@ -395,7 +390,7 @@ struct PaneAreasTests {
         windowState.activeProjectID = nil
         let pane = try #require(state.model.tabs(of: project.id).first?.splitRoot.allPanes().first)
         state.layOutBackgroundTab = { _, _ in [] }
-        hosted(state, windowState, in: window) { WelcomeView() }
+        host(state, windowState, in: window)
         try await waitUntil { state.backgroundPaneSize(of: pane) != nil }
         #expect(state.backgroundPaneSize(of: pane) == area)
     }
@@ -404,13 +399,28 @@ struct PaneAreasTests {
     @Test
     func a_view_of_an_unregistered_window_reports_nothing() async throws {
         let state = TestModel.appState()
-        let project = TestModel.project(state)
         let window = offScreenWindow(CGSize(width: 820, height: 510))
         defer { window.close() }
-        let stray = WindowState(activeProjectID: project.id)
-        hosted(state, stray, in: window) { WelcomeView() }
+        let stray = WindowState(activeProjectID: nil)
+        host(state, stray, in: window)
         try await Task.sleep(for: .milliseconds(200))
         #expect(state.paneAreaAspect(in: stray) == nil)
+    }
+
+    /// The switcher's cards take the shape of the key window's area.
+    @Test
+    func the_switcher_takes_the_shape_of_the_window_area() throws {
+        let (state, project, window, _) = try twoTabs()
+        let shows = Preferences.shared.showTabSwitcherOverlay
+        Preferences.shared.showTabSwitcherOverlay = true
+        defer { Preferences.shared.showTabSwitcherOverlay = shows }
+        state.layOutBackgroundTab = { _, _ in [] }
+        state.tabCycler.setRendersForPreview = { _, _ in }
+        state.noteKeyWindow(window)
+        state.paneAreaChanged(CGSize(width: 900, height: 300), project: project.id, in: window)
+        state.cycleRecentTab(projectID: project.id)
+        defer { _ = state.tabCycler.finish() }
+        #expect(state.paneContainerAspect == 3)
     }
 
     /// The cards follow a resize at once, before the size settles, and a

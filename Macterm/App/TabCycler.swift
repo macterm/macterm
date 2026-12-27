@@ -133,8 +133,9 @@ final class TabCycler {
     }
 
     /// Ready the cards for the tabs a cycle is about to walk: shape them
-    /// from `aspect`, the aspect of the window's pane area, forget panes that have closed, and start sampling. Skipped entirely
-    /// when the overlay is off, so the default cycling path costs nothing.
+    /// from `aspect`, the aspect of the window's pane area, forget panes that
+    /// have closed, and start sampling. Skipped entirely when the overlay is
+    /// off, so the default cycling path costs nothing.
     private func preparePreviews(tabs: [TerminalTab], aspect: CGFloat?, livePaneIDs: () -> Set<UUID>) {
         guard Preferences.shared.showTabSwitcherOverlay else { return }
         notePaneContainerAspect(aspect)
