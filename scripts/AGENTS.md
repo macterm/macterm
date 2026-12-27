@@ -4,7 +4,7 @@ This file loads when you work in `scripts/`. The root `AGENTS.md` has the build,
 
 ## Unit tests (`scripts/test.sh`)
 
-`xcbeautify --quiet` prints only the names of the failed tests. When a run fails, `scripts/test.sh` prints the text of each failure from the newest result bundle (`scripts/test-failures.py`), so a CI log shows why a test failed.
+`xcbeautify --quiet` prints only the names of the failed tests. When a run fails, `scripts/test.sh` prints the text of each failure from the newest result bundle (`scripts/test-failures.py`), so a CI log shows why a test failed. For a crash of the test host, it also prints the crash report that the bundle keeps: the exception and the frames of the thread that crashed and of the main thread.
 
 ## End-to-end (`scripts/e2e/`)
 
