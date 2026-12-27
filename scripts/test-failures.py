@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 
-# The frames of each thread that a crash prints.
+# The most frames to print for each thread.
 CRASH_FRAMES = 40
 
 
@@ -36,7 +36,8 @@ def walk(node, path, out):
 
 
 def frame_line(frame, images):
-    image = images[frame.get("imageIndex", -1)] if frame.get("imageIndex", -1) < len(images) else {}
+    index = frame.get("imageIndex", -1)
+    image = images[index] if isinstance(index, int) and 0 <= index < len(images) else {}
     name = image.get("name") or os.path.basename(image.get("path", "")) or "?"
     symbol = frame.get("symbol")
     where = f"{symbol} + {frame.get('symbolLocation', 0)}" if symbol else f"+{frame.get('imageOffset', 0):#x}"
@@ -57,17 +58,28 @@ def crash_lines(text):
     reason = report.get("termination", {}).get("indicator")
     if reason:
         lines.append(f"termination: {reason}")
+    # An uncaught Objective-C exception: its reason, and the frames where
+    # it was raised (the crashed thread shows only the abort).
+    objc = report.get("exceptionReason") or {}
+    if objc:
+        name = objc.get("name") or objc.get("className") or "exception"
+        lines.append(f"{name}: {objc.get('composed_message') or objc.get('reason') or ''}".rstrip())
     asi = report.get("asi")
     if asi:
         for owner, messages in asi.items():
             for message in messages:
                 lines.append(f"{owner}: {message}")
+    raised = report.get("lastExceptionBacktrace") or []
+    if raised:
+        lines.append("exception backtrace:")
+        for frame in raised[:CRASH_FRAMES]:
+            lines.append(f"  {frame_line(frame, images)}")
     faulting = report.get("faultingThread")
     shown = [faulting] if faulting is not None else []
     if 0 not in shown:
         shown.append(0)
     for index in shown:
-        if index is None or index >= len(threads):
+        if not isinstance(index, int) or not 0 <= index < len(threads):
             continue
         thread = threads[index]
         title = "crashed thread" if index == faulting else "main thread"
@@ -90,8 +102,11 @@ def crash_reports(bundle):
         manifest = os.path.join(out, "manifest.json")
         if result.returncode != 0 or not os.path.exists(manifest):
             return reports
-        with open(manifest) as file:
-            entries = json.load(file)
+        try:
+            with open(manifest) as file:
+                entries = json.load(file)
+        except (OSError, ValueError):
+            return reports
         for entry in entries:
             for attachment in entry.get("attachments", []):
                 name = attachment.get("exportedFileName", "")
@@ -100,8 +115,8 @@ def crash_reports(bundle):
                 try:
                     with open(os.path.join(out, name)) as file:
                         lines = crash_lines(file.read())
-                except (OSError, ValueError) as error:
-                    lines = [f"the crash report does not read: {error}"]
+                except Exception as error:  # One bad report must not hide the others.
+                    lines = [f"cannot read the crash report: {error}"]
                 reports.setdefault(entry.get("testIdentifier", "?"), []).append(lines)
     return reports
 
@@ -129,7 +144,10 @@ def main():
         for line in message.splitlines()[:20]:
             print(f"    {line}")
     if any(message.startswith("Crash:") for _, message in failures):
-        for test, reports in crash_reports(sys.argv[1]).items():
+        found = crash_reports(sys.argv[1])
+        if not found:
+            print("The bundle has no crash report.")
+        for test, reports in found.items():
             for lines in reports:
                 print(f"Crash report of {test}:")
                 for line in lines:
