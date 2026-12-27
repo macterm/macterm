@@ -125,11 +125,11 @@ final class ClipboardDialog {
         let alert = NSAlert()
         alert.messageText = question.title
         alert.informativeText = question.message
-        alert.accessoryView = UntrustedURLAlert.textBox(question.text)
         let titles = [question.allowTitle, question.denyTitle]
         for title in question.allowsByDefault ? titles : titles.reversed() {
             alert.addButton(withTitle: title)
         }
+        alert.accessoryView = UntrustedURLAlert.textBox(question.text, in: alert)
         return alert
     }
 }

@@ -18,9 +18,9 @@ enum UntrustedURLAlert {
         } else {
             String(localized: "This link opens in the default application. Continue only if you know and trust the destination.")
         }
-        alert.accessoryView = textBox(displayString)
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Open Link"))
+        alert.accessoryView = textBox(displayString, in: alert)
 
         present(alert, in: window) { response in
             // Cancel is deliberately the default button.
@@ -35,9 +35,9 @@ enum UntrustedURLAlert {
         alert.icon = NSImage(named: NSImage.cautionName)
         alert.messageText = String(localized: "\(appDisplayName) Blocked This Link")
         alert.informativeText = reason.message
-        alert.accessoryView = textBox(displayString)
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Copy Link"))
+        alert.accessoryView = textBox(displayString, in: alert)
 
         present(alert, in: window) { response in
             // A blocked target never reaches Launch Services. Copying the
@@ -68,8 +68,12 @@ enum UntrustedURLAlert {
 
     /// Untrusted text in a selectable, scrollable monospaced box, so a long
     /// one is shown whole rather than truncated where the deception could hide.
-    static func textBox(_ text: String) -> NSScrollView {
-        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 96))
+    /// The box is as wide as the alert's buttons (`AlertColumns`), so the
+    /// alert keeps its normal width and button row. The text wraps, and the
+    /// box scrolls. Call it after the buttons are added.
+    static func textBox(_ text: String, in alert: NSAlert) -> NSScrollView {
+        let width = AlertColumns(of: alert).buttons.width
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: 120))
         scrollView.borderType = .bezelBorder
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
@@ -78,7 +82,7 @@ enum UntrustedURLAlert {
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = false
-        textView.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        textView.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         textView.textContainerInset = NSSize(width: 6, height: 6)
         textView.string = text
         textView.textContainer?.widthTracksTextView = true

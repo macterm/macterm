@@ -250,7 +250,7 @@ final class SSHLoginPrompts: LoginUI {
             : String(localized: "Connect", comment: "The button that accepts an ssh question, such as a new host key."))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if request.kind == .secret, savedID != nil { alert.addButton(withTitle: String(localized: "Use Saved Password")) }
-        let columns = Self.columns(of: alert)
+        let columns = AlertColumns(of: alert)
         var field: NSSecureTextField?
         if request.kind == .secret {
             let secure = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: columns.buttons.width, height: 24))
@@ -258,21 +258,7 @@ final class SSHLoginPrompts: LoginUI {
             alert.window.initialFirstResponder = secure
             field = secure
         } else if case let .hostKey(key) = question {
-            let label = NSTextField(labelWithString: "\(key.host)\n\(key.type) \(key.fingerprint)")
-            label.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-            label.isSelectable = true
-            label.lineBreakMode = .byClipping
-            label.sizeToFit()
-            // A fingerprint is never wrapped: a long one makes the sheet wider.
-            label.setFrameOrigin(NSPoint(x: columns.textInset, y: 0))
-            let box = NSView(frame: NSRect(
-                x: 0,
-                y: 0,
-                width: max(columns.buttons.width, columns.textInset + label.frame.width),
-                height: label.frame.height
-            ))
-            box.addSubview(label)
-            alert.accessoryView = box
+            alert.accessoryView = Self.hostKeyView(key, columns: columns)
         }
         alert.layout()
 
@@ -288,20 +274,22 @@ final class SSHLoginPrompts: LoginUI {
         }
     }
 
-    /// The columns of an alert. NSAlert puts an accessory at the left edge
-    /// of its buttons, and its text a few points in from that edge
-    /// (measured on macOS 27: buttons from 16 pt, text from 20 pt). A field
-    /// as wide as the buttons, and a label moved in by `textInset`, line up
-    /// with both. Call it after the buttons are added.
-    private static func columns(of alert: NSAlert) -> (buttons: NSRect, textInset: CGFloat) {
-        alert.layout()
-        let buttons = alert.buttons.map { $0.convert($0.bounds, to: nil) }.reduce(NSRect.null) { $0.union($1) }
-        func text(in view: NSView) -> NSTextField? {
-            if let field = view as? NSTextField, field.stringValue == alert.informativeText { return field }
-            return view.subviews.lazy.compactMap(text(in:)).first
-        }
-        let textMinX = alert.window.contentView.flatMap(text(in:)).map { $0.convert($0.bounds, to: nil).minX }
-        return (buttons, max(0, (textMinX ?? buttons.minX) - buttons.minX))
+    /// The host, the key type and the fingerprint, each on its own line,
+    /// as wide as the alert's buttons (`AlertColumns`). A line that is too
+    /// long wraps at any character, so the sheet keeps its normal width and
+    /// all of the fingerprint shows. The wrap is only in the layout: a copy
+    /// gives the fingerprint with no line break.
+    static func hostKeyView(_ key: SSHPrompt.HostKey, columns: AlertColumns) -> NSView {
+        let label = NSTextField(wrappingLabelWithString: "\(key.host)\n\(key.type)\n\(key.fingerprint)")
+        label.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        label.isSelectable = true
+        label.lineBreakMode = .byCharWrapping
+        label.preferredMaxLayoutWidth = columns.textWidth
+        let size = label.sizeThatFits(NSSize(width: columns.textWidth, height: .greatestFiniteMagnitude))
+        label.frame = NSRect(x: columns.textInset, y: 0, width: columns.textWidth, height: ceil(size.height))
+        let box = NSView(frame: NSRect(x: 0, y: 0, width: columns.buttons.width, height: label.frame.height))
+        box.addSubview(label)
+        return box
     }
 
     private func finish(_ pending: Pending, response: NSApplication.ModalResponse, field: NSSecureTextField?, savedID: PasswordEntryID?) {
