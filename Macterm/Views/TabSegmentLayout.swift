@@ -4,16 +4,15 @@ import SwiftUI
 /// (`TabRowTitle`, issue 1323): one title for each pane, with a divider
 /// between two titles.
 ///
-/// While each title fits an equal share of the row, each segment has an
-/// equal share, so the dividers make columns. When a title does not fit, a
-/// short title keeps only its own width, and the longer titles share the
-/// rest (`widths(ideals:available:)`). An equal share cut "notes.md" beside
-/// "zsh": the name was 0.7 pt wider than its half, and the fade of
-/// `FadingText` hid its last letter, while "zsh" used 21 pt of its 56.
+/// The width goes by need (`widths(ideals:available:)`). While each title
+/// fits an equal share, the segments are equal columns. A title that needs
+/// more than its share keeps its own width, and the others share the rest.
+/// An equal share whatever the title cut "notes.md" beside "zsh": the name
+/// was 0.7 pt wider than its half, `FadingText` faded its last 18 pt, and
+/// the "d" did not show, while "zsh" used 21 pt of its 56.
 ///
-/// A subview marked with `tabSegmentDivider()` is a divider: it has its own
-/// width and the full height. The stack orientation is horizontal, so a
-/// SwiftUI `Divider` draws as a vertical line.
+/// A `TabSegmentDivider` is a divider: it has its own width and the full
+/// height of the row.
 struct TabSegmentLayout: Layout {
     /// The space between a segment and a divider.
     var spacing: CGFloat = 10
@@ -22,43 +21,53 @@ struct TabSegmentLayout: Layout {
         static let defaultValue = false
     }
 
-    static var layoutProperties: LayoutProperties {
-        var properties = LayoutProperties()
-        properties.stackOrientation = .horizontal
-        return properties
-    }
-
     /// The width of each segment. `ideals` are the widths that the titles
     /// need, `available` is the width of the row less the dividers and the
-    /// spaces. Each segment gets an equal share when every title fits it.
-    /// Else the segments get their widths from the narrowest title up: each
-    /// gets its own width, or an equal share of what is left, whichever is
-    /// less. The widest title gets all that is left. The sum is `available`
-    /// in both cases.
+    /// spaces. The sum of the widths is `available`.
+    ///
+    /// When all titles fit, each segment gets its own width or a level that
+    /// is the same for all, whichever is more. So titles that fit an equal
+    /// share get equal columns, and a wider title keeps its width. When the
+    /// titles do not all fit, each segment gets its own width or a level that
+    /// is the same for all, whichever is less: a short title keeps its width,
+    /// and the long titles share the rest. The two cases meet where the
+    /// titles fill the row exactly, so a divider never jumps. Equal titles
+    /// get equal widths.
     static func widths(ideals: [CGFloat], available: CGFloat) -> [CGFloat] {
         guard !ideals.isEmpty else { return [] }
         let room = max(available, 0)
-        let equal = room / CGFloat(ideals.count)
-        if ideals.allSatisfy({ $0 <= equal }) {
-            return Array(repeating: equal, count: ideals.count)
+        let fits = ideals.reduce(0, +) <= room
+        let level = level(ideals: ideals, room: room, fits: fits)
+        return ideals.map { fits ? max($0, level) : min($0, level) }
+    }
+
+    /// The level of `widths(ideals:available:)`: the value for which the
+    /// sum of the widths is `room`.
+    private static func level(ideals: [CGFloat], room: CGFloat, fits: Bool) -> CGFloat {
+        // The titles that keep their own width come first: the widest when
+        // all fit, else the narrowest.
+        let sorted = fits ? ideals.sorted(by: >) : ideals.sorted()
+        var kept: CGFloat = 0
+        for count in 0 ..< sorted.count {
+            let level = (room - kept) / CGFloat(sorted.count - count)
+            let next = sorted[count]
+            if fits ? next <= level : next >= level { return level }
+            kept += next
         }
-        var widths = Array(repeating: CGFloat(0), count: ideals.count)
-        var left = room
-        let order = ideals.indices.sorted { ideals[$0] < ideals[$1] }
-        for (done, index) in order.enumerated() {
-            let share = left / CGFloat(ideals.count - done)
-            // The widest title takes all that is left.
-            widths[index] = done == order.count - 1 ? left : min(ideals[index], share)
-            left -= widths[index]
-        }
-        return widths
+        return fits ? 0 : room
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let parts = Parts(subviews: subviews, spacing: spacing)
-        let width = proposal.width ?? parts.ideals.reduce(parts.fixed, +)
+        let width = max(proposal.width ?? parts.ideals.reduce(parts.fixed, +), parts.fixed)
         let widths = Self.widths(ideals: parts.ideals, available: width - parts.fixed)
-        return CGSize(width: width, height: parts.height(widths: widths, subviews: subviews))
+        // A divider grows to any height, so the row takes the height that
+        // it is offered, as an HStack with a divider does.
+        var height = parts.height(widths: widths, subviews: subviews)
+        if let offered = proposal.height, offered.isFinite, parts.hasDividers {
+            height = max(height, offered)
+        }
+        return CGSize(width: width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
@@ -93,6 +102,10 @@ struct TabSegmentLayout: Layout {
         /// The dividers and the spaces.
         var fixed: CGFloat = 0
 
+        var hasDividers: Bool {
+            !dividerWidths.isEmpty
+        }
+
         init(subviews: Subviews, spacing: CGFloat) {
             for (index, subview) in subviews.enumerated() {
                 let width = subview.sizeThatFits(.unspecified).width
@@ -119,9 +132,14 @@ struct TabSegmentLayout: Layout {
     }
 }
 
-extension View {
-    /// Marks a divider of a `TabSegmentLayout`.
-    func tabSegmentDivider() -> some View {
-        layoutValue(key: TabSegmentLayout.IsDivider.self, value: true)
+/// The divider between two titles of a `TabSegmentLayout`: the native
+/// `Divider`, in an `HStack`, so that it is a vertical line with the height
+/// of the row. A `Divider` in the layout itself drew as a horizontal line.
+/// The layout reads its mark (`TabSegmentLayout.IsDivider`) only from the
+/// outermost modifier: a modifier after it hides the mark.
+struct TabSegmentDivider: View {
+    var body: some View {
+        HStack(spacing: 0) { Divider() }
+            .layoutValue(key: TabSegmentLayout.IsDivider.self, value: true)
     }
 }

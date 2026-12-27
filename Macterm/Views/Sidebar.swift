@@ -1263,7 +1263,7 @@ private struct TabRowTitle: View {
             // share (`TabSegmentLayout`, issue 1323).
             TabSegmentLayout {
                 ForEach(Array(tab.splitRoot.allPanes().enumerated()), id: \.element.id) { i, pane in
-                    if i > 0 { Divider().tabSegmentDivider() }
+                    if i > 0 { TabSegmentDivider() }
                     FadingText(pane.sidebarSegmentTitle)
                 }
             }
