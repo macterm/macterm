@@ -210,7 +210,11 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       host_up "${4:-key}"
       trap - EXIT
       ;;
-    down) HOST_UP=1; host_down ;;
+    down)
+      # vm refuses the slot of another session: stop before its container.
+      "$VM" -s "$TAKE_SLOT" status >/dev/null
+      HOST_UP=1; host_down
+      ;;
     *) take_die "$usage" ;;
   esac
 fi
