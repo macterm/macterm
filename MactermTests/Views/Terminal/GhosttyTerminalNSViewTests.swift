@@ -288,6 +288,57 @@ struct GhosttyTerminalNSViewTests {
 
     // MARK: - IME composition state
 
+    // MARK: - The surface of the test host
+
+    /// In the unit-test host, a view with a size in a window gets a surface
+    /// with no pty and no process (issue 1318). libghostty starts a shell
+    /// through `/usr/bin/login`, which is setuid root, so the test host
+    /// cannot read that child. The processes of other tests (Git, ssh) run
+    /// as this user and have no terminal, so they do not count.
+    @Test
+    func a_surface_of_the_test_host_starts_no_process() async throws {
+        #expect(!GhosttyTerminalNSView.surfacesRunProcesses)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 200),
+            styleMask: [.borderless], backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = makeView()
+        defer { view.destroySurface() }
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        window.contentView?.addSubview(view)
+        try #require(view.surface != nil)
+
+        // A shell starts in some ms. Look for 1 s.
+        let clock = ContinuousClock()
+        let end = clock.now + .seconds(1)
+        var shells: Set<pid_t> = []
+        while clock.now < end {
+            shells.formUnion(Self.shellChildren())
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(shells.isEmpty, "the test host started a shell: \(shells)")
+    }
+
+    /// The child processes of the test host that are a shell's start: a
+    /// child of another user (`login`), or a child with a terminal.
+    private static func shellChildren() -> [pid_t] {
+        var pids = [pid_t](repeating: 0, count: 512)
+        let size = Int32(pids.count * MemoryLayout<pid_t>.stride)
+        let count = Int(proc_listchildpids(getpid(), &pids, size))
+        guard count > 0 else { return [] }
+        return pids.prefix(min(count, pids.count)).filter { pid in
+            var info = proc_bsdinfo()
+            let infoSize = Int32(MemoryLayout<proc_bsdinfo>.stride)
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, infoSize) == infoSize else {
+                // A child that ended in the meantime gives ESRCH.
+                return errno == EPERM
+            }
+            return info.e_tdev != UInt32(bitPattern: -1)
+        }
+    }
+
     // MARK: - IME composition state
 
     private func makeView() -> GhosttyTerminalNSView {

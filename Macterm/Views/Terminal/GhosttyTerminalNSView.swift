@@ -649,6 +649,16 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         if pendingSurfaceCreation { createSurface() }
     }
 
+    /// False in the unit-test host (issue 1318): there, every surface has
+    /// manual IO, with no pty and no process, whatever the path that made
+    /// it (a tab, a split, the incubator, a view in a test's window).
+    /// Without it, a test that runs `AppState.createTab` starts a login
+    /// shell for each pane, in the test process. The app always runs its
+    /// processes.
+    static var surfacesRunProcesses: Bool {
+        SessionClient.liveBypass != .unitTestHost
+    }
+
     func createSurface() {
         guard !isDestroyed else { return }
         guard surface == nil, let app = GhosttyApp.shared.app else { return }
@@ -786,6 +796,11 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // env-absent paths without four-way nesting.
         var channelLaunch: PaneSession.Launch?
         func newSurface() {
+            if !Self.surfacesRunProcesses {
+                // No pty and no process. The writes go nowhere: the view
+                // has no channel.
+                Self.enableManualIO(&config)
+            }
             if remoteChannel {
                 Self.enableManualIO(&config)
                 prepareChannel(launch: nil)
