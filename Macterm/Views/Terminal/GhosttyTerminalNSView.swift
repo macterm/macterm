@@ -404,6 +404,15 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// pane's program runs behind the daemon's pty, not this view's, and this
     /// view has no back-reference to its pane. See `KeybindPassthrough`.
     var yieldsToProgram: ((NSEvent) -> Bool)?
+    /// The bundled CLI, which runs a wrapped start command
+    /// (`PaneStartCommand.Mode.wrapped`). nil when the bundle has none.
+    static var bundledCLI: String? {
+        guard let cli = LocalServer.bundledExecutable?.path,
+              FileManager.default.isExecutableFile(atPath: cli)
+        else { return nil }
+        return cli
+    }
+
     var onProcessExit: (() -> Void)?
     var onSplitRequest: ((SplitDirection, SplitPosition) -> Void)?
     var onZoomRequest: (() -> Void)?
@@ -755,7 +764,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         let launch = PaneStartCommand.launch(
             start,
             remote: remoteSpec != nil,
-            cli: PaneStartCommand.bundledCLI,
+            cli: Self.bundledCLI,
             shell: shell ?? CustomPaletteRunner.loginShell
         )
         let wrapperArgv: [UnsafePointer<CChar>?] = launch.wrapper.map { cString($0) }

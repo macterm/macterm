@@ -462,23 +462,38 @@ struct PaneTitleTests {
 
     // MARK: - Macterm's own start script (issue 1330)
 
-    /// The sequence of an editor pane, as the session sends it: a run (the
-    /// shell's 133;C), the editor in the shell's own process (`exec`, so its
-    /// group is idle), then the shell's title for the line it ran. The
-    /// session holds a title for 16 ms, so the title comes after the report
-    /// of the editor, which sets no title of its own.
-    private func runStartScript(_ pane: Pane, title: String) {
+    private let execHx = SessionForeground(comm: "/opt/homebrew/bin/hx", isIdle: true, isShell: false, command: "hx notes.md")
+
+    /// The messages of an editor pane: a run (the shell's 133;C), the
+    /// shell's title for the line that it runs, and the editor in the
+    /// shell's own process (`exec`, so its group is idle). The editor sets
+    /// no title. The report can come before or after the title.
+    private func runStartScript(_ pane: Pane, title: String, reportFirst: Bool = true) {
         pane.applyForeground(nu)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
         pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        pane.applyForeground(SessionForeground(comm: "/opt/homebrew/bin/hx", isIdle: true, isShell: false, command: "hx notes.md"))
+        if reportFirst { pane.applyForeground(execHx) }
         pane.receiveReportedTitle(title)
+        if !reportFirst { pane.applyForeground(execHx) }
     }
 
-    @Test
-    func the_editor_pane_is_named_by_the_editor_and_not_by_its_start_script() {
+    @Test(arguments: [true, false])
+    func the_editor_pane_is_named_by_the_editor_and_not_by_its_start_script(reportFirst: Bool) {
         let line = TextFileEditor.typedCommand
         let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
-        runStartScript(pane, title: line)
+        runStartScript(pane, title: line, reportFirst: reportFirst)
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    /// fish sends an end mark before its first prompt, before Macterm types
+    /// the script. It does not end the rule.
+    @Test
+    func an_end_mark_before_the_script_runs_does_not_end_it() {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        runStartScript(pane, title: String(line.dropFirst().prefix(20)) + " ~/dev")
         #expect(pane.programTitle == nil)
         #expect(pane.displayTitle == "hx")
     }
@@ -502,12 +517,13 @@ struct PaneTitleTests {
         #expect(pane.programTitle == "make watch")
     }
 
-    /// The palette's line runs the user's command, and the shell's prompt
-    /// after it ends Macterm's script: a later title is a program's again.
+    /// A script that does not end the shell (`exec`) ends at the end mark
+    /// of its run: a later title is a program's again.
     @Test
-    func the_shells_end_mark_ends_the_start_script() {
+    func the_end_mark_of_the_scripts_run_ends_it() {
         let pane = Pane(projectPath: "/", projectID: UUID(), start: .script("/bin/sh -c 'true'"))
         #expect(pane.runsOwnScript)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
         #expect(!pane.runsOwnScript)
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))

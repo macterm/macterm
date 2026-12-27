@@ -17,7 +17,7 @@ struct PaneStartCommand: Equatable {
         /// and it goes into the shell's history. No shell-syntax handling:
         /// the working directory is set on the surface, not with a `cd`.
         case typed
-        /// A line of Macterm's own, typed as `typed` is: the editor of a
+        /// A script of Macterm's own, typed as `typed` is: the editor of a
         /// text file (`TextFileEditor`). The shell sets the pane's title to
         /// each line that it runs, and here that is Macterm's script, so the
         /// pane takes no title while the script runs (`Pane.runsOwnScript`).
@@ -59,18 +59,6 @@ struct PaneStartCommand: Equatable {
         var wrapper: [String] = []
         /// Added to the pane's environment.
         var environment: [String: String] = [:]
-        /// Whether `input` is a line of Macterm's own, not the user's: a
-        /// `script`, or the trampoline of a wrapped command.
-        var typesOwnScript = false
-    }
-
-    /// The bundled CLI, which runs a wrapped start command
-    /// (`PaneStartCommand.Mode.wrapped`). nil when the bundle has none.
-    static var bundledCLI: String? {
-        guard let cli = LocalServer.bundledExecutable?.path,
-              FileManager.default.isExecutableFile(atPath: cli)
-        else { return nil }
-        return cli
     }
 
     /// The launch of `command` in a pane. `cli` is the bundled CLI's path,
@@ -78,16 +66,15 @@ struct PaneStartCommand: Equatable {
     static func launch(_ command: PaneStartCommand?, remote: Bool, cli: String?, shell: String) -> Launch {
         guard let command, !command.text.isEmpty else { return Launch() }
         switch command.mode {
-        case .typed:
+        case .typed,
+             .script:
             return Launch(input: command.text + "\n")
-        case .script:
-            return Launch(input: command.text + "\n", typesOwnScript: true)
         case .wrapped where remote:
             return Launch()
         case .wrapped:
             let invocation = CustomPaletteScript.invocation(of: command.text)
             guard let cli else {
-                return Launch(input: invocation.line + "\n", environment: invocation.environment, typesOwnScript: true)
+                return Launch(input: invocation.line + "\n", environment: invocation.environment)
             }
             return Launch(wrapper: CustomPaletteLaunch.wrapperArgv(cli: cli, shell: shell), environment: invocation.environment)
         }
