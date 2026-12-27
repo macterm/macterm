@@ -50,3 +50,43 @@ PY
   "$ZMX" _internal create-session s1 -- /bin/sh -c 'set -m; sleep 0.3; set +m; exec /usr/bin/login -flpq "$(id -un)" /bin/sh'
   check_idle
 }
+
+# The program that a shell under login(1) starts with `exec` names the
+# foreground, not login (`Session.programOf`). zsh and bash move back into
+# login's group before an `exec`, so the program runs there as login's only
+# child. fish and nushell keep a group of their own. This is the line that
+# Macterm types to open an editor (`TextFileEditor.typedCommand`).
+check_exec() {
+  local shell=$1
+  [[ -x "$shell" ]] || skip "$shell is not installed"
+  "$ZMX" _internal create-session s1 -- /usr/bin/login -flpq "$(id -un)" "$shell"
+  python3 - "$shell" <<'PY'
+import os, sys
+from v2client import Client
+shell = os.path.basename(sys.argv[1]).encode()
+c = Client("s1")
+c.attach(foreground=True)
+def last():
+    return c.messages("foreground")[-1]["a"]
+c.wait(lambda: c.messages("foreground") and last()["comm"].endswith(b"/" + shell), timeout=20, what="the shell in front")
+c.type(" exec sh -c 'exec sleep 30'\r")
+c.wait(lambda: last()["comm"].endswith(b"/sleep"), what="sleep in front, not login")
+assert last()["shell"] is False, last()
+PY
+}
+
+@test "events: zsh under login(1) gives the foreground to the program that it starts with exec" {
+  check_exec /bin/zsh
+}
+
+@test "events: bash under login(1) gives the foreground to the program that it starts with exec" {
+  check_exec /bin/bash
+}
+
+@test "events: fish under login(1) gives the foreground to the program that it starts with exec" {
+  check_exec "$(command -v fish || echo /nonexistent/fish)"
+}
+
+@test "events: nushell under login(1) gives the foreground to the program that it starts with exec" {
+  check_exec "$(command -v nu || echo /nonexistent/nu)"
+}
