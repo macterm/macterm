@@ -530,6 +530,9 @@ final class AppState {
         // The tab mirror hands over the same way: the project's active tab
         // becomes the one THIS window shows.
         alignKeyWindowTab()
+        // A second restored window comes after `restoreWindows`, with its own
+        // project screen.
+        warmTabBehindProjectScreen()
         // The user now looks at the focused pane of this window's tab.
         markActiveTabSeenOnActivation()
         // What's New that the launch had no window for.
@@ -1935,10 +1938,11 @@ final class AppState {
 
     /// Give the tab behind the project screen its view off-screen, as the
     /// project's other tabs have (`warmFocusedProject`), so that its sidebar
-    /// row has a preview (issue 1296).
+    /// row has a preview (issue 1296). Every change of the key window calls
+    /// it, so it takes only the panes with no view.
     private func warmTabBehindProjectScreen() {
         guard let tab = tabBehindProjectScreen else { return }
-        warmStaggered(tab.splitRoot.allPanes())
+        warmStaggered(tab.splitRoot.allPanes().filter { SurfaceRegistry.shared.contentView(of: $0) == nil })
     }
 
     /// Every incubated pane gets the rendered pane's exit classifier, whether
@@ -2898,8 +2902,9 @@ final class AppState {
     /// A pane that no window draws gets its view off-screen, so its shell
     /// starts without a visit, with or without the focus (issue 1286).
     /// `warms: false` is only for the first tab of a new project: the shells
-    /// of a project start when a window selects it, and a remote project
-    /// connects to its host only then.
+    /// of a project start when a window selects it, or when a command makes a
+    /// pane in that tab (`warmNewPanes`), and a remote project connects to
+    /// its host only then.
     @discardableResult
     func createTab(
         projectID: UUID,

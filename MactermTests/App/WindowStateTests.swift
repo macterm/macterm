@@ -1637,11 +1637,49 @@ struct WindowStateTests {
 
         state.showProjectScreen(project, in: window)
         #expect(warmed.contains(behind.id))
+    }
 
-        // A second click on the row changes nothing in the window.
-        warmed = []
-        state.showProjectScreen(project, in: window)
-        #expect(warmed.count(where: { $0 == behind.id }) <= 1)
+    /// The first tab of a project that was only added starts when a window
+    /// shows the project screen, not before.
+    @Test(arguments: ["/tmp", "host:~/repo"])
+    func the_project_screen_starts_the_one_tab_of_a_project_that_was_only_added(path: String) throws {
+        let state = makeAppState()
+        let (_, _, window) = try keyWindowOnTwoTabs(state)
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        let added = Project(name: "added", path: path, sortOrder: 1)
+        addToModel([added], state)
+        #expect(warmed.isEmpty)
+
+        state.showProjectScreen(added, in: window)
+        #expect(warmed == state.model.tabs(of: added.id).flatMap { $0.splitRoot.allPanes().map(\.id) })
+        #expect(warmed.count == 1)
+    }
+
+    /// A later window that comes with the project screen (a restore) warms
+    /// its tab when it becomes key. A pane that has its view is left alone.
+    @Test
+    func a_window_that_becomes_key_on_the_project_screen_warms_its_tab_once() throws {
+        let state = makeAppState()
+        let (_, _, window) = try keyWindowOnTwoTabs(state)
+        let other = Project(name: "other", path: "/tmp/other", sortOrder: 1)
+        addToModel([other], state)
+        let pane = try #require(state.model.activeTab(of: other.id)?.focusedPane)
+        var warmed: [UUID] = []
+        state.incubatePane = {
+            warmed.append($0.id)
+            _ = SurfaceRegistry.shared.ensureView(of: $0)
+        }
+        let second = WindowState(activeProjectID: other.id)
+        second.showsProjectScreen = true
+        state.registerWindow(second)
+        #expect(warmed.isEmpty)
+
+        state.noteKeyWindow(second)
+        #expect(warmed == [pane.id])
+        state.noteKeyWindow(window)
+        state.noteKeyWindow(second)
+        #expect(warmed == [pane.id])
     }
 
     /// A tab that a window draws starts there at its real size, never in the
