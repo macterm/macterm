@@ -13,8 +13,8 @@
 #                            prints whose clone it deletes
 #   vm -s <n> ssh <cmd...>   run a command in the VM as admin
 #   vm -s <n> install <app>  copy a .app bundle into the VM's ~/Applications
-#   vm -s <n> gh             put the host's gh in the VM, signed in with the
-#                            token in ~/.local/share/macterm-vm/gh-token
+#   vm -s <n> gh             put the host's gh in the VM, signed in with your
+#                            token (README.md, "GitHub in the VM")
 #   vm -s <n> open <name>    open an app in the VM (e.g. "Macterm Debug")
 #   vm -s <n> shot <out.png> screenshot over VNC (2880x1800 pixels = 2x points)
 #   vm -s <n> type <text> [--enter]
@@ -200,6 +200,15 @@ down() {
   echo "slot $slot down"
 }
 
+# The GitHub token for the clone, or nothing. gh-token-command is a program
+# that you make, for a session whose environment has no GITHUB_PAT_MCP.
+gh_token() {
+  if [ -s "$HOME_DIR/gh-token" ]; then cat "$HOME_DIR/gh-token"
+  elif [ -n "${GITHUB_PAT_MCP:-}" ]; then echo "$GITHUB_PAT_MCP"
+  elif [ -x "$HOME_DIR/gh-token-command" ]; then "$HOME_DIR/gh-token-command"
+  fi
+}
+
 cmd=${1:-status}
 shift || true
 case "$cmd" in
@@ -280,12 +289,13 @@ case "$cmd" in
     host_gh=$(command -v gh) || { echo "vm: no gh on this Mac" >&2; exit 1; }
     scp -q "${SSH_OPTS[@]}" "$(readlink -f "$host_gh")" "admin@$(ip):/tmp/gh"
     ssh "${SSH_OPTS[@]}" "admin@$(ip)" 'sudo -n install -d -m 755 /usr/local/bin && sudo -n install -m 755 /tmp/gh /usr/local/bin/gh && rm /tmp/gh'
-    if [ ! -s "$HOME_DIR/gh-token" ]; then
-      echo "gh installed, not signed in: no token in $HOME_DIR/gh-token"
+    token=$(gh_token | tr -d '[:space:]') || { echo "vm: gh installed, but the token cannot be read" >&2; exit 1; }
+    if [ -z "$token" ]; then
+      echo "gh installed, not signed in: no token (README.md, \"GitHub in the VM\")"
       exit
     fi
     # The token goes through stdin only, so no process list or log shows it.
-    tr -d '\n' <"$HOME_DIR/gh-token" | ssh "${SSH_OPTS[@]}" "admin@$(ip)" 'umask 077 && mkdir -p ~/.config/gh && { printf "github.com:\n    oauth_token: "; cat; printf "\n    git_protocol: https\n    user: macterm-vm\n"; } >~/.config/gh/hosts.yml'
+    printf %s "$token" | ssh "${SSH_OPTS[@]}" "admin@$(ip)" 'umask 077 && mkdir -p ~/.config/gh && { printf "github.com:\n    oauth_token: "; cat; printf "\n    git_protocol: https\n    user: macterm-vm\n"; } >~/.config/gh/hosts.yml'
     echo "gh installed and signed in"
     ;;
   open)

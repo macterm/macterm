@@ -25,7 +25,7 @@ esac
 """
 # The command that writes the sign-in of gh runs, in the guest's home.
 SSH = """#!/bin/bash
-echo "ssh ${*: -1}" >>"$HOME/calls"
+echo "ssh $*" >>"$HOME/calls"
 case "${*: -1}" in *hosts.yml*) HOME="$HOME/guest" exec sh -c "${*: -1}" ;; esac
 """
 SCP = """#!/bin/bash
@@ -213,24 +213,49 @@ class SlotTests(unittest.TestCase):
         self.ok("fresh")
         self.refused("-s", "1", "down", "--forse", code=2)
 
-    def test_gh_signs_in_with_the_token_file_and_never_shows_the_token(self):
+    def test_gh_signs_in_with_the_first_token_and_never_shows_it(self):
         self.ok("fresh")
+        # The first source wins: remove them one by one.
+        self.script(self.STATE + "gh-token", " file-token \r\n")
+        self.script(self.STATE + "gh-token-command", "#!/bin/sh\necho command-token\n")
+        self.gh_signs_in("file-token", GITHUB_PAT_MCP="env-token")
+        os.remove(os.path.join(self.home, self.STATE, "gh-token"))
+        self.gh_signs_in("env-token", GITHUB_PAT_MCP="env-token")
+        self.gh_signs_in("command-token")
+
+    STATE = ".local/share/macterm-vm/"
+
+    def gh_signs_in(self, token, **env):
         self.folder("guest")
-        with open(os.path.join(self.home, ".local/share/macterm-vm/gh-token"), "w") as file:
-            file.write("fake-token\n")
-        result = self.ok("gh")
+        result = self.ok("gh", **env)
         self.assertIn("gh installed and signed in", result.stdout)
         hosts = os.path.join(self.home, "guest/.config/gh/hosts.yml")
         with open(hosts) as file:
-            self.assertEqual(file.read(), "github.com:\n    oauth_token: fake-token\n"
-                                          "    git_protocol: https\n    user: macterm-vm\n")
+            self.assertEqual(file.read(), "github.com:\n    oauth_token: %s\n"
+                                          "    git_protocol: https\n    user: macterm-vm\n" % token)
         self.assertEqual(os.stat(hosts).st_mode & 0o777, 0o600)
-        self.assertTrue(any(line.startswith("scp ") and self.bin + "/gh " in line for line in self.changes()))
-        self.assertNotIn("fake-token", result.stdout + result.stderr + "".join(self.changes()))
+        self.assertNotIn("-token", (result.stdout + result.stderr + "".join(self.changes())))
+
+    def test_gh_goes_to_the_path_of_the_guest(self):
+        self.ok("fresh")
+        self.ok("gh")
+        calls = self.changes()
+        self.assertTrue(any(line.startswith("scp ") and self.bin + "/gh " in line for line in calls))
+        self.assertTrue(any("install -m 755 /tmp/gh /usr/local/bin/gh" in line for line in calls))
 
     def test_gh_without_a_token_is_not_signed_in(self):
         self.ok("fresh")
-        self.assertIn("not signed in: no token in", self.ok("gh").stdout)
+        self.assertIn("not signed in: no token", self.ok("gh").stdout)
+        self.script(self.STATE + "gh-token", "\n")
+        self.assertIn("not signed in: no token", self.ok("gh").stdout)
+        self.assertFalse(any("hosts.yml" in line for line in self.changes()))
+
+    def test_gh_stops_when_the_token_cannot_be_read(self):
+        self.ok("fresh")
+        self.script(self.STATE + "gh-token-command", "#!/bin/sh\nexit 1\n")
+        result = self.vm("gh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the token cannot be read", result.stderr)
         self.assertFalse(any("hosts.yml" in line for line in self.changes()))
 
 
