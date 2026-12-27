@@ -367,6 +367,73 @@ struct SystemCardsTests {
         #expect(starts.allSatisfy { abs($0 - first) <= 1 }, "chart starts: \(starts)")
     }
 
+    /// The charts of a large CPU and a large Memory card side by side start
+    /// at one height (UI review 1291: the top line of the Memory chart was
+    /// 1.5 pt lower). The test draws the two cards in a window and finds the
+    /// top gridline of each chart: the first row under the title whose ink
+    /// is across most of the card.
+    @Test
+    func the_large_charts_start_at_one_height() async throws {
+        let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
+        let side = ProjectScreenGrid.length(CardSize.large.span.columns)
+        let height = ProjectScreenGrid.height(CardSize.large.span.rows)
+        func card(_ content: some View) -> some View {
+            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+                .frame(width: side, height: height)
+        }
+        let load = CPUReader.Load(usage: 0.06, cores: 10, loadAverage: [1.1, 1.2, 1.3])
+        let view = HStack(spacing: 0) {
+            card(CPUCardContent(load: load, points: points, layout: .large))
+            card(MemoryCardContent(use: Self.use, parts: points, usedPercent: points, layout: .large))
+        }
+        .background(Color.white)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 2 * side, height: height),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: view)
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(300))
+        let host = try #require(window.contentView)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+
+        func color(_ x: CGFloat, _ y: CGFloat) -> [CGFloat] {
+            guard let color = rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { return [] }
+            return [color.redComponent, color.greenComponent, color.blueComponent]
+        }
+        var tops: [CGFloat] = []
+        for index in 0 ..< 2 {
+            let left = CGFloat(index) * side
+            let fill = color(left + side / 2, 4)
+            let xs = Array(stride(from: left + 8, to: left + side - 8, by: 1 / scale))
+            let top = stride(from: 32, to: height - 6, by: 1 / scale).first { y in
+                let ink = xs.count { x in zip(color(x, y), fill).map { abs($0 - $1) }.reduce(0, +) > 0.03 }
+                return CGFloat(ink) > CGFloat(xs.count) * 0.6
+            }
+            try tops.append(#require(top))
+        }
+        #expect(abs(tops[0] - tops[1]) < 0.5, "chart tops: \(tops)")
+    }
+
+    /// The header of a large card is high enough for its line in Korean and
+    /// Chinese, whose glyphs come from another font: a line that needs more
+    /// height would go into the chart.
+    @Test(arguments: ["/ 16 GB", "부하 1.10 1.20 1.30", "共 16 GB", "负载 1.10 1.20 1.30", "of 16 GB"])
+    func the_large_header_holds_a_line_in_each_language(line: String) {
+        let text = VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "8.38 GB").font(.system(size: 26, weight: .semibold))
+            Text(verbatim: line).font(.callout)
+        }
+        let needed = NSHostingView(rootView: text).fittingSize.height
+        #expect(needed <= SystemLargeHeader<EmptyView>.height + 0.5, "needed \(needed), header \(SystemLargeHeader<EmptyView>.height)")
+    }
+
     /// The text of the small CPU, Memory and Network cards starts at one
     /// height (UI review 1199): the first line of the Network card is a
     /// smaller font than the number of the others, with less space above

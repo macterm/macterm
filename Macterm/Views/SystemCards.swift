@@ -361,6 +361,46 @@ private struct SystemCardNumber: View {
     }
 }
 
+/// The text over the chart of a large CPU or Memory card: the number, one
+/// line under it, and an optional text at the trailing edge. It has a fixed
+/// height, from the metrics of its two fonts, so that the charts of the two
+/// cards side by side start at one height (UI review 1291: the Memory chart
+/// was 1.5 pt lower, because its header was a different stack with a
+/// different gap). A line in another script does not move the chart.
+struct SystemLargeHeader<Trailing: View>: View {
+    let number: String?
+    let line: String?
+    @ViewBuilder let trailing: Trailing
+
+    /// The space between the header and the chart.
+    static var gap: CGFloat { 6 }
+
+    /// The height of the number, a gap of 2 pt and one line of callout.
+    static var height: CGFloat {
+        let layout = NSLayoutManager()
+        let number = NSFont.systemFont(ofSize: SystemCardNumber.size, weight: .semibold)
+        let callout = NSFont.preferredFont(forTextStyle: .callout)
+        return ceil(layout.defaultLineHeight(for: number)) + 2 + ceil(layout.defaultLineHeight(for: callout))
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                SystemCardNumber(text: number)
+                if let line {
+                    Text(verbatim: line)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(height: Self.height, alignment: .top)
+    }
+}
+
 /// The layout of a card of `size`. Stacked at the full width, a small card
 /// shows what a medium one does, as the other cards.
 enum SystemCardLayout: Equatable {
@@ -441,11 +481,11 @@ struct CPUCardContent: View {
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    number
-                    if let text = load.flatMap({ SystemCardText.loadAverage($0.loadAverage) }) { secondary(text) }
-                }
+            VStack(alignment: .leading, spacing: SystemLargeHeader<EmptyView>.gap) {
+                SystemLargeHeader(
+                    number: load.map { SystemCardText.percent($0.usage) },
+                    line: load.flatMap { SystemCardText.loadAverage($0.loadAverage) }
+                ) { EmptyView() }
                 chart(axis: true)
                     .frame(minHeight: SystemChart.largeMinHeight, idealHeight: SystemChart.largeMinHeight, maxHeight: .infinity)
             }
@@ -586,13 +626,11 @@ struct MemoryCardContent: View {
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                        if let use { secondary(SystemCardText.ofTotal(use.total)) }
-                    }
-                    Spacer(minLength: 8)
+            VStack(alignment: .leading, spacing: SystemLargeHeader<EmptyView>.gap) {
+                SystemLargeHeader(
+                    number: use.map { SystemCardText.bytes($0.used) },
+                    line: use.map { SystemCardText.ofTotal($0.total) }
+                ) {
                     if let use { secondary(SystemCardText.pressure(use.pressure)) }
                 }
                 MemoryStackChart(parts: parts, usedPercent: usedPercent)
