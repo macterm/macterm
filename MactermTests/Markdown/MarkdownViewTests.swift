@@ -1154,6 +1154,57 @@ struct MarkdownViewTests {
         #expect(selected(text) == "one two three")
     }
 
+    /// The right margin acts as the left one (issue 1288).
+    @Test(arguments: [700, 1200, 1700])
+    func eachMarginTakesAClickAndADrag(width: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 800))
+        let view = try await view("First line.\n\nMiddle line.\n\nLast line.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let first = try rect(of: "First line.", in: text)
+        let last = try rect(of: "Last line.", in: text)
+        for x in [5, text.bounds.maxX - 20] {
+            text.setSelectedRange(NSRange(location: 0, length: 5))
+            try drag(text, from: NSPoint(x: x, y: last.midY))
+            #expect(text.selectedRange().length == 0, "a click at \(x)")
+        }
+        try drag(text, from: NSPoint(x: text.bounds.maxX - 20, y: last.midY), to: NSPoint(x: first.minX + 1, y: first.midY))
+        #expect(selected(text) == "First line.\nMiddle line.\nLast line.")
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        try drag(text, from: NSPoint(x: 5, y: first.midY), to: NSPoint(x: text.bounds.maxX - 20, y: last.midY))
+        #expect(selected(text) == "First line.\nMiddle line.\nLast line.")
+    }
+
+    /// The controls of a video take the press (issue 1288).
+    @Test
+    func aDragFromAVideoWithControlsSelectsNothing() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180))
+        let view = try await view("First line.\n\n<video src=\"clip.mp4\" controls></video>\n\nLast line.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        text.isWindowVisible = { _ in true }
+        let cell = try #require(text.mediaCells.first)
+        await wait {
+            text.placeMedia()
+            return cell.view is MarkdownPlayerView && cell.view?.frame.width == 320
+        }
+        let video = try #require(cell.view as? MarkdownPlayerView)
+        #expect(video.video.showsControls)
+        let first = try rect(of: "First line.", in: text)
+        let last = try rect(of: "Last line.", in: text)
+        let picture = NSPoint(x: video.frame.midX, y: video.frame.minY + 40)
+        for end in [NSPoint(x: video.frame.midX + 60, y: picture.y), center(first), center(last)] {
+            try drag(text, from: picture, to: end)
+            #expect(text.selectedRange().length == 0, "a drag to \(end)")
+        }
+        // A drag from the text goes over the video.
+        try drag(text, from: NSPoint(x: first.minX + 1, y: first.midY), to: NSPoint(x: last.maxX - 1, y: last.midY))
+        #expect(selected(text).hasPrefix("First line.\n") && selected(text).hasSuffix("Last line."))
+    }
+
     /// A press and a cursor need a window that shows. This one is off the
     /// screen and transparent.
     private func showOffScreen() {
