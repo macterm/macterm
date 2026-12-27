@@ -5,11 +5,10 @@ import AppKit
 /// from that edge (measured on macOS 27: buttons from 16 pt, text from
 /// 20 pt).
 ///
-/// An accessory must not be wider than the buttons (issue 1310). A wider
-/// accessory makes the whole alert wider, and NSAlert then puts its buttons
-/// at their own small width in the middle of the sheet, in place of the
-/// normal row that fills the width. So an accessory is as wide as the
-/// buttons, and its text wraps.
+/// An accessory is as wide as the buttons, and its text wraps (issue 1310).
+/// A wider accessory makes the whole alert wider, and NSAlert then puts its
+/// buttons at their own small width in the middle of the sheet, in place of
+/// the normal row that fills the width.
 struct AlertColumns {
     /// The frame of all the buttons, in window coordinates.
     var buttons: NSRect
@@ -32,5 +31,19 @@ struct AlertColumns {
         let textMinX = alert.window.contentView.flatMap(text(in:)).map { $0.convert($0.bounds, to: nil).minX }
         self.buttons = buttons
         textInset = max(0, (textMinX ?? buttons.minX) - buttons.minX)
+    }
+
+    /// Sets the accessory that `make` gives for the columns of `alert`.
+    /// With any accessory, NSAlert can make the alert a little wider, so
+    /// that its title stays on one line. Then the accessory is made again
+    /// for the wider row. Call it after the buttons are added.
+    @MainActor
+    static func setAccessory(of alert: NSAlert, _ make: (AlertColumns) -> NSView) {
+        let first = AlertColumns(of: alert)
+        alert.accessoryView = make(first)
+        let laidOut = AlertColumns(of: alert)
+        guard laidOut.buttons.width != first.buttons.width else { return }
+        alert.accessoryView = make(laidOut)
+        alert.layout()
     }
 }

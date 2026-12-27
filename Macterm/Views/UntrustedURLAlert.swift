@@ -9,6 +9,16 @@ enum UntrustedURLAlert {
     static func presentConfirmation(for url: URL, displayString: String, in window: NSWindow?) {
         let opener = NSWorkspace.shared
         let handler = opener.urlForApplication(toOpen: url)?.deletingPathExtension().lastPathComponent
+        present(confirmation(handler: handler, displayString: displayString), in: window) { response in
+            // Cancel is deliberately the default button.
+            guard response == .alertSecondButtonReturn else { return }
+            opener.open(url)
+        }
+    }
+
+    /// The confirmation before a link opens in `handler`, or in the default
+    /// application when it is nil.
+    static func confirmation(handler: String?, displayString: String) -> NSAlert {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.icon = NSImage(named: NSImage.cautionName)
@@ -20,26 +30,12 @@ enum UntrustedURLAlert {
         }
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Open Link"))
-        alert.accessoryView = textBox(displayString, in: alert)
-
-        present(alert, in: window) { response in
-            // Cancel is deliberately the default button.
-            guard response == .alertSecondButtonReturn else { return }
-            opener.open(url)
-        }
+        setTextBox(displayString, in: alert)
+        return alert
     }
 
     static func presentBlock(reason: UntrustedURL.DenialReason, displayString: String, in window: NSWindow?) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.icon = NSImage(named: NSImage.cautionName)
-        alert.messageText = String(localized: "\(appDisplayName) Blocked This Link")
-        alert.informativeText = reason.message
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.addButton(withTitle: String(localized: "Copy Link"))
-        alert.accessoryView = textBox(displayString, in: alert)
-
-        present(alert, in: window) { response in
+        present(block(reason: reason, displayString: displayString), in: window) { response in
             // A blocked target never reaches Launch Services. Copying the
             // shown, sanitized value is a deliberate way forward without a
             // one-click bypass of the policy.
@@ -47,6 +43,19 @@ enum UntrustedURLAlert {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(displayString, forType: .string)
         }
+    }
+
+    /// The notice for a refused link.
+    static func block(reason: UntrustedURL.DenialReason, displayString: String) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.icon = NSImage(named: NSImage.cautionName)
+        alert.messageText = String(localized: "\(appDisplayName) Blocked This Link")
+        alert.informativeText = reason.message
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Copy Link"))
+        setTextBox(displayString, in: alert)
+        return alert
     }
 
     /// A sheet on the window of the pane whose link was clicked, else a modal.
@@ -71,14 +80,19 @@ enum UntrustedURLAlert {
     /// The box is as wide as the alert's buttons (`AlertColumns`), so the
     /// alert keeps its normal width and button row. The text wraps, and the
     /// box scrolls. Call it after the buttons are added.
-    static func textBox(_ text: String, in alert: NSAlert) -> NSScrollView {
-        let width = AlertColumns(of: alert).buttons.width
+    static func setTextBox(_ text: String, in alert: NSAlert) {
+        AlertColumns.setAccessory(of: alert) { textBox(text, width: $0.buttons.width) }
+    }
+
+    private static func textBox(_ text: String, width: CGFloat) -> NSScrollView {
         let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: 120))
         scrollView.borderType = .bezelBorder
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
 
         let textView = NSTextView(frame: scrollView.contentView.bounds)
+        // A legacy scroller takes width from the clip: the text follows it.
+        textView.autoresizingMask = [.width]
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = false

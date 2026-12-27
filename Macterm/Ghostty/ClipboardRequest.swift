@@ -129,7 +129,7 @@ final class ClipboardDialog {
         for title in question.allowsByDefault ? titles : titles.reversed() {
             alert.addButton(withTitle: title)
         }
-        alert.accessoryView = UntrustedURLAlert.textBox(question.text, in: alert)
+        UntrustedURLAlert.setTextBox(question.text, in: alert)
         return alert
     }
 }

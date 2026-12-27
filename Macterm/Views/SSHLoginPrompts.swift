@@ -250,15 +250,16 @@ final class SSHLoginPrompts: LoginUI {
             : String(localized: "Connect", comment: "The button that accepts an ssh question, such as a new host key."))
         alert.addButton(withTitle: String(localized: "Cancel"))
         if request.kind == .secret, savedID != nil { alert.addButton(withTitle: String(localized: "Use Saved Password")) }
-        let columns = AlertColumns(of: alert)
         var field: NSSecureTextField?
         if request.kind == .secret {
-            let secure = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: columns.buttons.width, height: 24))
-            alert.accessoryView = secure
-            alert.window.initialFirstResponder = secure
-            field = secure
+            AlertColumns.setAccessory(of: alert) { columns in
+                let secure = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: columns.buttons.width, height: 24))
+                field = secure
+                return secure
+            }
+            alert.window.initialFirstResponder = field
         } else if case let .hostKey(key) = question {
-            alert.accessoryView = Self.hostKeyView(key, columns: columns)
+            AlertColumns.setAccessory(of: alert) { Self.hostKeyView(key, columns: $0) }
         }
         alert.layout()
 
