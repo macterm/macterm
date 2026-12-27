@@ -115,14 +115,15 @@ The token comes from the first of these that is there:
 
 1. The file `~/.local/share/macterm-vm/gh-token` (mode 600).
 2. The environment variable `GITHUB_PAT_MCP`.
-3. The output of `~/.local/share/macterm-vm/gh-token-command`, a program that
-   you make. Use it when a session does not have the variable.
+3. The output of `~/.local/share/macterm-vm/gh-token-command`, an executable
+   file that you make. Use it when a session does not have the variable.
 
 With no token, `gh` is there but not signed in.
 
 **Every program in the clone can read the token and do all that the token
 permits.** `vm` never prints the token. In the clone, it is only in
-`~/.config/gh/hosts.yml`, and `vm down` deletes it with the clone.
+`~/.config/gh/hosts.yml`, and `vm down` deletes it with the clone. Never run
+`vm gh` on a clone that becomes the base image.
 
 ## Steps on one connection
 

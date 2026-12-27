@@ -236,6 +236,12 @@ class SlotTests(unittest.TestCase):
         self.assertEqual(os.stat(hosts).st_mode & 0o777, 0o600)
         self.assertNotIn("-token", (result.stdout + result.stderr + "".join(self.changes())))
 
+    def test_a_trace_of_gh_does_not_show_the_token(self):
+        self.ok("fresh")
+        result = self.ok("gh", GITHUB_PAT_MCP="fake-token", SHELLOPTS="xtrace")
+        self.assertIn("+ pick_slot", result.stderr)
+        self.assertNotIn("fake-token", result.stderr)
+
     def test_gh_goes_to_the_path_of_the_guest(self):
         self.ok("fresh")
         self.ok("gh")

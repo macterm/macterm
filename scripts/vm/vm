@@ -289,6 +289,10 @@ case "$cmd" in
     host_gh=$(command -v gh) || { echo "vm: no gh on this Mac" >&2; exit 1; }
     scp -q "${SSH_OPTS[@]}" "$(readlink -f "$host_gh")" "admin@$(ip):/tmp/gh"
     ssh "${SSH_OPTS[@]}" "admin@$(ip)" 'sudo -n install -d -m 755 /usr/local/bin && sudo -n install -m 755 /tmp/gh /usr/local/bin/gh && rm /tmp/gh'
+    # Not in a `bash -x` trace, and not in the environment of ssh when the
+    # caller exports a variable with this name.
+    { set +x; } 2>/dev/null
+    unset token
     token=$(gh_token | tr -d '[:space:]') || { echo "vm: gh installed, but the token cannot be read" >&2; exit 1; }
     if [ -z "$token" ]; then
       echo "gh installed, not signed in: no token (README.md, \"GitHub in the VM\")"
