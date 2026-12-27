@@ -26,8 +26,6 @@ now_s() { perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_
 shot() { [ -z "${TAKE_SHOTS:-}" ] || screencapture -x "$DESK_OUT/$1.png"; }
 
 desk_begin 06-tab-previews
-# Full opacity, so that the preview card matches the window (issue 1136).
-desk_pref macterm.window.opacity -float 1
 desk_app "$APP"
 take_log "server: $(desk_cli status | tr '\n' ' ')"
 
@@ -52,6 +50,11 @@ desk_cli tab rename 2 moisture --project garden >/dev/null
 desk_cli tab rename 3 files --project garden >/dev/null
 desk_cli tab rename 4 guide --project garden >/dev/null
 desk_window "$FX" "$FY" "$FW" "$FH"
+# The window and the card have the default look, so they are see-through: a
+# plain backdrop is behind them, wider than the frame for the blur. It runs
+# from the take folder, so desk_end stops it.
+swiftc -O -o "$DESK_DIR/backdrop" "$DESK_LIB_DIR/backdrop.swift" 2>/dev/null || take_die "cannot compile backdrop.swift"
+"$DESK_DIR/backdrop" $((FX - 100)) $((FY - 100)) $((FW + 200)) $((FH + 200)) >/dev/null 2>&1 &
 desk_activate
 # Off camera: show the Markdown tab one time, because a Markdown pane that was
 # never shown has no picture for its preview. Then clear the shell.
