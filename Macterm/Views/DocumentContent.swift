@@ -24,6 +24,10 @@ final class DocumentContent: PaneContent {
     /// pills of the pane are below it.
     private(set) var findBarHeight: CGFloat = 0
 
+    /// The document can open in the editor (`MarkdownView.canEdit`). It shows
+    /// the Edit pill.
+    private(set) var canEdit = true
+
     init(pane: Pane) {
         self.pane = pane
     }
@@ -41,6 +45,7 @@ final class DocumentContent: PaneContent {
         guard surface?.isDestroyed == false, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
         view.onFindBarHeight = { [weak self] in self?.findBarHeight = $0 }
+        view.onCanEdit = { [weak self] in self?.canEdit = $0 }
         view.scrollerTopInset = surface?.scrollerTopInset ?? 0
         markdownView = view
         return view
@@ -124,6 +129,7 @@ final class DocumentContent: PaneContent {
         guard let document = markdownView else { return }
         markdownView = nil
         document.onFindBarHeight = { _ in }
+        document.onCanEdit = { _ in }
         document.onNavigate = {}
         document.onFocus = {}
         document.openInEditor = { _ in }

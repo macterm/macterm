@@ -177,6 +177,36 @@ struct MarkdownPaneTests {
         }
     }
 
+    /// The Edit pill shows only while there is a file to edit (issue 1240).
+    @Test
+    func a_file_that_cannot_be_opened_has_no_edit() async throws {
+        let url = TestModel.folder("markdown-edit").appending(path: "gone.md")
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(UUID()))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let document = try #require(surface.document)
+        let view = try #require(document.ensureMarkdownView())
+        var opened: [URL] = []
+        view.openInEditor = { opened.append($0) }
+        await view.waitForLoad()
+        #expect(view.content == .unreadable && !document.canEdit)
+        view.edit()
+        #expect(opened.isEmpty)
+        // The file comes back, and the view finds it with no Reload.
+        try Data("# A".utf8).write(to: url)
+        for _ in 0 ..< 100 where !document.canEdit {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(view.content == .text("# A") && document.canEdit)
+        view.edit()
+        #expect(opened == [view.url])
+        // A file that Macterm does not show can still open in the editor.
+        try Data([0xFF, 0xFE, 0x00]).write(to: url)
+        view.reload()
+        await view.waitForLoad()
+        #expect(view.content == .notText && document.canEdit)
+    }
+
     /// A window's host takes the view out of the incubator, as
     /// `TerminalSurface` takes a warmed terminal.
     @Test

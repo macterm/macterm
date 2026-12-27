@@ -34,9 +34,10 @@ struct MarkdownPane: View {
                 .overlay(alignment: .topTrailing) {
                     // The row of the Zoomed pill: Edit, Back after a link,
                     // Zoomed, then the badge of a lost connection, as in a
-                    // terminal pane. What's New has no Edit.
+                    // terminal pane. What's New and a file that cannot be
+                    // opened have no Edit.
                     HStack(spacing: 6) {
-                        if !pane.showsWhatsNew {
+                        if !pane.showsWhatsNew, document.canEdit {
                             ModePill(
                                 title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
                                 systemImage: "pencil",

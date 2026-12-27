@@ -62,6 +62,8 @@ final class MarkdownView: NSView {
     /// The find bar over the text opened, closed or changed its height. The
     /// height is 0 with no find bar on screen.
     var onFindBarHeight: (CGFloat) -> Void = { _ in }
+    /// `canEdit` changed.
+    var onCanEdit: (Bool) -> Void = { _ in }
     /// How far below the top of the text, or below the find bar, the scroll
     /// bar starts (`PaneSurface.scrollerTopInset`).
     var scrollerTopInset: CGFloat {
@@ -122,6 +124,13 @@ final class MarkdownView: NSView {
 
     /// The state of the file on screen. Nil until the first read ends.
     private(set) var content: MarkdownFileContent?
+    /// False while the view says that its file cannot be opened (it is gone, or
+    /// nobody can read it), so an editor has nothing to open. A read that runs
+    /// changes nothing.
+    private(set) var canEdit = true {
+        didSet { if canEdit != oldValue { onCanEdit(canEdit) } }
+    }
+
     /// Where the read that runs now shows the document. Nil keeps the place
     /// and the sections of the text on screen.
     private var target: (position: Position?, openSections: [String: Bool]) = (.top, [:])
@@ -591,6 +600,7 @@ final class MarkdownView: NSView {
 
     private func show(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
         self.outline = outline
+        canEdit = content != .unreadable
         if outlineView.headings != outline?.headings ?? [] { pickedHeading = nil }
         outlineView.headings = outline?.headings ?? []
         // The width that the outline needs changes with its names.
@@ -953,6 +963,7 @@ final class MarkdownView: NSView {
     /// Open in Editor for the file that the view shows: ⌘E, the Edit pill,
     /// the context menu and the button of an empty state (issue 1039).
     func edit() {
+        guard canEdit else { return }
         openInEditor(url)
     }
 

@@ -6,7 +6,8 @@ import SwiftUI
 /// and the tab switcher's cards (#344) so the two can never disagree.
 ///
 /// The glyph is the chosen tab icon (`tabIconSymbol`, which the sidebar may
-/// override per row), or the logo of a live AI agent in its place. The tab's
+/// override per row), or the logo of a live AI agent in its place. A tab whose
+/// focused pane shows a Markdown file has the document icon. The tab's
 /// status is a badge in its bottom-trailing corner (`TabStatusBadge`). Agent
 /// logos and badges are always on: they are not settings (issue 0670).
 ///
@@ -33,12 +34,23 @@ struct TabGlyph: View {
     @AppStorage(Preferences.Keys.tabIconSymbol)
     private var tabIconSymbol: String
 
-    private var symbol: String { symbolOverride ?? tabIconSymbol }
+    /// The icon of a tab whose focused pane shows a Markdown file
+    /// (design/019 §2).
+    static let markdownSymbol = "doc.text"
+
+    /// The symbol of a tab: the override of its row (a pinned or scratch row),
+    /// else the document icon, else the tab icon. With the tab icon "None",
+    /// a Markdown tab has none too.
+    static func symbol(for tab: TerminalTab, override: String?, preference: String) -> String {
+        if let override { return override }
+        if preference != Preferences.noIcon, tab.focusedPane?.markdownFile != nil { return markdownSymbol }
+        return preference
+    }
 
     var body: some View {
         TabStatusGlyph(
             badge: tab.programBadge,
-            symbol: symbol,
+            symbol: Self.symbol(for: tab, override: symbolOverride, preference: tabIconSymbol),
             index: index,
             agent: tab.agentIcon,
             tint: tint
