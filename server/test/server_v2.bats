@@ -595,7 +595,7 @@ n.call("session.kill", id="att")
 PY
 }
 
-@test "server: a list and an info wait for all that a session says when the server connects" {
+@test "server: a list, an info and a create wait for all that a session says when the server connects" {
   # A session says hello, its state, its flags and its exit status, in this
   # order. This one waits before the flags, as a slow session does.
   python3 - "$RT" <<'PY' &
@@ -638,8 +638,13 @@ PY
 from v2client import CONTROL, ServerClient
 c = ServerClient()
 c.send_msg(CONTROL, {"id": 900, "m": "session.info", "a": {"id": "slow"}})
+c.send_msg(CONTROL, {"id": 901, "m": "session.create", "a": {"id": "slow"}})
 listed = c.sessions()["slow"]
-info = [v for v in c.control() if isinstance(v, dict) and v.get("re") == 900][0]["ok"]["session"]
+answer = lambda re: [v for v in c.control() if isinstance(v, dict) and v.get("re") == re]
+c.wait(lambda: answer(900) and answer(901), what="the info and the create")
+info = answer(900)[0]["ok"]["session"]
+# No create gives out a session whose shell exited.
+assert answer(901)[0]["err"]["code"] == "exited", answer(901)
 for s in (listed, info):
     assert s["unseen"] is True and s["bell"] is True, s
     assert s["state"] == "exited" and s["code"] == 7, s

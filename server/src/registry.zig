@@ -35,8 +35,9 @@ const frame_max = server.frame_max;
 /// A server file of another build younger than this stays (`pruneBuilds`).
 const fresh_build_ms = 60_000;
 
-/// A `session.create` with `replace_exited` that waits until the exited
-/// session of its id is gone. `args` is the encoded `SessionCreate.Args`.
+/// A `session.create` that runs again later: when the greeting of the
+/// session of its id is in, or, with `replace_exited`, when that exited
+/// session is gone. `args` is the encoded `SessionCreate.Args`.
 pub const Replace = struct {
     peer: u64,
     re: u64,
@@ -130,7 +131,7 @@ pub const Entry = struct {
     /// session when its shell exits.
     status_read: bool = false,
     waiters: std.ArrayList(Waiter) = .empty,
-    /// The creates that start a new session of this id when this one is
+    /// The creates that run again when this session is known (`settle`) or
     /// gone (`entryGone`).
     replacing: std.ArrayList(Replace) = .empty,
 
@@ -368,7 +369,8 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
     // `lead` and later messages: not the server's.
 }
 
-/// The session's state is in: a create needs no more.
+/// The state of a session that this server started is in: its create needs
+/// no more.
 fn answerCreates(s: *Server, e: *Entry) void {
     var i: usize = 0;
     while (i < e.waiters.items.len) {
@@ -403,6 +405,7 @@ pub fn settle(s: *Server, e: *Entry) void {
             peers.replyError(s, w.peer, w.re, .refused, "The session runs a build that this server cannot speak to.");
         } else wait(s, &e.waiters, w),
     };
+    startReplacements(s, e);
     answerLists(s);
 }
 
@@ -462,12 +465,13 @@ pub fn entryGone(s: *Server, e: *Entry) void {
     startReplacements(s, e);
 }
 
-/// The exited session is gone: each create that waited starts now.
+/// The session is known or gone: each create that waited runs again.
 pub fn startReplacements(s: *Server, e: *Entry) void {
-    // A create here cannot add to this list: `e` is dead, so `findEntry`
-    // does not give it.
-    defer e.replacing.clearRetainingCapacity();
-    for (e.replacing.items) |r| {
+    // A create here can wait again, for the end of an exited session.
+    var creates = e.replacing;
+    e.replacing = .empty;
+    defer creates.deinit(s.gpa);
+    for (creates.items) |r| {
         defer s.gpa.free(r.args);
         var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
         defer arena_state.deinit();
@@ -669,21 +673,17 @@ fn createFor(s: *Server, peer: u64, re: u64, args: m.SessionCreate.Args) void {
     const waiter: Waiter = .{ .peer = peer, .re = re, .kind = .create };
     // The same id again: the session that the first request started.
     if (findEntry(s, args.id)) |e| {
+        // Its shell can have exited: only the whole greeting says it.
+        if (!e.complete and !e.refused) return createLater(s, peer, re, e, args);
         // A session whose shell exited is not given out as a new one. With
         // `replace_exited`, the server ends it and starts the new one when
         // it is gone.
         if (e.exit != null and !e.refused) {
             if (!args.replace_exited) return peers.replyError(s, peer, re, .exited, "The session's shell exited. Send replace_exited to start a new session.");
-            const encoded = msgpack.encodeAlloc(s.gpa, args) catch
-                return peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
-            e.replacing.append(s.gpa, .{ .peer = peer, .re = re, .args = encoded }) catch {
-                s.gpa.free(encoded);
-                return peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
-            };
+            createLater(s, peer, re, e, args);
             return endEntry(s, e);
         }
-        if (e.listed()) return peers.reply(s, peer, re, m.SessionCreate, .{ .session = e.info() });
-        return wait(s, &e.waiters, waiter);
+        return peers.reply(s, peer, re, m.SessionCreate, .{ .session = e.info() });
     }
     for (s.spawns.items) |sp| if (std.mem.eql(u8, sp.id, args.id)) return wait(s, &sp.waiters, waiter);
     const sp = spawn(s, args.id, args) catch |err| {
@@ -691,6 +691,24 @@ fn createFor(s: *Server, peer: u64, re: u64, args: m.SessionCreate.Args) void {
         return peers.replyError(s, peer, re, .start_failed, "The server cannot start a process.");
     };
     wait(s, &sp.waiters, waiter);
+}
+
+fn createLater(s: *Server, peer: u64, re: u64, e: *Entry, args: m.SessionCreate.Args) void {
+    const encoded = msgpack.encodeAlloc(s.gpa, args) catch
+        return peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
+    e.replacing.append(s.gpa, .{ .peer = peer, .re = re, .args = encoded }) catch {
+        s.gpa.free(encoded);
+        peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
+    };
+}
+
+/// The session does not answer: the creates that wait for it fail.
+pub fn failCreates(s: *Server, e: *Entry) void {
+    for (e.replacing.items) |r| {
+        peers.replyError(s, r.peer, r.re, .start_failed, "The session does not answer.");
+        s.gpa.free(r.args);
+    }
+    e.replacing.clearRetainingCapacity();
 }
 
 pub fn kill(s: *Server, p: *Peer, re: u64, id: []const u8) void {
@@ -1052,8 +1070,8 @@ pub fn listRead(s: *Server) void {
     for (s.entries.items) |e| if (e.listed() and e.exit != null) statusRead(s, e);
 }
 
-/// `session.info`: the reply goes when the session's greeting is in. A session on
-/// a host is read through the host's server (`forward.zig`).
+/// `session.info`: the reply goes when the session's greeting is in. A
+/// session on a host is read through the host's server (`forward.zig`).
 pub fn readInfo(s: *Server, p: *Peer, re: u64, id: []const u8) void {
     if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .info);
     const e = findEntry(s, id) orelse
