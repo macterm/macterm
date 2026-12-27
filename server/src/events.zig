@@ -111,7 +111,7 @@ pub const Watch = struct {
     now_ms: i64 = 0,
     holds: [std.enums.values(Key).len]Hold = @splat(.{}),
     activity_at: ?i64 = null,
-    /// When `markOutput` last compared the cells.
+    /// The time of the last `compareOutput`.
     output_at: ?i64 = null,
     /// When output that counts and waits is compared (`flush`), or null:
     /// it came within `m.activity_ms` of `output_at`, or it is the first
@@ -121,8 +121,8 @@ pub const Watch = struct {
     /// that does not count left (`primaryCells`). Output marks the pane
     /// only when the cells are different.
     output_base: u64 = 0,
-    /// The words of the screen before and after a resize, until the output
-    /// that follows it is compared; null when no resize waits. A program
+    /// The words of the screen before and after a resize, until output that
+    /// changes a cell is compared; null when no redraw waits. A program
     /// draws its screen again after SIGWINCH, at a time of its own (nushell:
     /// 1 to 2 s), so the wait has no time limit. That output marks the pane
     /// only when it has a new word.
@@ -228,7 +228,7 @@ pub const Watch = struct {
         } else if (w.term.screens.active_key == .primary) {
             // Output that counted and waits for its compare came before
             // this output: compare it now, not against this output.
-            if (w.output_due != null) w.compareOutput(now);
+            if (w.output_due != null) w.compareOutput(now, .ends);
             w.dropResizeWords();
             w.output_base = w.primaryCells();
         }
@@ -382,7 +382,7 @@ pub const Watch = struct {
             w.emit(@fromBackingInt(@intCast(i)));
         }
         if (w.quietDeadline()) |due| if (now >= due) w.setStatus(.done, false);
-        if (w.output_due) |due| if (now >= due) w.compareOutput(now);
+        if (w.output_due) |due| if (now >= due) w.compareOutput(now, .ends);
     }
 
     /// When the next held value is due, or null when none waits.
@@ -521,8 +521,14 @@ pub const Watch = struct {
 
     /// The terminal changes its size now. Call `resized` after it.
     pub fn resizing(w: *Watch) void {
-        // Output that waits came before this resize.
-        if (w.output_due != null) w.compareOutput(w.now_ms);
+        // Output that waits came before this resize. It can be the first
+        // part of a redraw, and the rest comes after.
+        if (w.output_due != null) w.compareOutput(w.now_ms, .goes_on);
+        w.expectRedraw();
+    }
+
+    /// The program gets a SIGWINCH.
+    pub fn expectRedraw(w: *Watch) void {
         // The shell at its prompt never marks, so its redraw needs no check.
         if (w.countsOutput()) w.addResizeWords();
     }
@@ -554,19 +560,19 @@ pub const Watch = struct {
                 return;
             };
         }
-        w.compareOutput(now);
+        w.compareOutput(now, .ends);
     }
 
     /// Sets `attention.output` when the cells are not `output_base`. After
     /// a resize, the cells must also have a new word.
-    fn compareOutput(w: *Watch, now: i64) void {
+    fn compareOutput(w: *Watch, now: i64, redraw: enum { ends, goes_on }) void {
         w.output_due = null;
         w.output_at = now;
         if (w.attention.output) return w.dropResizeWords();
         const cells = w.primaryCells();
         if (cells == w.output_base) return;
         w.output_base = cells;
-        defer w.dropResizeWords();
+        defer if (redraw == .ends) w.dropResizeWords();
         if (w.resize_words != null and !w.scanWords(.find_new)) return;
         var next = w.attention;
         next.output = true;
@@ -594,7 +600,8 @@ pub const Watch = struct {
     ///
     /// `.find_new` skips a word that touches the end of a row. zsh clears
     /// only the last row of a line that wraps now, so a cut word stays at
-    /// the end of the row above, and the new prompt follows it.
+    /// the end of the row above, and the new prompt follows it. So a new
+    /// word that wraps is also not found.
     fn scanWords(w: *Watch, mode: WordScan) bool {
         const screen = w.term.screens.get(.primary) orelse return false;
         var word: Word = .{};
@@ -653,7 +660,8 @@ pub const Watch = struct {
     /// record was `unseen`, the records go again at once.
     pub fn seen(w: *Watch) void {
         w.attention = .{};
-        // The user saw the output that waits.
+        // The user saw the output that waits, also a redraw.
+        if (w.output_due != null) w.dropResizeWords();
         w.output_due = null;
         w.output_base = w.primaryCells();
         w.push(.{ .attention = w.attention });
@@ -2170,6 +2178,31 @@ test "events: a drag of the split line, with a redraw after each size, marks not
     }
     f.w.flush(now + m.activity_ms);
     try testing.expect(!f.w.attention.output);
+}
+
+test "events: a redraw that a second resize cuts in two marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    try f.resize(30, 8);
+    f.feed("\x1b[H\x1b[J", 2000);
+    try f.resize(28, 8);
+    f.feed("garden % ls docs\r\nguide.md\r\ngarden % ", 2010);
+    f.w.flush(2010 + m.activity_ms);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a look at the redraw ends the check of a resize" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    try f.resize(30, 8);
+    f.feed("\r\x1b[Jgarden > ", 2000);
+    f.w.seen();
+    f.feed("\r\nguide.md\r\n", 9000);
+    try testing.expect(f.w.attention.output);
 }
 
 test "events: output just after a resize marks, with and without a redraw before it" {

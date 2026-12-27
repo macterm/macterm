@@ -507,3 +507,20 @@ c.pane("resize", cols=40, rows=24)
 c.wait(lambda: any(m["a"]["output"] for m in c.messages("attention")[before:]), what="the mark of the output")
 PY
 }
+
+@test "events: a resize to the same size does not hide output" {
+  "$ZMX" _internal create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from v2client import Client
+c = Client("s1")
+c.attach()
+c.wait_msg("state")
+c.type("printf '\\033]133;C\\007'; sh -c 'echo ready; sleep 2; echo ready; sleep 30'\r")
+c.wait_output("ready\r\n")
+c.pane("seen")
+before = len(c.messages("attention"))
+c.pane("resize", cols=80, rows=24)
+c.wait(lambda: c.output.count(b"ready\r\n") == 2, what="the second line")
+c.wait(lambda: any(m["a"]["output"] for m in c.messages("attention")[before:]), timeout=3, what="the mark of the output")
+PY
+}

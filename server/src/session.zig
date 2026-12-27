@@ -919,8 +919,10 @@ const Session = struct {
             // for a resume: the program has drawn what the client missed.
             if (!resumed and s.has_output and !s.pty_closed) {
                 var pgrp: lib_posix.pid_t = 0;
-                if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) == 0 and pgrp > 0)
+                if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) == 0 and pgrp > 0) {
+                    s.watch.expectRedraw();
                     lib_posix.kill(-pgrp, .WINCH) catch {};
+                }
             }
         }
     }
@@ -961,6 +963,9 @@ const Session = struct {
     }
 
     fn resizeWatch(s: *Session, size: Resize) void {
+        // The same size sends no SIGWINCH, so no redraw comes.
+        const term = &s.watch.term;
+        if (term.cols == size.cols and term.rows == size.rows) return;
         s.watch.resizing();
         resizeTerm(s.gpa, &s.watch.term, size) catch |err|
             std.log.warn("session {s}: resize failed: {s}", .{ s.name, @errorName(err) });
