@@ -11,7 +11,7 @@ struct PaneAreasTests {
     /// A `PaneAreas` whose timers run only when the test says so.
     private final class Clock {
         var work: [DispatchWorkItem] = []
-        var resizing: Set<UUID> = []
+        var layingOut: Set<UUID> = []
 
         func runAll() {
             let due = work
@@ -25,7 +25,7 @@ struct PaneAreasTests {
     private func areas(_ clock: Clock) -> PaneAreas {
         let areas = PaneAreas()
         areas.schedule = { _, item in clock.work.append(item) }
-        areas.isResizing = { clock.resizing.contains($0) }
+        areas.isLayingOut = { clock.layingOut.contains($0) }
         return areas
     }
 
@@ -65,15 +65,35 @@ struct PaneAreasTests {
         let areas = areas(clock)
         var count = 0
         areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
-        clock.resizing = [window]
+        clock.layingOut = [window]
         areas.report(CGSize(width: 700, height: 500), project: project, window: window) { count += 1 }
         clock.runAll()
         clock.runAll()
         #expect(count == 1)
-        clock.resizing = []
+        clock.layingOut = []
+        // A size that waited for a layout waits one more delay.
+        clock.runAll()
+        #expect(count == 1)
         clock.runAll()
         #expect(count == 2)
         #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 700, height: 500))
+    }
+
+    /// The first window waits for its sidebar too, and then settles once.
+    @Test
+    func the_first_window_waits_while_it_lays_out() {
+        let clock = Clock()
+        let areas = areas(clock)
+        var count = 0
+        clock.layingOut = [window]
+        areas.report(CGSize(width: 864, height: 500), project: project, window: window) { count += 1 }
+        #expect(count == 0)
+        #expect(areas.area(forProjectShownIn: [window]) == nil)
+        clock.layingOut = []
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
+        clock.runAll()
+        #expect(count == 1)
+        #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 800, height: 500))
     }
 
     /// A change back to the settled size before the delay lays out nothing.
@@ -313,6 +333,59 @@ struct PaneAreasTests {
         state.paneAreas.counts = { $0 != large.id }
         state.terminalWindowVisibilityChanged(largeWindow)
         #expect(laidOut[hidden.id] == CGSize(width: 800, height: 500))
+    }
+
+    // MARK: - The panes at a launch (UI review 1314)
+
+    /// A launch starts no restored pane before the window has its last size:
+    /// not at the size from before the sidebar has its saved width, and not
+    /// with no size. Each pane then starts one time, at its size in the area.
+    @Test
+    func at_a_launch_the_panes_start_at_the_settled_size_only() async throws {
+        let (state, project, window, hidden) = try twoTabs()
+        let pane = try #require(hidden.splitRoot.allPanes().first)
+        var started: [UUID: [CGSize?]] = [:]
+        state.incubatePane = { [weak state] in started[$0.id, default: []].append(state?.backgroundPaneSize(of: $0)) }
+        state.layOutBackgroundTab = { _, _ in [] }
+        let clock = Clock()
+        state.paneAreas.schedule = { _, item in clock.work.append(item) }
+        var hasSidebarWidth = false
+        state.paneAreas.isLayingOut = { _ in !hasSidebarWidth }
+
+        state.holdWarmsUntilPaneArea()
+        state.warmStaggered([pane])
+        // A second path of the launch names the same pane.
+        state.warmStaggered([pane])
+        state.paneAreaChanged(CGSize(width: 864, height: 500), project: project.id, in: window)
+        clock.runAll()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(started.isEmpty)
+
+        hasSidebarWidth = true
+        state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: window)
+        clock.runAll()
+        try await waitUntil { !started.isEmpty }
+        #expect(started == [pane.id: [CGSize(width: 800, height: 500)]])
+
+        // After the launch, a pane starts at once.
+        state.warmStaggered([pane])
+        #expect(started[pane.id]?.count == 2)
+    }
+
+    /// A window that gives no area holds the panes only for a time, and a
+    /// pane that closed in that time does not start.
+    @Test
+    func a_launch_with_no_area_starts_the_panes_that_are_left() async throws {
+        let (state, _, _, hidden) = try twoTabs()
+        let pane = try #require(hidden.splitRoot.allPanes().first)
+        let closed = Pane(projectPath: "/tmp", projectID: pane.projectID)
+        var started: [UUID] = []
+        state.incubatePane = { started.append($0.id) }
+        state.holdWarmsUntilPaneArea(timeout: 0.05)
+        state.warmStaggered([closed, pane])
+        #expect(started.isEmpty)
+        try await waitUntil { !started.isEmpty }
+        #expect(started == [pane.id])
     }
 
     // MARK: - The window's content area (UI review 1304)

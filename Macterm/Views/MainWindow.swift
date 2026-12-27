@@ -333,6 +333,8 @@ struct MainWindow: View {
                 }
             }
             guard !appState.hasRestoredSelection else { return }
+            // This window gives its pane area after the restore.
+            appState.holdWarmsUntilPaneArea()
             // The GUI state, the first-run seed, then the pinned tabs.
             appState.restoreAtLaunch(projectStore: projectStore)
             // After the restore, so the saved windows' projects exist. This

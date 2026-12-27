@@ -518,6 +518,8 @@ enum WindowAppearance {
         /// nil until the snapshot has been read — the restore waits for it.
         var plan: (() -> SidebarRestorePlan?)?
         var autosaveSlot: Int?
+        /// The restore stopped trying (`retrySidebarRestore`).
+        var gaveUp = false
     }
 
     private static let sidebarRecords = NSMapTable<NSWindow, SidebarRecord>.weakToStrongObjects()
@@ -547,12 +549,14 @@ enum WindowAppearance {
         let record = sidebarRecord(for: window)
         guard !record.restored else { return }
         record.plan = plan
+        record.gaveUp = false
         retrySidebarRestore(window, remaining: 80)
     }
 
     private static func retrySidebarRestore(_ window: NSWindow, remaining: Int) {
         guard remaining > 0 else {
             logger.warning("sidebar restore gave up: split view never became ready")
+            sidebarRecords.object(forKey: window)?.gaveUp = true
             return
         }
         Task { @MainActor [weak window] in
@@ -571,6 +575,14 @@ enum WindowAppearance {
     static func isAwaitingSidebarWidthRestore(for window: NSWindow?) -> Bool {
         guard let window, let record = sidebarRecords.object(forKey: window) else { return false }
         return record.plan != nil && !record.restored
+    }
+
+    /// Whether `window`'s sidebar does not have its saved width yet, and the
+    /// restore still tries. The pane area of such a window changes when the
+    /// width lands, so it does not settle before (`PaneAreas.isLayingOut`).
+    /// A restore that gave up does not hold it.
+    static func isRestoringSidebarWidth(for window: NSWindow) -> Bool {
+        isAwaitingSidebarWidthRestore(for: window) && sidebarRecords.object(forKey: window)?.gaveUp != true
     }
 
     static func forgetSidebarWidthRestore(for window: NSWindow) {

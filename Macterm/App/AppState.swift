@@ -1118,9 +1118,14 @@ final class AppState {
     @ObservationIgnored
     lazy var paneAreas: PaneAreas = {
         let areas = PaneAreas()
-        areas.isResizing = { [weak self] id in
-            guard let self, let window = windows.first(where: { $0.id == id }) else { return false }
-            return nsWindow(for: window)?.inLiveResize ?? false
+        areas.isLayingOut = { [weak self] id in
+            // The scene's own window draws before it attaches. Its sidebar
+            // and its frame come after that.
+            if self?.windowAdoptedBeforeRegistration?.id == id { return true }
+            guard let self, let window = windows.first(where: { $0.id == id }),
+                  let nsWindow = nsWindow(for: window)
+            else { return false }
+            return nsWindow.inLiveResize || WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
         }
         areas.counts = { [weak self] id in
             guard let self, let window = windows.first(where: { $0.id == id }) else { return true }
@@ -1966,7 +1971,13 @@ final class AppState {
     /// before its slot just spawns early via SwiftUI and the delayed warm
     /// no-ops. All paths use `warmPane` so never-viewed shells still close
     /// their panes (or unload pinned tabs) when they exit.
+    ///
+    /// At a launch they wait for the pane area (`holdWarmsUntilPaneArea`).
     func warmStaggered(_ panes: [Pane]) {
+        if let held = heldWarms {
+            heldWarms = held + panes.filter { pane in !held.contains { $0 === pane } }
+            return
+        }
         for (index, pane) in panes.enumerated() {
             if index == 0 {
                 warmPane(pane)
@@ -1977,6 +1988,43 @@ final class AppState {
                 self.warmPane(pane)
             }
         }
+    }
+
+    /// The panes of `warmStaggered` that wait for the pane area of the first
+    /// window. Nil when none waits.
+    @ObservationIgnored
+    private var heldWarms: [Pane]?
+
+    /// The longest wait of `holdWarmsUntilPaneArea`: more than the time in
+    /// which the restore of the sidebar gives up (4 s).
+    static let paneAreaTimeout: TimeInterval = 5
+
+    /// The launch calls it before its restore: the panes that no window
+    /// draws start when the first window settled its pane area, so each one
+    /// attaches to its session at the size that it had before the quit.
+    ///
+    /// An attach at another size, and the change to the real size after it,
+    /// wrap the session's lines two times. Rows of the scrollback then come
+    /// into the screen: a screen that the program cleared starts with the end
+    /// of an old line (UI review 1314). A window has another width until its
+    /// sidebar has its saved one.
+    ///
+    /// After `timeout` the panes start with no area: a window that draws
+    /// nothing gives none.
+    func holdWarmsUntilPaneArea(timeout: TimeInterval = paneAreaTimeout) {
+        guard heldWarms == nil, !paneAreas.hasSettled else { return }
+        heldWarms = []
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            self?.releaseHeldWarms()
+        }
+    }
+
+    /// Start the panes that waited, but not those that closed since.
+    func releaseHeldWarms() {
+        guard let held = heldWarms else { return }
+        heldWarms = nil
+        let live = Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
+        warmStaggered(held.filter { live.contains($0.id) })
     }
 
     /// Every new pane comes here, with or without the focus (issue 1286): a

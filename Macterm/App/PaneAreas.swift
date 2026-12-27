@@ -4,12 +4,15 @@ import Foundation
 /// The settled pane area of each window (`AppState.paneAreaChanged`).
 ///
 /// - A size settles `settleDelay` after its last change. It does not settle
-///   during a live resize of the window. So a window resize gives one layout
-///   of the background tabs, at its end. The open and the close of the
-///   sidebar also give one layout.
-/// - The first size of the first window settles at once. The first size of
-///   another window waits as a change does, so a change right after it gives
-///   no second layout. Another project at the same size settles at once.
+///   while the window lays out (`isLayingOut`): during a live resize, and
+///   before the window's sidebar has its saved width. So a window resize
+///   gives one layout of the background tabs, at its end. The open and the
+///   close of the sidebar also give one layout, and so does a new window,
+///   whose sidebar first has the width of its content (issue 1219).
+/// - The first size of the first window settles at once, unless the window
+///   lays out. The first size of another window waits as a change does, so
+///   a change right after it gives no second layout. Another project at the
+///   same size settles at once.
 /// - **The area of a tab that no window shows** (`area(forProjectShownIn:)`):
 ///   the area of the window that settled last of the windows that show its
 ///   project. When no window shows its project, the area of the window that
@@ -39,8 +42,10 @@ final class PaneAreas {
     /// hidden window.
     var counts: (UUID) -> Bool = { _ in true }
 
-    /// Whether the window is in a live resize. A seam for tests.
-    var isResizing: (UUID) -> Bool = { _ in false }
+    /// Whether the window lays out now: a live resize, or a sidebar that
+    /// does not have its saved width yet
+    /// (`WindowAppearance.isRestoringSidebarWidth`). A seam for tests.
+    var isLayingOut: (UUID) -> Bool = { _ in false }
     /// Runs `work` after `delay`. A seam for tests.
     var schedule: (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -55,7 +60,7 @@ final class PaneAreas {
         pending[windowID] = nil
         let last = settled[windowID]
         if let last, last.size == size, last.projectID == projectID { return }
-        if (last == nil && settled.isEmpty) || last?.size == size {
+        if !isLayingOut(windowID), (last == nil && settled.isEmpty) || last?.size == size {
             commit(size, project: projectID, window: windowID, settle: settle)
         } else {
             wait(size, project: projectID, window: windowID, settle: settle)
@@ -72,6 +77,9 @@ final class PaneAreas {
         return settled.removeValue(forKey: windowID) != nil
     }
 
+    /// Whether a window settled its area.
+    var hasSettled: Bool { !settled.isEmpty }
+
     /// The pane area that window `windowID` has now, also before it settles.
     func current(in windowID: UUID) -> CGSize? {
         reported[windowID]
@@ -87,11 +95,19 @@ final class PaneAreas {
         return pool.max { $0.order < $1.order }?.size
     }
 
-    private func wait(_ size: CGSize, project projectID: UUID?, window windowID: UUID, settle: @escaping () -> Void) {
+    /// `held`: an earlier wait found the window laying out. The size that
+    /// the layout gives can come after the layout ends (the sidebar gets its
+    /// width, and SwiftUI reports the new size on a later turn), so a held
+    /// size waits one more delay. A new size cancels the wait.
+    private func wait(
+        _ size: CGSize, project projectID: UUID?, window windowID: UUID, held: Bool = false, settle: @escaping () -> Void
+    ) {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             pending[windowID] = nil
-            if isResizing(windowID) {
+            if isLayingOut(windowID) {
+                wait(size, project: projectID, window: windowID, held: true, settle: settle)
+            } else if held {
                 wait(size, project: projectID, window: windowID, settle: settle)
             } else {
                 commit(size, project: projectID, window: windowID, settle: settle)

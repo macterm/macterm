@@ -12,7 +12,10 @@ extension AppState {
         paneAreas.report(size, project: projectID, window: window.id) { [weak self] in
             // Not in the geometry callback of SwiftUI: a layout changes
             // observed state (the previews).
-            DispatchQueue.main.async { self?.layOutBackgroundTabs() }
+            DispatchQueue.main.async {
+                self?.layOutBackgroundTabs()
+                self?.releaseHeldWarms()
+            }
         }
     }
 
