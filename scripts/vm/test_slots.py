@@ -1,4 +1,4 @@
-"""Unit tests of the slot rules of vm: python3 -m unittest discover -s scripts/vm
+"""Unit tests of the slot rules and `gh` of vm: python3 -m unittest discover -s scripts/vm
 
 They need no VM: each test has a throwaway HOME, so the locks are its own, and
 a false tart and ssh, which write their arguments to a log.
@@ -23,8 +23,13 @@ case "$1" in
   ip) echo 192.168.64.9 ;;
 esac
 """
+# The command that writes the sign-in of gh runs, in the guest's home.
 SSH = """#!/bin/bash
-echo "ssh ${*: -1}" >>"$HOME/calls"
+echo "ssh $*" >>"$HOME/calls"
+case "${*: -1}" in *hosts.yml*) HOME="$HOME/guest" exec sh -c "${*: -1}" ;; esac
+"""
+SCP = """#!/bin/bash
+echo "scp $*" >>"$HOME/calls"
 """
 SLEEP = """#!/bin/bash
 exec /bin/sleep 0.05
@@ -40,7 +45,8 @@ class SlotTests(unittest.TestCase):
         self.folder("vms")
         self.script(".local/bin/tart", TART)
         self.script("bin/ssh", SSH)
-        self.script("bin/scp", SSH)
+        self.script("bin/scp", SCP)
+        self.script("bin/gh", "")
         self.script("bin/sleep", SLEEP)
 
     def folder(self, path):
@@ -100,7 +106,7 @@ class SlotTests(unittest.TestCase):
         self.ok("fresh", session="b", cwd="b")
         for command in (
             ["ssh", "true"], ["open", "Macterm"], ["install", "X.app"], ["shot", "x.png"], ["type", "x"],
-            ["key", "enter"], ["click", "1", "1"], ["steps"], ["ip"], ["status"], ["up"], ["down"], ["fresh"],
+            ["key", "enter"], ["click", "1", "1"], ["steps"], ["gh"], ["ip"], ["status"], ["up"], ["down"], ["fresh"],
         ):
             with self.subTest(command=command):
                 error = self.refused("-s", "1", *command, session="b", cwd="b")
@@ -206,6 +212,57 @@ class SlotTests(unittest.TestCase):
     def test_down_refuses_an_unknown_argument(self):
         self.ok("fresh")
         self.refused("-s", "1", "down", "--forse", code=2)
+
+    def test_gh_signs_in_with_the_first_token_and_never_shows_it(self):
+        self.ok("fresh")
+        # The first source wins: remove them one by one.
+        self.script(self.STATE + "gh-token", " file-token \r\n")
+        self.script(self.STATE + "gh-token-command", "#!/bin/sh\necho command-token\n")
+        self.gh_signs_in("file-token", GITHUB_PAT_MCP="env-token")
+        os.remove(os.path.join(self.home, self.STATE, "gh-token"))
+        self.gh_signs_in("env-token", GITHUB_PAT_MCP="env-token")
+        self.gh_signs_in("command-token")
+
+    STATE = ".local/share/macterm-vm/"
+
+    def gh_signs_in(self, token, **env):
+        self.folder("guest")
+        result = self.ok("gh", **env)
+        self.assertIn("gh installed and signed in", result.stdout)
+        hosts = os.path.join(self.home, "guest/.config/gh/hosts.yml")
+        with open(hosts) as file:
+            self.assertEqual(file.read(), "github.com:\n    oauth_token: %s\n"
+                                          "    git_protocol: https\n    user: macterm-vm\n" % token)
+        self.assertEqual(os.stat(hosts).st_mode & 0o777, 0o600)
+        self.assertNotIn("-token", (result.stdout + result.stderr + "".join(self.changes())))
+
+    def test_a_trace_of_gh_does_not_show_the_token(self):
+        self.ok("fresh")
+        result = self.ok("gh", GITHUB_PAT_MCP="fake-token", SHELLOPTS="xtrace")
+        self.assertIn("+ pick_slot", result.stderr)
+        self.assertNotIn("fake-token", result.stderr)
+
+    def test_gh_goes_to_the_path_of_the_guest(self):
+        self.ok("fresh")
+        self.ok("gh")
+        calls = self.changes()
+        self.assertTrue(any(line.startswith("scp ") and self.bin + "/gh " in line for line in calls))
+        self.assertTrue(any("install -m 755 /tmp/gh /usr/local/bin/gh" in line for line in calls))
+
+    def test_gh_without_a_token_is_not_signed_in(self):
+        self.ok("fresh")
+        self.assertIn("not signed in: no token", self.ok("gh").stdout)
+        self.script(self.STATE + "gh-token", "\n")
+        self.assertIn("not signed in: no token", self.ok("gh").stdout)
+        self.assertFalse(any("hosts.yml" in line for line in self.changes()))
+
+    def test_gh_stops_when_the_token_cannot_be_read(self):
+        self.ok("fresh")
+        self.script(self.STATE + "gh-token-command", "#!/bin/sh\nexit 1\n")
+        result = self.vm("gh")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the token cannot be read", result.stderr)
+        self.assertFalse(any("hosts.yml" in line for line in self.changes()))
 
 
 if __name__ == "__main__":
