@@ -459,3 +459,51 @@ assert c.messages("attention")[-1]["a"]["unseen"] is True
 c.type("q")
 PY
 }
+
+@test "events: a redraw after a resize is not new output, and output after a resize is" {
+  cat >"$RT/program.py" <<'PY'
+import os, signal, sys, time
+# A prompt with a part at the right, so each width changes the cells.
+def draw():
+    cols = os.get_terminal_size(1).columns
+    os.write(1, b"\r\x1b[J\x1b[%dGright\rgarden > " % (cols - 8))
+# Prints a line in answer to the second resize.
+count = 0
+def resized(*_):
+    global count
+    count += 1
+    draw()
+    if count == 2:
+        os.write(1, b"\r\nbuild failed\r\n")
+signal.signal(signal.SIGWINCH, resized)
+draw()
+while True:
+    time.sleep(1)
+PY
+  "$ZMX" _internal create-session s1 -- /bin/sh
+  python3 - <<'PY'
+import os, time
+from v2client import Client
+def settle(c, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        c._read(0.05)
+c = Client("s1")
+c.attach()
+c.wait_msg("state")
+c.type("printf '\\033]133;C\\007'; exec python3 %s/program.py\r" % os.environ["RT"])
+c.wait_output("garden > ")
+settle(c, 1)
+c.pane("seen")
+settle(c, 1)
+before = len(c.messages("attention"))
+drawn = c.output.count(b"garden > ")
+c.pane("resize", cols=50, rows=24)
+c.wait(lambda: c.output.count(b"garden > ") > drawn, what="the redraw")
+settle(c, 1.2)
+marks = [m["a"]["output"] for m in c.messages("attention")[before:]]
+assert True not in marks, marks
+c.pane("resize", cols=40, rows=24)
+c.wait(lambda: any(m["a"]["output"] for m in c.messages("attention")[before:]), what="the mark of the output")
+PY
+}
