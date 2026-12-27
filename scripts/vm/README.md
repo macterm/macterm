@@ -27,7 +27,9 @@ recordings never touch the host's screen, keyboard or defaults domain.
     VM it is. Look at `vm slots` first.
 - `vnc.py` (this folder): screenshots, typing (explicit Shift), key chords
   (`cmd-` = the `alt` key name), clicks in points, and `steps`: a list of
-  steps on one connection (below).
+  steps on one connection (below). Every call ends: a server that does not
+  answer in 30 s and a lost connection are errors (exit 1), with the reason on
+  stderr. `vm down` stops each call of its slot that still runs.
 - `setup.sh` (this folder): makes the machine state. It changes nothing that
   is already there.
 - The machine state, in `~/.local/share/macterm-vm/`, not in git:
@@ -60,8 +62,13 @@ recordings never touch the host's screen, keyboard or defaults domain.
    ln -sf ~/.local/share/macterm-vm/checkout/scripts/vm/vm ~/.local/bin/macterm-vm
    ```
 
-   The checkout stays on `main`. To update the tool:
-   `git -C ~/.local/share/macterm-vm/checkout pull --ff-only`.
+   The checkout stays on `main`, and nothing updates it by itself. After a
+   merge that changes `scripts/vm`, wait until `macterm-vm slots` shows both
+   slots free, then update the tool:
+
+   ```sh
+   git -C ~/.local/share/macterm-vm/checkout pull --ff-only
+   ```
 4. Make `macterm-base` (below), or copy it from another Mac with
    `tart export` and `tart import`.
 
@@ -132,6 +139,19 @@ permits.** `vm` never prints the token. In the clone, it is only in
 `~/.config/gh/hosts.yml`, and `vm down` deletes it with the clone. Never run
 `vm gh` on a clone that becomes the base image.
 
+## Key names
+
+A chord is modifiers and one key, with `-` between them: `cmd-shift-p`. The
+modifiers are `cmd`, `shift` and `ctrl`. The key is one character or a name:
+
+- `enter` (`return`), `escape` (`esc`), `tab`, `space`, `comma`, `minus`
+- `delete` (`backspace`), `forwarddelete`
+- `up`, `down`, `left`, `right`, `home`, `end`, `pageup` (`pgup`),
+  `pagedown` (`pgdn`)
+- `f1` to `f12`
+
+An unknown name sends no key, and the error lists the names.
+
 ## Steps on one connection
 
 Each `vm key`, `type` or `click` opens its own VNC connection, so a
@@ -155,7 +175,7 @@ up ctrl
 
 | Step | Does |
 | --- | --- |
-| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a name (`tab`, `enter`) or one character |
+| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a key name (above) or one character |
 | `key <chord> ...` | chords, as `vm key`; a modifier that the list holds stays down |
 | `type <text>` | all text after `type `, as `vm type` |
 | `move <x> <y> [<seconds>]` | pointer to x, y in points; with seconds (at most 600), along a line in 50 ms steps |
@@ -183,13 +203,18 @@ mup
 ```
 
 `scripts/vm/test_vnc.py` tests the parser and the runner with a fake client:
-`python3 -m unittest discover -s scripts/vm`.
+`python3 -m unittest discover -s scripts/vm`. On a Mac with the venv, it also
+runs the real `vncdotool` against a server that does not answer.
 
 ## Traps
 
 - **Shift is dropped.** Tart's VNC server maps each keysym to a key code and
   takes modifiers from the keys that are down, so `vncdo type "A~&"` types
   `a`&7`. Send Shift explicitly (`vnc.py`).
+- **Home, End, Page Up and Page Down are dropped too.** `vm up` maps the
+  right-side Control, Shift, Option and Command keys of the guest to them
+  (`hidutil`), and `vnc.py` sends those. The guest forgets the map when it
+  restarts: run `vm -s <n> up` again.
 - **Command is the `alt` key name.** `super`, `lsuper`, `rsuper`, `meta`,
   `lmeta` and `hyper` do nothing; `keyDown("alt")` + `n` opened a Terminal
   window.
