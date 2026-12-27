@@ -1259,11 +1259,12 @@ private struct TabRowTitle: View {
 
     var body: some View {
         if tab.customTitle == nil, (2 ... 3).contains(tab.splitRoot.allPanes().count) {
-            HStack(spacing: 10) {
+            // The width goes by need when a title does not fit an equal
+            // share (`TabSegmentLayout`, issue 1323).
+            TabSegmentLayout {
                 ForEach(Array(tab.splitRoot.allPanes().enumerated()), id: \.element.id) { i, pane in
-                    if i > 0 { Divider() }
+                    if i > 0 { Divider().tabSegmentDivider() }
                     FadingText(pane.sidebarSegmentTitle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else {
