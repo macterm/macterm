@@ -729,10 +729,15 @@ final class MarkdownView: NSView {
 
     /// Marks the heading of the section on screen, and sets the cursor for
     /// the text that is now under the pointer.
+    /// The page is scrolled to the side (a wide table).
+    private var isAtSide = false
+
     @objc
     private func textScrolled() {
         pictureChanged()
-        placeOutline()
+        // The width that the outline needs takes time to measure, so a scroll
+        // measures it only when the page leaves its left edge or returns.
+        if isAtSide != (scrollView.contentView.bounds.minX > 0) { placeOutline() }
         textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
@@ -756,7 +761,8 @@ final class MarkdownView: NSView {
     /// (a wide table) has no outline, because its words go under the lines.
     private func placeOutline() {
         let clip = scrollView.contentView
-        guard shownView === scrollView, clip.bounds.minX <= 0, clip.frame.width >= outlineMinimumWidth else {
+        isAtSide = clip.bounds.minX > 0
+        guard shownView === scrollView, !isAtSide, clip.frame.width >= outlineMinimumWidth else {
             return outlineView.area = .zero
         }
         var area = convert(clip.frame, from: scrollView)

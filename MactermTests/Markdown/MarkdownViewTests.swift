@@ -134,6 +134,57 @@ struct MarkdownViewTests {
         #expect(outline.area.isEmpty)
     }
 
+    /// An image is as wide as its room: the pane, not the wide table.
+    @Test
+    func anImageBesideAWideTableFitsThePane() async throws {
+        window.setContentSize(NSSize(width: 300, height: 600))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "wide.png"), size: CGSize(width: 900, height: 90))
+        let word = String(repeating: "Internationalization", count: 2)
+        let view = try await view("![Wide](wide.png)\n\n| a | b |\n| --- | --- |\n| \(word) | \(word) |")
+        defer { close() }
+        let text = view.textView
+        text.placeMedia()
+        let layoutManager = try #require(text.layoutManager)
+        func width() -> CGFloat {
+            layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: 1))
+            return layoutManager.attachmentSize(forGlyphAt: 0).width
+        }
+        await wait { width() > 100 }
+        #expect(text.frame.width > 300)
+        #expect(width() > 100 && width() <= 300 - 2 * MarkdownTextView.margin)
+    }
+
+    /// The rows above and below a section keep the same columns, also when the
+    /// table fits before and after the change.
+    @Test
+    func aSectionInACellMovesAllTheRows() async throws {
+        window.setContentSize(NSSize(width: 700, height: 600))
+        let long = "Some words that share the width of the pane with the others in the table"
+        // The mark is at the left edge of the second column.
+        let row = { (first: String, mark: String) in
+            "<tr><td>\(first)</td><td>\(mark)</td>" + String(repeating: "<td>\(long)</td>", count: 4) + "</tr>"
+        }
+        let section = "<details><summary>More</summary>Internationalization</details>"
+        let view = try await view("<table>\(row("one", "First"))\(row(section, "Second"))\(row("three", "Third"))</table>")
+        defer { close() }
+        let text = view.textView
+        func lefts() throws -> [CGFloat] {
+            try #require(text.layoutManager).ensureLayout(for: #require(text.textContainer))
+            return try ["First", "Second", "Third"].map { try rect(of: $0, in: text).minX.rounded() }
+        }
+        let closed = try lefts()
+        #expect(Set(closed).count == 1)
+        let place = (text.string as NSString).range(of: "More").location
+        let link = try #require(text.textStorage?.attribute(.link, at: place, effectiveRange: nil))
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        let open = try lefts()
+        #expect(Set(open).count == 1 && open != closed)
+        #expect(text.frame.width <= 700)
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        #expect(try lefts() == closed)
+    }
+
     /// A section that opens in a cell can need a wider column.
     @Test
     func aSectionInACellKeepsItsWords() async throws {

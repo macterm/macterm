@@ -96,14 +96,16 @@ final class MarkdownTable: NSTextTable {
     // MARK: The smallest width
 
     /// Finds the smallest width of the columns of each table in the text, and
-    /// returns the width of the widest table, with the blocks around it. A
-    /// word longer than `limit` can break, because no pane shows it on one line.
-    static func measure(_ text: NSAttributedString, limit: CGFloat) -> CGFloat {
+    /// returns the width of the widest table, with the blocks around it, and
+    /// whether a column changed. A word longer than `limit` can break, because
+    /// no pane shows it on one line.
+    static func measure(_ text: NSAttributedString, limit: CGFloat) -> (widest: CGFloat, changed: Bool) {
         var tables: [MarkdownTable] = []
         var cells: [ObjectIdentifier: [(cell: NSTextTableBlock, width: CGFloat)]] = [:]
         // The blocks around each table, the outer one first.
         var parents: [ObjectIdentifier: ArraySlice<NSTextBlock>] = [:]
         var widest: CGFloat = 0
+        var changed = false
 
         /// Gives the width of a content to the cell around it. With no cell
         /// around it, the content is a table on the page.
@@ -134,10 +136,12 @@ final class MarkdownTable: NSTextTable {
         // A table in a cell comes after the table around it, or was found
         // first when it starts the cell. The deepest table goes first.
         for table in tables.sorted(by: { parents[ObjectIdentifier($0)]?.count ?? 0 > parents[ObjectIdentifier($1)]?.count ?? 0 }) {
+            let old = table.minimums
             table.setMinimums(cells[ObjectIdentifier(table)] ?? [])
+            changed = changed || table.minimums != old
             add(table.minimumWidth, in: parents[ObjectIdentifier(table)] ?? [])
         }
-        return widest
+        return (widest, changed)
     }
 
     private func setMinimums(_ cells: [(cell: NSTextTableBlock, width: CGFloat)]) {
@@ -171,8 +175,8 @@ private extension NSTextBlock {
 /// space, after a slash or a hyphen, and between the letters of Korean,
 /// Chinese and Japanese.
 private struct MarkdownWords {
-    /// A column of a language that breaks at each letter still shows some
-    /// letters on a line.
+    /// A text that breaks between its letters still shows some letters on a
+    /// line.
     private static let shortestLine: CGFloat = 4
 
     private let tokenizer: CFStringTokenizer?
@@ -189,7 +193,22 @@ private struct MarkdownWords {
         let line = CTLineCreateWithAttributedString(text.attributedSubstring(from: range))
         let string = text.string as NSString
         let size = (text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)?.pointSize ?? NSFont.systemFontSize
-        var longest = min(CTLineGetTypographicBounds(line, nil, nil, nil), size * Self.shortestLine)
+        // In a line with two directions, the letters of a word are not
+        // between its two offsets.
+        let isMixed = (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).contains { CTRunGetStatus($0).contains(.rightToLeft) }
+        func width(from start: Int, to end: Int) -> CGFloat {
+            if isMixed {
+                let word = text.attributedSubstring(from: NSRange(location: start, length: end - start))
+                return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(word), nil, nil, nil)
+            }
+            return CTLineGetOffsetForStringIndex(line, end - range.location, nil)
+                - CTLineGetOffsetForStringIndex(line, start - range.location, nil)
+        }
+        func isLetter(_ index: Int) -> Bool {
+            Unicode.Scalar(string.character(at: index))?.properties.isAlphabetic == true
+        }
+        var longest: CGFloat = 0
+        var breaksInWords = false
         var start = range.location
         while start < NSMaxRange(range) {
             CFStringTokenizerGoToTokenAtIndex(tokenizer, start)
@@ -200,11 +219,11 @@ private struct MarkdownWords {
             while end > start, let space = Unicode.Scalar(string.character(at: end - 1)), space.properties.isWhitespace, space != "\u{A0}" {
                 end -= 1
             }
-            let width = CTLineGetOffsetForStringIndex(line, end - range.location, nil)
-                - CTLineGetOffsetForStringIndex(line, start - range.location, nil)
-            longest = max(longest, abs(width))
+            longest = max(longest, width(from: start, to: end))
+            if next < NSMaxRange(range), isLetter(next - 1), isLetter(next) { breaksInWords = true }
             start = max(next, start + 1)
         }
+        if breaksInWords { longest = max(longest, min(CTLineGetTypographicBounds(line, nil, nil, nil), size * Self.shortestLine)) }
         return longest.rounded(.up) + 1
     }
 }

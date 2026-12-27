@@ -120,7 +120,7 @@ final class MarkdownTextView: NSTextView {
         cursor.set()
     }
 
-    /// The place of the text column, for the gestures that select text on
+    /// The place of the text, for the gestures that select text on
     /// macOS 27 (`NSTextSelectionManager`, whose delegate is the text view).
     /// NSTextView subtracts the side margin from the width of the column two
     /// times. In a pane wider than two columns, a press then selects text to
@@ -192,8 +192,11 @@ final class MarkdownTextView: NSTextView {
     /// Call it after each change of the text, before its layout.
     func measureTables() {
         guard let textStorage else { return }
-        tableWidth = MarkdownTable.measure(textStorage, limit: Self.lineWidth * scale)
+        let tables = MarkdownTable.measure(textStorage, limit: Self.lineWidth * scale)
+        tableWidth = tables.widest
         setFrameSize(frame.size)
+        // A section that opens in a cell changes the column of all the rows.
+        if tables.changed, let textContainer { layoutManager?.textContainerChangedGeometry(textContainer) }
     }
 
     /// A table that is wider than its pane makes the view wider than the clip

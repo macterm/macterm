@@ -152,15 +152,20 @@ struct MarkdownTableTests {
         #expect(layoutManager.hasNonContiguousLayout)
     }
 
-    /// An image is as wide as its room: the pane, not the wide table.
+    /// The width of a word in a text of two directions.
+    @Test(arguments: ["abc אנציקלופדיותיהם def", "مرحبا internationalization مرحبا"])
+    func aWordInATextOfTwoDirectionsStaysWhole(text: String) throws {
+        let view = try show("| a | b |\n| --- | --- |\n| \(text) | word |", width: 160)
+        let word = String(text.split(separator: " ")[1])
+        #expect(try lines(of: word, in: view) == [word])
+    }
+
+    /// Only a text that breaks between letters asks for more than its words.
     @Test
-    func anImageBesideAWideTableFitsThePane() throws {
-        let view = try show(Self.settings + "\n\n<img src=\"/none.png\" alt=\"Picture\" width=\"900\" height=\"90\">", width: 300)
-        #expect(view.frame.width > 300)
-        let layoutManager = try #require(view.layoutManager)
-        let index = (view.string as NSString).range(of: "\u{FFFC}").location
-        let size = layoutManager.attachmentSize(forGlyphAt: layoutManager.glyphIndexForCharacter(at: index))
-        #expect(size.width > 0 && size.width <= 300 - 2 * MarkdownTextView.margin)
+    func shortWordsNeedLittleRoom() throws {
+        let row = "|" + String(repeating: " a b c d e f |", count: 10)
+        let view = try show(row + "\n|" + String(repeating: " --- |", count: 10) + "\n" + row, width: 450)
+        #expect(view.frame.width == 450)
     }
 
     /// The columns share the width by their longest cell while the words fit.
