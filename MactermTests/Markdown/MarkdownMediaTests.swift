@@ -507,8 +507,9 @@ struct MarkdownMediaTests {
         return condition()
     }
 
-    /// A clip of 10 gray frames at 10 fps, H.264, with no audio track.
-    static func makeClip(at url: URL, size: CGSize) async throws -> URL {
+    /// A clip of 10 gray frames at 10 fps, H.264, with no audio track. Each
+    /// byte of a frame is `level(frame)`.
+    static func makeClip(at url: URL, size: CGSize, level: (Int) -> Int32 = { Int32($0 * 20) }) async throws -> URL {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -532,7 +533,7 @@ struct MarkdownMediaTests {
             let pixels = try #require(buffer)
             CVPixelBufferLockBaseAddress(pixels, [])
             if let base = CVPixelBufferGetBaseAddress(pixels) {
-                memset(base, Int32(frame * 20), CVPixelBufferGetDataSize(pixels))
+                memset(base, level(frame), CVPixelBufferGetDataSize(pixels))
             }
             CVPixelBufferUnlockBaseAddress(pixels, [])
             adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))

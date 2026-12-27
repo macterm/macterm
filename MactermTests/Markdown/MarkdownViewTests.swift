@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 @testable import Macterm
 import SwiftUI
 import Testing
@@ -227,6 +228,88 @@ struct MarkdownViewTests {
         #expect(changed())
         _ = view.picture()
         #expect(!changed())
+    }
+
+    /// A video is a black box in a bitmap of its view. The picture draws
+    /// the still of its frame there: the first frame of a video that did
+    /// not play, then the frame where it stops (issue 1273).
+    @Test
+    func thePictureHasTheStillOfEachVideo() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(
+            at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180), level: { Int32(120 + $0 * 10) }
+        )
+        let view = try await view("Text.\n\n<video src=\"clip.mp4\" controls></video>\n\nMore text.")
+        defer { close() }
+        let cell = try #require(view.textView.mediaCells.first)
+        // A picture places the cells, as a sample of a card does.
+        _ = view.picture()
+        await wait { cell.player?.still != nil }
+        let player = try #require(cell.player)
+        _ = view.picture()
+        let video = try #require(cell.view as? MarkdownPlayerView)
+        #expect(!player.isPlaying)
+        func level() throws -> CGFloat {
+            let picture = try #require(view.picture())
+            let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+            let center = view.convert(NSPoint(x: video.bounds.midX, y: video.bounds.midY), from: video)
+            let color = try #require(picture.colorAt(x: Int(center.x * scale), y: Int((view.bounds.height - center.y) * scale)))
+            let rgb = try #require(color.usingColorSpace(.deviceRGB))
+            #expect(rgb.alphaComponent > 0.99)
+            return rgb.greenComponent
+        }
+        let first = try level()
+        // The color of the video goes through its color space, so the level
+        // is not the byte of the frame. The box of the player is black.
+        #expect(first > 0.3, "the first frame, not the black of the player: \(first)")
+
+        // The scrubber of the controls moves a video that does not play.
+        let stamp = view.pictureStamp
+        await player.player.seek(to: CMTime(value: 5, timescale: 10), toleranceBefore: .zero, toleranceAfter: .zero)
+        await wait { view.pictureStamp != stamp }
+        #expect(view.pictureStamp != stamp, "a new still is a new picture")
+        let stopped = try level()
+        #expect(stopped > first + 0.1, "the frame where the video stopped: \(stopped), after \(first)")
+    }
+
+    /// A video that plays keeps its still, so a card that stays up makes no
+    /// new picture for each frame. A preview that starts and a pause each
+    /// take a new still (issue 1273).
+    @Test
+    func aVideoThatPlaysKeepsItsStillUntilAPreviewStartsOrItStops() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(
+            at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180), level: { Int32(100 + $0 * 15) }
+        )
+        let view = try await view("Text.\n\n<video src=\"clip.mp4\" autoplay loop></video>")
+        defer { close() }
+        view.textView.reduceMotion = { false }
+        view.textView.isWindowVisible = { _ in true }
+        let cell = try #require(view.textView.mediaCells.first)
+        _ = view.picture()
+        await wait { cell.player?.still != nil }
+        _ = view.picture()
+        let player = try #require(cell.player)
+        await wait { player.isPlaying }
+        #expect(player.isPlaying)
+        let first = try #require(player.still)
+
+        for _ in 0 ..< 5 {
+            try await Task.sleep(for: .milliseconds(80))
+            _ = view.picture()
+        }
+        #expect(player.isPlaying)
+        #expect(player.still === first, "a sample of a video that plays makes no new still")
+
+        view.takeVideoStills()
+        await wait { player.still !== first }
+        let started = try #require(player.still)
+        #expect(started !== first, "a preview that starts takes a new still")
+
+        try await Task.sleep(for: .milliseconds(150))
+        player.player.pause()
+        await wait { player.still !== started }
+        #expect(player.still !== started, "a pause takes a new still")
     }
 
     /// The picture is the text and the outline's lines, one line for each

@@ -256,8 +256,38 @@ final class MarkdownPlayerView: AVPlayerView {
         videoGravity = .resizeAspect
         allowsPictureInPicturePlayback = false
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = Self.cornerRadius
         layer?.masksToBounds = true
+        // A new still is a new picture of the document (`MarkdownView.picture`).
+        video.onStill = { [weak self] in
+            guard let self, let text = superview else { return }
+            text.setNeedsDisplay(frame)
+        }
+    }
+
+    static let cornerRadius: CGFloat = 8
+
+    /// The still of the video, in the place where the view draws the video
+    /// (`resizeAspect`), for a bitmap of the document (issue 1273).
+    func drawStill(in context: CGContext, at rect: CGRect) {
+        guard let still = video.still, rect.width > 0, rect.height > 0 else { return }
+        let size = CGSize(width: still.width, height: still.height)
+        let scale = min(rect.width / size.width, rect.height / size.height)
+        let shown = CGRect(
+            x: rect.midX - size.width * scale / 2,
+            y: rect.midY - size.height * scale / 2,
+            width: size.width * scale,
+            height: size.height * scale
+        )
+        context.saveGState()
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil))
+        context.clip()
+        // The bitmap has the black of the player there. A video with an alpha
+        // channel shows the pane through it, as on screen.
+        context.clear(rect)
+        context.interpolationQuality = .high
+        context.draw(still, in: shown)
+        context.restoreGState()
     }
 
     @available(*, unavailable)
