@@ -87,7 +87,8 @@ struct EditMenuKeysTests {
     }
 
     /// The real views get the actions: the key follows the first responder
-    /// of a window from a terminal to a text view and back.
+    /// of a window from a terminal to a text view and back. The terminal
+    /// gets no surface: a surface in the unit-test host starts a real shell.
     @Test
     func the_key_follows_the_first_responder() throws {
         let config = try config("keybind = super+c=unbind\n")
@@ -100,11 +101,14 @@ struct EditMenuKeysTests {
         defer { window.close() }
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         window.contentView = content
+        terminal.holdSurfaceCreation()
         terminal.frame = NSRect(x: 0, y: 0, width: 200, height: 200)
         text.frame = NSRect(x: 200, y: 0, width: 200, height: 200)
         content.addSubview(terminal)
         content.addSubview(text)
         let (menu, copy, _, _) = mainMenu()
+
+        #expect(terminal.surface == nil)
 
         try #require(window.makeFirstResponder(terminal))
         EditMenuKeys.apply(to: menu, config: config) { target($0, in: window) }
