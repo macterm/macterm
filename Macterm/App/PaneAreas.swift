@@ -23,12 +23,15 @@ final class PaneAreas {
 
     private struct Area {
         var size: CGSize
-        var projectID: UUID
+        /// Nil for a window that shows no project.
+        var projectID: UUID?
         /// The order of the settles: a higher value settled later.
         var order: Int
     }
 
     private var settled: [UUID: Area] = [:]
+    /// The last size of each window, settled or not.
+    private var reported: [UUID: CGSize] = [:]
     private var nextOrder = 0
     private var pending: [UUID: DispatchWorkItem] = [:]
 
@@ -45,8 +48,9 @@ final class PaneAreas {
 
     /// Window `windowID` shows `projectID` in a pane area of `size`. `settle`
     /// runs when the size settles.
-    func report(_ size: CGSize, project projectID: UUID, window windowID: UUID, settle: @escaping () -> Void) {
+    func report(_ size: CGSize, project projectID: UUID?, window windowID: UUID, settle: @escaping () -> Void) {
         guard size.width > 0, size.height > 0 else { return }
+        reported[windowID] = size
         pending[windowID]?.cancel()
         pending[windowID] = nil
         let last = settled[windowID]
@@ -62,9 +66,15 @@ final class PaneAreas {
     /// that the tabs that took it can take another.
     @discardableResult
     func forget(_ windowID: UUID) -> Bool {
+        reported[windowID] = nil
         pending[windowID]?.cancel()
         pending[windowID] = nil
         return settled.removeValue(forKey: windowID) != nil
+    }
+
+    /// The pane area that window `windowID` has now, also before it settles.
+    func current(in windowID: UUID) -> CGSize? {
+        reported[windowID]
     }
 
     /// The area for a tab that no window shows. `showing` is the windows
@@ -77,7 +87,7 @@ final class PaneAreas {
         return pool.max { $0.order < $1.order }?.size
     }
 
-    private func wait(_ size: CGSize, project projectID: UUID, window windowID: UUID, settle: @escaping () -> Void) {
+    private func wait(_ size: CGSize, project projectID: UUID?, window windowID: UUID, settle: @escaping () -> Void) {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             pending[windowID] = nil
@@ -91,7 +101,7 @@ final class PaneAreas {
         schedule(Self.settleDelay, work)
     }
 
-    private func commit(_ size: CGSize, project projectID: UUID, window windowID: UUID, settle: () -> Void) {
+    private func commit(_ size: CGSize, project projectID: UUID?, window windowID: UUID, settle: () -> Void) {
         var order = settled[windowID]?.order ?? 0
         if counts(windowID) {
             nextOrder += 1

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// When a window's pane area settles, and which window's area a tab that no
@@ -312,5 +313,117 @@ struct PaneAreasTests {
         state.paneAreas.counts = { $0 != large.id }
         state.terminalWindowVisibilityChanged(largeWindow)
         #expect(laidOut[hidden.id] == CGSize(width: 800, height: 500))
+    }
+
+    // MARK: - The window's content area (UI review 1304)
+
+    /// A window that shows `content` beside the reporter, as the detail of
+    /// `MainWindow` does. The window is not on screen.
+    private func hosted(
+        _ state: AppState, _ windowState: WindowState, in window: NSWindow, @ViewBuilder content: () -> some View
+    ) {
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(
+            rootView: ZStack {
+                PaneAreaReporter()
+                content()
+            }
+            .environment(state)
+            .environment(windowState)
+            .environment(TestModel.projectStore(state))
+        )
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func offScreenWindow(_ size: CGSize) -> NSWindow {
+        NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+    }
+
+    /// The project screen gives each pane of a tab with four panes its
+    /// quarter of the window's area, and the cards the shape of that area. No
+    /// window drew a terminal.
+    @Test
+    func the_project_screen_gives_the_tabs_the_size_of_the_window_area() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let area = CGSize(width: 901, height: 601)
+        let window = offScreenWindow(area)
+        defer { window.close() }
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.showProjectScreen(project, in: windowState)
+        let panes = (0 ..< 4).map { _ in Pane(projectPath: "/tmp", projectID: project.id) }
+        func column(_ top: Pane, _ bottom: Pane) -> SplitNode {
+            .split(SplitBranch(direction: .vertical, first: .pane(top), second: .pane(bottom)))
+        }
+        let root = SplitNode.split(SplitBranch(
+            direction: .horizontal, first: column(panes[0], panes[1]), second: column(panes[2], panes[3])
+        ))
+        let active = try #require(state.model.tabs(of: project.id).first)
+        let grid = try #require(state.writer.tabCreate(in: project.id, root: root, focus: false))
+        var laidOut: [UUID: CGSize] = [:]
+        state.layOutBackgroundTab = { tab, size in
+            laidOut[tab.id] = size
+            return []
+        }
+        #expect(state.paneAreaAspect(in: windowState) == nil)
+
+        hosted(state, windowState, in: window) { EmptyProjectView(project: project) }
+        try await waitUntil { laidOut.count == 2 }
+
+        #expect(laidOut == [active.id: area, grid.id: area])
+        #expect(state.paneAreaAspect(in: windowState) == area.width / area.height)
+        for pane in panes {
+            #expect(state.backgroundPaneSize(of: pane) == CGSize(width: 450, height: 300))
+        }
+    }
+
+    /// A window with no project gives its area too: a sidebar row of any
+    /// project can show a card there.
+    @Test
+    func a_window_with_no_project_gives_its_area() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let area = CGSize(width: 820, height: 510)
+        let window = offScreenWindow(area)
+        defer { window.close() }
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: nil))
+        windowState.activeProjectID = nil
+        let pane = try #require(state.model.tabs(of: project.id).first?.splitRoot.allPanes().first)
+        state.layOutBackgroundTab = { _, _ in [] }
+        hosted(state, windowState, in: window) { WelcomeView() }
+        try await waitUntil { state.backgroundPaneSize(of: pane) != nil }
+        #expect(state.backgroundPaneSize(of: pane) == area)
+    }
+
+    /// A view that SwiftUI made for no window reports nothing.
+    @Test
+    func a_view_of_an_unregistered_window_reports_nothing() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let window = offScreenWindow(CGSize(width: 820, height: 510))
+        defer { window.close() }
+        let stray = WindowState(activeProjectID: project.id)
+        hosted(state, stray, in: window) { WelcomeView() }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(state.paneAreaAspect(in: stray) == nil)
+    }
+
+    /// The cards follow a resize at once, before the size settles, and a
+    /// closed window keeps no size.
+    @Test
+    func the_current_area_is_the_last_reported_one() {
+        let clock = Clock()
+        let areas = areas(clock)
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) {}
+        areas.report(CGSize(width: 600, height: 500), project: project, window: window) {}
+        #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 800, height: 500))
+        #expect(areas.current(in: window) == CGSize(width: 600, height: 500))
+        areas.forget(window)
+        #expect(areas.current(in: window) == nil)
     }
 }

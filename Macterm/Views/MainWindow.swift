@@ -158,6 +158,7 @@ struct MainWindow: View {
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
         } detail: {
             ZStack {
+                PaneAreaReporter()
                 // The window's NSWindow.backgroundColor (set by WindowAppearance)
                 // fills the detail column at the configured opacity. No need
                 // to paint another tinted layer here — doing so stacks two
@@ -1078,6 +1079,39 @@ struct EmptyProjectView: View {
     }
 }
 
+/// Reports the size of the window's pane area (`AppState.paneAreaChanged`):
+/// the space that a tab fills, whatever the window shows now. It is a
+/// sibling of `TabContentView`, the project screen and the welcome view, so
+/// it gets the same space. The tabs that no window shows and the preview
+/// cards therefore have the size of the pane area before the window draws a
+/// tab.
+struct PaneAreaReporter: View {
+    @Environment(AppState.self)
+    private var appState
+    @Environment(WindowState.self)
+    private var windowState
+
+    private struct Identity: Hashable {
+        let windowID: UUID
+        let projectID: UUID?
+    }
+
+    var body: some View {
+        // A view that SwiftUI made for no window reports nothing.
+        if appState.windowDraws(windowState) {
+            let projectID = windowState.activeProjectID
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                    appState.paneAreaChanged(size, project: projectID, in: windowState)
+                }
+                // Another project reports again at the same size.
+                .id(Identity(windowID: windowState.id, projectID: projectID))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct TabContentView: View {
     let project: Project
     @Environment(AppState.self)
@@ -1159,11 +1193,6 @@ struct TabContentView: View {
         )
         .environment(\.paneHost, .window(windowState.id))
         .environment(\.modelWriter, appState.writer)
-        // The size of the pane area, for the tabs of the project that no
-        // window shows (`AppState.paneAreaChanged`, `BackgroundTabLayout`).
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            appState.paneAreaChanged(size, project: project.id, in: windowState)
-        }
         // Pane grab-handle drags and sidebar tab drags are both captured
         // per leaf (see LeafDropDelegate for why there is no whole-area
         // target), sharing one resolution rendered here (#227). Uses

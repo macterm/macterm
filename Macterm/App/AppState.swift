@@ -3346,7 +3346,11 @@ final class AppState {
             return
         }
         sidebarTabPreview.dismiss()
-        tabCycler.startIfNeeded(recency: model.recencyOrder(of: projectID), tabs: model.tabs(of: projectID)) { [model] in
+        tabCycler.startIfNeeded(
+            recency: model.recencyOrder(of: projectID),
+            tabs: model.tabs(of: projectID),
+            aspect: keyWindow.flatMap(paneAreaAspect(in:))
+        ) { [model] in
             Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
         }
         guard tabCycler.advance() else { return }

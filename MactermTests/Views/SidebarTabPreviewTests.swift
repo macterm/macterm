@@ -169,7 +169,7 @@ struct SidebarTabPreviewTests {
         defer { window.close() }
         let tab = tab()
         preview.pointerEntered(tab, anchor: anchor, aspect: nil)
-        cycler.startIfNeeded(recency: [UUID(), UUID()], tabs: []) { [] }
+        cycler.startIfNeeded(recency: [UUID(), UUID()], tabs: [], aspect: nil) { [] }
         #expect(cycler.previewedTabID == nil)
         #expect(tab.splitRoot.allPanes().allSatisfy { renders.parked[$0.id] == 1 })
         _ = cycler.finish()
