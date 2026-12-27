@@ -67,17 +67,26 @@ c = Client(sys.argv[2])
 c.attach(foreground=True)
 def last():
     return c.messages("foreground")[-1]["a"]
-c.wait(lambda: c.messages("foreground") and last()["comm"].endswith(b"/" + shell), timeout=20, what="the shell in front")
 # The client leads, so the session's terminal answers no query. fish waits
-# for the answer to its primary device attributes query: answer it as a
-# terminal does.
-end = time.time() + 1
-while time.time() < end:
-    c._read(0.1)
-if b"\x1b[0c" in c.output or b"\x1b[c" in c.output:
-    c.type("\x1b[?62;22c")
+# for the answers to its device attributes and cursor position queries:
+# answer each one as a terminal does.
+replies = {b"\x1b[c": b"\x1b[?62;22c", b"\x1b[0c": b"\x1b[?62;22c", b"\x1b[6n": b"\x1b[1;1R"}
+answered = dict.fromkeys(replies, 0)
+def wait(pred, timeout, what):
+    end = time.time() + timeout
+    while not pred():
+        if time.time() > end:
+            raise AssertionError("timed out waiting for %s; output tail=%r" % (what, c.output[-300:]))
+        c._read(0.1)
+        for q, r in replies.items():
+            while answered[q] < c.output.count(q):
+                c.type(r)
+                answered[q] += 1
+wait(lambda: c.messages("foreground") and last()["comm"].endswith(b"/" + shell), 20, "the shell in front")
+start = time.time()
+wait(lambda: time.time() > start + 1, 2, "one second of the shell's queries")
 c.type(" exec sh -c 'exec sleep 30'\r")
-c.wait(lambda: last()["comm"].endswith(b"/sleep"), what="sleep in front, not login")
+wait(lambda: last()["comm"].endswith(b"/sleep"), 10, "sleep in front, not login")
 assert last()["shell"] is False, last()
 PY
 }
