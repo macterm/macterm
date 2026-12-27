@@ -134,14 +134,14 @@ extension AppState {
                 direction: SplitDirection.auto(for: displayedSize(of: pane)),
                 projectID: projectID,
                 projectDirectory: projectDirectory,
-                command: .typed(TextFileEditor.typedCommand),
+                command: .script(TextFileEditor.typedCommand),
                 env: env
             )
         }
         guard let tabID = createTab(
             projectID: projectID,
             projects: projects,
-            command: .typed(TextFileEditor.typedCommand),
+            command: .script(TextFileEditor.typedCommand),
             env: env
         )
         else { return nil }
@@ -191,7 +191,7 @@ extension AppState {
     /// would start on another machine.
     private func openInHostEditor(_ path: String, from pane: Pane, projects: [Project]) -> Bool {
         guard let line = TextFileEditor.typedCommand(hostPath: path), let anchor = editorAnchor(for: pane) else { return false }
-        let command = PaneStartCommand.typed(line)
+        let command = PaneStartCommand.script(line)
         switch anchor {
         case let .projectTab(projectID, pane):
             var isOnHost = false
@@ -247,7 +247,7 @@ extension AppState {
     ) -> Bool {
         let placement = textFilePlacement()
         let env = TextFileEditor.environment(path: path, line: line)
-        let command = PaneStartCommand.typed(TextFileEditor.typedCommand)
+        let command = PaneStartCommand.script(TextFileEditor.typedCommand)
         // The size of the pane's view picks the axis of the split.
         let direction = SplitDirection.auto(for: displayedSize(of: clicked))
         switch anchor {

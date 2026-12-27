@@ -47,4 +47,13 @@ struct PaneStartCommandTests {
         #expect(PaneStartCommand.launch(.typed(""), remote: false, cli: cli, shell: "/bin/zsh") == PaneStartCommand.Launch())
         #expect(PaneStartCommand.launch(.wrapped(""), remote: false, cli: cli, shell: "/bin/zsh") == PaneStartCommand.Launch())
     }
+
+    @Test
+    func only_a_line_of_macterms_own_is_its_own_script() {
+        let script = PaneStartCommand.launch(.script(TextFileEditor.typedCommand), remote: false, cli: cli, shell: "/bin/zsh")
+        #expect(script == PaneStartCommand.Launch(input: TextFileEditor.typedCommand + "\n", typesOwnScript: true))
+        #expect(PaneStartCommand.launch(.wrapped("make test"), remote: false, cli: nil, shell: "/bin/zsh").typesOwnScript)
+        #expect(!PaneStartCommand.launch(.wrapped("make test"), remote: false, cli: cli, shell: "/bin/zsh").typesOwnScript)
+        #expect(!PaneStartCommand.launch(.typed("make test"), remote: false, cli: cli, shell: "/bin/zsh").typesOwnScript)
+    }
 }

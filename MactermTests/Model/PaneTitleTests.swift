@@ -459,4 +459,80 @@ struct PaneTitleTests {
         pane.receiveReportedTitle("✳ session")
         #expect(tab.autoTitle == "✳ session")
     }
+
+    // MARK: - Macterm's own start script (issue 1330)
+
+    /// The sequence of an editor pane, as the session sends it: a run (the
+    /// shell's 133;C), the editor in the shell's own process (`exec`, so its
+    /// group is idle), then the shell's title for the line it ran. The
+    /// session holds a title for 16 ms, so the title comes after the report
+    /// of the editor, which sets no title of its own.
+    private func runStartScript(_ pane: Pane, title: String) {
+        pane.applyForeground(nu)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        pane.applyForeground(SessionForeground(comm: "/opt/homebrew/bin/hx", isIdle: true, isShell: false, command: "hx notes.md"))
+        pane.receiveReportedTitle(title)
+    }
+
+    @Test
+    func the_editor_pane_is_named_by_the_editor_and_not_by_its_start_script() {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
+        runStartScript(pane, title: line)
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    @Test
+    func the_editor_pane_of_a_host_is_named_by_the_editor() throws {
+        let line = try #require(TextFileEditor.typedCommand(hostPath: "/srv/notes.md"))
+        let pane = Pane(projectPath: "dev@box.example:/srv", projectID: UUID(), start: .script(line))
+        // nushell's title for a line: the folder and the first word.
+        runStartScript(pane, title: "/srv> exec")
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    /// The line of a user (a layout's `run:`) keeps the shell's title, as a
+    /// command that the user typed does.
+    @Test
+    func a_typed_start_command_keeps_the_shells_title() {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .typed("make watch"))
+        runStartScript(pane, title: "make watch")
+        #expect(pane.programTitle == "make watch")
+    }
+
+    /// The palette's line runs the user's command, and the shell's prompt
+    /// after it ends Macterm's script: a later title is a program's again.
+    @Test
+    func the_shells_end_mark_ends_the_start_script() {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script("/bin/sh -c 'true'"))
+        #expect(pane.runsOwnScript)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        #expect(!pane.runsOwnScript)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.applyForeground(hx)
+        pane.receiveReportedTitle("✳ task")
+        #expect(pane.programTitle == "✳ task")
+    }
+
+    // MARK: - The session's login(1)
+
+    @Test
+    func the_sessions_login_does_not_name_the_pane() {
+        let pane = makePane()
+        let shellName = pane.displayTitle
+        pane.applyForeground(SessionForeground(comm: "/usr/bin/login", isIdle: true, isShell: false, command: "login -flp dev"))
+        #expect(pane.foregroundProcessName == nil)
+        #expect(pane.displayTitle == shellName)
+        pane.applyForeground(nu)
+        #expect(pane.displayTitle == "nu")
+    }
+
+    @Test
+    func a_login_that_the_user_starts_names_the_pane() {
+        let pane = makePane()
+        pane.applyForeground(SessionForeground(comm: "/usr/bin/login", isIdle: false, isShell: false, command: "login"))
+        #expect(pane.displayTitle == "login")
+    }
 }

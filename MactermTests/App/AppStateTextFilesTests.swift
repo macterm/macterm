@@ -45,7 +45,7 @@ struct AppStateTextFilesTests {
         #expect(panes.count == 2)
         let editor = try #require(panes.first { $0.id != clicked.id })
         #expect(tab.focusedPaneID == editor.id)
-        #expect(editor.start == .typed(TextFileEditor.typedCommand))
+        #expect(editor.start == .script(TextFileEditor.typedCommand))
         #expect(editor.env == [
             TextFileEditor.fileVariable: root + "/src/main.rs",
             TextFileEditor.lineVariable: "12",
@@ -177,7 +177,7 @@ struct AppStateTextFilesTests {
         state.openInEditor("/srv/app/a b.md", from: clicked, projects: [project])
         let editor = try #require(tab.focusedPane)
         #expect(editor.id != clicked.id && editor.remoteDestination == "me@host")
-        #expect(editor.start == TextFileEditor.typedCommand(hostPath: "/srv/app/a b.md").map(PaneStartCommand.typed))
+        #expect(editor.start == TextFileEditor.typedCommand(hostPath: "/srv/app/a b.md").map(PaneStartCommand.script))
     }
 
     @Test
