@@ -70,6 +70,9 @@ struct PaneAreasTests {
         clock.runAll()
         #expect(count == 1)
         clock.layingOut = []
+        // A size that waited for a layout waits one more delay.
+        clock.runAll()
+        #expect(count == 1)
         clock.runAll()
         #expect(count == 2)
         #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 700, height: 500))
