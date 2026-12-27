@@ -1,0 +1,200 @@
+"""Unit tests of the slot rules of vm: python3 -m unittest discover -s scripts/vm
+
+They need no VM: each test has a throwaway HOME, so the locks are its own, and
+a false tart and ssh, which write their arguments to a log.
+"""
+import os
+import subprocess
+import tempfile
+import unittest
+
+VM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vm")
+
+# A clone is a file in $HOME/vms with its state.
+TART = """#!/bin/bash
+echo "tart $*" >>"$HOME/calls"
+vms="$HOME/vms"
+case "$1" in
+  list) for f in "$vms"/*; do [ -f "$f" ] && echo "local $(basename "$f") $(cat "$f")"; done; true ;;
+  clone) echo stopped >"$vms/$3" ;;
+  run) echo running >"$vms/$2"; echo "vnc://:secret@127.0.0.1:5901" ;;
+  stop) echo stopped >"$vms/$2" ;;
+  delete) rm "$vms/$2" ;;
+  ip) echo 192.168.64.9 ;;
+esac
+"""
+SSH = """#!/bin/bash
+echo "ssh ${*: -1}" >>"$HOME/calls"
+"""
+SLEEP = """#!/bin/bash
+exec /bin/sleep 0.05
+"""
+
+
+class SlotTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = os.path.realpath(temp.name)
+        self.bin = os.path.join(self.home, "bin")
+        self.folder("vms")
+        self.script(".local/bin/tart", TART)
+        self.script("bin/ssh", SSH)
+        self.script("bin/sleep", SLEEP)
+
+    def folder(self, path):
+        path = os.path.join(self.home, path)
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def script(self, path, text):
+        self.folder(os.path.dirname(path))
+        path = os.path.join(self.home, path)
+        with open(path, "w") as file:
+            file.write(text)
+        os.chmod(path, 0o755)
+
+    def vm(self, *args, session="a", cwd="work", **env):
+        """Run vm in `cwd` as `session` (None: a plain terminal)."""
+        env.update(HOME=self.home, PATH=self.bin + ":/usr/bin:/bin:/usr/sbin:/sbin")
+        if session:
+            env["CLAUDE_CODE_HOST_SESSION_ID"] = session
+        return subprocess.run(
+            ["bash", VM, *args], cwd=self.folder(cwd), env=env, timeout=60,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
+        )
+
+    def ok(self, *args, **options):
+        result = self.vm(*args, **options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    def refused(self, *args, code=4, **options):
+        """vm stops with `code` and touches no VM. Gives its error."""
+        before = self.changes()
+        result = self.vm(*args, **options)
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertEqual(self.changes(), before)
+        return result.stderr
+
+    def changes(self):
+        """The calls that act on a VM."""
+        try:
+            with open(os.path.join(self.home, "calls")) as file:
+                return [line for line in file.read().splitlines() if not line.startswith("tart list")]
+        except FileNotFoundError:
+            return []
+
+    def lock(self, slot):
+        return os.path.join(self.home, ".local/share/macterm-vm/run/slot-%d/lock" % slot)
+
+    def old_lock(self, slot, owner):
+        """A lock of a vm that recorded only the owner."""
+        os.makedirs(self.lock(slot))
+        with open(os.path.join(self.lock(slot), "owner"), "w") as file:
+            file.write(owner + "\n")
+
+    def test_refuses_every_command_on_the_slot_of_another_session(self):
+        self.ok("fresh", session="a", cwd="a")
+        self.ok("fresh", session="b", cwd="b")
+        for command in (
+            ["ssh", "true"], ["open", "Macterm"], ["install", "X.app"], ["shot", "x.png"], ["type", "x"],
+            ["key", "enter"], ["click", "1", "1"], ["steps"], ["ip"], ["status"], ["up"], ["down"], ["fresh"],
+        ):
+            with self.subTest(command=command):
+                error = self.refused("-s", "1", *command, session="b", cwd="b")
+                self.assertIn("slot 1 belongs to %s/a; your slot: 2" % self.home, error)
+        self.ok("-s", "1", "ssh", "true", session="a")
+
+    def test_the_error_says_when_the_caller_has_no_slot(self):
+        self.ok("fresh", session="a")
+        self.assertIn("your slot: none", self.refused("-s", "1", "down", session="b"))
+
+    def test_two_sessions_in_one_folder_are_two_owners(self):
+        self.ok("fresh", session="a", cwd="same")
+        self.refused("-s", "1", "down", session="b", cwd="same")
+
+    def test_a_session_passes_from_every_folder(self):
+        self.ok("fresh", cwd="s/1/scratchpad/r1303")
+        self.ok("-s", "1", "ssh", "true", cwd="s/1/scratchpad")
+        self.ok("-s", "1", "ssh", "true", cwd="dev/.claude/worktrees/x")
+
+    def test_the_session_id_of_the_cli_counts_too(self):
+        self.ok("fresh", session=None, cwd="one", CLAUDE_CODE_SESSION_ID="c")
+        self.ok("ssh", "true", session=None, cwd="two", CLAUDE_CODE_SESSION_ID="c")
+        self.refused("-s", "1", "ssh", "true", session=None, cwd="one", CLAUDE_CODE_SESSION_ID="d")
+
+    def test_folders_decide_without_a_session_id(self):
+        cases = [
+            ("s/1/scratchpad/r1303", "s/1/scratchpad", True),
+            ("s/1/scratchpad", "s/1/scratchpad/r1303/deep", True),
+            ("s/1/scratchpad", "s/2/scratchpad", False),
+            ("dev/.claude/worktrees/x/scripts", "dev/.claude/worktrees/x", True),
+            ("dev/.claude/worktrees/x", "dev/.claude/worktrees/x2", False),
+            ("dev", "dev/.claude/worktrees/x", False),
+            ("dev", "dev", True),
+        ]
+        for owner, caller, passes in cases:
+            with self.subTest(owner=owner, caller=caller):
+                self.ok("fresh", session=None, cwd=owner)
+                if passes:
+                    self.ok("-s", "1", "ssh", "true", session=None, cwd=caller)
+                else:
+                    self.refused("-s", "1", "ssh", "true", session=None, cwd=caller)
+                self.ok("-s", "1", "down", session=None, cwd=owner)
+
+    def test_folders_decide_for_a_lock_of_an_older_vm(self):
+        self.old_lock(1, self.home + "/s/1/scratchpad/r1303")
+        self.ok("-s", "1", "status", session="a", cwd="s/1/scratchpad")
+        self.refused("-s", "1", "status", session="b", cwd="s/2/scratchpad")
+
+    def test_a_lock_with_no_owner_is_not_yours(self):
+        os.makedirs(self.lock(1))
+        self.assertIn("belongs to ?", self.refused("-s", "1", "down"))
+
+    def test_a_named_claim_belongs_to_its_session_and_folder(self):
+        # A demo take gives VM_OWNER to `fresh` only.
+        self.ok("fresh", session=None, cwd="demo", VM_OWNER="take-1")
+        self.ok("-s", "1", "ssh", "true", session=None, cwd="demo")
+        self.assertIn("belongs to take-1", self.refused("-s", "1", "down", session=None, cwd="other"))
+
+    def test_uses_your_slot_without_s(self):
+        self.ok("fresh", session="a")
+        self.ok("fresh", session="b")
+        self.assertIn("slot 2 running", self.ok("status", session="b").stdout)
+        self.assertIn("slot 2 down", self.ok("down", session="b").stdout)
+        self.assertIn("slot 1 running", self.ok("status", session="a").stdout)
+
+    def test_never_uses_the_slot_of_another_session_without_s(self):
+        self.ok("fresh", session="a")
+        self.assertIn("you have no slot", self.refused("down", code=1, session="b"))
+
+    def test_asks_for_s_with_two_slots_of_yours(self):
+        self.ok("fresh")
+        self.ok("fresh")
+        self.assertIn("you have slots 1 2", self.refused("down", code=2))
+        self.ok("-s", "2", "down")
+
+    def test_fresh_on_a_named_slot(self):
+        self.ok("-s", "2", "fresh", session="a")
+        self.ok("-s", "2", "fresh", session="a")
+        self.refused("-s", "2", "fresh", session="b")
+
+    def test_force_deletes_the_vm_of_another_session_and_names_it(self):
+        self.ok("fresh", session="a", cwd="a")
+        result = self.ok("-s", "1", "down", "--force", session="b", cwd="b")
+        self.assertIn("deleting macterm-run-1, the VM of %s/a" % self.home, result.stderr)
+        self.assertIn("tart delete macterm-run-1", self.changes())
+        self.assertFalse(os.path.exists(self.lock(1)))
+
+    def test_force_needs_the_slot(self):
+        self.ok("fresh")
+        self.refused("down", "--force", code=2)
+
+    def test_down_refuses_an_unknown_argument(self):
+        self.ok("fresh")
+        self.refused("-s", "1", "down", "--forse", code=2)
+
+
+if __name__ == "__main__":
+    unittest.main()

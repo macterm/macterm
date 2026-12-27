@@ -9,6 +9,8 @@
 #                            (a demo take: a user agent always finds a slot)
 #   vm -s <n> <cmd> ...      run a command on slot <n> (every command below)
 #   vm -s <n> up | down      start, or stop and delete the clone and free the slot
+#   vm -s <n> down --force   delete the clone of another session that is dead;
+#                            prints whose clone it deletes
 #   vm -s <n> ssh <cmd...>   run a command in the VM as admin
 #   vm -s <n> install <app>  copy a .app bundle into the VM's ~/Applications
 #   vm -s <n> open <name>    open an app in the VM (e.g. "Macterm Debug")
@@ -23,9 +25,10 @@
 #
 # Two slots: macOS runs at most two macOS guests at once (Ethan, 2026-11-24:
 # max_user_agents=2). Each slot has its own clone, VNC address and lock, so
-# two user agents never touch each other's VM. Without -s, a command uses the
-# only claimed slot, and refuses when two are claimed. Every run starts from
-# a fresh clone of macterm-base; macterm-base itself is never run.
+# two user agents never touch each other's VM. A command refuses a slot that
+# another session claimed (exit 4). Without -s, a command uses the slot that
+# you claimed. Every run starts from a fresh clone of macterm-base;
+# macterm-base itself is never run.
 #
 # The code is in the repository (scripts/vm). The machine state is in
 # ~/.local/share/macterm-vm: the ssh key, the venv, and run/ with the locks.
@@ -56,6 +59,60 @@ claimed() { [ -d "$(rundir "$1")/lock" ]; }
 running_vm() { "$TART" list --source local 2>/dev/null | awk -v n="$1" '$2==n && $NF=="running"{f=1} END{exit !f}'; }
 exists_vm() { "$TART" list --source local 2>/dev/null | awk -v n="$1" '$2==n{f=1} END{exit !f}'; }
 
+# The session that runs this command. The id of the app comes first: it stays
+# the same in every folder and after a restart of the session. Empty in a
+# plain terminal.
+session_id() { echo "${CLAUDE_CODE_HOST_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"; }
+
+# The part of a folder that belongs to one session: the folder that holds its
+# scratchpad, or its worktree. Any other folder is its own.
+folder_root() {
+  case "$1/" in
+    */scratchpad/*) echo "${1%%/scratchpad*}" ;;
+    */.claude/worktrees/*)
+      local rest=${1#*/.claude/worktrees/}
+      echo "${1%%/.claude/worktrees/*}/.claude/worktrees/${rest%%/*}" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+# VM_OWNER names the claim, so that its owner can find the slot when this
+# command does not end (vm slots prints it). `session` and `folder` say who
+# can use the slot (mine).
+write_owner() {
+  local lock; lock="$(rundir "$1")/lock"
+  session_id >"$lock/session"
+  pwd -P >"$lock/folder"
+  echo "${VM_OWNER:-$PWD}" >"$lock/owner"
+}
+
+owner() { cat "$(rundir "$1")/lock/owner" 2>/dev/null || echo '?'; }
+
+# Did this session claim slot $1? The session ids decide when both sides have
+# one. If not (a plain terminal, or a lock of an older vm, which has only the
+# owner), the folders decide. A lock with no owner is not yours.
+mine() {
+  local lock theirs ours folder
+  lock="$(rundir "$1")/lock"
+  theirs=$(cat "$lock/session" 2>/dev/null || true)
+  ours=$(session_id)
+  if [ -n "$theirs" ] && [ -n "$ours" ]; then
+    [ "$theirs" = "$ours" ]
+    return
+  fi
+  folder=$(cat "$lock/folder" 2>/dev/null || cat "$lock/owner" 2>/dev/null || true)
+  [ -n "$folder" ] && [ "$(folder_root "$folder")" = "$(folder_root "$(pwd -P)")" ]
+}
+
+# The claimed slots of this session, on one line.
+my_slots() {
+  local n found=()
+  for n in $(seq 1 "$SLOTS"); do
+    if claimed "$n" && mine "$n"; then found+=("$n"); fi
+  done
+  echo "${found[*]:-}"
+}
+
 # A lock whose VM is gone and that is older than 3 hours is stale: its
 # session ended without `down`.
 reclaim_stale() {
@@ -66,17 +123,25 @@ reclaim_stale() {
   fi
 }
 
+check_slot() {
+  [[ "$slot" =~ ^[1-9]$ ]] && [ "$slot" -le "$SLOTS" ] || { echo "vm: slot is 1..$SLOTS" >&2; exit 2; }
+}
+
+# Set `slot` to a slot that this session can use, or stop.
 pick_slot() {
+  local own; own=$(my_slots)
   if [ -n "$slot" ]; then
-    [[ "$slot" =~ ^[1-9]$ ]] && [ "$slot" -le "$SLOTS" ] || { echo "vm: slot is 1..$SLOTS" >&2; exit 2; }
+    check_slot
+    if claimed "$slot" && ! mine "$slot"; then
+      echo "vm: slot $slot belongs to $(owner "$slot"); your slot: ${own:-none}" >&2
+      exit 4
+    fi
     return
   fi
-  local n held=()
-  for n in $(seq 1 "$SLOTS"); do claimed "$n" && held+=("$n"); done
-  case ${#held[@]} in
-    1) slot=${held[0]} ;;
-    0) echo "vm: no slot claimed (vm fresh)" >&2; exit 1 ;;
-    *) echo "vm: ${#held[@]} slots claimed; name yours with -s <n> (vm slots)" >&2; exit 2 ;;
+  case "$own" in
+    "") echo "vm: you have no slot (vm fresh claims one; vm slots lists them)" >&2; exit 1 ;;
+    *" "*) echo "vm: you have slots $own; name one with -s <n>" >&2; exit 2 ;;
+    *) slot=$own ;;
   esac
 }
 
@@ -155,12 +220,12 @@ case "$cmd" in
         done
       fi
     else
-      pick_slot
-      mkdir -p "$(rundir "$slot")/lock"
+      check_slot
+      mkdir -p "$(rundir "$slot")"
+      # When the claim fails, the slot must already be yours.
+      mkdir "$(rundir "$slot")/lock" 2>/dev/null || pick_slot
     fi
-    # VM_OWNER names the claim, so that its owner can find the slot when
-    # this command does not end (vm slots prints it).
-    echo "${VM_OWNER:-$PWD}" >"$(rundir "$slot")/lock/owner"
+    write_owner "$slot"
     vm=$(vmname "$slot")
     if running_vm "$vm"; then "$TART" stop "$vm" >/dev/null 2>&1 || true; fi
     if exists_vm "$vm"; then "$TART" delete "$vm" >/dev/null 2>&1 || true; fi
@@ -172,14 +237,25 @@ case "$cmd" in
     for n in $(seq 1 "$SLOTS"); do
       if claimed "$n"; then
         state=stopped; running_vm "$(vmname "$n")" && state=running
-        echo "slot $n claimed $state since $(stat -f %Sm -t '%H:%M' "$(rundir "$n")/lock") by $(cat "$(rundir "$n")/lock/owner" 2>/dev/null || echo '?')"
+        echo "slot $n claimed $state since $(stat -f %Sm -t '%H:%M' "$(rundir "$n")/lock") by $(owner "$n")"
       else
         echo "slot $n free"
       fi
     done
     ;;
   up) pick_slot; up ;;
-  down) pick_slot; down ;;
+  down)
+    case "${1:-}" in
+      "") pick_slot ;;
+      --force)
+        [ -n "$slot" ] || { echo "vm: name the slot: vm -s <n> down --force" >&2; exit 2; }
+        check_slot
+        if claimed "$slot"; then echo "vm: deleting $(vmname "$slot"), the VM of $(owner "$slot")" >&2; fi
+        ;;
+      *) echo "vm: down takes only --force" >&2; exit 2 ;;
+    esac
+    down
+    ;;
   ip) pick_slot; ip ;;
   status) pick_slot; vm=$(vmname "$slot"); if running_vm "$vm"; then echo "slot $slot running $(ip)"; elif exists_vm "$vm"; then echo "slot $slot stopped"; else echo "slot $slot none"; fi ;;
   ssh) pick_slot; ssh "${SSH_OPTS[@]}" "admin@$(ip)" "$@" ;;

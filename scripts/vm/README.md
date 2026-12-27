@@ -10,10 +10,21 @@ recordings never touch the host's screen, keyboard or defaults domain.
   2026-11-24). `vm fresh` claims a free slot (a lock in `run/slot-<n>/lock`),
   clones `macterm-base` to `macterm-run-<n>` with 2 vCPU, 6 GB and a random
   MAC, and boots it. `vm fresh --spare` claims only when the other slot
-  stays free (a demo take). Every later command takes `-s <n>`. `vm -s <n> down`
-  stops and deletes the clone and frees the slot. `vm slots` lists them. A
-  lock whose VM is gone is reclaimed after 3 hours. `install`, `open`, `ssh`,
-  `shot`, `type`, `key`, `click`, `steps`.
+  stays free (a demo take). `vm -s <n> down` stops and deletes the clone and
+  frees the slot. `vm slots` lists them. A lock whose VM is gone is reclaimed
+  after 3 hours. `install`, `open`, `ssh`, `shot`, `type`, `key`, `click`,
+  `steps`.
+- **A slot belongs to the session that claimed it.** A command on a slot of
+  another session does nothing and exits with 4. The error names the owner and
+  your slot. Without `-s`, a command uses your slot; with two slots of yours,
+  `-s <n>` is necessary.
+  - The lock records the session id of the app (`CLAUDE_CODE_HOST_SESSION_ID`,
+    else `CLAUDE_CODE_SESSION_ID`), so every folder of the session passes.
+  - Without an id on one side (a plain terminal, a lock of an older `vm`), the
+    folder decides: the same folder, the same worktree, or the scratchpad of
+    the same session, with their subfolders.
+  - `vm -s <n> down --force` deletes the VM of a dead session and prints whose
+    VM it is. Look at `vm slots` first.
 - `vnc.py` (this folder): screenshots, typing (explicit Shift), key chords
   (`cmd-` = the `alt` key name), clicks in points, and `steps`: a list of
   steps on one connection (below).
