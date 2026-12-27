@@ -716,7 +716,7 @@ pub fn kill(s: *Server, p: *Peer, re: u64, id: []const u8) void {
     if (e.refused) return peers.replyError(s, p.id, re, .refused, "The session runs a build that this server cannot speak to.");
     if (e.state == null) return peers.replyError(s, p.id, re, .starting, "The session is not ready.");
     wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .kill });
-    endEntry(s, e);
+    endForGood(s, e);
 }
 
 /// Ends the session of a pane that left the model (`model_ipc`). Nobody
@@ -725,14 +725,19 @@ pub fn kill(s: *Server, p: *Peer, re: u64, id: []const u8) void {
 pub fn endSession(s: *Server, id: []const u8) void {
     const e = findEntry(s, id) orelse return;
     if (e.refused or e.state == null) return;
+    endForGood(s, e);
+}
+
+/// A client ends the session: a create that came before must not start it
+/// again.
+fn endForGood(s: *Server, e: *Entry) void {
+    if (!e.complete) failCreates(s, e, "The session ended before it was ready.");
     endEntry(s, e);
 }
 
 fn endEntry(s: *Server, e: *Entry) void {
     if (e.killing) return;
     e.killing = true;
-    // A create that came before this end must not start the session again.
-    if (!e.complete) failCreates(s, e, "The session ended before it was ready.");
     e.kill_deadline = s.now() + kill_grace_ms;
     if (e.exit != null) {
         std.log.info("server: end exited session {s}", .{e.id});
