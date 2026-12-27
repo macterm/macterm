@@ -90,7 +90,7 @@ def chord_keys(chord):
     try:
         mods = [MODIFIERS[p.lower()] for p in parts[:-1]]
     except KeyError as e:
-        raise ValueError("unknown modifier %s in %r" % (e, chord))
+        raise ValueError("unknown modifier %s in %r (cmd, shift, ctrl)" % (e, chord))
     key = parts[-1]
     if not key:
         raise ValueError("no key in %r" % chord)
@@ -229,7 +229,9 @@ def glide(client, start, end, count, sleep):
         client.mouseMove(*(round(a + (b - a) * i / count) for a, b in zip(start, end)))
 
 
-def run_steps(client, steps, sleep=time.sleep, shell=None):
+def run_steps(client, steps, sleep=time.sleep, shell=None, recover=None):
+    """Run steps. After a failure, `recover` makes the client ready for the
+    releases."""
     shell = shell or run_on_host
     held = []
     button = False
@@ -270,8 +272,8 @@ def run_steps(client, steps, sleep=time.sleep, shell=None):
                 shell(args[0])
     finally:
         # Release the button and each key, also when one release fails.
-        if sys.exc_info()[0] is not None:
-            client.timeout = CLOSE_TIMEOUT
+        if recover and sys.exc_info()[0] is not None:
+            recover()
         failed = None
         if button:
             try:
@@ -319,13 +321,23 @@ def drive(api, port, password, steps):
 
     def on_closed(reason):
         closed.set()
-        # Ends the wait of a command that gets no answer now. The queue takes
-        # an error as a Twisted Failure, the class of reason.
+        # Stop a command that waits for an answer. The queue takes an error
+        # as a Twisted Failure, the class of reason.
         client.queue.put(type(reason)(ConnectionError(LOST)))
+
+    def recover():
+        # vncdotool puts each command behind the last one, so after a failed
+        # or a waiting command it sends nothing. Start a new chain.
+        client.timeout = CLOSE_TIMEOUT
+        old = client.factory.deferred
+        api.reactor.callFromThread(old.addErrback, lambda failure: None)
+        new = type(old)()
+        new.callback(client.protocol)
+        client.factory.deferred = new
 
     client.factory._disconnect_callbacks.append(on_closed)
     try:
-        run_steps(client, steps)
+        run_steps(client, steps, recover=recover)
         # vncdotool drops a key for a lost connection with no error.
         if closed.is_set():
             raise ConnectionError(LOST)
@@ -345,8 +357,8 @@ def main():
         steps = command_steps(command, args)
         with open(password_file) as file:
             password = file.read().split("\n")[0]
-        # The log of Twisted repeats each error with a traceback.
         warnings.filterwarnings("ignore")
+        # The log of Twisted repeats each error with a traceback.
         logging.disable(logging.CRITICAL)
         from vncdotool import api
         drive(api, port, password, steps)

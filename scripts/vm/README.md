@@ -150,7 +150,7 @@ modifiers are `cmd`, `shift` and `ctrl`. The key is one character or a name:
   `pagedown` (`pgdn`)
 - `f1` to `f12`
 
-An unknown name sends no key and prints the names.
+An unknown name sends no key, and the error lists the names.
 
 ## Steps on one connection
 

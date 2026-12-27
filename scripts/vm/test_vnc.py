@@ -193,6 +193,11 @@ class CommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             vnc.parse_steps(["key pagedwn"])
 
+    def test_an_unknown_modifier_is_an_error_with_the_modifiers(self):
+        with self.assertRaises(ValueError) as e:
+            vnc.command_steps("key", ["option-left"])
+        self.assertIn("(cmd, shift, ctrl)", str(e.exception))
+
     def test_wrong_arguments_are_an_error(self):
         for command, args in [("key", []), ("type", []), ("type", ["a", "--entr"]), ("click", ["1"]),
                               ("click", ["1", "x"]), ("click", ["1", "2", "triple"]), ("shot", []), ("jump", [])]:
@@ -213,6 +218,14 @@ class FakeFailure:
         self.error = error
 
 
+class FakeDeferred:
+    def addErrback(self, callback):
+        pass
+
+    def callback(self, result):
+        self.result = result
+
+
 class FakeApi:
     """vncdotool.api with one FakeClient. `closes`: does disconnect close it?"""
     def __init__(self, client, closes=True):
@@ -220,7 +233,9 @@ class FakeApi:
         self.closes = closes
         self.stopped = False
         client.queue = queue.Queue()
-        client.factory = types.SimpleNamespace(_disconnect_callbacks=[])
+        client.factory = types.SimpleNamespace(_disconnect_callbacks=[], deferred=FakeDeferred())
+        client.protocol = "protocol"
+        self.reactor = types.SimpleNamespace(callFromThread=lambda call, *args: call(*args))
         client.disconnect = self.disconnect
 
     def connect(self, server, password, timeout):
@@ -263,6 +278,7 @@ class DriveTests(unittest.TestCase):
         self.assertIn("did not answer in 30 s", str(e.exception))
         self.assertEqual(client.calls, [("keyDown", "alt"), ("keyUp", "alt")])
         self.assertEqual(client.timeout, vnc.CLOSE_TIMEOUT)
+        self.assertEqual(client.factory.deferred.result, "protocol")
 
     def test_a_connection_lost_before_the_end_is_an_error(self):
         client = FakeClient()
@@ -286,7 +302,7 @@ PYTHON = os.path.expanduser("~/.local/share/macterm-vm/venv/bin/python")
 class RealClientTests(unittest.TestCase):
     """vnc.py with the real vncdotool ends for each server that is not there."""
 
-    def run_against(self, serve, *args):
+    def run_against(self, serve, *args, steps=""):
         """Run vnc.py against serve(connection), with an answer limit of 1 s."""
         with socket.socket() as server, tempfile.NamedTemporaryFile("w", suffix="vnc") as password:
             password.write("secret\n")
@@ -299,16 +315,20 @@ class RealClientTests(unittest.TestCase):
                     serve(connection)
             if serve:
                 server.listen()
-                threading.Thread(target=answer, daemon=True).start()
+                thread = threading.Thread(target=answer, daemon=True)
+                thread.start()
             else:
                 server.close()
             code = "import sys, vnc; vnc.ANSWER_TIMEOUT = 1; vnc.CLOSE_TIMEOUT = 1; vnc.main()"
-            return subprocess.run([PYTHON, "-c", code, port, password.name, *args], timeout=20,
-                                  cwd=os.path.dirname(os.path.abspath(vnc.__file__)),
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            result = subprocess.run([PYTHON, "-c", code, port, password.name, *args], timeout=20, input=steps,
+                                    cwd=os.path.dirname(os.path.abspath(vnc.__file__)),
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+            if serve:
+                thread.join(5)
+            return result
 
-    def fails(self, serve, message, *args):
-        result = self.run_against(serve, *(args or ("key", "enter")))
+    def fails(self, serve, message, *args, steps=""):
+        result = self.run_against(serve, *(args or ("key", "enter")), steps=steps)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(message, result.stderr)
         self.assertEqual(result.stderr.count("\n"), 1, result.stderr)
@@ -328,7 +348,7 @@ class RealClientTests(unittest.TestCase):
         self.fails(None, "refused")
 
     def test_a_server_that_says_nothing(self):
-        self.fails(lambda connection: time.sleep(20), "did not answer")
+        self.fails(lambda connection: time.sleep(4), "did not answer")
 
     def test_a_server_that_closes_at_once(self):
         self.fails(lambda connection: connection.close(), vnc.LOST)
@@ -336,7 +356,7 @@ class RealClientTests(unittest.TestCase):
     def test_a_screenshot_with_no_answer(self):
         def serve(connection):
             self.greet(connection)
-            time.sleep(20)
+            time.sleep(4)
         self.fails(serve, "did not answer", "shot", "/dev/null")
 
     def test_a_connection_lost_during_a_screenshot(self):
@@ -346,9 +366,8 @@ class RealClientTests(unittest.TestCase):
             connection.close()
         self.fails(serve, vnc.LOST, "shot", "/dev/null")
 
-    def test_a_key_goes_to_a_server_that_answers(self):
-        got = []
-
+    def recorder(self, got):
+        """A server that answers no screenshot and records all that it gets."""
         def serve(connection):
             self.greet(connection)
             while True:
@@ -356,7 +375,26 @@ class RealClientTests(unittest.TestCase):
                 if not data:
                     return
                 got.append(data)
-        result = self.run_against(serve, "key", "pagedown")
+        return serve
+
+    def test_held_keys_are_released_after_a_failed_screenshot(self):
+        got = []
+        self.fails(self.recorder(got), "did not answer", "steps", steps="down cmd\ndown shift\nshot a.png\n")
+        # Key up of left Shift (0xffe1), then of left Command (0xffe9).
+        self.assertIn(b"\x04\0\0\0\0\0\xff\xe1\x04\0\0\0\0\0\xff\xe9", b"".join(got))
+
+    def test_held_keys_do_not_slow_the_error_of_a_lost_connection(self):
+        def serve(connection):
+            self.greet(connection)
+            time.sleep(0.3)
+            connection.close()
+        start = time.monotonic()
+        self.fails(serve, vnc.LOST, "steps", steps="down cmd\ndown shift\ndown ctrl\nshot a.png\n")
+        self.assertLess(time.monotonic() - start, 2.5)
+
+    def test_a_key_goes_to_a_server_that_answers(self):
+        got = []
+        result = self.run_against(self.recorder(got), "key", "pagedown")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         # Key down and key up of right Command (keysym 0xffea).
         self.assertIn(b"\x04\x01\0\0\0\0\xff\xea\x04\0\0\0\0\0\xff\xea", b"".join(got))
