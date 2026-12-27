@@ -29,11 +29,13 @@ struct NetworkReaderTests {
         #expect(NetworkReader.counted(listed) == ["en0", "en1", "en2", "en7", "en9"])
     }
 
-    /// The tunnel of a VPN, the bridge and `vmenet` of a VM, and AWDL are
-    /// not in SystemConfiguration's list: their traffic counts on en0, or
-    /// stays in the Mac. Only en0 counts here.
+    /// The tunnel of a VPN and the bridge and `vmenet` of a VM are not in
+    /// SystemConfiguration's list: their traffic counts on en0, or stays in
+    /// the Mac. AWDL is not in the list either, but its traffic (AirDrop)
+    /// goes to another device and no other interface counts it, so it
+    /// counts.
     @Test
-    func a_vpn_a_vm_and_awdl_do_not_count_again() async {
+    func a_vpn_and_a_vm_do_not_count_again_and_airdrop_counts() async {
         func read(_ step: UInt64) -> [UInt32: Interface] {
             [
                 6: Interface(name: "en0", counters: Counters(received: step * 1000, sent: step * 100, packetsIn: step, packetsOut: step)),
@@ -55,11 +57,11 @@ struct NetworkReaderTests {
         }, list: { [Listed(name: "en0", type: "IEEE80211")] })
         let start = ContinuousClock.now
         _ = await reader.read(at: start)
-        #expect(await reader.read(at: start + .seconds(1)) == NetworkReader.Rate(received: 1000, sent: 100))
+        #expect(await reader.read(at: start + .seconds(1)) == NetworkReader.Rate(received: 1007, sent: 107))
     }
 
-    /// A bridge that joins two real ports takes nothing away: its members
-    /// count, and the bridge does not count again.
+    /// A bridge that joins two real ports does not change the count: its
+    /// members count, and the bridge does not count again.
     @Test
     func the_members_of_a_bridge_still_count() async {
         func read(_ step: UInt64) -> [UInt32: Interface] {
@@ -115,6 +117,36 @@ struct NetworkReaderTests {
         #expect(listReads == 2)
         #expect(await reader.read(at: start + .seconds(4)) == NetworkReader.Rate(received: 6000, sent: 600))
         #expect(listReads == 2)
+    }
+
+    /// An empty list (SystemConfiguration gave nothing) gives no value and
+    /// is not kept: the next read asks again. A reset reads the list again.
+    @Test
+    func an_empty_list_gives_no_value_and_is_read_again() async {
+        var listed: [Listed] = []
+        var listReads = 0
+        var step: UInt64 = 0
+        let reader = NetworkReader(
+            source: {
+                step += 1
+                return [6: Interface(name: "en0", counters: Counters(received: step * 1000, sent: step * 100))]
+            },
+            list: {
+                listReads += 1
+                return listed
+            }
+        )
+        let start = ContinuousClock.now
+        #expect(await reader.read(at: start) == nil)
+        #expect(await reader.read(at: start + .seconds(1)) == nil)
+        #expect(listReads == 2)
+        listed = [Listed(name: "en0", type: "IEEE80211")]
+        _ = await reader.read(at: start + .seconds(2))
+        #expect(await reader.read(at: start + .seconds(3)) == NetworkReader.Rate(received: 1000, sent: 100))
+        #expect(listReads == 3)
+        reader.reset()
+        _ = await reader.read(at: start + .seconds(4))
+        #expect(listReads == 4)
     }
 
     // MARK: - The rate
@@ -224,5 +256,13 @@ struct NetworkReaderTests {
     func the_system_gives_counters_with_no_loopback() throws {
         let counters = try #require(NetworkReader.interfaceCounters())
         #expect(counters[if_nametoindex("lo0")] == nil)
+        // The name comes from the link address after each message: it is
+        // the name that the system gives for the index.
+        #expect(!counters.isEmpty)
+        for (index, interface) in counters {
+            var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
+            #expect(if_indextoname(index, &name) != nil)
+            #expect(interface.name == String(cString: name))
+        }
     }
 }

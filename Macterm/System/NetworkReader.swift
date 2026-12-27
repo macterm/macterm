@@ -10,20 +10,28 @@ import SystemConfiguration
 /// interface that SystemConfiguration lists as hardware
 /// (`SCNetworkInterfaceCopyAll`, the hardware ports of Network settings:
 /// Wi-Fi, built-in, USB and Thunderbolt Ethernet, an iPhone over USB), less
-/// the bridges, bonds and VLANs (`Interface.isMadeOfOthers`). The traffic of
-/// those goes through their members, which count. A bridge that joins two
-/// real ports therefore takes nothing away: its members still count. The
-/// interfaces that SystemConfiguration does not list carry traffic that a
-/// hardware interface counts too, or traffic that stays in the Mac: the
-/// tunnel of a VPN (`utun`, whose packets go out once more through en0),
-/// the bridge and `vmenet` of a VM, AWDL and loopback. So the traffic
-/// between the Mac and its own VM does not count, as loopback does not.
-/// Activity Monitor adds every interface but loopback, so it shows more on
-/// a Mac with a VM or a VPN.
+/// the bridges, bonds and VLANs (`Listed.isMadeOfOthers`). The traffic of
+/// those goes through their members, which count. So a bridge that joins
+/// two real ports does not change the count: its members still count.
 ///
-/// The list comes from SystemConfiguration at the first read and again
-/// when an interface that the reader has not seen comes up (an adapter
-/// plugged in, a VPN that connects), never at each read.
+/// The reader also counts the peer-to-peer Wi-Fi of AirDrop and Sidecar
+/// (`awdl`, `llw`, `isPeerToPeer`). SystemConfiguration does not list it,
+/// but its traffic goes to another device, and no other interface counts
+/// it.
+///
+/// The other interfaces that SystemConfiguration does not list carry
+/// traffic that a hardware interface counts too, or traffic that stays in
+/// the Mac: the tunnel of a VPN (`utun`, whose packets go out once more
+/// through en0), the bridge and `vmenet` of a VM, and loopback. So the
+/// traffic between the Mac and its own VM does not count, as loopback does
+/// not. Activity Monitor adds every interface but loopback, so it shows
+/// more on a Mac with a VM or a VPN.
+///
+/// The list comes from SystemConfiguration at the first read, after a
+/// reset, and when an interface comes up that was not up at an earlier
+/// read of the list (an adapter plugged in, a VPN that connects). It is
+/// never read at each read. An empty list (SystemConfiguration gave
+/// nothing) is not kept, and the read gives no value.
 ///
 /// The counters are those of `sysctl` `NET_RT_IFLIST2` (`if_data64`). An
 /// app gets them cut to 32 bits all the same (and rounded to 1 KiB): on a
@@ -105,8 +113,9 @@ final class NetworkReader: SystemReader {
     private let source: () -> [UInt32: Interface]?
     private let list: () -> [Listed]
     private var last: (time: ContinuousClock.Instant, counters: Read)?
-    /// The names of the interfaces that count, and the interfaces (index and
-    /// name) that were up when the list was read.
+    /// The names of the listed interfaces that count, and the interfaces
+    /// (index and name) that were up at the reads of the list since the last
+    /// reset.
     private var hardware: Set<String> = []
     private var known: Set<String>?
 
@@ -120,10 +129,11 @@ final class NetworkReader: SystemReader {
 
     func reset() {
         last = nil
+        known = nil
     }
 
     func read(at now: ContinuousClock.Instant) async -> Rate? {
-        let counters = source().map(counted)
+        let counters = source().flatMap(counted)
         let previous = last
         last = counters.map { (now, $0) }
         guard let counters, let previous else { return nil }
@@ -131,15 +141,24 @@ final class NetworkReader: SystemReader {
     }
 
     /// The counters of the interfaces of `interfaces` that count. Reads the
-    /// list again when an interface that was not up at the last list comes
-    /// up.
-    private func counted(_ interfaces: [UInt32: Interface]) -> Read {
+    /// list again when an interface comes up that was not up at an earlier
+    /// read of the list. Nil when the list is empty.
+    private func counted(_ interfaces: [UInt32: Interface]) -> Read? {
         let up = Set(interfaces.map { "\($0.key) \($0.value.name)" })
         if known.map({ !up.isSubset(of: $0) }) ?? true {
             hardware = Self.counted(list())
+            guard !hardware.isEmpty else {
+                known = nil
+                return nil
+            }
             known = up.union(known ?? [])
         }
-        return interfaces.filter { hardware.contains($0.value.name) }.mapValues(\.counters)
+        return interfaces.filter { hardware.contains($0.value.name) || Self.isPeerToPeer($0.value.name) }.mapValues(\.counters)
+    }
+
+    /// The peer-to-peer Wi-Fi of AirDrop and Sidecar: `awdl` and `llw`.
+    static func isPeerToPeer(_ name: String) -> Bool {
+        name.hasPrefix("awdl") || name.hasPrefix("llw")
     }
 
     /// The interfaces that SystemConfiguration lists, with a BSD name.
