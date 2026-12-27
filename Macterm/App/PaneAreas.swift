@@ -82,11 +82,19 @@ final class PaneAreas {
         return pool.max { $0.order < $1.order }?.size
     }
 
-    private func wait(_ size: CGSize, project projectID: UUID, window windowID: UUID, settle: @escaping () -> Void) {
+    /// `held`: an earlier wait found the window laying out. The size that
+    /// the layout gives can come after the layout ends (the sidebar gets its
+    /// width, and SwiftUI reports the new size on a later turn), so a held
+    /// size waits one more delay. A new size cancels the wait.
+    private func wait(
+        _ size: CGSize, project projectID: UUID, window windowID: UUID, held: Bool = false, settle: @escaping () -> Void
+    ) {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             pending[windowID] = nil
             if isLayingOut(windowID) {
+                wait(size, project: projectID, window: windowID, held: true, settle: settle)
+            } else if held {
                 wait(size, project: projectID, window: windowID, settle: settle)
             } else {
                 commit(size, project: projectID, window: windowID, settle: settle)

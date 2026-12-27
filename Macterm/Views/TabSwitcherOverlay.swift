@@ -302,10 +302,10 @@ private struct TabSwitcherCard: View {
         // there is no surplus to center and the panel's padding reads the same
         // on every side at every window shape.
         VStack(alignment: .leading, spacing: 6) {
-            PaneMosaic(node: tab.splitRoot)
+            PaneMosaic(node: tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID))
                 // The mosaic gets the pane region's real proportions, so every
-                // leaf inside it gets its own pane's proportions and the
-                // captured frames drop in uncropped.
+                // leaf inside it gets its own pane's proportions, and the
+                // frames of a pane of this window fill it with no cut.
                 .aspectRatio(Self.safeAspect(paneAspect), contentMode: .fit)
                 .frame(height: Self.previewHeight(forPaneAspect: paneAspect))
                 // The gaps between leaves are the miniature split dividers,
@@ -432,18 +432,16 @@ private struct PaneMosaicLeaf: View {
             .fill(background)
             .overlay(alignment: .topLeading) {
                 if let image = preview?.image {
-                    // `.fill`, from the top-left corner: the picture keeps its
-                    // proportions and leaves no empty part, and the leaf cuts
-                    // what goes past its right or bottom edge (issue 1219).
-                    // The box has the proportions of the pane area of the
-                    // hovered window, so the picture of a pane of that window
-                    // fits it exactly. Another window that shows the tab
-                    // draws its panes at that window's size, and they keep it.
-                    // A terminal starts at the top, so the bottom part that
-                    // goes is empty while the screen is not full.
+                    // `.fill` from the top-left corner (issue 1219): a picture
+                    // of another shape, from another window that shows the
+                    // tab, leaves no empty part. The leaf cuts the part past
+                    // its right or bottom edge: on a full screen, the newest
+                    // lines.
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
+                        // The part past the leaf takes no clicks.
+                        .allowsHitTesting(false)
                 }
             }
             .clipped()

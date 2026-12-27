@@ -561,7 +561,7 @@ private struct SidebarTabPreviewContent: View {
     var body: some View {
         if let tab = model.tab {
             let size = SidebarTabPreview.mosaicSize(paneAspect: appState.paneContainerAspect)
-            PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
+            PaneMosaic(node: tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID), fillsSafeArea: true)
                 .frame(width: size.width, height: size.height)
                 .safeAreaPadding(Self.padding)
                 .background(Color(nsColor: .separatorColor))

@@ -76,10 +76,11 @@ struct PaneAreasTests {
     }
 
     /// A new window first has the sidebar width of its content, and its
-    /// saved width lands later (issue 1219). The size before it is never the
-    /// area: a second window of the same size lays out nothing.
+    /// saved width lands later (issue 1219). The wide size is never the
+    /// area, also when a wait ends after the layout and before the window
+    /// reports its new size.
     @Test
-    func a_new_window_settles_only_after_its_sidebar_has_its_width() {
+    func a_new_window_does_not_settle_the_size_from_before_its_sidebar_width() {
         let clock = Clock()
         let areas = areas(clock)
         let second = UUID()
@@ -92,12 +93,15 @@ struct PaneAreasTests {
         // Longer than the delay: the restore of the width takes its time.
         clock.runAll()
         clock.runAll()
+        // The width lands. The wait that runs next must not commit the wide
+        // size: SwiftUI reports the new size on a later turn.
+        clock.layingOut = []
+        clock.runAll()
         #expect(settles == [size])
         #expect(areas.area(forProjectShownIn: [window, second]) == size)
-        clock.layingOut = []
         areas.report(size, project: project, window: second) { settles.append(size) }
         clock.runAll()
-        #expect(settles == [size, size])
+        #expect(!settles.contains(wide))
         #expect(areas.area(forProjectShownIn: [window, second]) == size)
     }
 

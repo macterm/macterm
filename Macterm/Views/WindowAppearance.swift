@@ -549,6 +549,7 @@ enum WindowAppearance {
         let record = sidebarRecord(for: window)
         guard !record.restored else { return }
         record.plan = plan
+        record.gaveUp = false
         retrySidebarRestore(window, remaining: 80)
     }
 
@@ -581,8 +582,7 @@ enum WindowAppearance {
     /// width lands, so it does not settle before (`PaneAreas.isLayingOut`).
     /// A restore that gave up does not hold it.
     static func isRestoringSidebarWidth(for window: NSWindow) -> Bool {
-        guard let record = sidebarRecords.object(forKey: window) else { return false }
-        return record.plan != nil && !record.restored && !record.gaveUp
+        isAwaitingSidebarWidthRestore(for: window) && sidebarRecords.object(forKey: window)?.gaveUp != true
     }
 
     static func forgetSidebarWidthRestore(for window: NSWindow) {
