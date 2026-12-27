@@ -413,10 +413,6 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         return cli
     }
 
-    /// A remote pane in the unit-test host: one line, then a wait for the close.
-    static let noRemoteClientCommand =
-        "/bin/sh -c 'echo \"macterm: this build cannot connect remote panes\"; exec cat >/dev/null'"
-
     var onProcessExit: (() -> Void)?
     var onSplitRequest: ((SplitDirection, SplitPosition) -> Void)?
     var onZoomRequest: (() -> Void)?
@@ -649,12 +645,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         if pendingSurfaceCreation { createSurface() }
     }
 
-    /// False in the unit-test host (issue 1318): there, every surface has
-    /// manual IO, with no pty and no process, whatever the path that made
-    /// it (a tab, a split, the incubator, a view in a test's window).
-    /// Without it, a test that runs `AppState.createTab` starts a login
-    /// shell for each pane, in the test process. The app always runs its
-    /// processes.
+    /// False in the unit-test host (issue 1318). There, every surface has
+    /// manual IO, with no pty and no process. This is true for each path
+    /// that makes a surface: a tab, a split, the incubator, a view in a
+    /// test's window. Without it, a test that runs `AppState.createTab`
+    /// starts a login shell for each pane, in the test process. The app
+    /// always runs its processes.
     static var surfacesRunProcesses: Bool {
         SessionClient.liveBypass != .unitTestHost
     }
@@ -722,17 +718,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
 
         // A remote pane runs from a channel on the host's link
-        // (`prepareChannel`, through the pane's `PaneLink`). Without a server to ask (the unit-test
-        // host) it keeps the fixed line below.
-        let remoteChannel = remoteSpec != nil && SessionClient.liveBypass != .unitTestHost
-        if remoteChannel {
+        // (`prepareChannel`, through the pane's `PaneLink`). The unit-test
+        // host has no server to ask and never connects to a host: there the
+        // pane's surface is empty (`surfacesRunProcesses`).
+        let remoteChannel = remoteSpec != nil && Self.surfacesRunProcesses
+        if remoteSpec != nil {
             // Nothing to set: no command and no environment on this Mac.
-        } else if remoteSpec != nil {
-            // The unit-test host restores the developer's panes and must not
-            // connect to their hosts: the pane says so and waits. Fail
-            // closed: never a local shell in a remote project, and never an
-            // exit, which would end the session.
-            config.command = cString(Self.noRemoteClientCommand)
+            // Never a local shell in a remote project.
         } else {
             // Canonicalize before libghostty sees it: the string is exported
             // VERBATIM as the shell's $PWD, and a trailing slash there is
