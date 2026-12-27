@@ -60,7 +60,7 @@ check_exec() {
   local shell=$1 name="s-${1##*/}"
   "$ZMX" _internal create-session "$name" -- /usr/bin/login -flpq "$(id -un)" "$shell"
   python3 - "$shell" "$name" <<'PY'
-import os, sys
+import os, sys, time
 from v2client import Client
 shell = os.path.basename(sys.argv[1]).encode()
 c = Client(sys.argv[2])
@@ -68,6 +68,14 @@ c.attach(foreground=True)
 def last():
     return c.messages("foreground")[-1]["a"]
 c.wait(lambda: c.messages("foreground") and last()["comm"].endswith(b"/" + shell), timeout=20, what="the shell in front")
+# The client leads, so the session's terminal answers no query. fish waits
+# for the answer to its primary device attributes query: answer it as a
+# terminal does.
+end = time.time() + 1
+while time.time() < end:
+    c._read(0.1)
+if b"\x1b[0c" in c.output or b"\x1b[c" in c.output:
+    c.type("\x1b[?62;22c")
 c.type(" exec sh -c 'exec sleep 30'\r")
 c.wait(lambda: last()["comm"].endswith(b"/sleep"), what="sleep in front, not login")
 assert last()["shell"] is False, last()
