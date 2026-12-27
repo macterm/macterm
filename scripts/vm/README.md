@@ -52,9 +52,16 @@ recordings never touch the host's screen, keyboard or defaults domain.
 1. Install Tart to `~/.local/share/tart/tart.app` and link
    `~/.local/bin/tart` to its binary.
 2. `scripts/vm/setup.sh`.
-3. `ln -sf ~/dev/macterm/scripts/vm/vm ~/.local/bin/macterm-vm`. Use a
-   checkout that stays on `main`, not a worktree that can go away. `vm`
+3. Make a checkout that only the tool uses, and link the tool to it. `vm`
    finds `vnc.py` beside its real path.
+
+   ```sh
+   git clone https://github.com/macterm/macterm.git ~/.local/share/macterm-vm/checkout
+   ln -sf ~/.local/share/macterm-vm/checkout/scripts/vm/vm ~/.local/bin/macterm-vm
+   ```
+
+   The checkout stays on `main`. To update the tool:
+   `git -C ~/.local/share/macterm-vm/checkout pull --ff-only`.
 4. Make `macterm-base` (below), or copy it from another Mac with
    `tart export` and `tart import`.
 
