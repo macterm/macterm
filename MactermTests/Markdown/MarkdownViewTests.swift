@@ -922,6 +922,50 @@ struct MarkdownViewTests {
         #expect(clip.bounds.minX > 0)
     }
 
+    /// A tab switch gives the view another size for a moment: no size, or
+    /// the size of the incubator. Back at its size, the view shows the same
+    /// place, zoomed or not (UI review of PR 1287). A split that changes the
+    /// size keeps the text at the top left of the screen.
+    @Test(arguments: [NSSize(width: 0, height: 0), NSSize(width: 300, height: 200), NSSize(width: 1024, height: 768)])
+    func aSizeChangeKeepsThePlaceOfTheText(_ size: NSSize) async throws {
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        let frame = view.frame
+        func place() -> (index: Int, offset: CGFloat) {
+            view.textView.firstVisible
+        }
+        func resize(_ to: NSSize) {
+            view.frame = NSRect(origin: .zero, size: to)
+            view.layoutSubtreeIfNeeded()
+        }
+
+        // At 1x.
+        view.textView.scroll(NSPoint(x: 0, y: 3000))
+        let flat = place()
+        resize(size)
+        resize(frame.size)
+        #expect(view.textView.firstVisible.index == flat.index)
+        #expect(abs(view.textView.firstVisible.offset - flat.offset) < 1)
+
+        // Zoomed and panned.
+        view.pinch(by: 1, at: NSPoint(x: 500, y: 300))
+        view.textView.scroll(NSPoint(x: clip.bounds.minX, y: 2000))
+        let zoomed = place()
+        let bounds = clip.bounds
+        #expect(bounds.minX > 0)
+        resize(size)
+        resize(frame.size)
+        #expect(view.zoom == 2)
+        #expect(view.textView.firstVisible.index == zoomed.index)
+        #expect(abs(clip.bounds.minY - bounds.minY) < 1, "\(clip.bounds) after \(bounds)")
+        #expect(abs(clip.bounds.minX - bounds.minX) < 1, "\(clip.bounds) after \(bounds)")
+
+        // A split: the text at the top left stays there.
+        resize(NSSize(width: frame.width / 2, height: frame.height))
+        #expect(view.textView.firstVisible.index == zoomed.index)
+    }
+
     /// A zoomed document keeps its pan to the side when its text moves to a
     /// place: a reload, the outline or a link.
     @Test

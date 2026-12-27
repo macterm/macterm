@@ -213,8 +213,49 @@ final class MarkdownView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize != frame.size
+        isResizing = true
         super.setFrameSize(newSize)
-        if changed { pictureChanged() }
+        isResizing = false
+        if changed {
+            pictureChanged()
+            keepPlace()
+        }
+    }
+
+    /// The text at the top left of the screen, as the user left it: the
+    /// first character on screen, how far the top of the screen is below
+    /// its line, and the pan from the left edge of the column, in points of
+    /// the text. A size change keeps it (UI review of PR 1287): a tab switch
+    /// gives the view another size for a moment (no size, or the size of
+    /// the incubator), and AppKit moves the text to the left edge, and the
+    /// text wraps again at another width, so the place moved, also at 1x.
+    /// A zoomed terminal pane keeps its view, and this pane does the same.
+    private var restingPlace: RestingPlace?
+
+    private struct RestingPlace {
+        var index: Int
+        var offset: CGFloat
+        var side: CGFloat
+    }
+
+    private var isResizing = false
+
+    private var hasRoom: Bool { bounds.width >= 1 && bounds.height >= 1 }
+
+    private func notePlace() {
+        guard !isResizing, hasRoom, shownView === scrollView else { return }
+        let first = textView.firstVisible
+        let side = scrollView.contentView.bounds.minX - textView.textContainerInset.width
+        restingPlace = RestingPlace(index: first.index, offset: first.offset, side: side)
+    }
+
+    /// Puts the text of `restingPlace` at the top left of the screen again.
+    /// A view with no room shows nothing, so it waits for its next size.
+    private func keepPlace() {
+        guard hasRoom, shownView === scrollView, let place = restingPlace else { return }
+        isResizing = true
+        defer { isResizing = false }
+        textView.scroll(toCharacter: place.index, offset: place.offset, side: max(0, textView.textContainerInset.width + place.side))
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -703,6 +744,7 @@ final class MarkdownView: NSView {
     @objc
     private func textScrolled() {
         pictureChanged()
+        notePlace()
         // A zoom changes the bounds of the clip view, with no tile.
         placeOutline()
         textView.updatePointer()
