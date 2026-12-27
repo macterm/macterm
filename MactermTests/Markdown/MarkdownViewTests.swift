@@ -306,6 +306,54 @@ struct MarkdownViewTests {
         #expect(stopped > first + 0.1, "the frame where the video stopped: \(stopped), after \(first)")
     }
 
+    /// The pane draws a video on the black box of the player, because
+    /// AVPlayerView has no public setting for a clear background. The card
+    /// draws the same black under the still: the bars of a video of another
+    /// shape, and the clear part of a video with an alpha channel (UI review
+    /// of PR 1291).
+    @Test
+    func theStillOfAVideoIsOnTheBlackBoxOfThePlayer() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(
+            at: folder.appending(path: "wide.mp4"), size: CGSize(width: 320, height: 160), level: { _ in 160 }
+        )
+        let alpha = try await MarkdownMediaTests.makeAlphaClip(
+            at: folder.appending(path: "alpha.mov"),
+            size: CGSize(width: 320, height: 160)
+        )
+        // Each box is square, so a video of 2:1 has a bar above and below.
+        var source = "<video src=\"wide.mp4\" width=\"200\" height=\"200\" controls></video>"
+        if alpha != nil { source += "\n\n<video src=\"alpha.mov\" width=\"200\" height=\"200\" controls></video>" }
+        let view = try await view(source)
+        defer { close() }
+        let cells = view.textView.mediaCells
+        _ = view.picture()
+        await wait { cells.allSatisfy { $0.player?.still != nil } }
+        #expect(cells.allSatisfy { $0.player?.still != nil })
+        _ = view.picture()
+        let picture = try #require(view.picture())
+        let scale = CGFloat(picture.pixelsWide) / view.bounds.width
+        func color(_ video: NSView, _ x: CGFloat, _ y: CGFloat) throws -> NSColor {
+            // x and y are fractions of the box, from its top left.
+            let box = view.convert(video.bounds, from: video)
+            let point = NSPoint(x: box.minX + box.width * x, y: box.maxY - box.height * y)
+            let color = try #require(picture.colorAt(x: Int(point.x * scale), y: Int((view.bounds.height - point.y) * scale)))
+            return try #require(color.usingColorSpace(.deviceRGB))
+        }
+        func isBlack(_ color: NSColor) -> Bool {
+            color.alphaComponent > 0.99 && max(color.redComponent, color.greenComponent, color.blueComponent) < 0.05
+        }
+        let wide = try #require(cells.first?.view as? MarkdownPlayerView)
+        #expect(try isBlack(color(wide, 0.5, 0.1)), "the bar above the video")
+        #expect(try isBlack(color(wide, 0.5, 0.9)), "the bar below the video")
+        #expect(try color(wide, 0.5, 0.5).greenComponent > 0.3, "the frame")
+        if alpha != nil {
+            let clear = try #require(cells.last?.view as? MarkdownPlayerView)
+            #expect(try isBlack(color(clear, 0.25, 0.5)), "the clear half of the video")
+            #expect(try color(clear, 0.75, 0.5).greenComponent > 0.3, "the opaque half")
+        }
+    }
+
     /// A video that plays keeps its still, so a card that stays up makes no
     /// new picture for each frame. A preview that starts and a pause each
     /// take a new still (issue 1273).

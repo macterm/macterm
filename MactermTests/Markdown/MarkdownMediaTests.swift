@@ -507,6 +507,52 @@ struct MarkdownMediaTests {
         return condition()
     }
 
+    /// A clip of 5 frames in HEVC with alpha: the left half is clear, the
+    /// right half is opaque gray. Nil when the Mac has no encoder for it (a
+    /// virtual machine can lack one).
+    static func makeAlphaClip(at url: URL, size: CGSize) async throws -> URL? {
+        let width = Int(size.width), height = Int(size.height)
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.hevcWithAlpha, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+        ])
+        guard writer.canAdd(input) else { return nil }
+        writer.add(input)
+        guard writer.startWriting() else { return nil }
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0 ..< 5 {
+            while !input.isReadyForMoreMediaData {
+                guard writer.status == .writing else { return nil }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
+            let pixels = try #require(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            if let base = CVPixelBufferGetBaseAddress(pixels)?.assumingMemoryBound(to: UInt8.self) {
+                let row = CVPixelBufferGetBytesPerRow(pixels)
+                for y in 0 ..< height {
+                    for x in 0 ..< width {
+                        let byte: UInt8 = x < width / 2 ? 0 : 160
+                        let alpha: UInt8 = x < width / 2 ? 0 : 255
+                        let pixel = base + y * row + x * 4
+                        (pixel[0], pixel[1], pixel[2], pixel[3]) = (byte, byte, byte, alpha)
+                    }
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        return writer.status == .completed ? url : nil
+    }
+
     /// A clip of 10 gray frames at 10 fps, H.264, with no audio track. Each
     /// byte of a frame is `level(frame)`.
     static func makeClip(at url: URL, size: CGSize, level: (Int) -> Int32 = { Int32($0 * 20) }) async throws -> URL {

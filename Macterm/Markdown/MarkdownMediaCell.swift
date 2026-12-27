@@ -268,7 +268,11 @@ final class MarkdownPlayerView: AVPlayerView {
     static let cornerRadius: CGFloat = 8
 
     /// The still of the video, in the place where the view draws the video
-    /// (`resizeAspect`), for a bitmap of the document (issue 1273).
+    /// (`resizeAspect`), for a bitmap of the document (issue 1273). The
+    /// still goes on a black box in the round corners of the view, as the
+    /// player draws it in the pane: AVPlayerView has no public setting for a
+    /// clear background, so a video with an alpha channel and the bars of a
+    /// video of another shape are black there (UI review of PR 1291).
     func drawStill(in context: CGContext, at rect: CGRect) {
         guard let still = video.still, rect.width > 0, rect.height > 0 else { return }
         let size = CGSize(width: still.width, height: still.height)
@@ -282,9 +286,8 @@ final class MarkdownPlayerView: AVPlayerView {
         context.saveGState()
         context.addPath(CGPath(roundedRect: rect, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil))
         context.clip()
-        // The bitmap has the black of the player there. A video with an alpha
-        // channel shows the pane through it, as on screen.
-        context.clear(rect)
+        context.setFillColor(NSColor.black.cgColor)
+        context.fill(rect)
         context.interpolationQuality = .high
         context.draw(still, in: shown)
         context.restoreGState()
