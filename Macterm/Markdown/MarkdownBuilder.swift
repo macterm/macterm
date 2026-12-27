@@ -659,12 +659,9 @@ final class MarkdownBuilder {
         }
         let grid = MarkdownTableGrid(node)
         guard grid.columns > 0 else { return }
-        let table = NSTextTable()
-        table.numberOfColumns = grid.columns
-        table.layoutAlgorithm = .automaticLayoutAlgorithm
-        table.hidesEmptyCells = false
-        table.setWidth(outer.indent, type: .absoluteValueType, for: .margin, edge: .minX)
         let shares = grid.columnShares
+        let table = MarkdownTable(shares: shares)
+        table.setWidth(outer.indent, type: .absoluteValueType, for: .margin, edge: .minX)
         let total = shares.reduce(0, +)
         for cell in grid.cells {
             let block = NSTextTableBlock(
@@ -677,6 +674,8 @@ final class MarkdownBuilder {
                 block.setBorderColor(.separatorColor)
             }
             block.verticalAlignment = .topAlignment
+            // For the text that a user copies. In the view, the table gives its
+            // columns their width.
             let share = shares[cell.column ..< cell.column + cell.columnSpan].reduce(0, +)
             block.setValue(share / total * 100, type: .percentageValueType, for: .width)
             var style = outer

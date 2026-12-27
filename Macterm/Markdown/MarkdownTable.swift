@@ -1,0 +1,260 @@
+import AppKit
+
+/// A table that gives each column at least the width of its longest word
+/// (issue 1239). AppKit shares the width by the percentages of the cells and
+/// does not use `NSTextBlock.Dimension.minimumWidth`, so in a narrow pane it
+/// broke words into one letter per line.
+///
+/// A table whose words do not fit is wider than the text column. The page
+/// then scrolls to the side (`MarkdownTextContainer.tableWidth`).
+final class MarkdownTable: NSTextTable {
+    /// The part of the width that each column wants (`MarkdownTableGrid.columnShares`).
+    private var shares: [CGFloat] = []
+    /// The smallest width of each column, with its padding (`measure`).
+    private(set) var minimums: [CGFloat] = []
+    /// The columns for one width of the text, because each layout of a cell
+    /// asks for them.
+    private var columns: (room: CGFloat, edges: [CGFloat])?
+
+    convenience init(shares: [CGFloat]) {
+        self.init()
+        self.shares = shares
+        minimums = shares.map { _ in 0 }
+        numberOfColumns = shares.count
+        hidesEmptyCells = false
+    }
+
+    private var indent: CGFloat { width(for: .margin, edge: .minX) }
+
+    var minimumWidth: CGFloat { indent + minimums.reduce(0, +) }
+
+    /// The width of each column. The columns share `room` by `shares`, and a
+    /// column that would be too narrow for its words gets its smallest width.
+    static func widths(room: CGFloat, shares: [CGFloat], minimums: [CGFloat]) -> [CGFloat] {
+        var widths = minimums
+        var open = Array(shares.indices)
+        var room = room
+        while !open.isEmpty {
+            let total = open.reduce(0) { $0 + shares[$1] }
+            let narrow = open.filter { room * shares[$0] / total < minimums[$0] }
+            guard !narrow.isEmpty else {
+                for index in open {
+                    widths[index] = room * shares[index] / total
+                }
+                break
+            }
+            room -= narrow.reduce(0) { $0 + minimums[$1] }
+            open.removeAll { narrow.contains($0) }
+        }
+        return widths
+    }
+
+    // MARK: Layout
+
+    /// The left edge and the width of a cell. AppKit places the rows.
+    private func place(of cell: NSTextTableBlock, in rect: NSRect) -> (x: CGFloat, width: CGFloat) {
+        let room = rect.width - indent
+        if columns?.room != room {
+            let widths = Self.widths(room: room, shares: shares, minimums: minimums)
+            columns = (room, widths.reduce(into: [0]) { $0.append($0[$0.count - 1] + $1) })
+        }
+        guard let edges = columns?.edges else { return (rect.minX, rect.width) }
+        let start = edges[cell.startingColumn]
+        return (rect.minX + indent + start, edges[cell.startingColumn + cell.columnSpan] - start)
+    }
+
+    override func rect(
+        for cell: NSTextTableBlock,
+        layoutAt point: NSPoint,
+        in rect: NSRect,
+        textContainer: NSTextContainer,
+        characterRange: NSRange
+    ) -> NSRect {
+        let room = MarkdownTextContainer.room(for: cell, in: rect, of: textContainer, at: characterRange.location)
+        var content = super.rect(for: cell, layoutAt: point, in: room, textContainer: textContainer, characterRange: characterRange)
+        let place = place(of: cell, in: room)
+        content.origin.x = place.x + cell.width(for: .padding, edge: .minX)
+        content.size.width = place.width - cell.sidePadding
+        return content
+    }
+
+    override func boundsRect(
+        for cell: NSTextTableBlock,
+        contentRect: NSRect,
+        in rect: NSRect,
+        textContainer: NSTextContainer,
+        characterRange: NSRange
+    ) -> NSRect {
+        let room = MarkdownTextContainer.room(for: cell, in: rect, of: textContainer, at: characterRange.location)
+        var bounds = super.boundsRect(
+            for: cell, contentRect: contentRect, in: room, textContainer: textContainer, characterRange: characterRange
+        )
+        (bounds.origin.x, bounds.size.width) = place(of: cell, in: room)
+        return bounds
+    }
+
+    // MARK: The smallest width
+
+    /// Finds the smallest width of the columns of each table in the text, and
+    /// returns the width of the widest table, with the blocks around it. A
+    /// word longer than `limit` can break, because no pane shows it on one line.
+    static func measure(_ text: NSAttributedString, limit: CGFloat) -> CGFloat {
+        var tables: [MarkdownTable] = []
+        var cells: [ObjectIdentifier: [(cell: NSTextTableBlock, width: CGFloat)]] = [:]
+        // The blocks around each table, the outer one first.
+        var parents: [ObjectIdentifier: ArraySlice<NSTextBlock>] = [:]
+        var widest: CGFloat = 0
+
+        /// Gives the width of a content to the cell around it. With no cell
+        /// around it, the content is a table on the page.
+        func add(_ width: CGFloat, in blocks: ArraySlice<NSTextBlock>) {
+            var width = width
+            for (index, block) in zip(blocks.indices, blocks).reversed() {
+                width += block.sidePadding
+                guard let cell = block as? NSTextTableBlock, let table = cell.table as? MarkdownTable else { continue }
+                if parents[ObjectIdentifier(table)] == nil {
+                    tables.append(table)
+                    parents[ObjectIdentifier(table)] = blocks[..<index]
+                }
+                cells[ObjectIdentifier(table), default: []].append((cell, width))
+                return
+            }
+            widest = max(widest, width)
+        }
+
+        let string = text.string as NSString
+        let words = MarkdownWords(text.string)
+        text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard let style = value as? NSParagraphStyle, style.textBlocks.contains(where: { $0 is NSTextTableBlock }) else { return }
+            string.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, paragraph, _, _ in
+                let width = min(words.longest(in: paragraph, of: text), limit)
+                add(style.headIndent + width, in: style.textBlocks[...])
+            }
+        }
+        // A table in a cell comes after the table around it, or was found
+        // first when it starts the cell. The deepest table goes first.
+        for table in tables.sorted(by: { parents[ObjectIdentifier($0)]?.count ?? 0 > parents[ObjectIdentifier($1)]?.count ?? 0 }) {
+            table.setMinimums(cells[ObjectIdentifier(table)] ?? [])
+            add(table.minimumWidth, in: parents[ObjectIdentifier(table)] ?? [])
+        }
+        return widest
+    }
+
+    private func setMinimums(_ cells: [(cell: NSTextTableBlock, width: CGFloat)]) {
+        columns = nil
+        minimums = shares.map { _ in 0 }
+        for (cell, width) in cells where cell.columnSpan == 1 {
+            minimums[cell.startingColumn] = max(minimums[cell.startingColumn], width)
+        }
+        // A cell over more than one column widens them only when they are too
+        // narrow together.
+        for (cell, width) in cells where cell.columnSpan > 1 {
+            let span = cell.startingColumn ..< cell.startingColumn + cell.columnSpan
+            let missing = width - minimums[span].reduce(0, +)
+            guard missing > 0 else { continue }
+            for index in span {
+                minimums[index] += missing / CGFloat(cell.columnSpan)
+            }
+        }
+    }
+}
+
+private extension NSTextBlock {
+    /// The space at the two sides of the content. The margin of a table cell
+    /// is on its table.
+    var sidePadding: CGFloat {
+        [NSRectEdge.minX, .maxX].reduce(0) { $0 + width(for: .padding, edge: $1) + width(for: .margin, edge: $1) }
+    }
+}
+
+/// The widths of the words in a text. A word ends where a line can break: at a
+/// space, after a slash or a hyphen, and between the letters of Korean,
+/// Chinese and Japanese.
+private struct MarkdownWords {
+    /// A column of a language that breaks at each letter still shows some
+    /// letters on a line.
+    private static let shortestLine: CGFloat = 4
+
+    private let tokenizer: CFStringTokenizer?
+
+    init(_ text: String) {
+        let text = text as CFString
+        let all = CFRange(location: 0, length: CFStringGetLength(text))
+        tokenizer = CFStringTokenizerCreate(nil, text, all, kCFStringTokenizerUnitLineBreak, nil)
+    }
+
+    /// The width of the longest word of a paragraph.
+    func longest(in range: NSRange, of text: NSAttributedString) -> CGFloat {
+        guard range.length > 0, let tokenizer else { return 0 }
+        let line = CTLineCreateWithAttributedString(text.attributedSubstring(from: range))
+        let string = text.string as NSString
+        let size = (text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)?.pointSize ?? NSFont.systemFontSize
+        var longest = min(CTLineGetTypographicBounds(line, nil, nil, nil), size * Self.shortestLine)
+        var start = range.location
+        while start < NSMaxRange(range) {
+            CFStringTokenizerGoToTokenAtIndex(tokenizer, start)
+            let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            let next = token.location == kCFNotFound ? NSMaxRange(range) : min(token.location + token.length, NSMaxRange(range))
+            // The space after a word can go over the edge.
+            var end = next
+            while end > start, let space = Unicode.Scalar(string.character(at: end - 1)), space.properties.isWhitespace, space != "\u{A0}" {
+                end -= 1
+            }
+            let width = CTLineGetOffsetForStringIndex(line, end - range.location, nil)
+                - CTLineGetOffsetForStringIndex(line, start - range.location, nil)
+            longest = max(longest, abs(width))
+            start = max(next, start + 1)
+        }
+        return longest.rounded(.up) + 1
+    }
+}
+
+/// The room of the text. It is as wide as the text column, or as the widest
+/// table (`MarkdownTable`). Only a table uses the room after the column: the
+/// other text still wraps at the edge of the column.
+final class MarkdownTextContainer: NSTextContainer {
+    private(set) var columnWidth: CGFloat = 0
+
+    func setWidth(column: CGFloat, table: CGFloat) {
+        guard column != columnWidth || size.width != max(column, table) else { return }
+        columnWidth = column
+        // A new size makes a new layout. The size stays the same when only the
+        // column changes, and the text wraps again then too.
+        if size.width == max(column, table) {
+            layoutManager?.textContainerChangedGeometry(self)
+        } else {
+            size.width = max(column, table)
+        }
+    }
+
+    /// AppKit answers false for a class with its own `lineFragmentRect`, and
+    /// then lays out all the text above the screen too
+    /// (`allowsNonContiguousLayout`).
+    override var isSimpleRectangularTextContainer: Bool { true }
+
+    override func lineFragmentRect(
+        forProposedRect rect: NSRect,
+        at index: Int,
+        writingDirection: NSWritingDirection,
+        remaining: UnsafeMutablePointer<NSRect>?
+    ) -> NSRect {
+        var rect = rect
+        // A block already has its width.
+        if Self.blocks(at: index, of: self).isEmpty { rect.size.width = min(rect.width, max(columnWidth - rect.minX, 0)) }
+        return super.lineFragmentRect(forProposedRect: rect, at: index, writingDirection: writingDirection, remaining: remaining)
+    }
+
+    /// The room of a block. AppKit gives a block on the page the width of the
+    /// container, and a block in another block the width of that block.
+    static func room(for block: NSTextBlock, in rect: NSRect, of container: NSTextContainer, at index: Int) -> NSRect {
+        guard let container = container as? MarkdownTextContainer, blocks(at: index, of: container).first === block else { return rect }
+        var rect = rect
+        rect.size.width = min(rect.width, max(container.columnWidth - rect.minX, 0))
+        return rect
+    }
+
+    private static func blocks(at index: Int, of container: NSTextContainer) -> [NSTextBlock] {
+        guard let text = container.layoutManager?.textStorage, index < text.length else { return [] }
+        return (text.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks ?? []
+    }
+}

@@ -60,6 +60,26 @@ final class MarkdownBlock: NSTextBlock {
         }
     }
 
+    override func rectForLayout(
+        at point: NSPoint,
+        in rect: NSRect,
+        textContainer: NSTextContainer,
+        characterRange: NSRange
+    ) -> NSRect {
+        let room = MarkdownTextContainer.room(for: self, in: rect, of: textContainer, at: characterRange.location)
+        return super.rectForLayout(at: point, in: room, textContainer: textContainer, characterRange: characterRange)
+    }
+
+    override func boundsRect(
+        forContentRect contentRect: NSRect,
+        in rect: NSRect,
+        textContainer: NSTextContainer,
+        characterRange: NSRange
+    ) -> NSRect {
+        let room = MarkdownTextContainer.room(for: self, in: rect, of: textContainer, at: characterRange.location)
+        return super.boundsRect(forContentRect: contentRect, in: room, textContainer: textContainer, characterRange: characterRange)
+    }
+
     override func drawBackground(
         withFrame frame: NSRect,
         in _: NSView?,

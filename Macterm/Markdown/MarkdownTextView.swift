@@ -59,8 +59,7 @@ final class MarkdownTextView: NSTextView {
         let layoutManager = MarkdownLayoutManager()
         // Only the text on screen needs a layout, so a long file opens fast.
         layoutManager.allowsNonContiguousLayout = true
-        let container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
+        let container = MarkdownTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
         storage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(container)
         let view = MarkdownTextView(frame: .zero, textContainer: container)
@@ -137,7 +136,9 @@ final class MarkdownTextView: NSTextView {
     @available(macOS 27.0, *)
     @objc(selectionManager:frameOfTextContainerAtPoint:)
     func selectionManager(_: NSTextSelectionManager, frameOfTextContainerAt _: NSPoint) -> NSRect {
-        bounds.insetBy(dx: textContainerInset.width, dy: textContainerInset.height)
+        let column = bounds.insetBy(dx: textContainerInset.width, dy: textContainerInset.height)
+        // A wide table goes over the column (`MarkdownTextContainer`).
+        return NSRect(x: column.minX, y: column.minY, width: textContainer?.size.width ?? column.width, height: column.height)
     }
 
     /// Sets the cursor for a pointer that did not move: the text moved under
@@ -183,12 +184,38 @@ final class MarkdownTextView: NSTextView {
         return isEmpty ? .arrow : .iBeam
     }
 
+    /// The width of the widest table with no word broken (`MarkdownTable`).
+    private var tableWidth: CGFloat = 0
+    /// The width that the host gave the view. The frame is wider when a table is.
+    private var pageWidth: CGFloat = 0
+
+    /// Call it after each change of the text, before its layout.
+    func measureTables() {
+        guard let textStorage else { return }
+        tableWidth = MarkdownTable.measure(textStorage, limit: Self.lineWidth * scale)
+        setFrameSize(frame.size)
+    }
+
+    /// A table that is wider than its pane makes the view wider than the clip
+    /// view, so the page scrolls to the side.
     override func setFrameSize(_ size: NSSize) {
+        var size = size
         let clip = enclosingScrollView?.contentView
         let top = clip?.bounds.minY ?? 0
-        let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
+        if let scrollView = enclosingScrollView {
+            pageWidth = scrollView.contentSize.width
+        } else if size.width != frame.width {
+            pageWidth = size.width
+        }
+        let side = max(Self.margin, (pageWidth - Self.lineWidth * scale) / 2)
+        let column = max(0, pageWidth - 2 * side)
+        size.width = tableWidth > column ? max(pageWidth, side + tableWidth + Self.margin) : pageWidth
         if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
         super.setFrameSize(size)
+        (textContainer as? MarkdownTextContainer)?.setWidth(column: column, table: tableWidth)
+        if let scrollView = enclosingScrollView, scrollView.hasHorizontalScroller != (size.width > pageWidth) {
+            scrollView.hasHorizontalScroller.toggle()
+        }
         // AppKit moves the text here, for example while a new pane slides in.
         if top <= 0, let clip, clip.bounds.minY > top { scroll(NSPoint(x: 0, y: top)) }
     }

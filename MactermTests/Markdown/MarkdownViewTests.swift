@@ -107,6 +107,48 @@ struct MarkdownViewTests {
         }
     }
 
+    /// A table with words that do not fit makes the page scroll to the side
+    /// (issue 1239). A press there selects the text under the pointer, and
+    /// the outline is away, because the words go under its lines.
+    @Test(arguments: [300, 900])
+    func aWideTableScrollsAndItsTextCanBeSelected(width: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 600))
+        let names = (1 ... 16).map { "Column\($0)x" }
+        let row = { (cells: [String]) in "| " + cells.joined(separator: " | ") + " |" }
+        let table = [row(names), row(names.map { _ in "---" }), row(names.map { _ in "12345678" })].joined(separator: "\n")
+        let view = try await view("# One\n\n" + table + "\n\n## Two\n\ntext")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let scrollView = try #require(text.enclosingScrollView)
+        let outline = view.outlineView
+        #expect(outline.area.isEmpty == (width < view.outlineMinimumWidth))
+        for word in ["Column1x", "Column16x"] {
+            let rect = try rect(of: word, in: text)
+            text.scrollToVisible(rect)
+            #expect((scrollView.contentView.bounds.minX > 0) == (word == "Column16x"))
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 1, y: rect.midY), to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == word)
+        }
+        #expect(outline.area.isEmpty)
+    }
+
+    /// A section that opens in a cell can need a wider column.
+    @Test
+    func aSectionInACellKeepsItsWords() async throws {
+        window.setContentSize(NSSize(width: 200, height: 600))
+        let view = try await view(
+            "<table><tr><td><details><summary>More</summary>Internationalization</details></td><td>b</td></tr></table>"
+        )
+        defer { close() }
+        #expect(view.textView.frame.width <= 200)
+        let link = try #require(view.textView.textStorage?.attribute(.link, at: 0, effectiveRange: nil))
+        #expect(view.textView(view.textView, clickedOnLink: link, at: 0))
+        #expect(view.textView.frame.width > 200)
+        #expect(try rect(of: "Internationalization", in: view.textView).height < 30)
+    }
+
     @Test
     func theTextIsOnTextKit1AndHasTheKeys() async throws {
         let view = try await view("# A")

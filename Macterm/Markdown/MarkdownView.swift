@@ -629,6 +629,7 @@ final class MarkdownView: NSView {
         // which takes minutes at 5 MB.
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
+        textView.measureTables()
         colorCode(known: oldBlocks)
         switch position {
         case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
@@ -669,6 +670,7 @@ final class MarkdownView: NSView {
         else { return }
         let oldBlocks = codeBlocks
         storage.replaceCharacters(in: range, with: text)
+        textView.measureTables()
         colorCode(known: oldBlocks)
         findHeadings()
     }
@@ -730,6 +732,7 @@ final class MarkdownView: NSView {
     @objc
     private func textScrolled() {
         pictureChanged()
+        placeOutline()
         textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
@@ -749,10 +752,13 @@ final class MarkdownView: NSView {
 
     /// The outline is at the top left of the text, under the find bar. The
     /// find bar is a top inset of the clip view, which the scroll view sets
-    /// when it tiles, with no notification.
+    /// when it tiles, with no notification. A page that is scrolled to the side
+    /// (a wide table) has no outline, because its words go under the lines.
     private func placeOutline() {
         let clip = scrollView.contentView
-        guard shownView === scrollView, clip.frame.width >= outlineMinimumWidth else { return outlineView.area = .zero }
+        guard shownView === scrollView, clip.bounds.minX <= 0, clip.frame.width >= outlineMinimumWidth else {
+            return outlineView.area = .zero
+        }
         var area = convert(clip.frame, from: scrollView)
         area.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
         if !isFlipped { area.origin.y += clip.contentInsets.bottom }
