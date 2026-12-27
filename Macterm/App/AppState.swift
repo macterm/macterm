@@ -2462,6 +2462,18 @@ final class AppState {
         model.tabs(of: projectID).flatMap { $0.splitRoot.allPanes() }
     }
 
+    /// The shells of the local panes of a project, and those of every other
+    /// project, for the Ports card.
+    func paneShells(ofProject projectID: UUID) -> PortReader.Shells {
+        var shells = PortReader.Shells()
+        for (owner, tab) in model.allTabs {
+            for pid in tab.splitRoot.allPanes().compactMap(ProcessInspector.rootPID(forPane:)) {
+                if owner == projectID { shells.own.append(pid) } else { shells.others.insert(pid) }
+            }
+        }
+        return shells
+    }
+
     /// The per-pane half of the verdict — `Pane.needsConfirmClose` in
     /// production. A seam because that property short-circuits on a
     /// missing surface, and no pane in a windowless test ever builds one, so

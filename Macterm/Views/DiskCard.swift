@@ -105,10 +105,7 @@ struct DiskCardContent: View {
         var line: String {
             switch self {
             case .noFolder: GitCardReader.Unavailable.noFolder.line
-            case .unreadable: String(
-                    localized: "Not available",
-                    comment: "Disk card: the disk of the project's folder does not read (keep it short)"
-                )
+            case .unreadable: CardReasonView.notAvailable
             case let .noServer(host): GitCardReader.Unavailable.noServer(host: host).line
             }
         }

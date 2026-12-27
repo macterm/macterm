@@ -149,6 +149,10 @@ enum CardNames {
         case CardOffer.memory.id: String(localized: "Memory", comment: "Name of the card of the memory of this Mac")
         case CardOffer.network.id: String(localized: "Network", comment: "Name of the card of the network rate of this Mac")
         case CardOffer.disk.id: String(localized: "Disk", comment: "Name of the card of the free disk space of the project's volume")
+        case CardOffer.ports.id: String(
+                localized: "Ports",
+                comment: "Name of the card of the TCP ports that the project's processes listen on"
+            )
         default: extensionCard?.name ?? id
         }
     }
