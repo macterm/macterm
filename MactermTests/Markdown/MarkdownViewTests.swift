@@ -3,13 +3,20 @@ import AppKit
 import SwiftUI
 import Testing
 
+/// A window that can say that it is the key window. The app of the tests is
+/// not active, so none of its windows is the key window.
+private final class KeyWindow: NSWindow {
+    var saysKey = false
+    override var isKeyWindow: Bool { saysKey || super.isKeyWindow }
+}
+
 /// The view in a window that the test does not show, next to another view
 /// that can take the keys.
 @MainActor
 struct MarkdownViewTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    private let window: NSWindow = {
-        let window = NSWindow(
+    private let window: KeyWindow = {
+        let window = KeyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
             styleMask: [.titled],
             backing: .buffered,
@@ -70,6 +77,33 @@ struct MarkdownViewTests {
 
     private func scroll(_ view: MarkdownView, to text: String) {
         view.textView.scroll(toCharacter: (view.textView.string as NSString).range(of: text).location, offset: 0)
+    }
+
+    /// An override of `mouseDown` turns off the gestures of macOS 27, and a
+    /// drag then scrolls slower at the edge (issue 1275).
+    @Test
+    func theTextDoesNotOverrideMouseDown() {
+        let mouseDown = #selector(NSResponder.mouseDown(with:))
+        #expect(MarkdownTextView.instanceMethod(for: mouseDown) == NSTextView.instanceMethod(for: mouseDown))
+    }
+
+    /// A press selects the text under the pointer at each width (issue 1272).
+    @Test(arguments: [700, 1200, 1500, 1700, 1904], [nil, MarkdownView.Key.zoomIn, .zoomOut])
+    func aPressSelectsTheTextUnderThePointer(width: CGFloat, zoom: MarkdownView.Key?) async throws {
+        window.setContentSize(NSSize(width: width, height: 800))
+        let view = try await view("Programs that run in your local panes continue after the update of the app.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        if let zoom { #expect(view.perform(zoom)) }
+        // Over this limit, NSTextView gives the gestures a wrong column.
+        if zoom == nil { #expect(try (text.textContainerInset.width > #require(text.textContainer).size.width / 2) == (width >= 1500)) }
+        for word in ["Programs", "run", "panes", "update"] {
+            let rect = try rect(of: word, in: text)
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 1, y: rect.midY), to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == word)
+        }
     }
 
     @Test
@@ -854,23 +888,62 @@ struct MarkdownViewTests {
 
     // MARK: Selection of headings (issue 1250)
 
-    /// Presses at a place of the text, drags to another, and lets go, through
-    /// the window.
-    private func drag(_ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1) throws {
+    /// Presses at a place of the text, drags to another, and lets go. The
+    /// events go through the queue of the app, as those of a mouse: a gesture
+    /// recognizer gets only these.
+    private func drag(
+        _ text: MarkdownTextView, from: NSPoint, to: NSPoint? = nil, clicks: Int = 1, keys: NSEvent.ModifierFlags = []
+    ) throws {
+        _ = Self.textTakesTheFirstPress
+        let restoreKeyboard = try holdKeys(keys)
+        defer { restoreKeyboard() }
         let window = try #require(text.window)
-        func event(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws -> NSEvent {
-            try #require(NSEvent.mouseEvent(
-                with: type, location: text.convert(point, to: nil), modifierFlags: [],
+        func post(_ type: NSEvent.EventType, _ point: NSPoint, _ clicks: Int) throws {
+            try NSApp.postEvent(#require(NSEvent.mouseEvent(
+                with: type, location: text.convert(point, to: nil), modifierFlags: keys,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: clicks, pressure: 1
-            ))
+            )), atStart: false)
         }
         for click in 1 ... clicks {
-            if let to { try window.postEvent(event(.leftMouseDragged, to, click), atStart: false) }
-            try window.postEvent(event(.leftMouseUp, to ?? from, click), atStart: false)
-            try window.sendEvent(event(.leftMouseDown, from, click))
+            try post(.leftMouseDown, from, click)
+            if let to {
+                try post(.leftMouseDragged, NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2), click)
+                try post(.leftMouseDragged, to, click)
+            }
+            try post(.leftMouseUp, to ?? from, click)
+        }
+        // A gesture can select a moment after the last event.
+        let limit = Date(timeIntervalSinceNow: 1)
+        repeat {
+            while let event = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
+                NSApp.sendEvent(event)
+            }
+        } while text.selectedRange().length == 0 && Date() < limit
+    }
+
+    /// Gives AppKit these modifier keys in place of those of the keyboard, until
+    /// the result is called. The gestures read the keyboard, not the event, so
+    /// a key that a person holds on this Mac would change the selection.
+    private func holdKeys(_ keys: NSEvent.ModifierFlags) throws -> () -> Void {
+        let method = try #require(class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.modifierFlags)))
+        let answer: @convention(block) (AnyObject) -> UInt = { _ in keys.rawValue }
+        let block = imp_implementationWithBlock(answer)
+        let keyboard = method_setImplementation(method, block)
+        return {
+            method_setImplementation(method, keyboard)
+            imp_removeBlock(block)
         }
     }
+
+    /// The app of the tests is not active, and AppKit drops the first press in
+    /// a window of such an app. This makes the text take it.
+    private static let textTakesTheFirstPress: Void = {
+        let answer: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+        class_addMethod(
+            MarkdownTextView.self, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@"
+        )
+    }()
 
     private func selected(_ text: MarkdownTextView) -> String {
         (text.string as NSString).substring(with: text.selectedRange())
@@ -937,13 +1010,28 @@ struct MarkdownViewTests {
         try checkHeadings(in: view.textView)
     }
 
+    @Test
+    func aShiftClickExtendsTheSelection() async throws {
+        let view = try await view("Alpha one two three.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let one = try rect(of: "one", in: text)
+        let three = try rect(of: "three", in: text)
+        try drag(text, from: NSPoint(x: one.minX + 1, y: one.midY), to: NSPoint(x: one.maxX - 1, y: one.midY))
+        try drag(text, from: NSPoint(x: three.maxX - 1, y: three.midY), keys: .shift)
+        #expect(selected(text) == "one two three")
+    }
+
     /// A press and a cursor need a window that shows. This one is off the
     /// screen and transparent.
     private func showOffScreen() {
         window.styleMask = .borderless
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         window.alphaValue = 0
+        window.saysKey = true
         window.orderFrontRegardless()
+        window.displayIfNeeded()
     }
 
     /// The same through the split tree and the pane.
@@ -961,10 +1049,11 @@ struct MarkdownViewTests {
         ))
         let document = try #require(state.model.tab(tab.id)?.splitRoot.allPanes().first)
         let windowID = UUID()
-        let window = NSWindow(
+        let window = KeyWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: width, height: 800),
             styleMask: .borderless, backing: .buffered, defer: false
         )
+        window.saysKey = true
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.contentView = NSHostingView(rootView: SplitTreeView(
@@ -1089,6 +1178,21 @@ struct MarkdownViewTests {
         #expect(cursor(at: NSPoint(x: 5, y: first.midY)) == .arrow)
         #expect(cursor(at: center(link)) == .pointingHand)
         #expect(cursor(at: NSPoint(x: link.maxX + 40, y: link.midY)) == .arrow)
+        // A pointer that enters an area during a drag keeps the I-beam.
+        #expect(cursor(at: center(first)) == .iBeam)
+        text.isButtonDown = { true }
+        let margin = NSPoint(x: 5, y: first.midY)
+        try text.mouseEntered(with: #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: text.convert(margin, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: self.window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        )))
+        #expect(NSCursor.current == .iBeam)
+        // The end of the drag in the margin gives the arrow.
+        text.isButtonDown = { false }
+        place = margin
+        try drag(text, from: center(first), to: margin)
+        await wait { NSCursor.current == .arrow }
+        #expect(NSCursor.current == .arrow)
         // A scroll puts text under the pointer.
         let paragraph = try rect(of: "Paragraph 40.", in: text)
         let window = text.convert(NSPoint(x: paragraph.midX, y: 5), to: nil)
