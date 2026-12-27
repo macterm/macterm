@@ -192,6 +192,11 @@ struct MarkdownPaneTests {
         #expect(view.content == .unreadable && !document.canEdit)
         view.edit()
         #expect(opened.isEmpty)
+        func isEnabled(_ title: String) -> Bool? {
+            MarkdownPaneMenu.make(for: view, isZoomed: false, onSplit: { _, _ in }, onZoom: {})
+                .items.first { $0.title == title }?.isEnabled
+        }
+        #expect(isEnabled("Open in Editor") == false && isEnabled("Open with Default App") == false)
         // The file comes back, and the view finds it with no Reload.
         try Data("# A".utf8).write(to: url)
         for _ in 0 ..< 100 where !document.canEdit {
@@ -200,6 +205,7 @@ struct MarkdownPaneTests {
         #expect(view.content == .text("# A") && document.canEdit)
         view.edit()
         #expect(opened == [view.url])
+        #expect(isEnabled("Open in Editor") == true && isEnabled("Open with Default App") == true)
         // A file that Macterm does not show can still open in the editor.
         try Data([0xFF, 0xFE, 0x00]).write(to: url)
         view.reload()

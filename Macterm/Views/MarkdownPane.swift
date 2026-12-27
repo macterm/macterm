@@ -318,11 +318,11 @@ enum MarkdownPaneMenu {
         })
         // What's New is a file of the app: the user does not edit it.
         if opensFile {
-            menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
+            menu.addItem(ActionMenuItem(String(localized: "Open in Editor"), enabled: view.canEdit) { [weak view] in view?.edit() })
         }
         // An app of this Mac cannot open a file on a host.
         if opensFile, view.url.isFileURL {
-            menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
+            menu.addItem(ActionMenuItem(String(localized: "Open with Default App"), enabled: view.canEdit) { [weak view] in
                 guard let view else { return }
                 NSWorkspace.shared.open(view.url)
             })

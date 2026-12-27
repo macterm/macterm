@@ -39,8 +39,8 @@ struct TabGlyph: View {
     static let markdownSymbol = "doc.text"
 
     /// The symbol of a tab: the override of its row (a pinned or scratch row),
-    /// else the document icon, else the tab icon. With the tab icon "None",
-    /// a Markdown tab has none too.
+    /// else the document icon, else the tab icon. With the tab icon "None" and
+    /// no override, a Markdown tab has no icon.
     static func symbol(for tab: TerminalTab, override: String?, preference: String) -> String {
         if let override { return override }
         if preference != Preferences.noIcon, tab.focusedPane?.markdownFile != nil { return markdownSymbol }
