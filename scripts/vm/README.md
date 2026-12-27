@@ -12,8 +12,8 @@ recordings never touch the host's screen, keyboard or defaults domain.
   MAC, and boots it. `vm fresh --spare` claims only when the other slot
   stays free (a demo take). `vm -s <n> down` stops and deletes the clone and
   frees the slot. `vm slots` lists them. A lock whose VM is gone is reclaimed
-  after 3 hours. `install`, `open`, `ssh`, `shot`, `type`, `key`, `click`,
-  `steps`.
+  after 3 hours. `install`, `gh`, `open`, `ssh`, `shot`, `type`, `key`,
+  `click`, `steps`.
 - **A slot belongs to the session that claimed it.** A command on a slot of
   another session does nothing and exits with 4. The error names the owner and
   your slot. Without `-s`, a command uses your slot; with two slots of yours,
@@ -36,6 +36,7 @@ recordings never touch the host's screen, keyboard or defaults domain.
     no host key, because each clone has a new one.
   - `venv/`: Python 3.9 venv with `vncdotool` 1.4.2 (MIT).
   - `run/`: the slot locks, the VNC address and the log of each slot.
+  - `gh-token`: the GitHub token for `vm gh` (below). You make this file.
 - `~/.local/bin/tart` → `~/.local/share/tart/tart.app` (Tart 2.41.1, from
   `github.com/openai/tart` releases, which `cirruslabs/tart` redirects to;
   Developer ID "Cirrus Labs, Inc. (9M2P8L4D89)", notarized; FSL-1.1-ALv2).
@@ -102,6 +103,19 @@ tart stop <clone>
 
 For a throwaway run: `tart clone macterm-base run-1`, run it,
 `tart delete run-1`. Never run `macterm-base` for a test.
+
+## GitHub in the VM
+
+`vm -s <n> gh` copies the `gh` of this Mac to `/usr/local/bin/gh` in the clone
+and signs it in, so that the palettes of the GitHub extension show real data.
+Run it after `vm fresh`, before you open the app.
+
+The token is the text of `~/.local/share/macterm-vm/gh-token`. Without the
+file, `gh` is there but not signed in. Every program in the clone can read the
+token, so use a fine-grained token with read-only access, and give the file
+mode 600. `vm` never prints the token. It is only in the clone, in
+`~/.config/gh/hosts.yml`, and `vm down` deletes it with the clone. Never run
+`vm gh` on a clone that becomes the base image.
 
 ## Steps on one connection
 
