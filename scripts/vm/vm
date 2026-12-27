@@ -18,7 +18,8 @@
 #   vm -s <n> open <name>    open an app in the VM (e.g. "Macterm Debug")
 #   vm -s <n> shot <out.png> screenshot over VNC (2880x1800 pixels = 2x points)
 #   vm -s <n> type <text> [--enter]
-#   vm -s <n> key <chord...> enter, escape, cmd-n, cmd-shift-p, ctrl-c ...
+#   vm -s <n> key <chord...> enter, escape, pagedown, cmd-n, cmd-shift-p, ctrl-c ...
+#                            (an unknown name prints the names)
 #   vm -s <n> click <x> <y> [double]   in points (1440x900)
 #   vm -s <n> steps [<file>] a list of steps on one VNC connection (stdin when
 #                            there is no file; vnc.py has the step names)
@@ -122,6 +123,7 @@ reclaim_stale() {
   local n=$1 d; d="$(rundir "$n")"
   if claimed "$n" && ! exists_vm "$(vmname "$n")" \
      && [ -n "$(find "$d/lock" -maxdepth 0 -mmin +180 2>/dev/null)" ]; then
+    stop_vnc "$n"
     rm -rf "$d"
   fi
 }
@@ -152,12 +154,14 @@ vnc() {
   local d; d="$(rundir "$slot")"
   [ -f "$d/vnc" ] || { echo "vm: slot $slot not running (vm -s $slot up)" >&2; exit 1; }
   local port; port=$(sed -n 2p "$d/vnc")
-  if [ "$1" = steps ]; then
-    # stderr stays: it names the bad line of a step list.
-    "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@"
-  else
-    "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@" 2>/dev/null
-  fi
+  "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@"
+}
+
+# Stop each vnc.py of slot $1, of every copy of this script. The path of the
+# password file names the slot.
+stop_vnc() {
+  local file; file=$(printf %s "$(rundir "$1")/vnc" | sed 's/[][\.*^$+?(){}|]/\\&/g')
+  pkill -f "vnc\.py [0-9]+ $file " || true
 }
 
 ip() { "$TART" ip "$(vmname "$slot")" 2>/dev/null; }
@@ -196,6 +200,7 @@ down() {
   local vm; vm=$(vmname "$slot")
   if running_vm "$vm"; then "$TART" stop "$vm" >/dev/null 2>&1 || true; fi
   if exists_vm "$vm"; then "$TART" delete "$vm" >/dev/null 2>&1 || true; fi
+  stop_vnc "$slot"
   rm -rf "$(rundir "$slot")"
   echo "slot $slot down"
 }

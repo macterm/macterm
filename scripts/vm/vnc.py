@@ -3,7 +3,8 @@
 Usage: vnc.py <port> <password-file> <command> [args]
   shot <out.png>              full screenshot, framebuffer pixels (2x points)
   type <text> [--enter]       types text; Shift is pressed explicitly
-  key <chord> [<chord> ...]   e.g. enter, escape, cmd-n, cmd-shift-p, ctrl-c
+  key <chord> [<chord> ...]   e.g. enter, escape, cmd-n, cmd-shift-p, ctrl-c;
+                              the names are in NAMES below
   click <x> <y> [double]      x, y in screen POINTS (half the screenshot pixels)
   steps [<file>]              run a list of steps on ONE connection (stdin
                               when there is no file); see STEPS below
@@ -37,18 +38,27 @@ and a `move` with seconds need an earlier `move` or `click` in the list.
                         command that fails or runs for more than 120 s stops
                         the list
 The whole list is parsed before the connection opens, so a bad line sends
-no key.
+no key. An unknown key name is an error of every command, with the names.
+
+Every call ends: a server that does not answer is an error after
+ANSWER_TIMEOUT seconds, and a lost connection is an error at once.
 """
+import logging
 import math
 import subprocess
 import sys
+import threading
 import time
 import warnings
 
 SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./"))
 MODIFIERS = {"cmd": "alt", "command": "alt", "shift": "shift", "ctrl": "ctrl", "control": "ctrl"}
-NAMES = {"return": "enter", "esc": "esc", "escape": "esc", "space": "space", "tab": "tab",
-         "delete": "bsp", "backspace": "bsp", "up": "up", "down": "down", "left": "left", "right": "right"}
+# The names of a key, and the vncdotool name or the character of each.
+NAMES = {"return": "enter", "enter": "enter", "esc": "esc", "escape": "esc", "space": "space", "tab": "tab",
+         "delete": "bsp", "backspace": "bsp", "forwarddelete": "del", "comma": ",", "minus": "-",
+         "up": "up", "down": "down", "left": "left", "right": "right", "home": "home", "end": "end",
+         "pageup": "pgup", "pgup": "pgup", "pagedown": "pgdn", "pgdn": "pgdn"}
+NAMES.update(("f%d" % n, "f%d" % n) for n in range(1, 13))
 
 
 def press_char(client, char, held=()):
@@ -73,7 +83,7 @@ def chord_keys(chord):
     """Split a chord into (modifier key names, key name). Raises ValueError."""
     parts = chord.split("-")
     # A chord that ends in "-" is the minus key: cmd-- is Command and minus.
-    if chord.endswith("--"):
+    if chord == "-" or chord.endswith("--"):
         parts = parts[:-2] + ["-"]
     try:
         mods = [MODIFIERS[p.lower()] for p in parts[:-1]]
@@ -82,10 +92,7 @@ def chord_keys(chord):
     key = parts[-1]
     if not key:
         raise ValueError("no key in %r" % chord)
-    key = NAMES.get(key.lower(), key)
-    if len(key) == 1:
-        key = SHIFTED.get(key) or key.lower()
-    return mods, key
+    return mods, key_name(key)
 
 
 def press_chord(client, chord, held=()):
@@ -94,9 +101,9 @@ def press_chord(client, chord, held=()):
 
 
 def key_name(name):
-    """The server's name for one key of a `down` or `up` step: a modifier
-    (cmd, shift, ctrl), a name of NAMES, or one character. Raises ValueError,
-    so a misspelled key fails before the connection opens."""
+    """The server's name for one key: a modifier (cmd, shift, ctrl), a name of
+    NAMES, or one character. Raises ValueError, so a misspelled key fails
+    before the connection opens."""
     low = name.lower()
     if low in MODIFIERS:
         return MODIFIERS[low]
@@ -114,6 +121,11 @@ def points(x, y):
 GLIDE_STEP = 0.05
 MAX_SECONDS = 600
 RUN_TIMEOUT = 120
+# Seconds for one answer of the server: the connection with the first command,
+# then each command. A screenshot is the slowest.
+ANSWER_TIMEOUT = 30
+# Seconds to close the connection, and for each release after a failure.
+CLOSE_TIMEOUT = 5
 
 
 def seconds(word, what):
@@ -256,6 +268,8 @@ def run_steps(client, steps, sleep=time.sleep, shell=None):
                 shell(args[0])
     finally:
         # Release the button and each key, also when one release fails.
+        if sys.exc_info()[0] is not None:
+            client.timeout = CLOSE_TIMEOUT
         failed = None
         if button:
             try:
@@ -271,43 +285,71 @@ def run_steps(client, steps, sleep=time.sleep, shell=None):
             raise failed
 
 
+LOST = "the VNC connection was lost"
+
+
+def command_steps(command, args):
+    """The steps of one command. Raises ValueError before a connection opens."""
+    if command == "steps":
+        if args and args[0] != "-":
+            with open(args[0]) as source:
+                return parse_steps(source)
+        return parse_steps(sys.stdin)
+    if command == "shot" and len(args) == 1:
+        return [("shot", (args[0],))]
+    if command == "type" and args and args[1:] in ([], ["--enter"]):
+        return [("type", (args[0],))] + [("key", ("enter",))] * (len(args) - 1)
+    if command == "key" and args:
+        for chord in args:
+            chord_keys(chord)
+        return [("key", tuple(args))]
+    if command == "click" and len(args) in (2, 3) and args[2:] in ([], ["double"]):
+        return [("click", points(*args[:2]) + (len(args) == 3,))]
+    raise ValueError("unknown command or wrong arguments: %s" % " ".join([command] + args))
+
+
+def drive(api, port, password, steps):
+    """Run steps on one connection. Every wait has a limit: without one, a
+    failed command stopped here with no end, because vncdotool queues its
+    `disconnect` behind the failure and never runs it."""
+    client = api.connect("127.0.0.1::%s" % port, password=password, timeout=ANSWER_TIMEOUT)
+    closed = threading.Event()
+
+    def on_closed(reason):
+        closed.set()
+        # Ends the wait of a command that gets no answer now. The queue takes
+        # an error as a Twisted Failure, the class of reason.
+        client.queue.put(type(reason)(ConnectionError(LOST)))
+
+    client.factory._disconnect_callbacks.append(on_closed)
+    try:
+        run_steps(client, steps)
+        # vncdotool drops a key for a lost connection with no error.
+        if closed.is_set():
+            raise ConnectionError(LOST)
+        client.timeout = CLOSE_TIMEOUT
+        client.disconnect()
+        if not closed.is_set():
+            raise ConnectionError("the VNC connection did not close, so the last keys can be lost")
+    except TimeoutError:
+        raise TimeoutError("the VNC server did not answer in %d s" % ANSWER_TIMEOUT)
+    finally:
+        api.shutdown()
+
+
 def main():
     port, password_file, command, args = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-    steps = None
-    if command == "steps":
-        source = open(args[0]) if args and args[0] != "-" else sys.stdin
-        try:
-            steps = parse_steps(source)
-        except ValueError as e:
-            raise SystemExit("vnc.py steps: %s" % e)
-    password = open(password_file).read().split("\n")[0]
-    warnings.filterwarnings("ignore")
-    from vncdotool import api
-    client = api.connect("127.0.0.1::%s" % port, password=password)
     try:
-        if command == "shot":
-            client.captureScreen(args[0])
-        elif command == "type":
-            for char in args[0]:
-                press_char(client, char)
-            if "--enter" in args[1:]:
-                client.keyPress("enter")
-        elif command == "key":
-            for chord in args:
-                press_chord(client, chord)
-                time.sleep(0.05)
-        elif command == "click":
-            click(client, *points(args[0], args[1]), args[2:3] == ["double"])
-        elif command == "steps":
-            try:
-                run_steps(client, steps)
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
-                raise SystemExit("vnc.py steps: %s" % e)
-        else:
-            raise SystemExit("unknown command %s" % command)
-    finally:
-        client.disconnect()
-        api.shutdown()
+        steps = command_steps(command, args)
+        with open(password_file) as file:
+            password = file.read().split("\n")[0]
+        # The log of Twisted repeats each error with a traceback.
+        warnings.filterwarnings("ignore")
+        logging.disable(logging.CRITICAL)
+        from vncdotool import api
+        drive(api, port, password, steps)
+    except Exception as e:  # noqa: BLE001
+        raise SystemExit("vnc.py %s: %s" % (command, str(e) or type(e).__name__))
 
 
 if __name__ == "__main__":

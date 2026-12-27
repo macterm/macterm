@@ -4,7 +4,9 @@ They need no VM: each test has a throwaway HOME, so the locks are its own, and
 a false tart and ssh, which write their arguments to a log.
 """
 import os
+import signal
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -212,6 +214,27 @@ class SlotTests(unittest.TestCase):
     def test_down_refuses_an_unknown_argument(self):
         self.ok("fresh")
         self.refused("-s", "1", "down", "--forse", code=2)
+
+    def test_down_stops_the_vnc_calls_of_its_slot_only(self):
+        self.ok("fresh")
+        # The vnc.py of another copy of the tool.
+        self.script("old/vnc.py", "import time\ntime.sleep(60)\n")
+        calls = []
+        for slot in (1, 2):
+            file = os.path.join(self.home, self.STATE, "run/slot-%d/vnc" % slot)
+            call = subprocess.Popen([sys.executable, os.path.join(self.home, "old/vnc.py"), "5901", file, "key", "a"])
+            self.addCleanup(call.wait)
+            self.addCleanup(call.kill)
+            calls.append(call)
+        self.ok("-s", "1", "down")
+        self.assertEqual(calls[0].wait(timeout=10), -signal.SIGTERM)
+        self.assertIsNone(calls[1].poll())
+
+    def test_an_error_of_a_vnc_call_shows(self):
+        self.ok("fresh")
+        self.script(self.STATE + "venv/bin/python", "#!/bin/sh\necho 'unknown key' >&2\nexit 1\n")
+        result = self.vm("key", "pagedwn")
+        self.assertEqual((result.returncode, result.stderr), (1, "unknown key\n"))
 
     def test_gh_signs_in_with_the_first_token_and_never_shows_it(self):
         self.ok("fresh")
