@@ -558,15 +558,27 @@ private struct SidebarTabPreviewContent: View {
     /// The space between the pictures and the safe area of the popover.
     static let padding: CGFloat = 8
 
+    /// The opacity of the panes' background in the card: the window's
+    /// (Settings → Appearance → Background opacity), so that what is behind
+    /// the card shows through it as through the window. Opaque under
+    /// Reduce Transparency.
+    static var backgroundOpacity: CGFloat {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : CGFloat(Preferences.shared.windowOpacity)
+    }
+
     var body: some View {
         if let tab = model.tab {
             let size = SidebarTabPreview.mosaicSize(paneAspect: appState.paneContainerAspect)
-            PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
-                .frame(width: size.width, height: size.height)
-                .safeAreaPadding(Self.padding)
-                .background(Color(nsColor: .separatorColor))
-                // The row already has the tab's title.
-                .accessibilityHidden(true)
+            PaneMosaic(
+                node: tab.splitRoot,
+                fillsSafeArea: true,
+                backgroundOpacity: Self.backgroundOpacity,
+                dividerColor: Color(nsColor: .separatorColor)
+            )
+            .frame(width: size.width, height: size.height)
+            .safeAreaPadding(Self.padding)
+            // The row already has the tab's title.
+            .accessibilityHidden(true)
         }
     }
 }

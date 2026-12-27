@@ -10460,6 +10460,23 @@
         }
       }
     },
+    "Scratch" : {
+      "comment" : "Name of the group of scratch tabs: window title",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿标签页"
+          }
+        }
+      }
+    },
     "Scratch Tabs" : {
       "localizations" : {
         "ko" : {
