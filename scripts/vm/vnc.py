@@ -53,11 +53,13 @@ import warnings
 
 SHIFTED = dict(zip('~!@#$%^&*()_+{}|:"<>?', "`1234567890-=[]\\;',./"))
 MODIFIERS = {"cmd": "alt", "command": "alt", "shift": "shift", "ctrl": "ctrl", "control": "ctrl"}
-# The names of a key, and the vncdotool name or the character of each.
+# The names of a key, and the vncdotool name or the character of each. Tart's
+# server drops Home, End, Page Up and Page Down. They go as the right-side
+# modifiers, which `map_keys` of vm maps to them in the guest.
 NAMES = {"return": "enter", "enter": "enter", "esc": "esc", "escape": "esc", "space": "space", "tab": "tab",
          "delete": "bsp", "backspace": "bsp", "forwarddelete": "del", "comma": ",", "minus": "-",
-         "up": "up", "down": "down", "left": "left", "right": "right", "home": "home", "end": "end",
-         "pageup": "pgup", "pgup": "pgup", "pagedown": "pgdn", "pgdn": "pgdn"}
+         "up": "up", "down": "down", "left": "left", "right": "right", "home": "rctrl", "end": "rshift",
+         "pageup": "rmeta", "pgup": "rmeta", "pagedown": "ralt", "pgdn": "ralt"}
 NAMES.update(("f%d" % n, "f%d" % n) for n in range(1, 13))
 
 

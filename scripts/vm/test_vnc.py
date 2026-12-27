@@ -200,7 +200,7 @@ class CommandTests(unittest.TestCase):
                 vnc.command_steps(command, args)
 
     def test_key_names(self):
-        for chord, key in [("pageup", "pgup"), ("PageDown", "pgdn"), ("home", "home"), ("end", "end"),
+        for chord, key in [("pageup", "rmeta"), ("PageDown", "ralt"), ("home", "rctrl"), ("end", "rshift"),
                            ("enter", "enter"), ("delete", "bsp"), ("forwarddelete", "del"), ("f5", "f5"),
                            ("comma", ","), ("-", "-"), ("?", "/")]:
             self.assertEqual(vnc.chord_keys(chord), ([], key))
@@ -358,8 +358,8 @@ class RealClientTests(unittest.TestCase):
                 got.append(data)
         result = self.run_against(serve, "key", "pagedown")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
-        # Key down and key up of Page Down (keysym 0xff56).
-        self.assertIn(b"\x04\x01\0\0\0\0\xff\x56\x04\0\0\0\0\0\xff\x56", b"".join(got))
+        # Key down and key up of right Command (keysym 0xffea).
+        self.assertIn(b"\x04\x01\0\0\0\0\xff\xea\x04\0\0\0\0\0\xff\xea", b"".join(got))
 
 
 if __name__ == "__main__":

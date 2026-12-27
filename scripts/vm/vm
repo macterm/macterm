@@ -166,6 +166,19 @@ stop_vnc() {
 
 ip() { "$TART" ip "$(vmname "$slot")" 2>/dev/null; }
 
+# Tart's VNC server drops Home, End, Page Up and Page Down. Map the right-side
+# Control, Shift, Option and Command keys of the guest to them: vnc.py sends
+# those (NAMES), and nothing else uses them. macOS refuses to map a key that
+# types a character. The guest forgets the map when it restarts.
+map_keys() {
+  local map="" pair
+  for pair in E4:4A E5:4D E6:4B E7:4E; do
+    map+="${map:+,}{\"HIDKeyboardModifierMappingSrc\":0x7000000${pair%:*},\"HIDKeyboardModifierMappingDst\":0x7000000${pair#*:}}"
+  done
+  ssh "${SSH_OPTS[@]}" "admin@$1" "hidutil property --set '{\"UserKeyMapping\":[$map]}'" >/dev/null \
+    || echo "vm: home, end, pageup and pagedown do not work in this VM" >&2
+}
+
 up() {
   local vm d; vm=$(vmname "$slot"); d=$(rundir "$slot")
   exists_vm "$vm" || { echo "vm: no $vm (vm fresh)" >&2; exit 1; }
@@ -187,6 +200,7 @@ up() {
   for _ in $(seq 1 90); do
     addr=$(ip || true)
     if [ -n "$addr" ] && ssh "${SSH_OPTS[@]}" "admin@$addr" true 2>/dev/null; then
+      map_keys "$addr"
       echo "slot $slot up $addr"
       return
     fi

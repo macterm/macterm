@@ -3,7 +3,9 @@
 They need no VM: each test has a throwaway HOME, so the locks are its own, and
 a false tart and ssh, which write their arguments to a log.
 """
+import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -229,6 +231,15 @@ class SlotTests(unittest.TestCase):
         self.ok("-s", "1", "down")
         self.assertEqual(calls[0].wait(timeout=10), -signal.SIGTERM)
         self.assertIsNone(calls[1].poll())
+
+    def test_up_maps_the_keys_that_the_vnc_server_drops(self):
+        self.ok("fresh")
+        maps = [line for line in self.changes() if "hidutil" in line]
+        self.assertEqual(len(maps), 1)
+        text = maps[0][maps[0].index("--set '") + 7:-1]
+        pairs = re.findall(r'Src":0x7000000(\w\w),"HIDKeyboardModifierMappingDst":0x7000000(\w\w)', text)
+        self.assertEqual(pairs, [("E4", "4A"), ("E5", "4D"), ("E6", "4B"), ("E7", "4E")])
+        json.loads(re.sub(r"0x\w+", "1", text))
 
     def test_an_error_of_a_vnc_call_shows(self):
         self.ok("fresh")

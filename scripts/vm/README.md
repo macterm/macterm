@@ -211,6 +211,10 @@ runs the real `vncdotool` against a server that does not answer.
 - **Shift is dropped.** Tart's VNC server maps each keysym to a key code and
   takes modifiers from the keys that are down, so `vncdo type "A~&"` types
   `a`&7`. Send Shift explicitly (`vnc.py`).
+- **Home, End, Page Up and Page Down are dropped too.** `vm up` maps the
+  right-side Control, Shift, Option and Command keys of the guest to them
+  (`hidutil`), and `vnc.py` sends those. The guest forgets the map when it
+  restarts: run `vm -s <n> up` again.
 - **Command is the `alt` key name.** `super`, `lsuper`, `rsuper`, `meta`,
   `lmeta` and `hyper` do nothing; `keyDown("alt")` + `n` opened a Terminal
   window.
