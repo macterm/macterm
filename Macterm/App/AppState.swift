@@ -182,6 +182,9 @@ final class AppState {
         defer {
             // The adopted window is in `renderingWindows` from here on.
             settleWindowSelections()
+            // `restoreSelection` warmed the other tabs before the window
+            // said that it shows the project screen.
+            warmTabBehindProjectScreen()
             hasRestoredWindows = true
             runDeferredUntilRestored()
             scratchTabCloser.start()
@@ -602,6 +605,9 @@ final class AppState {
         else { return }
         target.showsProjectScreen = true
         settleWindowSelections()
+        // `selectProject` warmed the other tabs while the window still had
+        // this one.
+        warmTabBehindProjectScreen()
         persistWindows()
     }
 
@@ -1904,11 +1910,35 @@ final class AppState {
     /// Start the shells for every tab of the focused project, not just the
     /// active one — so a multi-tab project (e.g. from a declarative layout) has
     /// all its processes running on open. Other projects stay lazy. The active
-    /// tab is created by SwiftUI as usual; the rest are warmed off-screen via
-    /// `SurfaceIncubator`.
+    /// tab is created by SwiftUI as usual, unless the project screen hides it;
+    /// the rest are warmed off-screen via `SurfaceIncubator`.
     func warmFocusedProject() {
         guard let projectID = activeProjectID else { return }
-        warmStaggered(Self.panesToWarm(tabs: model.tabs(of: projectID), activeTabID: model.activeTabID(of: projectID)))
+        warmStaggered(Self.panesToWarm(
+            tabs: model.tabs(of: projectID),
+            activeTabID: tabBehindProjectScreen == nil ? model.activeTabID(of: projectID) : nil
+        ))
+    }
+
+    /// The active tab of the focused project, when a window shows the
+    /// project screen in its place and no window draws it. With no window at
+    /// all it is nil: the launch warms before the window comes, and that
+    /// window can draw the tab at its real size.
+    private var tabBehindProjectScreen: TerminalTab? {
+        guard let projectID = activeProjectID, let project = model.project(projectID),
+              let tab = model.activeTab(of: projectID),
+              renderingWindows.contains(where: { showsProjectScreen(project, in: $0) }),
+              !isShown(tab, in: projectID)
+        else { return nil }
+        return tab
+    }
+
+    /// Give the tab behind the project screen its view off-screen, as the
+    /// project's other tabs have (`warmFocusedProject`), so that its sidebar
+    /// row has a preview (issue 1296).
+    private func warmTabBehindProjectScreen() {
+        guard let tab = tabBehindProjectScreen else { return }
+        warmStaggered(tab.splitRoot.allPanes())
     }
 
     /// Every incubated pane gets the rendered pane's exit classifier, whether
@@ -1959,6 +1989,23 @@ final class AppState {
         if hiddenByZoom || !isShown(tab, in: pane.projectID) {
             warmPane(pane)
         }
+    }
+
+    /// The new panes of a tab that exists already (a split, a grid, a
+    /// Markdown pane), each through `warmIfUnrendered`. When no window draws
+    /// the tab, its other panes that have no view start too (issue 1296): the
+    /// first tab of a project that was only added waits for a window
+    /// (`projectAdded`), but the user gave a command for it, and a tab with a
+    /// pane without a view has no preview.
+    func warmNewPanes(_ panes: [Pane], in tab: TerminalTab) {
+        for pane in panes {
+            warmIfUnrendered(pane, in: tab)
+        }
+        guard let projectID = model.projectID(ofTab: tab.id), !isShown(tab, in: projectID) else { return }
+        let new = Set(panes.map(\.id))
+        warmStaggered(tab.splitRoot.allPanes().filter {
+            !new.contains($0.id) && SurfaceRegistry.shared.contentView(of: $0) == nil
+        })
     }
 
     /// Whether a window draws `tab` now.
@@ -3478,8 +3525,8 @@ final class AppState {
     /// Split a SPECIFIC pane — found in whichever tab holds it, unlike the
     /// focused-pane overload above — optionally spawning `command` in the new
     /// pane. The control CLI's split path. Returns the new pane's ID.
-    /// `focus: false` preserves focus/history/zoom and warms the new pane,
-    /// including when its tab or project isn't being displayed.
+    /// `focus: false` preserves focus/history/zoom. The new pane is warmed,
+    /// also when its tab or project isn't being displayed (`warmNewPanes`).
     @discardableResult
     func splitPane(
         _ paneID: UUID,
@@ -3504,7 +3551,7 @@ final class AppState {
         // The focus does not show the tab: it can be a tab that no window
         // shows (issue 1286).
         if newID != nil {
-            warmIfUnrendered(pane, in: tab)
+            warmNewPanes([pane], in: tab)
         }
         persistState()
         return newID
@@ -3538,9 +3585,7 @@ final class AppState {
         }
         // One request: the server makes the whole grid or nothing.
         guard writer.paneGrid(tab: tab.id, target: paneID, rows: rows, columns: columns, new: panes) else { return [] }
-        for pane in panes {
-            warmIfUnrendered(pane, in: tab)
-        }
+        warmNewPanes(panes, in: tab)
         persistState()
         return panes.map(\.id)
     }
