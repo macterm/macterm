@@ -245,6 +245,7 @@ final class MarkdownView: NSView {
         // is not in the bitmap (UI review 1252).
         if shownView === scrollView { textView.placeMedia() }
         shownView.cacheDisplay(in: shownView.bounds, to: rep)
+        if shownView === scrollView { drawVideoStills(in: rep) }
         let lines = outlineView.linesView
         if !outlineView.isHidden, lines.bounds.width > 0, lines.bounds.height > 0,
            let context = NSGraphicsContext(bitmapImageRep: rep)
@@ -257,6 +258,39 @@ final class MarkdownView: NSView {
             NSGraphicsContext.restoreGraphicsState()
         }
         return rep
+    }
+
+    /// The frames of a video are not in a bitmap of its view: the bitmap
+    /// has a black box there. Each video draws its still in that place, in
+    /// the part of the text on screen (issue 1273).
+    private func drawVideoStills(in rep: NSBitmapImageRep) {
+        let videos = textView.subviews.compactMap { $0 as? MarkdownPlayerView }
+        guard !videos.isEmpty, let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return }
+        // The bitmap has the points of the view, with y up, as the view. The
+        // text shows between the insets of the clip view: the find bar is its
+        // top inset (`placeOutline`).
+        let clip = scrollView.contentView
+        var screen = convert(clip.frame, from: scrollView)
+        screen.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
+        screen.origin.y += clip.contentInsets.bottom
+        context.saveGState()
+        context.clip(to: screen)
+        for video in videos {
+            // A video that plays keeps the still that it has: a new still at
+            // each sample would be a new picture of the whole document for
+            // each frame. Its stop makes a new still.
+            if video.video.still == nil || !video.video.isPlaying { video.video.makeStill() }
+            video.drawStill(in: context, at: convert(video.bounds, from: video))
+        }
+        context.restoreGState()
+    }
+
+    /// A new still of each video, also of a video that plays: once, when a
+    /// preview starts (`DocumentContent.rendersForPreview`).
+    func takeVideoStills() {
+        for video in textView.subviews.compactMap({ $0 as? MarkdownPlayerView }) {
+            video.video.makeStill()
+        }
     }
 
     // MARK: Focus and keys
