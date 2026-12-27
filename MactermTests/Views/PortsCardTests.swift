@@ -43,17 +43,20 @@ struct PortsCardTests {
     }
 
     /// The rows that each size holds, with 4 pt of room: text can be a
-    /// little taller on another Mac.
+    /// little taller on another Mac. One more row does not fit.
     @Test(arguments: [(CardSize.small, 3), (.medium, 3), (.large, 9)])
     func each_size_holds_its_rows(size: CardSize, count: Int) {
         let rows = PortRows(ports: Self.ports, showsProcess: size != .small)
-        let card = CardBox(accessibilityLabel: "") {
-            CardBoxTitle(name: "Ports", symbol: "cable.connector")
-        } content: {
-            rows.list(count)
+        func needed(_ count: Int) -> CGFloat {
+            let card = CardBox(accessibilityLabel: "") {
+                CardBoxTitle(name: "Ports", symbol: "cable.connector")
+            } content: {
+                rows.list(count)
+            }
+            return NSHostingView(rootView: card.frame(width: ProjectScreenGrid.length(size.span.columns))).fittingSize.height
         }
-        let needed = NSHostingView(rootView: card.frame(width: ProjectScreenGrid.length(size.span.columns))).fittingSize.height
         let height = ProjectScreenGrid.height(size.span.rows)
-        #expect(needed + 4 <= height, "\(size): \(needed) pt of \(height) pt")
+        #expect(needed(count) + 4 <= height, "\(size): \(needed(count)) pt of \(height) pt")
+        #expect(needed(count + 1) > height, "\(size): \(needed(count + 1)) pt of \(height) pt")
     }
 }

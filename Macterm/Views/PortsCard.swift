@@ -37,7 +37,8 @@ struct PortsCard: View {
 }
 
 struct PortsCardContent: View {
-    /// The most rows of a card: those of a large one (design 021 §1).
+    /// The most rows of a card (design 021 §1). The height of its size can
+    /// hold fewer.
     static let maximumRows = 10
 
     /// Nil before the first read.
@@ -53,7 +54,8 @@ struct PortsCardContent: View {
         "http://localhost:\(port.number)"
     }
 
-    /// The name, with the ports that the card can show.
+    /// The name, with the first `maximumRows` ports: VoiceOver also hears
+    /// the ports that a small card has no room for.
     static func accessibilityLabel(_ ports: [ListeningPort]) -> String {
         guard !ports.isEmpty else { return name }
         let numbers = ports.prefix(maximumRows).map { String($0.number) }.formatted(.list(type: .and))

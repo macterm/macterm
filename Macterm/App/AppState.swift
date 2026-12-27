@@ -2463,14 +2463,26 @@ final class AppState {
     }
 
     /// The shells of the local panes of a project, and those of every other
-    /// project, for the Ports card.
-    func paneShells(ofProject projectID: UUID) -> PortReader.Shells {
-        var shells = PortReader.Shells()
-        for (owner, tab) in model.allTabs {
-            for pid in tab.splitRoot.allPanes().compactMap(ProcessInspector.rootPID(forPane:)) {
-                if owner == projectID { shells.own.append(pid) } else { shells.others.insert(pid) }
-            }
+    /// project, for the Ports card. A pane that no window drew since the
+    /// launch has no link, so its shell comes from the server's list of
+    /// sessions. Nil when that list did not come and no shell of the project
+    /// is known: its ports are then unknown, not none.
+    func paneShells(ofProject projectID: UUID) async -> PortReader.Shells? {
+        let panes = model.allTabs.flatMap { owner, tab in
+            tab.splitRoot.allPanes().filter { !$0.isRemote && $0.sessionName != nil }
+                .map { (isOwn: owner == projectID, session: $0.sessionName, shell: ProcessInspector.rootPID(forPane: $0)) }
         }
+        var listed: [SessionInfo]? = []
+        if panes.contains(where: { $0.shell == nil }), sessionClient.runsSessions() {
+            listed = await sessionClient.listSessions()
+        }
+        var shells = PortReader.Shells()
+        for pane in panes {
+            let shell = pane.shell ?? listed?.first { $0.isRunning && $0.name == pane.session }?.shellPID
+            guard let shell else { continue }
+            if pane.isOwn { shells.own.append(shell) } else { shells.others.insert(shell) }
+        }
+        if listed == nil, shells.own.isEmpty, panes.contains(where: \.isOwn) { return nil }
         return shells
     }
 

@@ -27,7 +27,7 @@ final class SystemSamplers {
     func ports(of projectID: UUID, in appState: AppState) -> SystemSampler<PortReader> {
         if let sampler = ports[projectID] { return sampler }
         let reader = PortReader { [weak appState] in
-            appState?.paneShells(ofProject: projectID) ?? PortReader.Shells()
+            await appState?.paneShells(ofProject: projectID)
         }
         let sampler = SystemSampler(reader: reader, cadence: PortReader.cadence)
         ports[projectID] = sampler

@@ -40,7 +40,9 @@ enum PortScan {
 
     /// The ports of the processes under `roots`, by number. `others` are the
     /// shells of the panes of other projects: when one is under a root, it
-    /// and its children are not this project's. Each port is there one time,
+    /// and its children are not this project's. That occurs when a program
+    /// that still runs in a pane started the server (`attach`): each session
+    /// that the server makes is then under that pane. Each port is there one time,
     /// with the process nearest to a shell: the workers of a server have the
     /// same listener as their parent.
     static func ports(roots: [pid_t], others: Set<pid_t>, source: some ProcessSource) -> [ListeningPort] {
@@ -85,7 +87,7 @@ enum PortScan {
 /// shells come new for each read, because panes open and close.
 @MainActor
 final class PortReader: SystemReader {
-    struct Shells {
+    struct Shells: Equatable {
         /// The shells of the project's panes.
         var own: [pid_t] = []
         /// The shells of the panes of every other project.
@@ -95,9 +97,9 @@ final class PortReader: SystemReader {
     static let cadence: Duration = .seconds(5)
 
     private let source: any ProcessSource
-    private let shells: @MainActor () -> Shells
+    private let shells: @MainActor () async -> Shells?
 
-    init(source: any ProcessSource = SystemProcessSource(), shells: @escaping @MainActor () -> Shells) {
+    init(source: any ProcessSource = SystemProcessSource(), shells: @escaping @MainActor () async -> Shells?) {
         self.source = source
         self.shells = shells
     }
@@ -105,7 +107,8 @@ final class PortReader: SystemReader {
     func reset() {}
 
     func read(at _: ContinuousClock.Instant) async -> [ListeningPort]? {
-        let (source, shells) = (source, shells())
+        guard let shells = await shells() else { return nil }
+        let source = source
         return await Task.detached { PortScan.ports(roots: shells.own, others: shells.others, source: source) }.value
     }
 }

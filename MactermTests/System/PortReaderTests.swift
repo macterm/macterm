@@ -165,7 +165,7 @@ struct PortReaderTests {
 
     /// The shells of a project's panes and those of the other projects.
     @Test
-    func a_project_gives_the_shells_of_its_own_panes_only() throws {
+    func a_project_gives_the_shells_of_its_own_panes_only() async throws {
         let state = TestModel.appState()
         let first = TestModel.project(state, name: "first")
         let second = TestModel.project(state, name: "second")
@@ -173,12 +173,39 @@ struct PortReaderTests {
             let pane = try #require(state.panes(inProject: project.id).first)
             pane.receiveSessionState(MactermProtocol.State(pid: 1, shellPid: shell, pty: ProtocolBin(Data()), cols: 80, rows: 24))
         }
-        #expect(state.paneShells(ofProject: first.id).own.isEmpty)
+        #expect(await state.paneShells(ofProject: first.id)?.own.isEmpty == true)
         try start(first, shell: 4001)
         try start(second, shell: 4002)
-        let shells = state.paneShells(ofProject: first.id)
+        let shells = try #require(await state.paneShells(ofProject: first.id))
         #expect(shells.own == [4001])
         #expect(shells.others == [4002])
-        #expect(state.paneShells(ofProject: second.id).own == [4002])
+        #expect(await state.paneShells(ofProject: second.id)?.own == [4002])
+    }
+
+    /// A pane that no window drew since the launch reports no
+    /// shell. The list of sessions gives it.
+    @Test
+    func a_pane_that_no_window_drew_gets_its_shell_from_the_session_list() async throws {
+        let state = TestModel.appState()
+        let first = TestModel.project(state, name: "first")
+        let second = TestModel.project(state, name: "second")
+        let own = try #require(state.panes(inProject: first.id).first?.sessionName)
+        let other = try #require(state.panes(inProject: second.id).first?.sessionName)
+        state.sessionClient = .noop
+        state.sessionClient.runsSessions = { true }
+        state.sessionClient.listSessions = {
+            [SessionInfo(name: own, shellPID: 4001), SessionInfo(name: other, shellPID: 4002)]
+        }
+        let shells = try #require(await state.paneShells(ofProject: first.id))
+        #expect(shells.own == [4001])
+        #expect(shells.others == [4002])
+
+        // The shell of a session that ended is no shell.
+        state.sessionClient.listSessions = { [SessionInfo(name: own, shellPID: 4001, isRunning: false)] }
+        #expect(await state.paneShells(ofProject: first.id)?.own.isEmpty == true)
+
+        // With no answer the ports are unknown: "No open ports" would be a guess.
+        state.sessionClient.listSessions = { nil }
+        #expect(await state.paneShells(ofProject: first.id) == nil)
     }
 }

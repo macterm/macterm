@@ -8315,7 +8315,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "远程项目不可用"
+            "value" : "不适用于远程项目"
           }
         }
       }
