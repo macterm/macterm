@@ -5,14 +5,127 @@ import Testing
 @MainActor
 struct NetworkReaderTests {
     typealias Counters = NetworkReader.Counters
+    typealias Interface = NetworkReader.Interface
+    typealias Listed = NetworkReader.Listed
+
+    // MARK: - Which interfaces count (issue 1294)
+
+    /// The hardware ports count: Wi-Fi, Ethernet, a USB or Thunderbolt
+    /// adapter and an iPhone over USB, which SystemConfiguration lists as
+    /// Ethernet. A bridge, a bond and a VLAN carry the traffic of their
+    /// members, which count, so they do not.
+    @Test
+    func the_hardware_ports_count_and_what_is_made_of_them_does_not() {
+        let listed = [
+            Listed(name: "en0", type: "IEEE80211"),
+            Listed(name: "en1", type: "Ethernet"),
+            Listed(name: "en2", type: "Ethernet"),
+            Listed(name: "en7", type: "Ethernet"),
+            Listed(name: "en9", type: "Bluetooth"),
+            Listed(name: "bridge0", type: "Bridge"),
+            Listed(name: "bond0", type: "Bond"),
+            Listed(name: "vlan0", type: "VLAN"),
+        ]
+        #expect(NetworkReader.counted(listed) == ["en0", "en1", "en2", "en7", "en9"])
+    }
+
+    /// The tunnel of a VPN, the bridge and `vmenet` of a VM, and AWDL are
+    /// not in SystemConfiguration's list: their traffic counts on en0, or
+    /// stays in the Mac. Only en0 counts here.
+    @Test
+    func a_vpn_a_vm_and_awdl_do_not_count_again() async {
+        func read(_ step: UInt64) -> [UInt32: Interface] {
+            [
+                6: Interface(name: "en0", counters: Counters(received: step * 1000, sent: step * 100, packetsIn: step, packetsOut: step)),
+                20: Interface(name: "utun4", counters: Counters(received: step * 900, sent: step * 90, packetsIn: step, packetsOut: step)),
+                25: Interface(
+                    name: "bridge100",
+                    counters: Counters(received: step * 50, sent: step * 3000, packetsIn: step, packetsOut: step)
+                ),
+                26: Interface(
+                    name: "vmenet0",
+                    counters: Counters(received: step * 50, sent: step * 3000, packetsIn: step, packetsOut: step)
+                ),
+                9: Interface(name: "awdl0", counters: Counters(received: step * 7, sent: step * 7, packetsIn: step, packetsOut: step)),
+            ]
+        }
+        var step: UInt64 = 0
+        let reader = NetworkReader(source: { step += 1
+            return read(step)
+        }, list: { [Listed(name: "en0", type: "IEEE80211")] })
+        let start = ContinuousClock.now
+        _ = await reader.read(at: start)
+        #expect(await reader.read(at: start + .seconds(1)) == NetworkReader.Rate(received: 1000, sent: 100))
+    }
+
+    /// A bridge that joins two real ports takes nothing away: its members
+    /// count, and the bridge does not count again.
+    @Test
+    func the_members_of_a_bridge_still_count() async {
+        func read(_ step: UInt64) -> [UInt32: Interface] {
+            [
+                4: Interface(name: "en1", counters: Counters(received: step * 400, sent: step * 300, packetsIn: step, packetsOut: step)),
+                5: Interface(name: "en2", counters: Counters(received: step * 300, sent: step * 400, packetsIn: step, packetsOut: step)),
+                8: Interface(
+                    name: "bridge0",
+                    counters: Counters(received: step * 700, sent: step * 700, packetsIn: step, packetsOut: step)
+                ),
+            ]
+        }
+        var step: UInt64 = 0
+        let listed = [Listed(name: "en1", type: "Ethernet"), Listed(name: "en2", type: "Ethernet"), Listed(name: "bridge0", type: "Bridge")]
+        let reader = NetworkReader(source: { step += 1
+            return read(step)
+        }, list: { listed })
+        let start = ContinuousClock.now
+        _ = await reader.read(at: start)
+        #expect(await reader.read(at: start + .seconds(1)) == NetworkReader.Rate(received: 700, sent: 700))
+    }
+
+    /// The list is read at the first read, not at each read, and again when
+    /// an interface comes up that was not up before: an adapter plugged in
+    /// while the card shows starts to count.
+    @Test
+    func an_adapter_plugged_in_starts_to_count_and_the_list_is_not_read_at_each_read() async {
+        var listReads = 0
+        var adapter = false
+        var step: UInt64 = 0
+        let reader = NetworkReader(
+            source: {
+                step += 1
+                var interfaces: [UInt32: Interface] = [6: Interface(
+                    name: "en0",
+                    counters: Counters(received: step * 1000, sent: step * 100)
+                )]
+                if adapter { interfaces[30] = Interface(name: "en8", counters: Counters(received: step * 5000, sent: step * 500)) }
+                return interfaces
+            },
+            list: {
+                listReads += 1
+                return [Listed(name: "en0", type: "IEEE80211")] + (adapter ? [Listed(name: "en8", type: "Ethernet")] : [])
+            }
+        )
+        let start = ContinuousClock.now
+        _ = await reader.read(at: start)
+        #expect(await reader.read(at: start + .seconds(1)) == NetworkReader.Rate(received: 1000, sent: 100))
+        #expect(await reader.read(at: start + .seconds(2)) == NetworkReader.Rate(received: 1000, sent: 100))
+        #expect(listReads == 1)
+        adapter = true
+        #expect(await reader.read(at: start + .seconds(3)) == NetworkReader.Rate(received: 1000, sent: 100))
+        #expect(listReads == 2)
+        #expect(await reader.read(at: start + .seconds(4)) == NetworkReader.Rate(received: 6000, sent: 600))
+        #expect(listReads == 2)
+    }
+
+    // MARK: - The rate
 
     @Test
     func the_first_read_gives_no_rate() async {
-        var reads: [NetworkReader.Read] = [
-            [4: Counters(received: 1000, sent: 100)],
-            [4: Counters(received: 5000, sent: 500)],
+        var reads: [[UInt32: Interface]] = [
+            [4: Interface(name: "en0", counters: Counters(received: 1000, sent: 100))],
+            [4: Interface(name: "en0", counters: Counters(received: 5000, sent: 500))],
         ]
-        let reader = NetworkReader { reads.removeFirst() }
+        let reader = NetworkReader(source: { reads.removeFirst() }, list: { [Listed(name: "en0", type: "IEEE80211")] })
         let start = ContinuousClock.now
         #expect(await reader.read(at: start) == nil)
         #expect(await reader.read(at: start + .seconds(2)) == NetworkReader.Rate(received: 2000, sent: 200))

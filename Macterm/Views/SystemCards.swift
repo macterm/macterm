@@ -700,8 +700,8 @@ struct MemoryStackChart: View {
 
 // MARK: - Network
 
-/// The Network card: the rate down and up of the interfaces that are up and
-/// not loopback. Small: the two rates. Medium: the two rates and a 2-minute
+/// The Network card: the rate down and up of the hardware interfaces, each
+/// byte one time (`NetworkReader`). Small: the two rates. Medium: the two rates and a 2-minute
 /// line of each.
 struct NetworkCard: View {
     let project: Project
