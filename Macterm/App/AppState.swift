@@ -1109,9 +1109,11 @@ final class AppState {
     @ObservationIgnored
     lazy var paneAreas: PaneAreas = {
         let areas = PaneAreas()
-        areas.isResizing = { [weak self] id in
-            guard let self, let window = windows.first(where: { $0.id == id }) else { return false }
-            return nsWindow(for: window)?.inLiveResize ?? false
+        areas.isLayingOut = { [weak self] id in
+            guard let self, let window = windows.first(where: { $0.id == id }),
+                  let nsWindow = nsWindow(for: window)
+            else { return false }
+            return nsWindow.inLiveResize || WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
         }
         areas.counts = { [weak self] id in
             guard let self, let window = windows.first(where: { $0.id == id }) else { return true }

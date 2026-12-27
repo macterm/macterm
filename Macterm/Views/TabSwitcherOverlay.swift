@@ -432,14 +432,18 @@ private struct PaneMosaicLeaf: View {
             .fill(background)
             .overlay(alignment: .topLeading) {
                 if let image = preview?.image {
-                    // `.fit`, never `.fill`: the leaf's box already has this
-                    // pane's real proportions (the mosaic is laid out at the
-                    // pane region's aspect), so the frame lands in it whole.
-                    // Cropping here is what made an earlier cut of this show
-                    // only the top half of every tall pane.
+                    // `.fill`, from the top-left corner: the picture keeps its
+                    // proportions and leaves no empty part, and the leaf cuts
+                    // what goes past its right or bottom edge (issue 1219).
+                    // The box has the proportions of the pane area of the
+                    // hovered window, so the picture of a pane of that window
+                    // fits it exactly. Another window that shows the tab
+                    // draws its panes at that window's size, and they keep it.
+                    // A terminal starts at the top, so the bottom part that
+                    // goes is empty while the screen is not full.
                     Image(nsImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .aspectRatio(contentMode: .fill)
                 }
             }
             .clipped()

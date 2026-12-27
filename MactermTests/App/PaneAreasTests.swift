@@ -10,7 +10,7 @@ struct PaneAreasTests {
     /// A `PaneAreas` whose timers run only when the test says so.
     private final class Clock {
         var work: [DispatchWorkItem] = []
-        var resizing: Set<UUID> = []
+        var layingOut: Set<UUID> = []
 
         func runAll() {
             let due = work
@@ -24,7 +24,7 @@ struct PaneAreasTests {
     private func areas(_ clock: Clock) -> PaneAreas {
         let areas = PaneAreas()
         areas.schedule = { _, item in clock.work.append(item) }
-        areas.isResizing = { clock.resizing.contains($0) }
+        areas.isLayingOut = { clock.layingOut.contains($0) }
         return areas
     }
 
@@ -64,15 +64,58 @@ struct PaneAreasTests {
         let areas = areas(clock)
         var count = 0
         areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
-        clock.resizing = [window]
+        clock.layingOut = [window]
         areas.report(CGSize(width: 700, height: 500), project: project, window: window) { count += 1 }
         clock.runAll()
         clock.runAll()
         #expect(count == 1)
-        clock.resizing = []
+        clock.layingOut = []
         clock.runAll()
         #expect(count == 2)
         #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 700, height: 500))
+    }
+
+    /// A new window first has the sidebar width of its content, and its
+    /// saved width lands later (issue 1219). The size before it is never the
+    /// area: a second window of the same size lays out nothing.
+    @Test
+    func a_new_window_settles_only_after_its_sidebar_has_its_width() {
+        let clock = Clock()
+        let areas = areas(clock)
+        let second = UUID()
+        var settles: [CGSize] = []
+        let size = CGSize(width: 800, height: 500)
+        areas.report(size, project: project, window: window) { settles.append(size) }
+        clock.layingOut = [second]
+        let wide = CGSize(width: 864, height: 500)
+        areas.report(wide, project: project, window: second) { settles.append(wide) }
+        // Longer than the delay: the restore of the width takes its time.
+        clock.runAll()
+        clock.runAll()
+        #expect(settles == [size])
+        #expect(areas.area(forProjectShownIn: [window, second]) == size)
+        clock.layingOut = []
+        areas.report(size, project: project, window: second) { settles.append(size) }
+        clock.runAll()
+        #expect(settles == [size, size])
+        #expect(areas.area(forProjectShownIn: [window, second]) == size)
+    }
+
+    /// The first window waits for its sidebar too, and then settles once.
+    @Test
+    func the_first_window_waits_while_it_lays_out() {
+        let clock = Clock()
+        let areas = areas(clock)
+        var count = 0
+        clock.layingOut = [window]
+        areas.report(CGSize(width: 864, height: 500), project: project, window: window) { count += 1 }
+        #expect(count == 0)
+        #expect(areas.area(forProjectShownIn: [window]) == nil)
+        clock.layingOut = []
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
+        clock.runAll()
+        #expect(count == 1)
+        #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 800, height: 500))
     }
 
     /// A change back to the settled size before the delay lays out nothing.
