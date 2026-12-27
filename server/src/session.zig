@@ -907,7 +907,7 @@ const Session = struct {
         // it knows its state before any change of the leader.
         if (!was_attached and !leads) s.sendPane(c, m.Lead, .{ .leader = false });
         // The snapshot is laid out for the size the leader renders at.
-        if (leads) resizeTerm(s.gpa, &s.watch.term, size) catch {};
+        if (leads) s.resizeWatch(size);
         // A client that lost its link and has all of its output but the last
         // bytes gets those bytes, and nothing is drawn again.
         const resumed = if (!was_attached) if (want) |w| s.resumeOutput(c, w) else false else false;
@@ -919,8 +919,10 @@ const Session = struct {
             // for a resume: the program has drawn what the client missed.
             if (!resumed and s.has_output and !s.pty_closed) {
                 var pgrp: lib_posix.pid_t = 0;
-                if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) == 0 and pgrp > 0)
+                if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) == 0 and pgrp > 0) {
+                    s.watch.expectRedraw();
                     lib_posix.kill(-pgrp, .WINCH) catch {};
+                }
             }
         }
     }
@@ -957,6 +959,14 @@ const Session = struct {
             var ws = size.winsize();
             _ = cross.ioctl(s.pty_fd, cross.TIOCSWINSZ, &ws);
         }
+        s.resizeWatch(size);
+    }
+
+    fn resizeWatch(s: *Session, size: Resize) void {
+        // The same size sends no SIGWINCH, so no redraw comes.
+        const term = &s.watch.term;
+        if (term.cols == size.cols and term.rows == size.rows) return;
+        s.watch.resizing();
         resizeTerm(s.gpa, &s.watch.term, size) catch |err|
             std.log.warn("session {s}: resize failed: {s}", .{ s.name, @errorName(err) });
         s.watch.resized();

@@ -111,15 +111,22 @@ pub const Watch = struct {
     now_ms: i64 = 0,
     holds: [std.enums.values(Key).len]Hold = @splat(.{}),
     activity_at: ?i64 = null,
-    /// When `markOutput` last compared the cells.
+    /// The time of the last `compareOutput`.
     output_at: ?i64 = null,
-    /// Output that counts came within `m.activity_ms` of `output_at`: the
-    /// compare runs at the end of that window (`flush`).
-    output_held: bool = false,
+    /// When output that counts and waits is compared (`flush`), or null:
+    /// it came within `m.activity_ms` of `output_at`, or it is the first
+    /// output after a resize.
+    output_due: ?i64 = null,
     /// The cells of the primary screen that the user saw, or that output
     /// that does not count left (`primaryCells`). Output marks the pane
     /// only when the cells are different.
     output_base: u64 = 0,
+    /// The words of the screen before and after a resize, until output that
+    /// changes a cell is compared; null when no redraw waits. A program
+    /// draws its screen again after SIGWINCH, at a time of its own (nushell:
+    /// 1 to 2 s), so the wait has no time limit. That output marks the pane
+    /// only when it has a new word.
+    resize_words: ?Words = null,
     /// The last progress report; null after `remove`.
     progress: ?m.Progress = null,
     status: m.Status = .{ .state = .idle },
@@ -186,6 +193,7 @@ pub const Watch = struct {
         for (w.records.items) |r| freeRecord(w.gpa, r.rec);
         w.records.deinit(w.gpa);
         w.reply.deinit(w.gpa);
+        w.dropResizeWords();
         w.term.deinit(w.gpa);
     }
 
@@ -220,7 +228,8 @@ pub const Watch = struct {
         } else if (w.term.screens.active_key == .primary) {
             // Output that counted and waits for its compare came before
             // this output: compare it now, not against this output.
-            if (w.output_held) w.compareOutput(now);
+            if (w.output_due != null) w.compareOutput(now, .ends);
+            w.dropResizeWords();
             w.output_base = w.primaryCells();
         }
         if (w.activity_at) |at| if (now - at < m.activity_ms) return;
@@ -232,6 +241,8 @@ pub const Watch = struct {
     /// reads the foreground first.
     pub fn submitted(w: *Watch, now: i64) void {
         w.now_ms = now;
+        // What comes next answers the user, not the resize.
+        w.dropResizeWords();
         // The marks are the session shell's: a nested shell (sh from zsh)
         // sends none, so a submission to it arms the foreground rule too.
         if (!w.fg.idle or !w.has_marks) {
@@ -371,13 +382,13 @@ pub const Watch = struct {
             w.emit(@fromBackingInt(@intCast(i)));
         }
         if (w.quietDeadline()) |due| if (now >= due) w.setStatus(.done, false);
-        if (w.outputDeadline()) |due| if (now >= due) w.markOutput(now);
+        if (w.output_due) |due| if (now >= due) w.compareOutput(now, .ends);
     }
 
     /// When the next held value is due, or null when none waits.
     pub fn deadline(w: *const Watch) ?i64 {
         var next: ?i64 = w.quietDeadline();
-        if (w.outputDeadline()) |due| next = if (next) |n| @min(n, due) else due;
+        if (w.output_due) |due| next = if (next) |n| @min(n, due) else due;
         for (w.holds) |h| {
             if (!h.held) continue;
             const due = h.sent_at.? + m.coalesce_ms;
@@ -508,41 +519,122 @@ pub const Watch = struct {
         return !w.has_marks and !w.fg.idle;
     }
 
+    /// The terminal changes its size now. Call `resized` after it.
+    pub fn resizing(w: *Watch) void {
+        // Output that waits came before this resize. It can be the first
+        // part of a redraw, and the rest comes after.
+        if (w.output_due != null) w.compareOutput(w.now_ms, .goes_on);
+        w.expectRedraw();
+    }
+
+    /// The program gets a SIGWINCH.
+    pub fn expectRedraw(w: *Watch) void {
+        // The shell at its prompt never marks, so its redraw needs no check.
+        if (w.countsOutput()) w.addResizeWords();
+    }
+
     /// The terminal changed its size. The new layout of the cells is not
     /// output.
     pub fn resized(w: *Watch) void {
-        if (w.output_held) w.compareOutput(w.now_ms);
         w.output_base = w.primaryCells();
+        // A taller screen also shows rows of the scrollback.
+        if (w.resize_words != null) w.addResizeWords();
     }
 
     /// Sets `attention.output` when the cells of the primary screen are
     /// not `output_base`: a mark (OSC 133;C) or a cursor redraw changes no
     /// cell. It compares at most once in `m.activity_ms`: a client that
     /// shows the pane clears the flag at each change (`seen`), so a program
-    /// that prints all the time sends at most two changes a second.
+    /// that prints all the time sends at most two changes a second. The
+    /// first output after a resize also waits that long, so that the whole
+    /// redraw is in one compare.
     fn markOutput(w: *Watch, now: i64) void {
-        if (w.attention.output) {
-            w.output_held = false;
-            return;
+        if (w.output_due != null) return;
+        if (!w.attention.output) {
+            if (w.resize_words != null) {
+                w.output_due = now + m.activity_ms;
+                return;
+            }
+            if (w.output_at) |at| if (now - at < m.activity_ms) {
+                w.output_due = at + m.activity_ms;
+                return;
+            };
         }
-        if (w.output_at) |at| if (now - at < m.activity_ms) {
-            w.output_held = true;
-            return;
-        };
-        w.compareOutput(now);
+        w.compareOutput(now, .ends);
     }
 
-    /// Sets `attention.output` when the cells are not `output_base`.
-    fn compareOutput(w: *Watch, now: i64) void {
-        w.output_held = false;
+    /// Sets `attention.output` when the cells are not `output_base`. After
+    /// a resize, the cells must also have a new word.
+    fn compareOutput(w: *Watch, now: i64, redraw: enum { ends, goes_on }) void {
+        w.output_due = null;
         w.output_at = now;
-        if (w.attention.output) return;
+        if (w.attention.output) return w.dropResizeWords();
         const cells = w.primaryCells();
         if (cells == w.output_base) return;
         w.output_base = cells;
+        defer if (redraw == .ends) w.dropResizeWords();
+        if (w.resize_words != null and !w.scanWords(.find_new)) return;
         var next = w.attention;
         next.output = true;
         w.setAttention(next);
+    }
+
+    fn addResizeWords(w: *Watch) void {
+        if (w.resize_words == null) w.resize_words = .empty;
+        _ = w.scanWords(.add);
+    }
+
+    fn dropResizeWords(w: *Watch) void {
+        if (w.resize_words) |*words| words.deinit(w.gpa);
+        w.resize_words = null;
+    }
+
+    /// Reads the words of the primary screen. `.add` puts each one in
+    /// `resize_words`; `.find_new` returns true at one that is not there.
+    ///
+    /// A word is a run of letters and digits. It goes on over the end of a
+    /// row that wraps, so a new width does not change it. A wide character
+    /// (CJK) is a word of its own, because a program can break its line at
+    /// each one. Punctuation, borders and spinners are not words: a program
+    /// draws them to fit the width.
+    ///
+    /// `.find_new` skips a word that touches the end of a row. zsh clears
+    /// only the last row of a line that wraps now, so a cut word stays at
+    /// the end of the row above, and the new prompt follows it. So a new
+    /// word that wraps is also not found.
+    fn scanWords(w: *Watch, mode: WordScan) bool {
+        const screen = w.term.screens.get(.primary) orelse return false;
+        var word: Word = .{};
+        var rows = screen.pages.rowIterator(.right_down, .{ .active = .{} }, null);
+        while (rows.next()) |p| {
+            for (p.cells(.all)) |cell| {
+                if (cell.wide == .spacer_tail or cell.wide == .spacer_head) continue;
+                const cp = cell.codepoint();
+                const is_word = isWordCodepoint(cp);
+                const wide = cell.wide == .wide;
+                if ((wide or !is_word) and w.endWord(&word, mode)) return true;
+                if (!is_word) continue;
+                word.hash.update(std.mem.asBytes(&cp));
+                word.empty = false;
+                if (wide and w.endWord(&word, mode)) return true;
+            }
+            word.at_end = !word.empty;
+            if (!p.rowAndCell().row.wrap and w.endWord(&word, mode)) return true;
+        }
+        return w.endWord(&word, mode);
+    }
+
+    /// True when `.find_new` finds that the word is new.
+    fn endWord(w: *Watch, word: *Word, mode: WordScan) bool {
+        defer word.* = .{};
+        if (word.empty) return false;
+        const hash = word.hash.final();
+        switch (mode) {
+            // With no memory, a word is missing, so the redraw can mark.
+            .add => w.resize_words.?.put(w.gpa, hash, {}) catch {},
+            .find_new => return !word.at_end and !w.resize_words.?.contains(hash),
+        }
+        return false;
     }
 
     /// A hash of the cells of the primary screen's active area and of its
@@ -557,12 +649,6 @@ pub const Watch = struct {
         return h.final();
     }
 
-    /// When held output is compared, or null.
-    fn outputDeadline(w: *const Watch) ?i64 {
-        if (!w.output_held) return null;
-        return w.output_at.? + m.activity_ms;
-    }
-
     fn setAttention(w: *Watch, next: m.Attention) void {
         if (std.meta.eql(w.attention, next)) return;
         w.attention = next;
@@ -574,8 +660,9 @@ pub const Watch = struct {
     /// record was `unseen`, the records go again at once.
     pub fn seen(w: *Watch) void {
         w.attention = .{};
-        // The user saw the output that waits.
-        w.output_held = false;
+        // The user saw the output that waits, also a redraw.
+        if (w.output_due != null) w.dropResizeWords();
+        w.output_due = null;
         w.output_base = w.primaryCells();
         w.push(.{ .attention = w.attention });
         if (w.clearUnseenRecords()) w.emit(.program);
@@ -1017,6 +1104,28 @@ pub fn inputText(gpa: std.mem.Allocator, term: *ghostty_vt.Terminal) ?[]u8 {
     return cellText(gpa, prompt, cursor, .input);
 }
 
+/// Hashes of words (`Watch.scanWords`).
+const Words = std.AutoHashMapUnmanaged(u64, void);
+
+const WordScan = enum { add, find_new };
+
+/// The word that `Watch.scanWords` reads now.
+const Word = struct {
+    hash: std.hash.Wyhash = .init(0),
+    empty: bool = true,
+    /// It touches the end of a row.
+    at_end: bool = false,
+};
+
+/// A letter or a digit, not a symbol, a border, an icon or an emoji.
+fn isWordCodepoint(cp: u21) bool {
+    return switch (cp) {
+        0...0x7f => std.ascii.isAlphanumeric(@intCast(cp)),
+        0x80...0xbf, 0x2000...0x2bff, 0x3000...0x303f, 0xe000...0xf8ff, 0x1f000...0x1ffff, 0xf0000...0x10ffff => false,
+        else => true,
+    };
+}
+
 /// The most rows that `Watch.outputTail` reads, the cursor's row with them.
 pub const output_tail_rows = 20;
 
@@ -1086,6 +1195,12 @@ const Fixture = struct {
 
     fn feed(f: *Fixture, data: []const u8, now: i64) void {
         f.w.feed(&f.stream, data, now);
+    }
+
+    fn resize(f: *Fixture, cols: u16, rows: u16) !void {
+        f.w.resizing();
+        try f.w.term.resize(testing.allocator, .{ .cols = cols, .rows = rows });
+        f.w.resized();
     }
 
     /// A read of the foreground with no output that waits in the pty.
@@ -1996,11 +2111,159 @@ test "events: a resize is not output, and a prompt hook in front of a shell with
     f.feed("\x1b]133;C\x07", 2000);
     f.feed("a line that is longer than twenty cells\r\n", 3000);
     f.w.seen();
-    try f.w.term.resize(testing.allocator, .{ .cols = 20, .rows = 8 });
-    f.w.resized();
+    try f.resize(20, 8);
     // The program draws its cursor again.
     f.feed("\x1b[m\x1b[?25h", 4000);
     try testing.expect(!f.w.attention.output);
+}
+
+/// zsh inside the pane's shell: the outer shell's marks say that a command
+/// runs, so the inner shell is a program that prints. The user saw it.
+fn nestedShell(f: *Fixture) void {
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07zsh\r\n\x1b]133;C\x07", 0);
+    f.feed("garden % ls docs\r\nguide.md\r\ngarden % ", 1000);
+    f.w.seen();
+}
+
+test "events: the redraw of a program after a resize marks nothing, however late it comes" {
+    // A split, a wider pane, and a taller one that shows scrollback.
+    for ([_][2]u16{ .{ 12, 8 }, .{ 60, 8 }, .{ 40, 20 } }) |size| {
+        for ([_]i64{ 2010, 60_000 }) |at| {
+            var f: Fixture = undefined;
+            try f.init();
+            defer f.deinit();
+            f.feed("\x1b]133;C\x07", 0);
+            for (0..12) |_| f.feed("old words\r\n", 0);
+            f.feed("garden % ls docs\r\nguide.md\r\ngarden % ", 1000);
+            f.w.seen();
+            try f.resize(size[0], size[1]);
+            // zsh clears its line and draws the prompt and RPROMPT again.
+            f.feed("\r\r\x1b[J", at);
+            f.feed("garden % \x1b[Kdocs", at + 20);
+            try testing.expectEqual(@as(?i64, at + m.activity_ms), f.w.deadline());
+            f.w.flush(at + m.activity_ms);
+            try testing.expect(!f.w.attention.output);
+            // The same words after the redraw are output again.
+            f.feed("\r\nguide.md", at + 2 * m.activity_ms);
+            try testing.expect(f.w.attention.output);
+        }
+    }
+}
+
+test "events: a cut word that zsh leaves above its new prompt marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;C\x07", 0);
+    f.feed("garden % echo aaaaaa bbbbbb cccccc", 1000);
+    f.w.seen();
+    // The rows are "garden % echo aa", "aaaa bbbbbb cccc" and "cc".
+    try f.resize(16, 8);
+    f.feed("\r\r\x1b[Jgarden % echo aaaaaa bbbbbb cccccc", 2000);
+    f.w.flush(2000 + m.activity_ms);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a drag of the split line, with a redraw after each size, marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    var now: i64 = 2000;
+    var cols: u16 = 38;
+    while (cols >= 10) : (cols -= 2) {
+        try f.resize(cols, 8);
+        f.feed("\r\r\x1b[Jgarden % \x1b[K", now);
+        now += 30;
+    }
+    f.w.flush(now + m.activity_ms);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a redraw that a second resize cuts in two marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    try f.resize(30, 8);
+    f.feed("\x1b[H\x1b[J", 2000);
+    try f.resize(28, 8);
+    f.feed("garden % ls docs\r\nguide.md\r\ngarden % ", 2010);
+    f.w.flush(2010 + m.activity_ms);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a look at the redraw ends the check of a resize" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    try f.resize(30, 8);
+    f.feed("\r\x1b[Jgarden > ", 2000);
+    f.w.seen();
+    f.feed("\r\nguide.md\r\n", 9000);
+    try testing.expect(f.w.attention.output);
+}
+
+test "events: output just after a resize marks, with and without a redraw before it" {
+    for ([_][]const u8{ "", "\r\r\x1b[Jgarden % " }) |redraw| {
+        var f: Fixture = undefined;
+        try f.init();
+        defer f.deinit();
+        nestedShell(&f);
+        try f.resize(20, 8);
+        f.feed(redraw, 2000);
+        f.feed("\r\nbuild failed\r\n", 2010);
+        f.w.flush(2010 + m.activity_ms);
+        try testing.expect(f.w.attention.output);
+    }
+}
+
+test "events: output between two resizes marks" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    try f.resize(30, 8);
+    f.feed("\r\nbuild failed\r\n", 2000);
+    try f.resize(20, 8);
+    try testing.expect(f.w.attention.output);
+}
+
+test "events: a cursor redraw that waits at a resize marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    f.feed("\x1b[m\x1b[?25h", 1100);
+    try testing.expect(f.w.deadline() != null);
+    try f.resize(12, 8);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: words that a new width breaks at other places are not new" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;C\x07", 0);
+    // A box around text: letters, an accent, CJK next to letters.
+    f.feed("\u{2502} caf\u{e9} one abc\u{65e5}\u{672c} two \u{2502}", 1000);
+    f.w.seen();
+    try f.resize(14, 8);
+    f.feed("\x1b[H\x1b[J\u{256d}\u{2500}\u{2500}\u{256e}\r\ncaf\u{e9} one\r\nabc\u{65e5}\r\n\u{672c} two \u{2026}", 2000);
+    f.w.flush(2000 + m.activity_ms);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a command that the user submits after a resize marks with the words that were there" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    nestedShell(&f);
+    try f.resize(20, 8);
+    f.w.submitted(2000);
+    f.feed("\r\nguide.md\r\n", 2010);
+    try testing.expect(f.w.attention.output);
 }
 
 test "events: a done or error record is unseen until seen, which sends the records again" {
