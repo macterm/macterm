@@ -376,6 +376,14 @@ struct PaneMosaic: View {
     /// Whether the background of a pane at the edge of the mosaic goes on
     /// into the safe area (the sidebar's preview card).
     var fillsSafeArea = false
+    /// The opacity of each pane's background: 1 in the tab switcher, the
+    /// window opacity in the sidebar's hover card.
+    var backgroundOpacity: CGFloat = 1
+    /// The fill of the gaps between panes, or nil for none (the tab switcher:
+    /// the card's backdrop shows through them). The hover card fills only the
+    /// gaps, and not the area under the panes, because the panes can be
+    /// translucent there.
+    var dividerColor: Color?
 
     /// Aspect assumed before anything has been measured. Only reachable for a
     /// tab whose panes have never been on screen this run.
@@ -388,61 +396,132 @@ struct PaneMosaic: View {
     var body: some View {
         switch node {
         case let .pane(pane):
-            PaneMosaicLeaf(pane: pane, fillsSafeArea: fillsSafeArea)
+            PaneMosaicLeaf(pane: pane, fillsSafeArea: fillsSafeArea, backgroundOpacity: backgroundOpacity)
         case let .split(branch):
             GeometryReader { geo in
                 let ratio = min(max(branch.ratio, 0.05), 0.95)
                 switch branch.direction {
                 case .horizontal:
                     let first = max(0, (geo.size.width - Self.gap) * ratio)
-                    HStack(spacing: Self.gap) {
-                        PaneMosaic(node: branch.first, fillsSafeArea: fillsSafeArea)
-                            .frame(width: first)
-                        PaneMosaic(node: branch.second, fillsSafeArea: fillsSafeArea)
+                    HStack(spacing: 0) {
+                        child(branch.first).frame(width: first)
+                        divider.frame(width: Self.gap)
+                        child(branch.second)
                     }
                 case .vertical:
                     let first = max(0, (geo.size.height - Self.gap) * ratio)
-                    VStack(spacing: Self.gap) {
-                        PaneMosaic(node: branch.first, fillsSafeArea: fillsSafeArea)
-                            .frame(height: first)
-                        PaneMosaic(node: branch.second, fillsSafeArea: fillsSafeArea)
+                    VStack(spacing: 0) {
+                        child(branch.first).frame(height: first)
+                        divider.frame(height: Self.gap)
+                        child(branch.second)
                     }
                 }
             }
         }
     }
+
+    private func child(_ node: SplitNode) -> PaneMosaic {
+        PaneMosaic(node: node, fillsSafeArea: fillsSafeArea, backgroundOpacity: backgroundOpacity, dividerColor: dividerColor)
+    }
+
+    /// The gap. At the edge of the mosaic it goes on into the safe area, as
+    /// the panes do.
+    private var divider: some View {
+        Color.clear.background(dividerColor ?? .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
+    }
 }
 
+/// One pane of a mosaic: its stored picture over its background.
+///
+/// Below full opacity (the hover card) the picture has its background in it
+/// (`PanePreviewCapture.translucentImage`), so the backdrop of the leaf leaves
+/// a hole where the picture is: two layers of a translucent color are darker
+/// than the window.
 private struct PaneMosaicLeaf: View {
     let pane: Pane
     let fillsSafeArea: Bool
+    let backgroundOpacity: CGFloat
 
     @Environment(AppState.self)
     private var appState
 
     var body: some View {
         let preview = appState.panePreviews[pane.id]
-        let background = Color(nsColor: preview?.background ?? MactermTheme.nsBg)
+        let paneColor = Color(nsColor: preview?.background ?? MactermTheme.nsBg)
+        // An opaque pane fill stays opaque, as in the window.
+        let opaque = backgroundOpacity >= 0.999 || preview?.paneFill == true
+        let background = opaque ? paneColor : paneColor.opacity(backgroundOpacity)
         // The pane's background is what defines this leaf's size. The preview
         // goes in an `overlay`, never in the layout: a `resizable` image sized
         // `.fill` reports its own (full-frame) dimensions, so as a ZStack child
         // it grew the leaf past its frame and carried the name chip out of the
         // clipped area with it — the chips were being drawn below the card.
-        Rectangle()
-            .fill(background)
-            .overlay(alignment: .topLeading) {
-                if let image = preview?.image {
-                    // `.fit`, never `.fill`: the leaf's box already has this
-                    // pane's real proportions (the mosaic is laid out at the
-                    // pane region's aspect), so the frame lands in it whole.
-                    // Cropping here is what made an earlier cut of this show
-                    // only the top half of every tall pane.
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+        if !opaque {
+            // The picture has its background in it, or there is no picture
+            // yet. The leaf's own frame gets the fill with a hole where the
+            // picture is, and the strips at its edges fill the safe area.
+            let translucent = appState.tabCycler.translucentPicture(of: pane.id, opacity: backgroundOpacity)
+            Color.clear
+                .overlay(alignment: .topLeading) {
+                    if let translucent { Self.picture(translucent) }
                 }
-            }
-            .clipped()
-            .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
+                .background {
+                    GeometryReader { leaf in
+                        let shown = Self.fitted(translucent?.size ?? .zero, in: leaf.size)
+                        Path { path in
+                            path.addRect(CGRect(origin: .zero, size: leaf.size))
+                            path.addRect(CGRect(origin: .zero, size: shown))
+                        }
+                        .fill(background, style: FillStyle(eoFill: true))
+                    }
+                }
+                .overlay(alignment: .top) {
+                    Self.strip(background, height: 0, edges: [.top, .leading, .trailing], fills: fillsSafeArea)
+                }
+                .overlay(alignment: .bottom) {
+                    Self.strip(background, height: 0, edges: [.bottom, .leading, .trailing], fills: fillsSafeArea)
+                }
+                .overlay(alignment: .leading) {
+                    Self.strip(background, width: 0, edges: .leading, fills: fillsSafeArea)
+                }
+                .overlay(alignment: .trailing) {
+                    Self.strip(background, width: 0, edges: .trailing, fills: fillsSafeArea)
+                }
+        } else {
+            Rectangle()
+                .fill(background)
+                .overlay(alignment: .topLeading) {
+                    if let image = preview?.image { Self.picture(image) }
+                }
+                .clipped()
+                .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
+        }
+    }
+
+    /// A line of no width or height at one edge of a leaf. Its fill goes into
+    /// the safe area at `edges` only, so it does not cover the leaf.
+    private static func strip(
+        _ color: Color, width: CGFloat? = nil, height: CGFloat? = nil, edges: Edge.Set, fills: Bool
+    ) -> some View {
+        Color.clear
+            .frame(width: width, height: height)
+            .background(color, ignoresSafeAreaEdges: fills ? edges : [])
+    }
+
+    /// `.fit`, never `.fill`: the leaf's box already has this pane's real
+    /// proportions (the mosaic is laid out at the pane region's aspect), so
+    /// the frame lands in it whole. Cropping here is what made an earlier cut
+    /// of this show only the top half of every tall pane.
+    private static func picture(_ image: NSImage) -> some View {
+        Image(nsImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+    }
+
+    /// The size of an image of `size` that `.fit` gives in `box`.
+    static func fitted(_ size: CGSize, in box: CGSize) -> CGSize {
+        guard size.width > 0, size.height > 0, box.width > 0, box.height > 0 else { return .zero }
+        let scale = min(box.width / size.width, box.height / size.height)
+        return CGSize(width: size.width * scale, height: size.height * scale)
     }
 }
