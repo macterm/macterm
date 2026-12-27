@@ -29,7 +29,7 @@ struct CardArrangementTests {
             Self.placed("macterm/shortcuts", .wide, 0, 1),
         ])
         #expect(derived.insights == Self.builtInInsights)
-        #expect(derived.seen == Self.builtInScreen + Self.builtInInsights)
+        #expect(derived.seen == Self.builtInScreen + Self.builtInInsights + Self.systemCards)
     }
 
     @Test
@@ -48,7 +48,7 @@ struct CardArrangementTests {
             "github/Pull Requests",
             "macterm/recent",
         ])
-        #expect(Set(derived.seen) == Set(Self.builtInScreen + Self.builtInInsights + [
+        #expect(Set(derived.seen) == Set(Self.builtInScreen + Self.builtInInsights + Self.systemCards + [
             "docker/Containers",
             "docker/Images",
             "github/Pull Requests",
@@ -68,7 +68,7 @@ struct CardArrangementTests {
     private static let stored = CardArrangement(
         screen: [placed("macterm/project", .wide, 0, 0), placed("docker/Containers", .large, 3, 2)],
         insights: ["docker/Containers", "macterm/git"],
-        seen: builtInScreen + builtInInsights + ["docker/Containers"]
+        seen: builtInScreen + builtInInsights + systemCards + ["docker/Containers"]
     )
 
     @Test
@@ -159,7 +159,7 @@ struct CardArrangementTests {
         let stored = CardArrangement(
             screen: [Self.placed("github/Pull Requests", .medium, 0, 0), Self.placed("macterm/summary", .medium, 2, 0)],
             insights: ["macterm/project", "github/Pull Requests"],
-            seen: Self.builtInScreen + Self.builtInInsights + ["github/Pull Requests"]
+            seen: Self.builtInScreen + Self.builtInInsights + Self.systemCards + ["github/Pull Requests"]
         )
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.pulls], settled: ["github"])
         #expect(resolved.screen.isEmpty)
@@ -171,7 +171,7 @@ struct CardArrangementTests {
         let stored = CardArrangement(
             screen: [Self.placed("macterm/clock", .small, 0, 0)],
             insights: [],
-            seen: Self.builtInScreen + Self.builtInInsights + ["macterm/clock"]
+            seen: Self.builtInScreen + Self.builtInInsights + Self.systemCards + ["macterm/clock"]
         )
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
         #expect(resolved.screen.isEmpty && !resolved.seen.contains("macterm/clock"))
@@ -182,12 +182,12 @@ struct CardArrangementTests {
         let stored = CardArrangement(
             screen: [Self.placed("macterm/project", .wide, 0, 0), Self.placed("macterm/project", .wide, 2, 4)],
             insights: ["macterm/git", "macterm/git"],
-            seen: Self.builtInScreen + Self.builtInInsights + ["macterm/git"]
+            seen: Self.builtInScreen + Self.builtInInsights + Self.systemCards + ["macterm/git"]
         )
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
         #expect(resolved.screen == [Self.placed("macterm/project", .wide, 0, 0)])
         #expect(resolved.insights == ["macterm/git"])
-        #expect(resolved.seen == Self.builtInScreen + Self.builtInInsights)
+        #expect(resolved.seen == Self.builtInScreen + Self.builtInInsights + Self.systemCards)
     }
 
     @Test
@@ -197,7 +197,7 @@ struct CardArrangementTests {
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
         #expect(resolved.screen.map(\.card) == Self.builtInScreen)
         #expect(resolved.insights == Self.builtInInsights)
-        #expect(resolved.seen == Self.builtInScreen + Self.builtInInsights)
+        #expect(resolved.seen == Self.builtInScreen + Self.builtInInsights + Self.systemCards)
     }
 
     @Test
@@ -205,7 +205,7 @@ struct CardArrangementTests {
         let stored = CardArrangement(
             screen: [Self.placed("macterm/project", .medium, 2, 3), Self.placed("docker/Images", .wide, 0, 0)],
             insights: [],
-            seen: Self.builtInScreen + Self.builtInInsights + ["docker/Images"]
+            seen: Self.builtInScreen + Self.builtInInsights + Self.systemCards + ["docker/Images"]
         )
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.images], settled: ["docker"])
         #expect(resolved.screen == [Self.placed("macterm/project", .wide, 2, 3), Self.placed("docker/Images", .small, 0, 0)])
@@ -221,7 +221,62 @@ struct CardArrangementTests {
         )
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
         #expect(resolved.screen == [Self.placed("macterm/project", .wide, 0, 0)])
-        #expect(resolved.seen == ["macterm/shortcuts"] + Self.builtInInsights + ["macterm/project"])
+        #expect(resolved.seen == ["macterm/shortcuts"] + Self.builtInInsights + ["macterm/project"] + Self.systemCards)
+    }
+
+    // MARK: - The system cards (issue 1075)
+
+    static let systemCards = ["macterm/cpu", "macterm/memory", "macterm/network"]
+
+    @Test
+    func the_system_cards_are_for_the_screen_and_off_by_default() {
+        #expect([CardOffer.cpu, .memory, .network].allSatisfy { $0.places == [.screen] && !$0.joinsScreen && $0.size == .medium })
+        #expect(CardOffer.project.joinsScreen && CardOffer.shortcuts.joinsScreen)
+        #expect(CardOffer.cpu.sizes == [.small, .medium, .large])
+        #expect(CardOffer.memory.sizes == [.small, .medium, .large])
+        #expect(CardOffer.network.sizes == [.small, .medium])
+        #expect(Self.systemCards.allSatisfy { id in CardOffer.builtIn.contains { $0.id == id } })
+    }
+
+    @Test
+    func a_file_does_not_get_the_system_cards() {
+        var stored = Self.stored
+        stored.seen.removeAll { Self.systemCards.contains($0) }
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen == stored.screen)
+        #expect(Self.systemCards.allSatisfy { resolved.seen.contains($0) })
+    }
+
+    @Test
+    func no_file_and_the_first_edit_have_no_system_card() {
+        for offers in [[], [Self.containers, Self.images, Self.pulls]] {
+            let derived = CardArrangement.derived(extensionOffers: offers)
+            #expect(!derived.screen.contains { Self.systemCards.contains($0.card) })
+            #expect(Self.systemCards.allSatisfy { derived.seen.contains($0) })
+            let firstEdit = CardArrangement.firstEdit(extensionOffers: offers, drawing: [])
+            #expect(!firstEdit.screen.contains { Self.systemCards.contains($0.card) })
+        }
+    }
+
+    @Test
+    func a_system_card_that_the_user_added_stays_and_one_that_they_removed_stays_removed() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/cpu", .large, 0, 4))
+        let added = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(added.screen.contains(Self.placed("macterm/cpu", .large, 0, 4)))
+
+        stored.screen.removeAll { $0.card == "macterm/cpu" }
+        if !stored.seen.contains("macterm/cpu") { stored.seen.append("macterm/cpu") }
+        let removed = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(!removed.screen.contains { $0.card == "macterm/cpu" })
+    }
+
+    @Test
+    func a_network_card_stored_large_gets_its_own_size() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/network", .large, 0, 4))
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen.contains(Self.placed("macterm/network", .medium, 0, 4)))
     }
 
     // MARK: - The Git card (issue 1074)

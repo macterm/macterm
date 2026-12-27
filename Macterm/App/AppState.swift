@@ -1945,6 +1945,11 @@ final class AppState {
         }
     }
 
+    /// Every new pane comes here, with or without the focus (issue 1286): a
+    /// pane that no window draws gets its view off-screen, so its shell
+    /// starts and its tab has a picture for the previews. The focus does not
+    /// show a tab of another project, or a background tab of a split.
+    ///
     /// Let SwiftUI start visible children at their actual split size, not the
     /// incubator's oversized grid. An ordered-out owner's SwiftUI tree still
     /// mounts new children (covered by the hidden-window E2E). Zoom is different:
@@ -2842,8 +2847,12 @@ final class AppState {
     /// A `command` starts in the new tab's pane (`PaneStartCommand`).
     /// Returns the new tab's ID, nil when the project is not in the model,
     /// holds its one tab already (`singleTab`), or the server refused.
-    /// `focus: false` preserves any existing selection and history, and warms
-    /// unrendered panes so their shells start without a visit.
+    /// `focus: false` preserves any existing selection and history.
+    /// A pane that no window draws gets its view off-screen, so its shell
+    /// starts without a visit, with or without the focus (issue 1286).
+    /// `warms: false` is only for the first tab of a new project: the shells
+    /// of a project start when a window selects it, and a remote project
+    /// connects to its host only then.
     @discardableResult
     func createTab(
         projectID: UUID,
@@ -2851,15 +2860,16 @@ final class AppState {
         sessionSlug: String? = nil,
         command: PaneStartCommand? = nil,
         env: [String: String]? = nil,
-        focus: Bool = true
+        focus: Bool = true,
+        warms: Bool = true
     ) -> UUID? {
         guard model.project(projectID) != nil else { return nil }
         let pane = Pane(projectPath: projectPath, projectID: projectID, sessionSlug: sessionSlug, start: command, env: env)
         guard let tab = writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) else { return nil }
-        if !focus {
-            for pane in tab.splitRoot.allPanes() {
-                warmIfUnrendered(pane, in: tab)
-            }
+        // The focus does not show the tab: it can be in a project that no
+        // window shows (issue 1286).
+        for pane in tab.splitRoot.allPanes() where warms {
+            warmIfUnrendered(pane, in: tab)
         }
         logger.debug("createTab: project=\(projectID, privacy: .public) tabs=\(self.model.tabs(of: projectID).count, privacy: .public)")
         persistState()
@@ -3491,7 +3501,9 @@ final class AppState {
             position: position,
             focus: focus
         )
-        if !focus, newID != nil {
+        // The focus does not show the tab: it can be a tab that no window
+        // shows (issue 1286).
+        if newID != nil {
             warmIfUnrendered(pane, in: tab)
         }
         persistState()
@@ -3526,6 +3538,9 @@ final class AppState {
         }
         // One request: the server makes the whole grid or nothing.
         guard writer.paneGrid(tab: tab.id, target: paneID, rows: rows, columns: columns, new: panes) else { return [] }
+        for pane in panes {
+            warmIfUnrendered(pane, in: tab)
+        }
         persistState()
         return panes.map(\.id)
     }
@@ -4087,7 +4102,7 @@ final class AppState {
     /// (`MactermApp` connects the two).
     func projectAdded(_ project: Project) {
         guard model.tabs(of: project.id).isEmpty, project.hasFolder else { return }
-        createTab(projectID: project.id, projectPath: project.path)
+        createTab(projectID: project.id, projectPath: project.path, warms: false)
     }
 }
 

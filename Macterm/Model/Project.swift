@@ -133,9 +133,10 @@ extension Project {
 }
 
 extension Project {
-    /// The name that the GUI shows: the localized name of Pinned, Scratch Tabs
+    /// The name that the GUI shows: the localized name of Pinned, Scratch
     /// and the quick terminal, else `name`. The CLI, the protocol and the logs
-    /// use `name`, which is English for those three.
+    /// use `name`, which is English for those three
+    /// ("Scratch Tabs" for Scratch).
     var displayName: String {
         Self.localizedName(alias: alias).map { String(localized: $0) } ?? name
     }
@@ -145,7 +146,7 @@ extension Project {
     static func localizedName(alias: String?) -> LocalizedStringResource? {
         switch alias {
         case PinnedTabs.alias: LocalizedStringResource("Pinned", comment: "Name of the group of pinned tabs: window title")
-        case ScratchTabs.alias: "Scratch Tabs"
+        case ScratchTabs.alias: LocalizedStringResource("Scratch", comment: "Name of the group of scratch tabs: window title")
         case QuickTerminalService.alias: "Quick Terminal"
         default: nil
         }

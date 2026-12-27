@@ -8,7 +8,7 @@ struct ProjectTests {
     @Test(arguments: [
         ("ko", "고정된 탭", "스크래치 탭", "빠른 터미널"),
         ("zh-Hans", "固定的标签页", "草稿标签页", "快速终端"),
-        ("en", "Pinned", "Scratch Tabs", "Quick Terminal"),
+        ("en", "Pinned", "Scratch", "Quick Terminal"),
     ])
     func a_hidden_project_shows_a_localized_name(language: String, pinned: String, scratch: String, quick: String) throws {
         let hidden = [
@@ -29,7 +29,7 @@ struct ProjectTests {
     @Test
     func the_gui_shows_the_localized_name_and_the_cli_prints_the_stored_name() {
         let store = TestModel.projectStore(TestModel.appState())
-        for (hidden, shown) in [(PinnedTabs.newProject(), "Pinned"), (ScratchTabs.newProject(), "Scratch Tabs")] {
+        for (hidden, shown) in [(PinnedTabs.newProject(), "Pinned"), (ScratchTabs.newProject(), "Scratch")] {
             var project = hidden
             project.name = "stored"
             #expect(project.displayName == shown)
