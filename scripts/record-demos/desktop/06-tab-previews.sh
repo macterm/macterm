@@ -55,6 +55,9 @@ desk_window "$FX" "$FY" "$FW" "$FH"
 # from the take folder, so desk_end stops it.
 swiftc -O -o "$DESK_DIR/backdrop" "$DESK_LIB_DIR/backdrop.swift" 2>/dev/null || take_die "cannot compile backdrop.swift"
 "$DESK_DIR/backdrop" $((FX - 100)) $((FY - 100)) $((FW + 200)) $((FH + 200)) >/dev/null 2>&1 &
+BACKDROP_PID=$!
+sleep 0.5
+kill -0 "$BACKDROP_PID" 2>/dev/null || take_die "the backdrop did not start"
 desk_activate
 # Off camera: show the Markdown tab one time, because a Markdown pane that was
 # never shown has no picture for its preview. Then clear the shell.
