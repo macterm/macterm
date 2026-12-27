@@ -353,6 +353,7 @@ struct PaneAreasTests {
         state.paneAreas.isLayingOut = { _ in !hasSidebarWidth }
 
         state.holdWarmsUntilPaneArea()
+        state.restoreWindows(adopting: window)
         state.warmStaggered([pane])
         // A second path of the launch names the same pane.
         state.warmStaggered([pane])
@@ -370,6 +371,72 @@ struct PaneAreasTests {
         // After the launch, a pane starts at once.
         state.warmStaggered([pane])
         #expect(started[pane.id]?.count == 2)
+    }
+
+    /// With two restored windows, no pane starts before each has its area: a
+    /// pane of the project of the second one would start at the size of the
+    /// first.
+    @Test
+    func at_a_launch_the_panes_wait_for_each_window() async throws {
+        let (state, project, window, hidden) = try twoTabs()
+        let pane = try #require(hidden.splitRoot.allPanes().first)
+        let other = TestModel.project(state, name: "other", select: false)
+        let second = WindowState(activeProjectID: other.id)
+        state.registerWindow(second)
+        let root = SplitNode.pane(Pane(projectPath: "/tmp", projectID: other.id))
+        let otherHidden = try #require(state.writer.tabCreate(in: other.id, root: root, focus: false))
+        let otherPane = try #require(otherHidden.splitRoot.allPanes().first)
+        var started: [UUID: CGSize?] = [:]
+        state.incubatePane = { [weak state] in started[$0.id] = state?.backgroundPaneSize(of: $0) }
+        state.layOutBackgroundTab = { _, _ in [] }
+        let clock = Clock()
+        state.paneAreas.schedule = { _, item in clock.work.append(item) }
+
+        state.holdWarmsUntilPaneArea()
+        state.restoreWindows(adopting: window)
+        state.warmStaggered([pane, otherPane])
+        state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: window)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(started.isEmpty)
+        state.paneAreaChanged(CGSize(width: 1400, height: 900), project: other.id, in: second)
+        clock.runAll()
+        try await waitUntil { started.count == 2 }
+        #expect(started == [
+            pane.id: CGSize(width: 800, height: 500), otherPane.id: CGSize(width: 1400, height: 900),
+        ])
+    }
+
+    /// The real rule of the app: a window lays out until its sidebar has its
+    /// saved width, and a model that comes late does not end that.
+    @Test
+    func a_window_whose_sidebar_waits_for_its_width_lays_out() {
+        let state = TestModel.appState()
+        let window = offScreenWindow(CGSize(width: 800, height: 500))
+        defer { window.close() }
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState())
+        #expect(!state.paneAreas.isLayingOut(windowState.id))
+        WindowAppearance.armSidebarWidthRestore(for: window) { nil }
+        #expect(state.paneAreas.isLayingOut(windowState.id))
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(!state.paneAreas.isLayingOut(windowState.id))
+    }
+
+    /// A hidden sidebar closes with an animation after the window got its
+    /// record. The steps of it do not settle.
+    @Test
+    func the_first_size_after_a_layout_waits_too() {
+        let clock = Clock()
+        let areas = areas(clock)
+        var settles: [CGFloat] = []
+        clock.layingOut = [window]
+        for width in [640.0, 700, 760, 800] {
+            areas.report(CGSize(width: width, height: 500), project: project, window: window) { settles.append(width) }
+            clock.layingOut = []
+        }
+        #expect(settles.isEmpty)
+        clock.runAll()
+        #expect(settles == [800])
     }
 
     /// A window that gives no area holds the panes only for a time, and a

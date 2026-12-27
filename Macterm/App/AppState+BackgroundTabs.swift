@@ -14,7 +14,7 @@ extension AppState {
             // observed state (the previews).
             DispatchQueue.main.async {
                 self?.layOutBackgroundTabs()
-                self?.releaseHeldWarms()
+                self?.releaseHeldWarmsWhenSettled()
             }
         }
     }

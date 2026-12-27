@@ -56,11 +56,14 @@ final class PaneAreas {
     func report(_ size: CGSize, project projectID: UUID?, window windowID: UUID, settle: @escaping () -> Void) {
         guard size.width > 0, size.height > 0 else { return }
         reported[windowID] = size
+        // A window that laid out a moment ago can still change: its hidden
+        // sidebar closes with an animation.
+        let waited = pending[windowID] != nil
         pending[windowID]?.cancel()
         pending[windowID] = nil
         let last = settled[windowID]
         if let last, last.size == size, last.projectID == projectID { return }
-        if !isLayingOut(windowID), (last == nil && settled.isEmpty) || last?.size == size {
+        if !isLayingOut(windowID), (last == nil && settled.isEmpty && !waited) || last?.size == size {
             commit(size, project: projectID, window: windowID, settle: settle)
         } else {
             wait(size, project: projectID, window: windowID, settle: settle)
@@ -77,8 +80,10 @@ final class PaneAreas {
         return settled.removeValue(forKey: windowID) != nil
     }
 
-    /// Whether a window settled its area.
-    var hasSettled: Bool { !settled.isEmpty }
+    /// Whether window `windowID` settled its area, or does not count.
+    func isSettled(_ windowID: UUID) -> Bool {
+        settled[windowID] != nil || !counts(windowID)
+    }
 
     /// The pane area that window `windowID` has now, also before it settles.
     func current(in windowID: UUID) -> CGSize? {

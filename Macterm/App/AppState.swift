@@ -1990,18 +1990,17 @@ final class AppState {
         }
     }
 
-    /// The panes of `warmStaggered` that wait for the pane area of the first
-    /// window. Nil when none waits.
+    /// The panes of `warmStaggered` that wait for the pane areas of the
+    /// restored windows. Nil when none waits.
     @ObservationIgnored
     private var heldWarms: [Pane]?
 
-    /// The longest wait of `holdWarmsUntilPaneArea`: more than the time in
-    /// which the restore of the sidebar gives up (4 s).
+    /// The longest wait of `holdWarmsUntilPaneArea`.
     static let paneAreaTimeout: TimeInterval = 5
 
     /// The launch calls it before its restore: the panes that no window
-    /// draws start when the first window settled its pane area, so each one
-    /// attaches to its session at the size that it had before the quit.
+    /// draws start when each restored window settled its pane area, so they
+    /// attach to their sessions at the size that they keep.
     ///
     /// An attach at another size, and the change to the real size after it,
     /// wrap the session's lines two times. Rows of the scrollback then come
@@ -2009,18 +2008,25 @@ final class AppState {
     /// of an old line (UI review 1314). A window has another width until its
     /// sidebar has its saved one.
     ///
-    /// After `timeout` the panes start with no area: a window that draws
-    /// nothing gives none.
+    /// After `timeout` the panes start with the areas that are there: a
+    /// window that draws nothing gives none.
     func holdWarmsUntilPaneArea(timeout: TimeInterval = paneAreaTimeout) {
-        guard heldWarms == nil, !paneAreas.hasSettled else { return }
+        guard heldWarms == nil else { return }
         heldWarms = []
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
             self?.releaseHeldWarms()
         }
     }
 
+    /// A window settled its pane area: start the panes that wait, unless
+    /// another restored window did not settle yet.
+    func releaseHeldWarmsWhenSettled() {
+        guard showsRestoredWindows, windows.allSatisfy({ paneAreas.isSettled($0.id) }) else { return }
+        releaseHeldWarms()
+    }
+
     /// Start the panes that waited, but not those that closed since.
-    func releaseHeldWarms() {
+    private func releaseHeldWarms() {
         guard let held = heldWarms else { return }
         heldWarms = nil
         let live = Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
