@@ -15297,7 +15297,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사용 가능 / %@"
+            "value" : "%@ 중 여유"
           }
         },
         "zh-Hans" : {

@@ -13,7 +13,7 @@ struct DiskCard: View {
     let size: CardSize
     let onLattice: Bool
     /// A preview of the gallery shows a volume of this Mac
-    /// (`DiskCardContent.Place.preview`).
+    /// (`DiskCardContent.Place.init(path:isPreview:)`).
     var isPreview = false
 
     @Environment(AppState.self)
@@ -45,6 +45,9 @@ struct DiskCard: View {
         }
         .task(id: place) {
             guard let sampler = await SystemSamplers.shared.disk(for: place) else { return }
+            // The look for the volume does not stop with the task, so a late
+            // answer must not replace the source of a newer place.
+            guard !Task.isCancelled else { return }
             source = Source(place: place, sampler: sampler)
             await sampler.use(appState: appState, windowState: windowState)
         }
