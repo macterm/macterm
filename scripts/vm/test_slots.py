@@ -40,6 +40,7 @@ class SlotTests(unittest.TestCase):
         self.folder("vms")
         self.script(".local/bin/tart", TART)
         self.script("bin/ssh", SSH)
+        self.script("bin/scp", SSH)
         self.script("bin/sleep", SLEEP)
 
     def folder(self, path):
@@ -124,11 +125,17 @@ class SlotTests(unittest.TestCase):
         self.ok("ssh", "true", session=None, cwd="two", CLAUDE_CODE_SESSION_ID="c")
         self.refused("-s", "1", "ssh", "true", session=None, cwd="one", CLAUDE_CODE_SESSION_ID="d")
 
+    def test_the_session_id_of_the_app_wins(self):
+        self.ok("fresh", session="a", CLAUDE_CODE_SESSION_ID="c")
+        self.ok("ssh", "true", session="a", CLAUDE_CODE_SESSION_ID="d")
+        self.refused("-s", "1", "ssh", "true", session="b", CLAUDE_CODE_SESSION_ID="c")
+
     def test_folders_decide_without_a_session_id(self):
         cases = [
             ("s/1/scratchpad/r1303", "s/1/scratchpad", True),
             ("s/1/scratchpad", "s/1/scratchpad/r1303/deep", True),
             ("s/1/scratchpad", "s/2/scratchpad", False),
+            ("p/scratchpad-a/x/scratchpad", "p/scratchpad-b/y/scratchpad", False),
             ("dev/.claude/worktrees/x/scripts", "dev/.claude/worktrees/x", True),
             ("dev/.claude/worktrees/x", "dev/.claude/worktrees/x2", False),
             ("dev", "dev/.claude/worktrees/x", False),
@@ -186,6 +193,11 @@ class SlotTests(unittest.TestCase):
         self.assertIn("deleting macterm-run-1, the VM of %s/a" % self.home, result.stderr)
         self.assertIn("tart delete macterm-run-1", self.changes())
         self.assertFalse(os.path.exists(self.lock(1)))
+
+    def test_force_names_a_vm_that_no_session_claimed(self):
+        with open(os.path.join(self.home, "vms/macterm-run-1"), "w") as file:
+            file.write("stopped\n")
+        self.assertIn("deleting macterm-run-1, which no session claimed", self.ok("-s", "1", "down", "--force").stderr)
 
     def test_force_needs_the_slot(self):
         self.ok("fresh")

@@ -21,8 +21,8 @@ recordings never touch the host's screen, keyboard or defaults domain.
   - The lock records the session id of the app (`CLAUDE_CODE_HOST_SESSION_ID`,
     else `CLAUDE_CODE_SESSION_ID`), so every folder of the session passes.
   - Without an id on one side (a plain terminal, a lock of an older `vm`), the
-    folder decides: the same folder, the same worktree, or the scratchpad of
-    the same session, with their subfolders.
+    folder decides. The same folder passes, and so does any folder in the same
+    worktree or in the scratchpad of the same session.
   - `vm -s <n> down --force` deletes the VM of a dead session and prints whose
     VM it is. Look at `vm slots` first.
 - `vnc.py` (this folder): screenshots, typing (explicit Shift), key chords

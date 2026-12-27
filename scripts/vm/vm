@@ -67,11 +67,12 @@ session_id() { echo "${CLAUDE_CODE_HOST_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}
 # The part of a folder that belongs to one session: the folder that holds its
 # scratchpad, or its worktree. Any other folder is its own.
 folder_root() {
-  case "$1/" in
-    */scratchpad/*) echo "${1%%/scratchpad*}" ;;
+  local path="$1/" rest
+  case "$path" in
+    */scratchpad/*) echo "${path%%/scratchpad/*}" ;;
     */.claude/worktrees/*)
-      local rest=${1#*/.claude/worktrees/}
-      echo "${1%%/.claude/worktrees/*}/.claude/worktrees/${rest%%/*}" ;;
+      rest=${path#*/.claude/worktrees/}
+      echo "${path%%/.claude/worktrees/*}/.claude/worktrees/${rest%%/*}" ;;
     *) echo "$1" ;;
   esac
 }
@@ -250,7 +251,11 @@ case "$cmd" in
       --force)
         [ -n "$slot" ] || { echo "vm: name the slot: vm -s <n> down --force" >&2; exit 2; }
         check_slot
-        if claimed "$slot"; then echo "vm: deleting $(vmname "$slot"), the VM of $(owner "$slot")" >&2; fi
+        if claimed "$slot"; then
+          echo "vm: deleting $(vmname "$slot"), the VM of $(owner "$slot")" >&2
+        elif exists_vm "$(vmname "$slot")"; then
+          echo "vm: deleting $(vmname "$slot"), which no session claimed" >&2
+        fi
         ;;
       *) echo "vm: down takes only --force" >&2; exit 2 ;;
     esac
