@@ -491,7 +491,7 @@ pub const Server = struct {
             registry.expireWaits(s, e, t);
             if (!e.settled(t)) continue;
             registry.completeEntry(s, e);
-            if (e.state == null and !e.refused) registry.failCreates(s, e);
+            if (e.state == null and !e.refused) registry.failCreates(s, e, "The session does not answer.");
             // A session that never answered: an info that waits for it gets
             // nothing true to show.
             if (e.state == null and !e.refused and e.waiters.items.len > 0) {

@@ -369,8 +369,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
     // `lead` and later messages: not the server's.
 }
 
-/// The state of a session that this server started is in: its create needs
-/// no more.
+/// The state is in: the create that started the session needs no more.
 fn answerCreates(s: *Server, e: *Entry) void {
     var i: usize = 0;
     while (i < e.waiters.items.len) {
@@ -702,10 +701,10 @@ fn createLater(s: *Server, peer: u64, re: u64, e: *Entry, args: m.SessionCreate.
     };
 }
 
-/// The session does not answer: the creates that wait for it fail.
-pub fn failCreates(s: *Server, e: *Entry) void {
+/// The creates that wait for the greeting get an error.
+pub fn failCreates(s: *Server, e: *Entry, text: []const u8) void {
     for (e.replacing.items) |r| {
-        peers.replyError(s, r.peer, r.re, .start_failed, "The session does not answer.");
+        peers.replyError(s, r.peer, r.re, .start_failed, text);
         s.gpa.free(r.args);
     }
     e.replacing.clearRetainingCapacity();
@@ -732,6 +731,8 @@ pub fn endSession(s: *Server, id: []const u8) void {
 fn endEntry(s: *Server, e: *Entry) void {
     if (e.killing) return;
     e.killing = true;
+    // A create that came before this end must not start the session again.
+    if (!e.complete) failCreates(s, e, "The session ended before it was ready.");
     e.kill_deadline = s.now() + kill_grace_ms;
     if (e.exit != null) {
         std.log.info("server: end exited session {s}", .{e.id});

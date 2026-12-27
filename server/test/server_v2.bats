@@ -605,9 +605,12 @@ from v2client import pack, frame, unpack, MSG, CONTROL, PANE
 rt = sys.argv[1]
 open(os.path.join(rt, "fake.pid"), "w").write(str(os.getpid()))
 os.makedirs(os.environ["MACTERM_RUNTIME_DIR"], mode=0o700, exist_ok=True)
-l = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-l.bind(os.path.join(os.environ["MACTERM_RUNTIME_DIR"], "slow"))
-l.listen(4)
+def listen(name):
+    l = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    l.bind(os.path.join(os.environ["MACTERM_RUNTIME_DIR"], name))
+    l.listen(4)
+    return l
+slow, ended = listen("slow"), listen("ended")
 open(os.path.join(rt, "fake.ready"), "w").close()
 def serve(conn):
     try:
@@ -629,8 +632,11 @@ def serve(conn):
     except OSError:
         pass  # The server's check connects and closes at once.
     conn.close()
-while True:
-    threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()
+def accept(l):
+    while True:
+        threading.Thread(target=serve, args=(l.accept()[0],), daemon=True).start()
+threading.Thread(target=accept, args=(ended,), daemon=True).start()
+accept(slow)
 PY
   for _ in $(seq 50); do [[ -f "$RT/fake.ready" ]] && break; sleep 0.1; done
   "$ZMX" _internal server
@@ -639,12 +645,16 @@ from v2client import CONTROL, ServerClient
 c = ServerClient()
 c.send_msg(CONTROL, {"id": 900, "m": "session.info", "a": {"id": "slow"}})
 c.send_msg(CONTROL, {"id": 901, "m": "session.create", "a": {"id": "slow"}})
+c.send_msg(CONTROL, {"id": 902, "m": "session.create", "a": {"id": "ended"}})
+c.send_msg(CONTROL, {"id": 903, "m": "session.kill", "a": {"id": "ended"}})
 listed = c.sessions()["slow"]
 answer = lambda re: [v for v in c.control() if isinstance(v, dict) and v.get("re") == re]
 c.wait(lambda: answer(900) and answer(901), what="the info and the create")
 info = answer(900)[0]["ok"]["session"]
 # No create gives out a session whose shell exited.
 assert answer(901)[0]["err"]["code"] == "exited", answer(901)
+# A kill also ends a create that came before it.
+assert answer(902)[0]["err"]["code"] == "start_failed", answer(902)
 for s in (listed, info):
     assert s["unseen"] is True and s["bell"] is True, s
     assert s["state"] == "exited" and s["code"] == 7, s
