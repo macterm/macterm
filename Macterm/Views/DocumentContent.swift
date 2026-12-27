@@ -111,10 +111,11 @@ final class DocumentContent: PaneContent {
     }
 
     /// AppKit draws the view into the bitmap when a sample asks, so there is
-    /// no renderer to wake.
+    /// no renderer to wake. A preview that starts takes one new still of each
+    /// video that plays, so its card shows where the video is (issue 1273).
     var rendersForPreview: Bool {
         get { false }
-        set { _ = newValue }
+        set { if newValue { markdownView?.takeVideoStills() } }
     }
 
     func destroy() {
