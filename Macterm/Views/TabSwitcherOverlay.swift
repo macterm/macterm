@@ -461,17 +461,19 @@ private struct PaneMosaicLeaf: View {
             // yet. The leaf's own frame gets the fill with a hole where the
             // picture is, and the strips at its edges fill the safe area.
             let translucent = appState.tabCycler.translucentPicture(of: pane.id, opacity: backgroundOpacity)
+            let cursorRow = preview?.cursorRow
             Color.clear
-                .overlay(alignment: .topLeading) {
-                    if let translucent { Self.picture(translucent) }
+                .overlay {
+                    if let translucent { Self.picture(translucent, cursorRow: cursorRow) }
                 }
                 .clipped()
                 .background {
                     GeometryReader { leaf in
-                        let shown = Self.filled(translucent?.size ?? .zero, in: leaf.size)
+                        let box = CGRect(origin: .zero, size: leaf.size)
+                        let placed = PanePicturePlacement.frame(of: translucent?.size ?? .zero, in: leaf.size, cursorRow: cursorRow)
                         Path { path in
-                            path.addRect(CGRect(origin: .zero, size: leaf.size))
-                            path.addRect(CGRect(origin: .zero, size: shown))
+                            path.addRect(box)
+                            path.addRect(placed.intersection(box))
                         }
                         .fill(background, style: FillStyle(eoFill: true))
                     }
@@ -491,8 +493,8 @@ private struct PaneMosaicLeaf: View {
         } else {
             Rectangle()
                 .fill(background)
-                .overlay(alignment: .topLeading) {
-                    if let image = preview?.image { Self.picture(image) }
+                .overlay {
+                    if let image = preview?.image { Self.picture(image, cursorRow: preview?.cursorRow) }
                 }
                 .clipped()
                 .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
@@ -509,21 +511,63 @@ private struct PaneMosaicLeaf: View {
             .background(color, ignoresSafeAreaEdges: fills ? edges : [])
     }
 
-    /// `.fill` from the top-left corner (issue 1219): a picture of another
-    /// shape, from another window that shows the tab, leaves no empty part.
-    /// The leaf cuts the part past its right or bottom edge: on a full
-    /// screen, the newest lines. The part past the leaf takes no clicks.
-    private static func picture(_ image: NSImage) -> some View {
-        Image(nsImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .allowsHitTesting(false)
+    /// The picture at its place in the leaf (`PanePicturePlacement`). The
+    /// leaf cuts what goes past its edges. The part past the leaf takes no
+    /// clicks.
+    private static func picture(_ image: NSImage, cursorRow: ClosedRange<CGFloat>?) -> some View {
+        GeometryReader { leaf in
+            let placed = PanePicturePlacement.frame(of: image.size, in: leaf.size, cursorRow: cursorRow)
+            Image(nsImage: image)
+                .resizable()
+                .frame(width: placed.width, height: placed.height)
+                .offset(x: placed.minX, y: placed.minY)
+        }
+        .allowsHitTesting(false)
     }
+}
 
-    /// The part of `box` that an image of `size` covers with `.fill` from the
-    /// top-left corner: all of it, or nothing with no image.
-    static func filled(_ size: CGSize, in box: CGSize) -> CGSize {
+/// Where the picture of a pane goes in its box of a card (issue 1219). The
+/// box has the shape of the hovered window's pane area. A pane that another
+/// window draws has the shape of that window, so its picture does not fit
+/// its box.
+///
+/// - The picture fills the box, from the left edge, and keeps its
+///   proportions. The box cuts the rest.
+/// - A picture that is wider than its box shows at least
+///   `minimumWidthShown` of its width: the scale is smaller, and the empty
+///   part is under the picture.
+/// - A picture that is taller than its box shows its top, unless the
+///   cursor's row does not fit. Then the cursor's row is at the bottom edge,
+///   so the newest lines and the prompt show. A new shell, with its prompt
+///   at the top, shows from the top.
+/// - A picture with no cursor row (a document, a terminal whose cursor
+///   libghostty did not give) shows its top. A full-screen program has a
+///   cursor row too, and it is where the program puts its cursor: in an
+///   editor, the line that is edited.
+enum PanePicturePlacement {
+    /// The least part of a wide picture's width that a box shows. Half,
+    /// from a comparison for UI review 1303: a cut to the box's height left
+    /// about 10 characters of each pane of a split tab, and the whole width
+    /// made the text too small to read.
+    static let minimumWidthShown: CGFloat = 0.5
+
+    /// The frame of a picture of `size` in a box of `box`, with its origin
+    /// at the box's top-left corner. Zero for an empty size.
+    static func frame(
+        of size: CGSize, in box: CGSize, cursorRow: ClosedRange<CGFloat>?,
+        minimumWidthShown: CGFloat = minimumWidthShown
+    ) -> CGRect {
         guard size.width > 0, size.height > 0, box.width > 0, box.height > 0 else { return .zero }
-        return box
+        let fit = min(box.width / size.width, box.height / size.height)
+        let fill = max(box.width / size.width, box.height / size.height)
+        let widthLimit = box.width / (size.width * max(minimumWidthShown, 0.01))
+        let scale = max(fit, min(fill, widthLimit))
+        let width = size.width * scale, height = size.height * scale
+        var top: CGFloat = 0
+        if height > box.height, let cursorRow {
+            let cursorBottom = cursorRow.upperBound * height
+            if cursorBottom > box.height { top = box.height - min(cursorBottom, height) }
+        }
+        return CGRect(x: 0, y: top, width: width, height: height)
     }
 }

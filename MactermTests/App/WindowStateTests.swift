@@ -534,6 +534,39 @@ struct WindowStateTests {
         #expect(state.nonLeaderPaneIDs(in: tab, window: b.id).isEmpty)
     }
 
+    /// A new window whose sidebar waits for its saved width does not take
+    /// the lead of its tab's sessions: its panes are wider for a moment, and
+    /// the pty would get that width and then the real one (issue 1219). It
+    /// claims when the width lands.
+    @Test
+    func a_window_whose_sidebar_waits_for_its_width_claims_after_it() throws {
+        let state = makeAppState()
+        let session = FakeSessionLeads(state)
+        let (project, ws) = try seedProject(state, tabs: 1)
+        let pane = try #require(ws.activeTab?.splitRoot.allPanes().first)
+        let a = WindowState(activeProjectID: project.id)
+        let b = WindowState(activeProjectID: project.id)
+        var waiting: Set<UUID> = [b.id]
+        state.holdsClaims = { waiting.contains($0) }
+        state.registerWindow(a)
+        state.noteKeyWindow(a)
+        state.registerWindow(b)
+        let forA = SurfaceRegistry.shared.surface(for: pane, in: .window(a.id))
+        let forB = SurfaceRegistry.shared.surface(for: pane, in: .window(b.id))
+        session.attach([forA, forB])
+        session.claimed = []
+
+        state.noteKeyWindow(b)
+        state.focusPane(pane.id, projectID: project.id, windowID: b.id)
+        #expect(session.claimed.isEmpty)
+        #expect(forA.isLeader)
+
+        waiting = []
+        state.windowStoppedHoldingClaims(b.id)
+        #expect(session.claimed == [forB.id])
+        #expect(forB.isLeader)
+    }
+
     @Test
     func creating_a_tab_in_the_key_window_records_it_there() throws {
         // Every change of a project's active tab — create, close, cycle, the

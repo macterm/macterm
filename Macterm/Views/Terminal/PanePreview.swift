@@ -59,6 +59,11 @@ struct PanePreview {
     /// The window draws the theme's background at the window opacity, but
     /// such a fill at full strength, so the hover card does too.
     var paneFill = false
+    /// The rows of the cursor's cell, as parts of the picture's height from
+    /// its top (0 to 1). A card keeps this row in view
+    /// (`PanePicturePlacement`). nil for a document, and for a terminal whose
+    /// cursor libghostty did not give.
+    var cursorRow: ClosedRange<CGFloat>?
 
     init(
         image: NSImage?,
@@ -161,13 +166,31 @@ enum PanePreviewCapture {
             )
         }
         let aspect = image.map { $0.size.width / max($0.size.height, 1) }
-        return PanePreview(
+        var preview = PanePreview(
             image: image,
             background: background,
             aspectRatio: aspect,
             frame: image == nil ? nil : shown,
             pixelsPerPoint: view.window?.backingScaleFactor ?? 1
         )
+        // Read once for each new frame: it takes the terminal's lock.
+        if image != nil { preview.cursorRow = cursorRow(of: view) }
+        return preview
+    }
+
+    /// The cursor's row in `view`, as parts of its height from the top.
+    @MainActor
+    static func cursorRow(of view: GhosttyTerminalNSView) -> ClosedRange<CGFloat>? {
+        guard let cell = view.cursorCellRect() else { return nil }
+        return cursorRow(cell: cell, height: view.bounds.height)
+    }
+
+    /// `cell` is in the view's coordinates, whose origin is at the bottom.
+    static func cursorRow(cell: NSRect, height: CGFloat) -> ClosedRange<CGFloat>? {
+        guard height > 0, cell.height > 0 else { return nil }
+        let top = max(0, 1 - cell.maxY / height)
+        let bottom = min(1, 1 - cell.minY / height)
+        return top <= bottom ? top ... bottom : nil
     }
 
     /// The background that a picture of `surface` gets now.
