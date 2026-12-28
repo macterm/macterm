@@ -622,6 +622,13 @@ enum WindowAppearance {
         // restore: consume, and leave it collapsed for SwiftUI's column
         // binding, which follows the same record.
         if !plan.visible {
+            // The window can show the column at its content width first, and
+            // SwiftUI's binding then closes it. Until it is closed the pane
+            // area is narrower than the one the sessions had at the quit, so
+            // the restore, and the layout of the window
+            // (`isRestoringSidebarWidth`), end only when the column is closed
+            // (issue 1325).
+            guard sidebar.isCollapsed else { return }
             record.restored = true
             record.plan = nil
             return
@@ -776,7 +783,10 @@ enum WindowAppearance {
         slot == 0 ? sidebarAutosaveName : "\(sidebarAutosaveName).\(slot)"
     }
 
+    /// Skipped under a test run: AppKit writes the frames of an autosave
+    /// name to `UserDefaults.standard`, the test host's real domain.
     private static func pinSidebarAutosaveName(split: NSSplitView, window: NSWindow) {
+        guard !Preferences.isTestRun else { return }
         let name = autosaveName(forSlot: sidebarAutosaveSlot(for: window))
         guard split.autosaveName != name else { return }
         split.autosaveName = name

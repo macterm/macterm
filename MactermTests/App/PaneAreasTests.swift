@@ -422,6 +422,39 @@ struct PaneAreasTests {
         #expect(!state.paneAreas.isLayingOut(windowState.id))
     }
 
+    /// A window whose sidebar was hidden at the quit can show the column at
+    /// its content width first. It lays out until the column is closed, so
+    /// the panes do not start at the narrower area (issue 1325).
+    @Test
+    func a_window_whose_hidden_sidebar_is_still_open_lays_out() async throws {
+        let state = TestModel.appState()
+        let window = offScreenWindow(CGSize(width: 800, height: 500))
+        defer { window.close() }
+        window.isReleasedWhenClosed = false
+        let split = NSSplitViewController()
+        let sidebar = NSSplitViewItem(sidebarWithViewController: Self.controller(width: 200))
+        split.addSplitViewItem(sidebar)
+        split.addSplitViewItem(NSSplitViewItem(viewController: Self.controller(width: 600)))
+        window.contentViewController = split
+        window.contentView?.layoutSubtreeIfNeeded()
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState())
+        WindowAppearance.armSidebarWidthRestore(for: window) { .init(width: 200, visible: false) }
+        defer { WindowAppearance.forgetSidebarWidthRestore(for: window) }
+
+        // Some tries of the restore, 50 ms apart.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.paneAreas.isLayingOut(windowState.id))
+        sidebar.isCollapsed = true
+        try await waitUntil { !state.paneAreas.isLayingOut(windowState.id) }
+        #expect(!state.paneAreas.isLayingOut(windowState.id))
+    }
+
+    private static func controller(width: CGFloat) -> NSViewController {
+        let controller = NSViewController()
+        controller.view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 500))
+        return controller
+    }
+
     /// A hidden sidebar closes with an animation after the window got its
     /// record. The steps of it do not settle.
     @Test
