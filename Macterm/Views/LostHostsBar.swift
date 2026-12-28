@@ -16,7 +16,7 @@ struct LostHostsBar: View {
         if !hosts.isEmpty {
             VStack(spacing: 0) {
                 Divider()
-                ForEach(hosts) { LostHostRow(lost: $0) }
+                ForEach(hosts) { LostHostRow(name: $0.name, badge: $0.badge, connect: $0.connect) }
                     // In line with the buttons above the bar.
                     .padding(.horizontal, CardScreenBar.inset)
                     .padding(.vertical, 10)
@@ -26,29 +26,67 @@ struct LostHostsBar: View {
     }
 }
 
-private struct LostHostRow: View {
-    let lost: LostHost
+/// One host of the bar: one line, or two when the window is narrow. The name
+/// of the host gives way first. Connect keeps its whole title, and the state
+/// breaks only between words.
+struct LostHostRow: View {
+    let name: String
+    let badge: Pane.RemoteLinkBadge
+    let connect: () -> Void
+
+    /// The room that the name gets before the row takes two lines.
+    private static let nameWidth: CGFloat = 60
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                state.fixedSize()
+                host
+                button
+            }
+            VStack(alignment: .leading) {
+                state
+                HStack {
+                    host
+                    button
+                }
+            }
+        }
+    }
+
+    private var state: some View {
         HStack {
             // The spinner is over the place of the symbol, so the text does
             // not move when a try starts or ends.
             Image(systemName: "network.slash")
                 .foregroundStyle(.red)
-                .opacity(lost.badge == .lost ? 1 : 0)
+                .opacity(badge == .lost ? 1 : 0)
                 .overlay {
-                    if lost.badge == .reconnecting {
+                    if badge == .reconnecting {
                         ProgressView().controlSize(.small)
                     }
                 }
                 .accessibilityHidden(true)
-            Text(verbatim: lost.badge.title)
-            Text(verbatim: lost.name)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer()
-            Button("Connect") { lost.connect() }
+            // Room for each title, so the name does not move either.
+            ZStack(alignment: .leading) {
+                ForEach(Pane.RemoteLinkBadge.allCases, id: \.self) { title in
+                    Text(verbatim: title.title)
+                        .opacity(title == badge ? 1 : 0)
+                        .accessibilityHidden(title != badge)
+                }
+            }
         }
+    }
+
+    private var host: some View {
+        Text(verbatim: name)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(idealWidth: Self.nameWidth, maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var button: some View {
+        Button("Connect", action: connect).fixedSize()
     }
 }

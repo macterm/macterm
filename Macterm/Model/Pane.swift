@@ -133,7 +133,7 @@ final class Pane: Identifiable {
     }
 
     /// The badge of a remote pane whose connection is lost or slow, or nil.
-    enum RemoteLinkBadge: Equatable {
+    enum RemoteLinkBadge: CaseIterable {
         /// A try, or a slow first connect, runs now.
         case reconnecting
         /// No try runs now.
