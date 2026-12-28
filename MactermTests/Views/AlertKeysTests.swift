@@ -38,18 +38,19 @@ struct AlertKeysTests {
         ),
         Case(
             name: "link confirmation",
-            make: { UntrustedURLAlert.keys(of: UntrustedURLAlert.confirmation(handler: nil, displayString: "myapp://open"), opens: true) },
+            make: { link(UntrustedURLAlert.confirmation(handler: nil, displayString: "myapp://open"), opens: true) },
             onReturn: "Cancel", onEscape: "Cancel", safe: "Cancel", guarded: ["Open Link"]
         ),
         Case(
             name: "blocked link",
-            make: { UntrustedURLAlert.keys(
-                of: UntrustedURLAlert.block(reason: .malformedURL, displayString: "javascript:alert(1)"),
-                opens: false
-            ) },
+            make: { link(UntrustedURLAlert.block(reason: .malformedURL, displayString: "javascript:alert(1)"), opens: false) },
             onReturn: "OK", onEscape: "OK", safe: "OK", guarded: []
         ),
     ]
+
+    static func link(_ alert: NSAlert, opens: Bool) -> AlertKeys {
+        UntrustedURLAlert.keys(of: alert, opens: opens)
+    }
 
     static func clipboard(_ kind: ClipboardQuestion.Kind) -> AlertKeys {
         let question = ClipboardQuestion(kind: kind, text: "echo hello")
