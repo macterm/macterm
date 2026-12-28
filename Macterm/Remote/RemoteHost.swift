@@ -457,7 +457,8 @@ final class RemoteHost {
         tries[session]?.count ?? 0
     }
 
-    /// A key in a pane that waits: connect at once, and the login may ask.
+    /// A key in a pane that waits, or Connect on the project screen
+    /// (`LostHost.connect`): connect at once, and the login may ask.
     /// Every view of the pane tries.
     func retry(_ session: String) {
         if sessions[session]?.lost == true, sessions[session]?.reconnecting == false {

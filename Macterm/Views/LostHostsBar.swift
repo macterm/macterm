@@ -17,7 +17,8 @@ struct LostHostsBar: View {
             VStack(spacing: 0) {
                 Divider()
                 ForEach(hosts) { LostHostRow(lost: $0) }
-                    .padding(.horizontal, 16)
+                    // In line with the buttons above the bar.
+                    .padding(.horizontal, CardScreenBar.inset)
                     .padding(.vertical, 10)
             }
             .background(.bar)
@@ -30,17 +31,17 @@ private struct LostHostRow: View {
 
     var body: some View {
         HStack {
-            // The spinner draws in the place of the symbol, so the text does
+            // The spinner is over the place of the symbol, so the text does
             // not move when a try starts or ends.
-            ZStack {
-                Image(systemName: "network.slash")
-                    .foregroundStyle(.red)
-                    .opacity(lost.badge == .lost ? 1 : 0)
-                if lost.badge == .reconnecting {
-                    ProgressView().controlSize(.small)
+            Image(systemName: "network.slash")
+                .foregroundStyle(.red)
+                .opacity(lost.badge == .lost ? 1 : 0)
+                .overlay {
+                    if lost.badge == .reconnecting {
+                        ProgressView().controlSize(.small)
+                    }
                 }
-            }
-            .accessibilityHidden(true)
+                .accessibilityHidden(true)
             Text(verbatim: lost.badge.title)
             Text(verbatim: lost.name)
                 .foregroundStyle(.secondary)

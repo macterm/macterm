@@ -275,7 +275,7 @@ struct RemoteHostTests {
             // The backoff holds the sweep, not the button. The two panes
             // share one connect, which may ask.
             fake.host.reconnect(answered: false, now: Date())
-            #expect(fake.connects.count == before)
+            #expect(bar.badge == .lost)
             fake.fails = false
             fake.holdsConnect = true
             bar.connect()
