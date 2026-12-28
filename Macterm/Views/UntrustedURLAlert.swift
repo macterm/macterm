@@ -9,7 +9,7 @@ enum UntrustedURLAlert {
     static func presentConfirmation(for url: URL, displayString: String, in window: NSWindow?) {
         let opener = NSWorkspace.shared
         let handler = opener.urlForApplication(toOpen: url)?.deletingPathExtension().lastPathComponent
-        present(keys(of: confirmation(handler: handler, displayString: displayString), opens: true), in: window) { response in
+        present(keys(of: confirmation(handler: handler, displayString: displayString)), in: window) { response in
             // Cancel is deliberately the default button.
             guard response == .alertSecondButtonReturn else { return }
             opener.open(url)
@@ -35,7 +35,7 @@ enum UntrustedURLAlert {
     }
 
     static func presentBlock(reason: UntrustedURL.DenialReason, displayString: String, in window: NSWindow?) {
-        present(keys(of: block(reason: reason, displayString: displayString), opens: false), in: window) { response in
+        present(keys(of: block(reason: reason, displayString: displayString)), in: window) { response in
             // A blocked target never reaches Launch Services. Copying the
             // shown, sanitized value is a deliberate way forward without a
             // one-click bypass of the policy.
@@ -59,9 +59,9 @@ enum UntrustedURLAlert {
     }
 
     /// The keys of a link alert. The safe button is the first button: Cancel,
-    /// or OK. When the second button `opens` the link, no key presses it.
-    static func keys(of alert: NSAlert, opens: Bool) -> AlertKeys {
-        AlertKeys(alert, safe: alert.buttons[0], guarded: opens ? [alert.buttons[1]] : [])
+    /// or OK.
+    static func keys(of alert: NSAlert) -> AlertKeys {
+        AlertKeys(alert, safe: alert.buttons[0])
     }
 
     /// A sheet on the window of the pane whose link was clicked, else a modal.
@@ -130,8 +130,8 @@ enum UntrustedURLAlert {
 /// that is not a key view, and has the keys already, stays at the top. With
 /// keyboard navigation off, the keys scroll it (Page Down) and select it
 /// (Command-A) at once. With keyboard navigation on, the safe button has
-/// the first focus (`AlertKeys`), and a Tab moves the focus into the box,
-/// with no focus ring.
+/// the first focus (`AlertKeys`), and Tab reaches the box after the other
+/// button, with no focus ring (seen in the VM in the paste alert).
 final class AlertTextView: NSTextView {
     override var canBecomeKeyView: Bool { false }
 }
