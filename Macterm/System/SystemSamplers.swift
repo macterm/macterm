@@ -3,7 +3,8 @@ import Foundation
 /// The samplers of the built-in cards (design 021 §3): one for each reading,
 /// for the whole app. CPU, memory and network are this Mac's. Disk has one
 /// sampler for each volume of this Mac, so two cards whose folders are on one
-/// volume share it, and one for each folder on a host. A sampler runs only while a card uses it (`SystemSampler`).
+/// volume share it, and one for each folder on a host. Ports has one for each
+/// project. A sampler runs only while a card uses it (`SystemSampler`).
 @MainActor
 final class SystemSamplers {
     static let shared = SystemSamplers()
@@ -14,11 +15,23 @@ final class SystemSamplers {
     let cpu = SystemSampler(reader: CPUReader(), cadence: cadence)
     let memory = SystemSampler(reader: MemoryReader(), cadence: cadence)
     let network = SystemSampler(reader: NetworkReader(), cadence: cadence)
+    private var ports: [UUID: SystemSampler<PortReader>] = [:]
     private var disks: [DiskSource: SystemSampler<DiskReader>] = [:]
 
     private enum DiskSource: Hashable {
         case volume(URL)
         case host(destination: String, directory: String)
+    }
+
+    /// The sampler of the listening ports of a local project's panes.
+    func ports(of projectID: UUID, in appState: AppState) -> SystemSampler<PortReader> {
+        if let sampler = ports[projectID] { return sampler }
+        let reader = PortReader { [weak appState] in
+            await appState?.paneShells(ofProject: projectID)
+        }
+        let sampler = SystemSampler(reader: reader, cadence: PortReader.cadence)
+        ports[projectID] = sampler
+        return sampler
     }
 
     /// The sampler of the volume of `folder`. A folder that does not read has

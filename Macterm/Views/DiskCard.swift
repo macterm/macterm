@@ -34,14 +34,16 @@ struct DiskCard: View {
         let place = DiskCardContent.Place(path: project.path, isPreview: isPreview)
         let sampler = source.flatMap { $0.place == place ? $0.sampler : nil }
         let state = DiskCardContent.state(place, readings: sampler?.recentReadings ?? [])
+        let layout = SystemCardLayout(size: size, onLattice: onLattice)
         SystemCardBox(
             title: DiskCardContent.name,
             symbol: "internaldrive",
             // The space is the host's, so only a preview is of this Mac.
             isRemote: isPreview && project.isRemote,
+            layout: layout,
             accessibilityLabel: DiskCardContent.accessibilityLabel(state)
         ) {
-            DiskCardContent(state: state, layout: SystemCardLayout(size: size, onLattice: onLattice))
+            DiskCardContent(state: state, layout: layout)
         }
         .task(id: place) {
             guard let sampler = await SystemSamplers.shared.disk(for: place) else { return }
@@ -105,10 +107,7 @@ struct DiskCardContent: View {
         var line: String {
             switch self {
             case .noFolder: GitCardReader.Unavailable.noFolder.line
-            case .unreadable: String(
-                    localized: "Not available",
-                    comment: "Disk card: the disk of the project's folder does not read (keep it short)"
-                )
+            case .unreadable: CardReasonView.notAvailable
             case let .noServer(host): GitCardReader.Unavailable.noServer(host: host).line
             }
         }

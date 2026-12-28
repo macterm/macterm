@@ -151,7 +151,13 @@ struct SystemCardsTests {
     /// in a remote project, which adds "This Mac" to the title.
     private static func height(_ content: some View, size: CardSize) -> (needed: CGFloat, card: CGFloat) {
         let width = ProjectScreenGrid.length(size.span.columns)
-        let box = SystemCardBox(title: "Memory", symbol: "memorychip", isRemote: true, accessibilityLabel: "") { content }
+        let box = SystemCardBox(
+            title: "Memory",
+            symbol: "memorychip",
+            isRemote: true,
+            layout: SystemCardLayout(size: size, onLattice: true),
+            accessibilityLabel: ""
+        ) { content }
         let needed = NSHostingView(rootView: box.frame(width: width)).fittingSize.height
         return (needed, ProjectScreenGrid.height(size.span.rows))
     }
@@ -251,7 +257,7 @@ struct SystemCardsTests {
         let width = ProjectScreenGrid.length(size.span.columns)
         let height = ProjectScreenGrid.height(size.span.rows)
         let margin: CGFloat = 20
-        let view = SystemCardBox(title: card, symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+        let view = SystemCardBox(title: card, symbol: "cpu", isRemote: false, layout: .medium, accessibilityLabel: "") { content }
             .frame(width: width, height: height)
             .padding(margin)
             .background(Color.white)
@@ -310,7 +316,7 @@ struct SystemCardsTests {
         let width = ProjectScreenGrid.length(CardSize.medium.span.columns)
         let height = ProjectScreenGrid.height(CardSize.medium.span.rows)
         func card(_ content: some View) -> some View {
-            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, layout: .medium, accessibilityLabel: "") { content }
                 .frame(width: width, height: height)
         }
         func row(long: Bool) -> some View {
@@ -379,7 +385,7 @@ struct SystemCardsTests {
         let side = ProjectScreenGrid.length(CardSize.large.span.columns)
         let height = ProjectScreenGrid.height(CardSize.large.span.rows)
         func card(_ content: some View) -> some View {
-            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, layout: .medium, accessibilityLabel: "") { content }
                 .frame(width: side, height: height)
         }
         let load = CPUReader.Load(usage: 0.06, cores: 10, loadAverage: [1.1, 1.2, 1.3])
@@ -481,7 +487,7 @@ struct SystemCardsTests {
         let side = ProjectScreenGrid.length(size.span.columns)
         let height = ProjectScreenGrid.height(size.span.rows)
         func card(_ content: some View) -> some View {
-            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, layout: .medium, accessibilityLabel: "") { content }
                 .frame(width: side, height: height)
         }
         let view = HStack(spacing: 0) {

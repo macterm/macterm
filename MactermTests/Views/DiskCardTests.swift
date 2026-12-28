@@ -91,7 +91,13 @@ struct DiskCardTests {
     func the_card_fits_each_size(size: CardSize) {
         let width = ProjectScreenGrid.length(size.span.columns)
         let content = DiskCardContent(state: .space(Self.space), layout: SystemCardLayout(size: size, onLattice: true))
-        let box = SystemCardBox(title: "Disk", symbol: "internaldrive", isRemote: true, accessibilityLabel: "") { content }
+        let box = SystemCardBox(
+            title: "Disk",
+            symbol: "internaldrive",
+            isRemote: true,
+            layout: SystemCardLayout(size: size, onLattice: true),
+            accessibilityLabel: ""
+        ) { content }
         let needed = NSHostingView(rootView: box.frame(width: width)).fittingSize.height
         let card = ProjectScreenGrid.height(size.span.rows)
         // The room of the system cards: text can be taller on another Mac.

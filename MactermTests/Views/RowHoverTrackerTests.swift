@@ -61,6 +61,24 @@ struct RowHoverTrackerTests {
         withExtendedLifetime(window) {}
     }
 
+    /// The pointer can leave while Macterm is in the background, and then no
+    /// exit comes. A click on a port opens the browser (UI review 1319).
+    @Test
+    func the_hover_ends_when_the_app_goes_to_the_background() throws {
+        let (window, tracker) = trackerInWindow()
+        var reports: [Bool] = []
+        tracker.onHoverChanged = { reports.append($0) }
+        let event = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: NSPoint(x: 50, y: 20), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        ))
+        tracker.mouseEntered(with: event)
+        tracker.appResignedActive()
+        tracker.appResignedActive()
+        #expect(reports == [true, false])
+        withExtendedLifetime(window) {}
+    }
+
     /// A press on the row reports a press until the button goes up. A press
     /// on the excluded trailing part (the row's action) does not, so that
     /// the action stays for its own click. A press in another place does not.

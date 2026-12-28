@@ -175,11 +175,15 @@ struct GitCardReasonView: View {
     }
 }
 
-/// One short line with the reason why a card has nothing to show (the Git
-/// and the Disk card), and the whole reason as its help text.
+/// One short line with the reason why a card has nothing to show (the Git,
+/// Disk and Ports cards), and the whole reason as its help text.
 struct CardReasonView: View {
     let line: String
     let text: String
+
+    static var notAvailable: String {
+        String(localized: "Not available", comment: "Disk and Ports cards: the card has nothing to show here (keep it short)")
+    }
 
     var body: some View {
         Text(verbatim: line)

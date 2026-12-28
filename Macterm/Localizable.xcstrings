@@ -7942,6 +7942,23 @@
         }
       }
     },
+    "No open ports" : {
+      "comment" : "Ports card: nothing listens (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "열린 포트 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无开放端口"
+          }
+        }
+      }
+    },
     "No pane to run beside" : {
       "localizations" : {
         "ko" : {
@@ -7970,6 +7987,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未声明路径。"
+          }
+        }
+      }
+    },
+    "No process in the panes of this project listens on a port." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로젝트의 페인에서 포트를 수신 대기하는 프로세스가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项目的窗格中没有进程在监听端口。"
           }
         }
       }
@@ -8254,7 +8287,7 @@
       }
     },
     "Not available" : {
-      "comment" : "Disk card: the disk of the project's folder does not read (keep it short)",
+      "comment" : "Disk and Ports cards: the card has nothing to show here (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8266,6 +8299,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不可用"
+          }
+        }
+      }
+    },
+    "Not available for a remote project" : {
+      "comment" : "Ports card: the card shows no port of a remote project",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 프로젝트에서는 사용할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不适用于远程项目"
           }
         }
       }
@@ -9448,6 +9498,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "固定的标签页布局文件有问题"
+          }
+        }
+      }
+    },
+    "Ports" : {
+      "comment" : "Name of the card of the TCP ports that the project's processes listen on",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口"
+          }
+        }
+      }
+    },
+    "Ports: %@" : {
+      "comment" : "Ports card: the accessibility label, for example Ports: 3000 and 5173",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포트: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口：%@"
           }
         }
       }
