@@ -12,7 +12,8 @@ import Foundation
 ///   The plain shell runs on the tty of an ssh channel over the host's one
 ///   connection (`SSHConnections.ttyArguments`, 0057). The login happened
 ///   before, in the master, so the channel never asks. It has no persistence.
-/// - **A `command.run` script** (`createProbeScript`, `gitProbeScript`): the
+/// - **A `command.run` script** (`createProbeScript`, `gitProbeScript`,
+///   `diskProbeScript`): the
 ///   host's server runs it as argv `/bin/sh -c <script> sh <folder>`
 ///   (`RemoteHosts.run`, 0058), so no login shell parses it. It opens no
 ///   connection of its own.
@@ -370,6 +371,21 @@ enum HostCommands {
     /// The `command.run` argv of `gitProbeScript` for a folder.
     static func gitProbeArgv(directory: String) -> [String] {
         ["/bin/sh", "-c", gitProbeScript, "sh", directory]
+    }
+
+    /// The space of the volume of a folder, for the Disk card
+    /// (`DiskReader.parse(df:)`). Only `-P` and `-k`, which every `df` has
+    /// (BusyBox, macOS). It exits 2 when the folder is not there. The `df`
+    /// is of `.` after the `cd`, so no folder name is read as an option. The
+    /// folder is `$1`, so no shell parses it.
+    static let diskProbeScript = remoteEnvPreamble
+        + "d=$1; " + expandTilde + " "
+        + "cd \"$d\" 2>/dev/null || exit 2; "
+        + "df -Pk . 2>/dev/null"
+
+    /// The `command.run` argv of `diskProbeScript` for a folder.
+    static func diskProbeArgv(directory: String) -> [String] {
+        ["/bin/sh", "-c", diskProbeScript, "sh", directory]
     }
 
     /// The script with no comment lines and no empty lines, its lines joined
