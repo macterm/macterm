@@ -2410,6 +2410,7 @@ final class AppState {
     /// click, so the claim reaches the session ahead of the click.
     func claimSessionLeadership(_ surface: PaneSurface) {
         guard let session = surface.pane.sessionName, surface.lead != true, !surface.claimSent else { return }
+        if case let .window(windowID) = surface.host, holdsClaims(windowID) { return }
         // Set first: an answer that comes before `sendClaim` returns clears it.
         surface.claimSent = true
         let delivered = sendClaim(surface)
@@ -2417,6 +2418,31 @@ final class AppState {
         logger.debug(
             "claim \(session, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
         )
+    }
+
+    /// Whether the surfaces of window `windowID` hold their claims: until
+    /// the window's pane area settles for the first time, and while its
+    /// sidebar waits for its saved width (issue 1219). A new window first
+    /// lays out with the sidebar at the width of its content, and a hidden
+    /// sidebar closes with an animation, so its panes have another size for
+    /// a moment. A claim then would resize the pty two times. The window
+    /// claims when its area settles (`AppState.paneAreaChanged`). A seam for
+    /// tests.
+    @ObservationIgnored
+    lazy var holdsClaims: (UUID) -> Bool = { [weak self] windowID in
+        guard let self else { return false }
+        if paneAreas.current(in: windowID) != nil, !paneAreas.isSettled(windowID) { return true }
+        guard let window = windows.first(where: { $0.id == windowID }), let nsWindow = nsWindow(for: window)
+        else { return false }
+        return WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
+    }
+
+    /// Window `windowID` stopped holding its claims (`holdsClaims`). As the
+    /// key window, it claims the panes of its tab now, at the size that
+    /// settled.
+    func windowStoppedHoldingClaims(_ windowID: UUID) {
+        guard windowID == keyWindowID else { return }
+        claimLeadershipForKeyWindow()
     }
 
     /// `claimSessionLeadership` for the callers with no window in hand.
@@ -2565,6 +2591,30 @@ final class AppState {
     /// Every pane of project `projectID`. Empty for an unknown project.
     func panes(inProject projectID: UUID) -> [Pane] {
         model.tabs(of: projectID).flatMap { $0.splitRoot.allPanes() }
+    }
+
+    /// The shells of the local panes of a project, and those of every other
+    /// project, for the Ports card. A pane that no window drew since the
+    /// launch has no link, so its shell comes from the server's list of
+    /// sessions. Nil when that list did not come and no shell of the project
+    /// is known: its ports are then unknown, not none.
+    func paneShells(ofProject projectID: UUID) async -> PortReader.Shells? {
+        let panes = model.allTabs.flatMap { owner, tab in
+            tab.splitRoot.allPanes().filter { !$0.isRemote && $0.sessionName != nil }
+                .map { (isOwn: owner == projectID, session: $0.sessionName, shell: ProcessInspector.rootPID(forPane: $0)) }
+        }
+        var listed: [SessionInfo]? = []
+        if panes.contains(where: { $0.shell == nil }), sessionClient.runsSessions() {
+            listed = await sessionClient.listSessions()
+        }
+        var shells = PortReader.Shells()
+        for pane in panes {
+            let shell = pane.shell ?? listed?.first { $0.isRunning && $0.name == pane.session }?.shellPID
+            guard let shell else { continue }
+            if pane.isOwn { shells.own.append(shell) } else { shells.others.insert(shell) }
+        }
+        if listed == nil, shells.own.isEmpty, panes.contains(where: \.isOwn) { return nil }
+        return shells
     }
 
     /// The per-pane half of the verdict — `Pane.needsConfirmClose` in

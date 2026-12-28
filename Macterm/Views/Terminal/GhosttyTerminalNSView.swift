@@ -2235,7 +2235,8 @@ extension GhosttyTerminalNSView {
     /// the line being typed on points. libghostty reports it for the IME
     /// candidate window (`firstRect(forCharacterRange:)` below), shift from
     /// smooth scrolling included. Nil when there's no surface or the cursor is
-    /// outside the visible bounds (scrolled away).
+    /// outside the visible bounds. libghostty gives the cursor's place on the
+    /// screen, also when the user scrolled back.
     func cursorCellRect() -> NSRect? {
         guard let surface else { return nil }
         var x: Double = 0, y: Double = 0, w: Double = 0, h: Double = 0

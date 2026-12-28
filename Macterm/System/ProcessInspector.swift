@@ -27,6 +27,15 @@ enum ProcessInspector {
         return SurfaceRegistry.shared.view(of: pane)?.foregroundPID
     }
 
+    /// The top process of a local pane, for a walk of the processes under it
+    /// (`PortScan`): the shell of its session. A pane with no session has
+    /// only its foreground process. Nil for a remote pane.
+    @MainActor
+    static func rootPID(forPane pane: Pane) -> pid_t? {
+        if !pane.isRemote, let shell = pane.sessionShell { return shell.pid }
+        return foregroundPID(forPane: pane)
+    }
+
     /// The foreground process group of the tty that `leaderPID` controls, or
     /// nil when the process is gone. From `kinfo_proc.kp_eproc.e_tpgid`, as
     /// `ps` computes its `+` flag. Not `tcgetpgrp`: that ioctl works only on

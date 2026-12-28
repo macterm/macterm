@@ -459,4 +459,96 @@ struct PaneTitleTests {
         pane.receiveReportedTitle("✳ session")
         #expect(tab.autoTitle == "✳ session")
     }
+
+    // MARK: - Macterm's own start script (issue 1330)
+
+    private let execHx = SessionForeground(comm: "/opt/homebrew/bin/hx", isIdle: true, isShell: false, command: "hx notes.md")
+
+    /// The messages of an editor pane: a run (the shell's 133;C), the
+    /// shell's title for the line that it runs, and the editor in the
+    /// shell's own process (`exec`, so its group is idle). The editor sets
+    /// no title. The report can come before or after the title.
+    private func runStartScript(_ pane: Pane, title: String, reportFirst: Bool = true) {
+        pane.applyForeground(nu)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        if reportFirst { pane.applyForeground(execHx) }
+        pane.receiveReportedTitle(title)
+        if !reportFirst { pane.applyForeground(execHx) }
+    }
+
+    @Test(arguments: [true, false])
+    func the_editor_pane_is_named_by_the_editor_and_not_by_its_start_script(reportFirst: Bool) {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
+        runStartScript(pane, title: line, reportFirst: reportFirst)
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    /// fish sends an end mark before its first prompt, before Macterm types
+    /// the script. It does not end the rule.
+    @Test
+    func an_end_mark_before_the_script_runs_does_not_end_it() {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        runStartScript(pane, title: String(line.dropFirst().prefix(20)) + " ~/dev")
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    @Test
+    func the_editor_pane_of_a_host_is_named_by_the_editor() throws {
+        let line = try #require(TextFileEditor.typedCommand(hostPath: "/srv/notes.md"))
+        let pane = Pane(projectPath: "dev@box.example:/srv", projectID: UUID(), start: .script(line))
+        // nushell's title for a line: the folder and the first word.
+        runStartScript(pane, title: "/srv> exec")
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    /// The line of a user (a layout's `run:`) keeps the shell's title, as a
+    /// command that the user typed does.
+    @Test
+    func a_typed_start_command_keeps_the_shells_title() {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .typed("make watch"))
+        runStartScript(pane, title: "make watch")
+        #expect(pane.programTitle == "make watch")
+    }
+
+    /// A script that does not end the shell (`exec`) ends at the end mark
+    /// of its run: a later title is a program's again.
+    @Test
+    func the_end_mark_of_the_scripts_run_ends_it() {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script("/bin/sh -c 'true'"))
+        #expect(pane.runsOwnScript)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        #expect(!pane.runsOwnScript)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.applyForeground(hx)
+        pane.receiveReportedTitle("✳ task")
+        #expect(pane.programTitle == "✳ task")
+    }
+
+    // MARK: - The session's login(1)
+
+    @Test
+    func the_sessions_login_does_not_name_the_pane() {
+        let pane = makePane()
+        let shellName = pane.displayTitle
+        pane.applyForeground(SessionForeground(comm: "/usr/bin/login", isIdle: true, isShell: false, command: "login -flp dev"))
+        #expect(pane.foregroundProcessName == nil)
+        #expect(pane.displayTitle == shellName)
+        pane.applyForeground(nu)
+        #expect(pane.displayTitle == "nu")
+    }
+
+    @Test
+    func a_login_that_the_user_starts_names_the_pane() {
+        let pane = makePane()
+        pane.applyForeground(SessionForeground(comm: "/usr/bin/login", isIdle: false, isShell: false, command: "login"))
+        #expect(pane.displayTitle == "login")
+    }
 }
