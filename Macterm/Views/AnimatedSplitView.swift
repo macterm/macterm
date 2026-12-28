@@ -64,10 +64,7 @@ struct SplitRootView: View {
 
     /// While zoomed the recursive view renders only the zoomed pane.
     private var renderedNode: SplitNode {
-        if let zoomedPaneID, let pane = root.findPane(id: zoomedPaneID) {
-            return .pane(pane)
-        }
-        return root
+        root.shown(zoomedPaneID: zoomedPaneID)
     }
 }
 

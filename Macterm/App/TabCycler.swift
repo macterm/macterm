@@ -153,15 +153,15 @@ final class TabCycler {
     /// (`syncOcclusion`) and holds no frame, so without the wake-up there
     /// would be nothing to sample; waking it makes libghostty rebuild and draw
     /// at once, and the pty has kept the screen current all along. Every pane
-    /// that a card draws is woken (not a pane that a zoom hides), the visible
-    /// tab's included — it is on screen anyway, and one
-    /// rule beats tracking which tab that is. The immediate sample is for the
+    /// is woken, the visible tab's included: it is on screen anyway, and one
+    /// rule beats tracking which tab that is. A pane that a zoom hides is
+    /// woken too, because the zoom can end while the card shows. The immediate sample is for the
     /// visible tab, whose frame exists right now; the woken renderers draw
     /// asynchronously and are picked up by the first tick, under the overlay's
     /// fade-in. Undone by `endLivePreviews`.
     private func beginLivePreviews(tabs: [TerminalTab]) {
         let cycleTabs = order.compactMap { id in tabs.first { $0.id == id } }
-        beginLivePreviews(panes: cycleTabs.flatMap { $0.shownRoot.allPanes() })
+        beginLivePreviews(panes: cycleTabs.flatMap { $0.splitRoot.allPanes() })
     }
 
     /// Wake `panes` and sample them, now and on the timer, which fires for
@@ -221,7 +221,7 @@ final class TabCycler {
         guard !isCycling else { return }
         notePaneContainerAspect(aspect)
         previewedTabID = tab.id
-        let panes = tab.shownRoot.allPanes()
+        let panes = tab.splitRoot.allPanes()
         beginLivePreviews(panes: panes, firstSample: Self.firstTabPreviewSample)
     }
 

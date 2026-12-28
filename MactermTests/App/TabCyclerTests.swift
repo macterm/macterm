@@ -33,9 +33,10 @@ struct TabCyclerTests {
     }
 
     /// The card of a zoomed tab draws the zoomed pane alone, so it waits for
-    /// that picture only and wakes that renderer only (issue 1337).
+    /// that picture only (issue 1337). It wakes every pane, because the zoom
+    /// can end while the card shows.
     @Test
-    func a_zoomed_tab_needs_and_wakes_only_its_zoomed_pane() throws {
+    func a_zoomed_tab_needs_only_the_picture_of_its_zoomed_pane() throws {
         let state = TestModel.appState()
         let project = TestModel.project(state)
         let tab = try #require(state.model.activeTab(of: project.id))
@@ -49,7 +50,7 @@ struct TabCyclerTests {
         var woken: [UUID] = []
         cycler.setRendersForPreview = { pane, on in if on { woken.append(pane.id) } }
         cycler.beginTabPreview(tab, aspect: nil)
-        #expect(woken == [zoomed])
+        #expect(Set(woken) == Set(tab.splitRoot.allPanes().map(\.id)))
 
         let picture = try PanePreview(
             image: NSImage(size: NSSize(width: 4, height: 4)),
@@ -61,5 +62,6 @@ struct TabCyclerTests {
         #expect(cycler.hasPictures(of: tab))
         state.toggleZoom(projectID: project.id)
         #expect(!cycler.hasPictures(of: tab), "the hidden pane has no picture")
+        cycler.endTabPreview()
     }
 }
