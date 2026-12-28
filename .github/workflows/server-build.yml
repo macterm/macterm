@@ -13,8 +13,8 @@ name: Server Build
 # With the input `prebuilt`, the Linux job Find Prebuilt downloads the build
 # of the key from the `server-prebuilt` release. When it finds the build, the
 # macOS job Build does not run. Thus a commit that changes no server source
-# takes no macOS runner. Without the input (the release workflows), Build
-# always builds from the commit.
+# takes no macOS runner. Without the input (release.yml), Build always
+# builds from the commit.
 #
 # A build that this job made goes to the `server-prebuilt` release, so that
 # setup on a Mac without Zig can download it. An asset is never replaced. A
@@ -165,7 +165,7 @@ jobs:
               || gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" > /dev/null
           fi
           # A build of the key that is there already is the served build.
-          # The release workflows build without the prebuilt and come here.
+          # release.yml builds without the prebuilt and comes here.
           served="$RUNNER_TEMP/served"
           rm -rf "$served"
           if scripts/build-server.sh download "$GITHUB_REPOSITORY" "$RELEASE" "$KEY" "$served" > /dev/null; then
