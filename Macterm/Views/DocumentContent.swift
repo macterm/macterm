@@ -24,6 +24,10 @@ final class DocumentContent: PaneContent {
     /// pills of the pane are below it.
     private(set) var findBarHeight: CGFloat = 0
 
+    /// The document can open in the editor (`MarkdownView.canEdit`). It shows
+    /// the Edit pill.
+    private(set) var canEdit = true
+
     init(pane: Pane) {
         self.pane = pane
     }
@@ -41,6 +45,7 @@ final class DocumentContent: PaneContent {
         guard surface?.isDestroyed == false, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
         view.onFindBarHeight = { [weak self] in self?.findBarHeight = $0 }
+        view.onCanEdit = { [weak self] in self?.canEdit = $0 }
         view.scrollerTopInset = surface?.scrollerTopInset ?? 0
         markdownView = view
         return view
@@ -118,10 +123,11 @@ final class DocumentContent: PaneContent {
     }
 
     /// AppKit draws the view into the bitmap when a sample asks, so there is
-    /// no renderer to wake.
+    /// no renderer to wake. A preview that starts takes one new still of each
+    /// video that plays, so its card shows where the video is (issue 1273).
     var rendersForPreview: Bool {
         get { false }
-        set { _ = newValue }
+        set { if newValue { markdownView?.takeVideoStills() } }
     }
 
     func destroy() {
@@ -130,6 +136,7 @@ final class DocumentContent: PaneContent {
         guard let document = markdownView else { return }
         markdownView = nil
         document.onFindBarHeight = { _ in }
+        document.onCanEdit = { _ in }
         document.onNavigate = {}
         document.onFocus = {}
         document.openInEditor = { _ in }

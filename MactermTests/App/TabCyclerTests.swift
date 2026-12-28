@@ -8,13 +8,13 @@ struct TabCyclerTests {
     func a_cycle_walks_its_order_and_finishes_on_the_pick() {
         let cycler = TabCycler()
         let ids = [UUID(), UUID(), UUID()]
-        cycler.startIfNeeded(recency: ids, tabs: []) { [] }
+        cycler.startIfNeeded(recency: ids, tabs: [], aspect: nil) { [] }
         #expect(cycler.isCycling)
         #expect(cycler.selectedTabID == ids[0])
         #expect(cycler.advance())
         #expect(cycler.selectedTabID == ids[1])
         // A second start while one is in flight keeps the cycle.
-        cycler.startIfNeeded(recency: [UUID()], tabs: []) { [] }
+        cycler.startIfNeeded(recency: [UUID()], tabs: [], aspect: nil) { [] }
         #expect(cycler.order == ids)
         cycler.focus(at: 2)
         cycler.focus(at: 7)
@@ -26,7 +26,7 @@ struct TabCyclerTests {
     @Test
     func a_cycle_of_one_tab_does_not_advance() {
         let cycler = TabCycler()
-        cycler.startIfNeeded(recency: [UUID()], tabs: []) { [] }
+        cycler.startIfNeeded(recency: [UUID()], tabs: [], aspect: nil) { [] }
         #expect(!cycler.advance())
         _ = cycler.finish()
     }

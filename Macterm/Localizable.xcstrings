@@ -501,6 +501,23 @@
         }
       }
     },
+    "%@/s" : {
+      "comment" : "Network card: a rate in bytes each second, for example 3.2 MB/s",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/秒"
+          }
+        }
+      }
+    },
     "%@s" : {
       "comment" : "A duration in seconds, as in 4.2s",
       "localizations" : {
@@ -1521,6 +1538,23 @@
         }
       }
     },
+    "App" : {
+      "comment" : "Memory card: the memory of apps, as in Activity Monitor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
     "App Icon" : {
       "localizations" : {
         "ko" : {
@@ -2011,6 +2045,73 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浏览此项目中的文件和文件夹"
+          }
+        }
+      }
+    },
+    "CPU" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        }
+      }
+    },
+    "CPU load" : {
+      "comment" : "CPU card: the accessibility label of the chart",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU 부하"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU 负载"
+          }
+        }
+      }
+    },
+    "CPU, %@" : {
+      "comment" : "CPU card: the accessibility label, for example CPU, 23%",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU, %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU，%@"
+          }
+        }
+      }
+    },
+    "CPU, no value yet" : {
+      "comment" : "CPU card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU，尚无数值"
           }
         }
       }
@@ -3028,6 +3129,23 @@
         }
       }
     },
+    "Compressed" : {
+      "comment" : "Memory card: the compressed memory, as in Activity Monitor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "압축됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已压缩"
+          }
+        }
+      }
+    },
     "Config file path" : {
       "localizations" : {
         "ko" : {
@@ -3291,6 +3409,23 @@
         }
       }
     },
+    "Cores: %lld" : {
+      "comment" : "CPU card: the number of CPU cores of this Mac",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코어: %lld개"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心：%lld 个"
+          }
+        }
+      }
+    },
     "Correct the errors in %@ first." : {
       "localizations" : {
         "ko" : {
@@ -3335,6 +3470,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "创建项目"
+          }
+        }
+      }
+    },
+    "Critical" : {
+      "comment" : "Memory card: the memory pressure is critical",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위험"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "严重"
           }
         }
       }
@@ -3618,6 +3770,80 @@
         }
       }
     },
+    "Disk" : {
+      "comment" : "Name of the card of the free disk space of the project's volume",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘"
+          }
+        }
+      }
+    },
+    "Disk space used" : {
+      "comment" : "Disk card: the accessibility label of the gauge",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용한 디스크 공간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用磁盘空间"
+          }
+        }
+      }
+    },
+    "Disk, %@ free of %@" : {
+      "comment" : "Disk card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disk, %1$@ free of %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크, %2$@ 중 %1$@ 사용 가능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘，可用 %1$@（共 %2$@）"
+          }
+        }
+      }
+    },
+    "Disk, no value yet" : {
+      "comment" : "Disk card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘，尚无数值"
+          }
+        }
+      }
+    },
     "Don't Allow" : {
       "comment" : "Button of the Shortcuts permission alert",
       "localizations" : {
@@ -3664,6 +3890,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "完成编辑"
+          }
+        }
+      }
+    },
+    "Down: %@. Up: %@." : {
+      "comment" : "Network card: the text value of the chart, with a line for the rate down and one for the rate up",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Down: %1$@. Up: %2$@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다운로드: %1$@. 업로드: %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载：%1$@。上传：%2$@。"
           }
         }
       }
@@ -5245,6 +5494,29 @@
         }
       }
     },
+    "Last 2 minutes: lowest %@, highest %@" : {
+      "comment" : "The text value of the chart of a system card",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Last 2 minutes: lowest %1$@, highest %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 2분: 최저 %1$@, 최고 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近 2 分钟：最低 %1$@，最高 %2$@"
+          }
+        }
+      }
+    },
     "Layout" : {
       "localizations" : {
         "ko" : {
@@ -5487,6 +5759,46 @@
         }
       }
     },
+    "Load %@" : {
+      "comment" : "CPU card: the load average of the last minute",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "부하 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "负载 %@"
+          }
+        }
+      }
+    },
+    "Load %@ %@ %@" : {
+      "comment" : "CPU card: the load average of the last 1, 5 and 15 minutes",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Load %1$@ %2$@ %3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "부하 %1$@ %2$@ %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "负载 %1$@ %2$@ %3$@"
+          }
+        }
+      }
+    },
     "Load Ghostty's default config files" : {
       "localizations" : {
         "ko" : {
@@ -5659,6 +5971,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法在 %@ 上安装其服务器"
+          }
+        }
+      }
+    },
+    "Macterm cannot read the disk of this project's folder on %@." : {
+      "comment" : "Disk card: the folder of a remote project, on the named host",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에 있는 이 프로젝트 폴더의 디스크를 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 上此项目文件夹所在的磁盘。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read the disk of this project's folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 이 프로젝트 폴더의 디스크를 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取此项目文件夹所在的磁盘。"
           }
         }
       }
@@ -6215,6 +6560,80 @@
         }
       }
     },
+    "Memory" : {
+      "comment" : "Name of the card of the memory of this Mac",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存"
+          }
+        }
+      }
+    },
+    "Memory used" : {
+      "comment" : "Memory card: the accessibility label of the chart of the used memory",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용된 메모리"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用内存"
+          }
+        }
+      }
+    },
+    "Memory, %@ used of %@, pressure %@" : {
+      "comment" : "Memory card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Memory, %1$@ used of %2$@, pressure %3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리, %2$@ 중 %1$@ 사용, 압력 %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存，已使用 %1$@（共 %2$@），压力 %3$@"
+          }
+        }
+      }
+    },
+    "Memory, no value yet" : {
+      "comment" : "Memory card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存，尚无数值"
+          }
+        }
+      }
+    },
     "Mode" : {
       "localizations" : {
         "ko" : {
@@ -6716,6 +7135,80 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要登录"
+          }
+        }
+      }
+    },
+    "Network" : {
+      "comment" : "Name of the card of the network rate of this Mac",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络"
+          }
+        }
+      }
+    },
+    "Network rate" : {
+      "comment" : "Network card: the accessibility label of the chart",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크 속도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络速率"
+          }
+        }
+      }
+    },
+    "Network, %@ down, %@ up" : {
+      "comment" : "Network card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Network, %1$@ down, %2$@ up"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크, 다운로드 %1$@, 업로드 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络，下载 %1$@，上传 %2$@"
+          }
+        }
+      }
+    },
+    "Network, no value yet" : {
+      "comment" : "Network card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络，尚无数值"
           }
         }
       }
@@ -7240,7 +7733,7 @@
       }
     },
     "No connection to a Macterm server on %@." : {
-      "comment" : "Git card: Macterm cannot read Git on the host of a remote project",
+      "comment" : "Git and Disk cards: Macterm cannot read on the host of a remote project",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7321,7 +7814,7 @@
       }
     },
     "No folder" : {
-      "comment" : "Git card: a project with no folder, such as Scratch Tabs (keep it short)",
+      "comment" : "Git and Disk cards: a project with no folder, such as Scratch Tabs (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7562,7 +8055,7 @@
       }
     },
     "No server" : {
-      "comment" : "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)",
+      "comment" : "Git and Disk cards: no Macterm server answers on the host (short; the help text names the host)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7607,6 +8100,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无上游"
+          }
+        }
+      }
+    },
+    "No values yet" : {
+      "comment" : "A chart of a system card with no value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚无数值"
           }
         }
       }
@@ -7656,6 +8166,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无 — 仅从面板填充"
+          }
+        }
+      }
+    },
+    "Normal" : {
+      "comment" : "Memory card: the memory pressure is normal",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
           }
         }
       }
@@ -7722,6 +8249,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不是文件。"
+          }
+        }
+      }
+    },
+    "Not available" : {
+      "comment" : "Disk card: the disk of the project's folder does not read (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不可用"
           }
         }
       }
@@ -8938,6 +9482,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
+          }
+        }
+      }
+    },
+    "Pressure: %@" : {
+      "comment" : "Memory card: the memory pressure",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "압력: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "压力：%@"
           }
         }
       }
@@ -10456,6 +11017,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "说出你在项目中进行到哪里：项目洞察摘要，或最后一条命令与尚未修复的失败。"
+          }
+        }
+      }
+    },
+    "Scratch" : {
+      "comment" : "Name of the group of scratch tabs: window title",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿标签页"
           }
         }
       }
@@ -13017,6 +13595,23 @@
         }
       }
     },
+    "This Mac" : {
+      "comment" : "A system card in a remote project: it shows this Mac, not the host",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac"
+          }
+        }
+      }
+    },
     "This command had a secret. Macterm cannot run it again." : {
       "localizations" : {
         "ko" : {
@@ -13315,7 +13910,7 @@
       }
     },
     "This project has no folder." : {
-      "comment" : "Git card: a project with no folder, such as Scratch Tabs",
+      "comment" : "Git and Disk cards: a project with no folder, such as Scratch Tabs",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -13794,6 +14389,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "卸载"
+          }
+        }
+      }
+    },
+    "Unknown" : {
+      "comment" : "Memory card: the memory pressure is not known",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知"
           }
         }
       }
@@ -14380,6 +14992,23 @@
         }
       }
     },
+    "Wired" : {
+      "comment" : "Memory card: the wired memory, as in Activity Monitor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联动"
+          }
+        }
+      }
+    },
     "Working Directory" : {
       "localizations" : {
         "ko" : {
@@ -14658,6 +15287,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "free of %@" : {
+      "comment" : "Disk card: under the free space, for example free of 500 GB (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 중 여유"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用，共 %@"
           }
         }
       }
@@ -14986,6 +15632,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成"
+          }
+        }
+      }
+    },
+    "memoryCard.pressure.warning" : {
+      "comment" : "Memory card: the memory pressure is at the warning level",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "경고"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
+    "of %@" : {
+      "comment" : "Memory card: under the used memory, for example of 32 GB",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共 %@"
           }
         }
       }

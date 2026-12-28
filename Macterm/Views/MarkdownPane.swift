@@ -34,9 +34,10 @@ struct MarkdownPane: View {
                 .overlay(alignment: .topTrailing) {
                     // The row of the Zoomed pill: Edit, Back after a link,
                     // Zoomed, then the badge of a lost connection, as in a
-                    // terminal pane. What's New has no Edit.
+                    // terminal pane. What's New and a file that cannot be
+                    // opened have no Edit.
                     HStack(spacing: 6) {
-                        if !pane.showsWhatsNew {
+                        if !pane.showsWhatsNew, document.canEdit {
                             ModePill(
                                 title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
                                 systemImage: "pencil",
@@ -206,7 +207,9 @@ private struct MarkdownDocument: NSViewRepresentable {
             // The model has the file already. What's New keeps its name
             // there, not a path into this build of the app.
             if view.url == pane.markdownURL { return }
-            writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
+            // Back can go to What's New after a client changed the file.
+            let file = view.url == WhatsNew.fileURL() ? Pane.whatsNewFile : view.url.path(percentEncoded: false)
+            writer?.paneSet(pane.id, markdown: file)
         }
         view.openInEditor = { [weak appState, weak projectStore] url in
             // The quick terminal's hosting view carries no environment.
@@ -318,11 +321,11 @@ enum MarkdownPaneMenu {
         })
         // What's New is a file of the app: the user does not edit it.
         if opensFile {
-            menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
+            menu.addItem(ActionMenuItem(String(localized: "Open in Editor"), enabled: view.canEdit) { [weak view] in view?.edit() })
         }
         // An app of this Mac cannot open a file on a host.
         if opensFile, view.url.isFileURL {
-            menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
+            menu.addItem(ActionMenuItem(String(localized: "Open with Default App"), enabled: view.canEdit) { [weak view] in
                 guard let view else { return }
                 NSWorkspace.shared.open(view.url)
             })

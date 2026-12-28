@@ -256,8 +256,41 @@ final class MarkdownPlayerView: AVPlayerView {
         videoGravity = .resizeAspect
         allowsPictureInPicturePlayback = false
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = Self.cornerRadius
         layer?.masksToBounds = true
+        // A new still is a new picture of the document (`MarkdownView.picture`).
+        video.onStill = { [weak self] in
+            guard let self, let text = superview else { return }
+            text.setNeedsDisplay(frame)
+        }
+    }
+
+    static let cornerRadius: CGFloat = 8
+
+    /// The still of the video, in the place where the view draws the video
+    /// (`resizeAspect`), for a bitmap of the document (issue 1273). The
+    /// still goes on a black box in the round corners of the view, as the
+    /// player draws it in the pane: AVPlayerView has no public setting for a
+    /// clear background, so a video with an alpha channel and the bars of a
+    /// video of another shape are black there (UI review of PR 1291).
+    func drawStill(in context: CGContext, at rect: CGRect) {
+        guard let still = video.still, rect.width > 0, rect.height > 0 else { return }
+        let size = CGSize(width: still.width, height: still.height)
+        let scale = min(rect.width / size.width, rect.height / size.height)
+        let shown = CGRect(
+            x: rect.midX - size.width * scale / 2,
+            y: rect.midY - size.height * scale / 2,
+            width: size.width * scale,
+            height: size.height * scale
+        )
+        context.saveGState()
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil))
+        context.clip()
+        context.setFillColor(NSColor.black.cgColor)
+        context.fill(rect)
+        context.interpolationQuality = .high
+        context.draw(still, in: shown)
+        context.restoreGState()
     }
 
     @available(*, unavailable)
@@ -273,8 +306,11 @@ final class MarkdownPlayerView: AVPlayerView {
         return frame.contains(point) ? self : nil
     }
 
-    override func mouseDown(with event: NSEvent) {
-        if video.showsControls { super.mouseDown(with: event) } else { video.click() }
+    /// A press on the picture of a video with controls comes here after the
+    /// controls had it. It must end here: AVPlayerView gives it to the text
+    /// view, and a drag then selects the video and the text (issue 1288).
+    override func mouseDown(with _: NSEvent) {
+        if !video.showsControls { video.click() }
     }
 
     /// The document scrolls, also over a video.

@@ -30,8 +30,8 @@ Rules:
 - **No dialog for a client with no person.** `widget.remove` and `layout.apply` answer `busy` where the GUI would ask, and `force` does it.
 - **`tab.new` and `pane.new` with `focus` false** select nothing.
   - Creation skips the selection at the mutation of the model. It never selects and then restores. The history of tabs and panes and the selections of windows stay untouched. A split with no focus keeps the zoom. An empty project adopts its first tab with no history, because there is no selection to keep.
-  - `AppState.createTab` and `splitPane` incubate only children that no window renders (this includes panes that zoom hides). Visible splits then start at their real size.
+  - `AppState.createTab` and `splitPane` incubate only panes that no window renders (this includes panes that zoom hides). Visible splits then start at their real size.
   - Every warm goes through `warmPane`: project selection, the restore of pinned tabs and the creation by the CLI. The `incubatePane` that you can inject supplies the surface. One exit closure reads `pane.projectID` at the time of the exit, so that moving a tab cannot strand it.
-  - A background split starts only the new pane. The other panes of a project that no window showed yet start when the project is selected.
+  - A split, a grid or `preview open` in a tab that no window shows also starts each pane of that tab that has no view (`AppState.warmNewPanes`, issue 1296). The other tabs of a project that no window showed yet start when the project is selected.
   - The view slot is not observed, so the warm stays synchronous with the structural redraw. A window that is ordered out still mounts new children (E2E pins this). Children that zoom hides do need incubation.
   - The start is asynchronous. It is not a promise that the shell prompt is ready when the CLI returns.

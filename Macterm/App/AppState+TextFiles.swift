@@ -176,8 +176,10 @@ extension AppState {
 
     /// Open in Editor of a pane that shows a Markdown file (design/019 §2):
     /// the terminal editor, where a ⌘-click on another text file puts it.
-    /// A file on a host opens in the editor of the host.
+    /// A file on a host opens in the editor of the host. What's New does not
+    /// open: it is a file in the bundle, and a save would change the signed app.
     func openInEditor(_ path: String, from pane: Pane, projects: [Project]) {
+        guard !pane.showsWhatsNew else { return }
         if pane.isRemote {
             if !openInHostEditor(path, from: pane, projects: projects) { NSSound.beep() }
             return

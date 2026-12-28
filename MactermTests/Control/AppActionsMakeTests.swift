@@ -413,6 +413,7 @@ struct AppActionsMakeTests {
         // Added but never opened: it has its first tab, and no window shows it.
         let remote = try #require(projectStore.add(Project(name: "remote", path: "host:~/repo")))
         let projectTabs = try #require(appState.liveTabs[remote.id])
+        let first = try #require(projectTabs.activeTab?.focusedPane)
         var warmed: [UUID] = []
         appState.incubatePane = { pane in warmed.append(pane.id) }
 
@@ -424,7 +425,10 @@ struct AppActionsMakeTests {
             try #require(projectTabs.activeTab?.splitRoot.findPane(id: id))
         }
         #expect(child.isRemote)
-        #expect(warmed == (focus ? [] : [child.id]))
+        // The focus does not show the project: no window draws the pane
+        // (issue 1286). A split also starts the pane beside it, which the
+        // project's add left without a view (issue 1296). A new tab does not.
+        #expect(warmed == (command == "tab.new" ? [child.id] : [child.id, first.id]))
         #expect(appState.activeProjectID == selected)
     }
 
@@ -533,22 +537,29 @@ struct AppActionsMakeTests {
     }
 
     @Test
-    func background_split_of_a_remote_tab_warms_only_the_new_pane() throws {
+    func background_split_of_a_remote_tab_warms_every_pane_of_that_tab_only() async throws {
         let (actions, appState, projectStore) = makeActions()
         appState.sessionClient = .noop
         let remote = try #require(projectStore.add(Project(name: "remote", path: "host:~/repo")))
         let projectTabs = try #require(appState.liveTabs[remote.id])
         let tab = try #require(projectTabs.activeTab)
         appState.splitPane(direction: .horizontal, projectID: remote.id, projects: projectStore.projects)
+        // A second tab that never started: the command is not for it.
+        appState.createTab(projectID: remote.id, projectPath: remote.path, focus: false)
         var warmed: [UUID] = []
         appState.incubatePane = { warmed.append($0.id) }
 
-        _ = try make("pane.new", actions, project: remote.id, focus: false)
+        let new = try make("pane.new", actions, project: remote.id, focus: false)
 
-        // Only the new pane starts. The others start when the project is
-        // selected.
-        #expect(warmed.count == 1)
+        // The new pane starts at once, then the panes with no view, one
+        // after the other (`warmStaggered`).
+        #expect(warmed.first == new)
         #expect(tab.splitRoot.allPanes().count == 3)
+        for _ in 0 ..< 300 where warmed.count < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(warmed.count == 3)
+        #expect(Set(warmed) == Set(tab.splitRoot.allPanes().map(\.id)))
         #expect(appState.activeProjectID == nil)
     }
 
@@ -559,6 +570,8 @@ struct AppActionsMakeTests {
         let projectTabs = try #require(appState.liveTabs[project.id])
         let tab = try #require(projectTabs.activeTab)
         let previous = tab.focusedPaneID
+        // The window on the project draws the new pane.
+        appState.registerWindow(WindowState(activeProjectID: project.id))
         var warmed: [UUID] = []
         appState.incubatePane = { warmed.append($0.id) }
 
