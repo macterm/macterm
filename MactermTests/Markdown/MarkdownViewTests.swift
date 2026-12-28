@@ -410,6 +410,8 @@ struct MarkdownViewTests {
         view.textView.isWindowVisible = { _ in visible }
         let cell = try #require(view.textView.mediaCells.first)
         _ = view.picture()
+        await wait { cell.player != nil }
+        _ = view.picture()
         #expect(view.previewVideos().isEmpty, "a pane that no window shows plays nothing")
 
         visible = true
