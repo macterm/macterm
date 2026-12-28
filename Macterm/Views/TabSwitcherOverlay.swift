@@ -538,7 +538,8 @@ private struct PaneMosaicLeaf: View {
 ///   part is under the picture.
 /// - A picture that is taller than its box shows its top, unless the
 ///   cursor's row does not fit. Then the cursor's row is at the bottom edge,
-///   so the newest lines and the prompt show. A new shell, with its prompt
+///   so the newest lines and the prompt show. The picture then starts on
+///   the edge of a whole row, so the top shows no half letters. A new shell, with its prompt
 ///   at the top, shows from the top.
 /// - A picture with no cursor row (a document, a terminal whose cursor
 ///   libghostty did not give) shows its top. A full-screen program has a
@@ -565,9 +566,21 @@ enum PanePicturePlacement {
         let width = size.width * scale, height = size.height * scale
         var top: CGFloat = 0
         if height > box.height, let cursorRow {
-            let cursorBottom = cursorRow.upperBound * height
-            if cursorBottom > box.height { top = box.height - min(cursorBottom, height) }
+            let cursorBottom = min(cursorRow.upperBound * height, height)
+            if cursorBottom > box.height { top = -firstWholeRow(from: cursorBottom - box.height, cursorRow: cursorRow, height: height) }
         }
         return CGRect(x: 0, y: top, width: width, height: height)
+    }
+
+    /// The first edge of a row at or under `start`, counted in the rows of
+    /// the cursor's height from the cursor's row. A card that starts there
+    /// shows no half row at its top (Ethan, UI review 1313). The gap that
+    /// this leaves under the cursor's row is less than one row.
+    static func firstWholeRow(from start: CGFloat, cursorRow: ClosedRange<CGFloat>, height: CGFloat) -> CGFloat {
+        let rowHeight = (cursorRow.upperBound - cursorRow.lowerBound) * height
+        let cursorTop = cursorRow.lowerBound * height
+        guard rowHeight > 0, cursorTop > start else { return start }
+        let rows = ((cursorTop - start) / rowHeight + 0.001).rounded(.down)
+        return cursorTop - rows * rowHeight
     }
 }

@@ -27,12 +27,25 @@ struct PanePicturePlacementTests {
     func a_tall_picture_keeps_the_cursor_row_at_the_bottom_edge() {
         // The cursor row ends at 95% of 200 pt: 190 pt.
         let full = PanePicturePlacement.frame(of: CGSize(width: 100, height: 200), in: box, cursorRow: 0.9 ... 0.95)
-        #expect(full == CGRect(x: 0, y: -140, width: 100, height: 200))
+        #expect(abs(full.minY + 140) < 0.001)
+        #expect(full.size == CGSize(width: 100, height: 200))
         // A screen that is not full: the rows under the cursor are empty,
         // and they stay out.
         let half = PanePicturePlacement.frame(of: CGSize(width: 100, height: 200), in: box, cursorRow: 0.5 ... 0.55)
         #expect(abs(half.minY + 60) < 0.001)
         #expect(half.size == CGSize(width: 100, height: 200))
+    }
+
+    /// A picture that starts under its top starts on the edge of a whole row,
+    /// so the box shows no half row at its top.
+    @Test
+    func a_picture_from_the_bottom_starts_on_a_whole_row() {
+        // Rows of 8 pt, the cursor row from 180 to 188 pt. The box of 50 pt
+        // would start at 138 pt, inside the row from 132 to 140 pt.
+        let frame = PanePicturePlacement.frame(of: CGSize(width: 100, height: 200), in: box, cursorRow: 0.9 ... 0.94)
+        #expect(abs(frame.minY + 140) < 0.001)
+        // The cursor row stays in the box.
+        #expect(188 + frame.minY <= box.height)
     }
 
     /// No cursor row (a document): the top.
