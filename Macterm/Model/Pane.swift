@@ -781,9 +781,6 @@ final class Pane: Identifiable {
         programRecords = []
         progressReport = nil
         guard hadView else { return }
-        // Only the first shell of the pane gets the script (`Pane.start`).
-        ownScript = nil
-        ownScriptStarted = false
         lineMode = nil
         // The reports described the channels that go now. The next channel's
         // session reports again; until then nothing is known, so the close

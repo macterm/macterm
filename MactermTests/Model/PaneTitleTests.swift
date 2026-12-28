@@ -609,22 +609,6 @@ struct PaneTitleTests {
         #expect(pane.displayTitle == "notes.md (~) - VIM")
     }
 
-    /// A restart of the session starts a shell with no script. Its titles
-    /// are judged as in any pane.
-    @Test
-    func a_restarted_session_has_no_script() {
-        let pane = startedEditorPane()
-        pane.surfacesWillTearDown(hadView: true)
-        #expect(pane.ownScript == nil)
-        pane.applyForeground(nu)
-        pane.receiveReportedTitle("~/dev")
-        #expect(pane.displayTitle == "nu")
-        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
-        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        pane.receiveReportedTitle("✳ task")
-        #expect(pane.displayTitle == "✳ task")
-    }
-
     /// The line of a user (a layout's `run:`) keeps the shell's title, as a
     /// command that the user typed does.
     @Test
