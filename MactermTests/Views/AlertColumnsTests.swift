@@ -123,6 +123,8 @@ struct AlertColumnsTests {
             let needed = label.sizeThatFits(NSSize(width: label.frame.width, height: .greatestFiniteMagnitude))
             #expect(needed.height <= label.frame.height, "\(words.accept)")
             #expect(label.frame.maxX <= box.bounds.maxX, "\(words.accept)")
+            // The lines start at the alert's text, not at its buttons.
+            #expect(label.frame.minX == AlertColumns(of: alert).textInset, "\(words.accept)")
             #expect(box.frame.height == label.frame.height, "\(words.accept)")
         }
     }

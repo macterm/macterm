@@ -79,8 +79,8 @@ enum UntrustedURLAlert {
     /// one is shown whole rather than truncated where the deception could hide.
     /// The box is as wide as the alert's buttons (`AlertColumns`), so the
     /// alert keeps its normal width and button row. The text wraps, and the
-    /// box scrolls. It opens at the top, so the first lines show (issue
-    /// 1310). Call it after the buttons are added.
+    /// box scrolls. It opens at the top, so the first lines show
+    /// (`AlertTextView`, issue 1310). Call it after the buttons are added.
     static func setTextBox(_ text: String, in alert: NSAlert) {
         AlertColumns.setAccessory(of: alert) { textBox(text, width: $0.buttons.width) }
     }
@@ -91,7 +91,7 @@ enum UntrustedURLAlert {
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
 
-        let textView = NSTextView(frame: scrollView.contentView.bounds)
+        let textView = AlertTextView(frame: scrollView.contentView.bounds)
         // A legacy scroller takes width from the clip: the text follows it.
         textView.autoresizingMask = [.width]
         textView.isEditable = false
@@ -100,10 +100,6 @@ enum UntrustedURLAlert {
         textView.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         textView.textContainerInset = NSSize(width: 6, height: 6)
         textView.string = text
-        // The text view puts its cursor at the end of the text. A shown
-        // alert gives the text view the keys, and AppKit then scrolls to the
-        // cursor: the box opened near the end of a long text.
-        textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(
             width: scrollView.contentSize.width,
@@ -112,4 +108,18 @@ enum UntrustedURLAlert {
         scrollView.documentView = textView
         return scrollView
     }
+}
+
+/// The text of an alert's text box. It is not a key view, so the alert does
+/// not give it the first keys.
+///
+/// When an alert shows, AppKit gives the first key view the keys, and
+/// scrolls the box to the center of that view: the box opened in the middle
+/// of a long text (issue 1310). The cursor at the start, or a button as the
+/// window's `initialFirstResponder`, did not stop it (measured on macOS
+/// 27.3, with `runModal` and with a window in front). A click still gives the
+/// text the keys, so a user can select and copy it. Tab does not go into the
+/// box.
+final class AlertTextView: NSTextView {
+    override var canBecomeKeyView: Bool { false }
 }
