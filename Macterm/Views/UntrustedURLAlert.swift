@@ -79,7 +79,8 @@ enum UntrustedURLAlert {
     /// one is shown whole rather than truncated where the deception could hide.
     /// The box is as wide as the alert's buttons (`AlertColumns`), so the
     /// alert keeps its normal width and button row. The text wraps, and the
-    /// box scrolls. Call it after the buttons are added.
+    /// box scrolls. It opens at the top, so the first lines show (issue
+    /// 1310). Call it after the buttons are added.
     static func setTextBox(_ text: String, in alert: NSAlert) {
         AlertColumns.setAccessory(of: alert) { textBox(text, width: $0.buttons.width) }
     }
@@ -99,6 +100,10 @@ enum UntrustedURLAlert {
         textView.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
         textView.textContainerInset = NSSize(width: 6, height: 6)
         textView.string = text
+        // The text view puts its cursor at the end of the text. A shown
+        // alert gives the text view the keys, and AppKit then scrolls to the
+        // cursor: the box opened near the end of a long text.
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(
             width: scrollView.contentSize.width,
