@@ -815,7 +815,7 @@ struct PaneSessionEndpointTests {
         try await host.waitFor { $0.progress.last == report }
         link.deliver(MactermProtocol.Progress(state: .remove), to: "s")
         try await host.waitFor { $0.progress.count == 2 }
-        #expect(host.snapshot().progress.last == .some(nil))
+        #expect(host.snapshot().progress.last == MactermProtocol.Progress(state: .remove))
 
         for end: MactermProtocol.ProgressState in [.error, .pause] {
             link.deliver(report, to: "s")

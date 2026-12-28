@@ -519,7 +519,7 @@ struct PaneTitleTests {
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
         pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
         pane.receiveReportedTitle(TextFileEditor.typedCommand)
-        pane.receiveLinkEvent(.progress(nil))
+        pane.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .remove)))
         return pane
     }
 
@@ -557,21 +557,40 @@ struct PaneTitleTests {
         #expect(pane.displayTitle == "notes.md (~) - VIM")
     }
 
-    /// The end of a progress report at a prompt is a prompt hook's, or the
-    /// end of the channel: the shell's title of the script still comes.
+    /// The end of a progress report at a prompt is a prompt hook's: the
+    /// shell's title of the script still comes.
     @Test(arguments: [MactermProtocol.MarkKind.prompt, .input])
     func a_progress_end_before_the_script_is_not_its_signal(mark: MactermProtocol.MarkKind) {
         let line = TextFileEditor.typedCommand
         let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
-        pane.receiveLinkEvent(.progress(nil))
+        pane.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .remove)))
         pane.receiveSessionMark(MactermProtocol.Mark(kind: mark))
         runStartScript(pane, title: line)
         #expect(pane.programTitle == nil)
         #expect(pane.displayTitle == "hx")
     }
 
+    /// The script waits (the editor is not found) or sent no signal (no
+    /// awk) when the channel ends. The session sends its title again at the
+    /// next attach, and it is still the shell's title of the script.
+    @Test(arguments: [true, false])
+    func a_channel_that_ends_is_not_the_signal_of_the_script(editorRuns: Bool) {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "dev@box.example:/srv", projectID: UUID(), start: .script(line))
+        runStartScript(pane, title: line)
+        if !editorRuns { pane.applyForeground(execSh) }
+        let name = pane.displayTitle
+        // `PaneSession.channelEnded`.
+        pane.receiveLinkEvent(.progress(nil))
+        pane.receiveLinkEvent(.status(MactermProtocol.Status(state: .idle)))
+        pane.receiveReportedTitle(line)
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == name)
+    }
+
     /// A program that the editor starts in a group of its own takes the
-    /// title away, and the shell that it starts gives none.
+    /// title away, and the shell that it starts gives none. The prompts of
+    /// that shell do not stop the titles of the editor.
     @Test
     func a_shell_that_the_editor_starts_does_not_title_the_pane() {
         let pane = startedEditorPane()
@@ -580,12 +599,30 @@ struct PaneTitleTests {
         pane.receiveReportedTitle("notes.md (~) - VIM")
         pane.applyForeground(SessionForeground(comm: "/bin/zsh", isIdle: false, isShell: true, command: "zsh"))
         #expect(pane.displayTitle == "zsh")
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .prompt))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .input))
         pane.receiveReportedTitle("~/dev")
         #expect(pane.displayTitle == "zsh")
         pane.applyForeground(execHx)
         #expect(pane.displayTitle == "hx")
         pane.receiveReportedTitle("notes.md (~) - VIM")
         #expect(pane.displayTitle == "notes.md (~) - VIM")
+    }
+
+    /// A restart of the session starts a shell with no script. Its titles
+    /// are judged as in any pane.
+    @Test
+    func a_restarted_session_has_no_script() {
+        let pane = startedEditorPane()
+        pane.surfacesWillTearDown(hadView: true)
+        #expect(pane.ownScript == nil)
+        pane.applyForeground(nu)
+        pane.receiveReportedTitle("~/dev")
+        #expect(pane.displayTitle == "nu")
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        pane.receiveReportedTitle("✳ task")
+        #expect(pane.displayTitle == "✳ task")
     }
 
     /// The line of a user (a layout's `run:`) keeps the shell's title, as a

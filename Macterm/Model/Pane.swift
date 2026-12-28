@@ -501,11 +501,12 @@ final class Pane: Identifiable {
     /// nil for a pane that no script started, and after the script's end.
     ///
     /// The script sends `TextFileEditor.startSignal` right before the
-    /// program: an empty title, then the end of a progress report. The
-    /// session can hold a title for a moment (16 ms), but it sends only the
-    /// newest one, and it sends the progress report after it parsed the
-    /// empty title. So a title that comes after the report is never the
-    /// shell's title of the script.
+    /// program: an empty title, then the end of a progress report
+    /// (`remove`). The session can hold a title for a moment (16 ms), but it
+    /// sends only the newest one, and it sends the progress report after it
+    /// parsed the empty title. So a title that comes after the report is
+    /// never the shell's title of the script. With no signal (the editor is
+    /// not found, the host has no awk), the pane takes no title.
     ///
     /// The end mark of a run that started after the pane
     /// (`ownScriptStarted`) ends it: fish sends an end mark before its first
@@ -517,11 +518,13 @@ final class Pane: Identifiable {
     @ObservationIgnored
     private var ownScriptStarted = false
 
-    /// The program's OSC 9;4 report, or nil for its end. For `ownScript`,
-    /// the end is the script's signal that the program starts.
+    /// The program's OSC 9;4 report. `remove` is its end, and for
+    /// `ownScript` the script's signal that the program starts. nil is
+    /// another end (the channel ended), and no signal.
     private func receiveProgressReport(_ report: MactermProtocol.Progress?) {
-        progressReport = report
-        if report == nil, ownScript == .starting { ownScript = .program }
+        let isRemoved = report?.state == .remove
+        progressReport = isRemoved ? nil : report
+        if isRemoved, ownScript == .starting { ownScript = .program }
     }
 
     /// An OSC 133 mark that the session parsed.
@@ -538,10 +541,10 @@ final class Pane: Identifiable {
             isShellAtPrompt = false
         case .prompt,
              .input:
-            // The shell has a prompt, so the script did not start its
-            // program: the progress report was a prompt hook's, or the
-            // channel ended (`PaneSession.channelEnded`).
-            if ownScript == .program { ownScript = .starting }
+            // The shell has a prompt and did not run the script yet: the
+            // progress report was a prompt hook's. After the script started,
+            // a prompt is the one of a shell that the program runs.
+            if ownScript == .program, !ownScriptStarted { ownScript = .starting }
         case .unknown:
             break
         }
@@ -778,6 +781,9 @@ final class Pane: Identifiable {
         programRecords = []
         progressReport = nil
         guard hadView else { return }
+        // Only the first shell of the pane gets the script (`Pane.start`).
+        ownScript = nil
+        ownScriptStarted = false
         lineMode = nil
         // The reports described the channels that go now. The next channel's
         // session reports again; until then nothing is known, so the close
