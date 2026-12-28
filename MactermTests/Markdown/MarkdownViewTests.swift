@@ -1086,6 +1086,52 @@ struct MarkdownViewTests {
         #expect(abs(clip.bounds.minX - side) < 1, "\(clip.bounds) after \(side)")
     }
 
+    /// A split down, the end of full screen and a tab switch make the parent
+    /// of the view lower in one step. The parent gets its size first, so for
+    /// a moment the view is higher than its parent, and a parent that clips
+    /// hides the top of the text. The text at the top of the screen stays
+    /// there.
+    @Test(arguments: [400, 0] as [CGFloat])
+    func aLowerParentKeepsTheTextAtTheTop(height: CGFloat) async throws {
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let content = try #require(window.contentView)
+        let parent = NSView(frame: content.bounds)
+        parent.clipsToBounds = true
+        content.addSubview(parent)
+        parent.addSubview(view)
+        view.frame = parent.bounds
+        view.autoresizingMask = [.width, .height]
+        view.textView.scroll(NSPoint(x: 0, y: 3000))
+        _ = view.picture()
+        let start = view.textView.firstVisible
+        let full = parent.frame.size
+        parent.setFrameSize(NSSize(width: full.width, height: height))
+        #expect(height == 0 || view.textView.firstVisible.index == start.index)
+        parent.setFrameSize(full)
+        #expect(view.textView.firstVisible.index == start.index)
+        #expect(abs(view.textView.firstVisible.offset - start.offset) < 1)
+    }
+
+    /// The find bar covers the top of the clip view. A size change with the
+    /// find bar open keeps the text where it is.
+    @Test
+    func aSizeChangeWithTheFindBarKeepsThePlace() async throws {
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        #expect(view.perform(.find))
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        scrollView.tile()
+        view.textView.scroll(NSPoint(x: 0, y: 3000))
+        _ = view.picture()
+        let top = scrollView.contentView.bounds.minY
+        let full = view.frame
+        view.frame = NSRect(x: 100, y: 0, width: full.width - 100, height: full.height)
+        view.frame = full
+        #expect(abs(scrollView.contentView.bounds.minY - top) < 1)
+    }
+
     /// A tab switch gives the view another size for a moment: no size, or
     /// the size of the incubator. Back at its size, the view shows the same
     /// place, zoomed or not (UI review of PR 1287). A split that changes the

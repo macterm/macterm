@@ -327,11 +327,21 @@ final class MarkdownTextView: NSTextView {
         return line.minY + textContainerOrigin.y
     }
 
+    /// The part of the text in the bounds of the clip view, with the part
+    /// under the find bar, as `visibleRect`. `visibleRect` is also clipped
+    /// by the views above, so in a size change, while the view is larger
+    /// than its parent, it starts below the top of the clip view.
+    private var screen: NSRect {
+        guard let clip = enclosingScrollView?.contentView else { return visibleRect }
+        return convert(clip.bounds, from: clip).intersection(bounds)
+    }
+
     /// The first character on screen, and how far its line is from the top of
     /// the visible part.
     var firstVisible: (index: Int, offset: CGFloat) {
-        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0, visibleRect.minY > 0 else { return (0, 0) }
-        let point = NSPoint(x: 0, y: visibleRect.minY - textContainerOrigin.y)
+        let screen = screen
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0, screen.minY > 0 else { return (0, 0) }
+        let point = NSPoint(x: 0, y: screen.minY - textContainerOrigin.y)
         let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
         let index = layoutManager.characterIndexForGlyph(at: glyph)
         // The line as it is on screen. `top(ofCharacterAt:)` would make the
@@ -344,7 +354,7 @@ final class MarkdownTextView: NSTextView {
     func layOutScreen() {
         guard let layoutManager, let textContainer else { return }
         layoutManager.ensureLayout(
-            forBoundingRect: visibleRect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y),
+            forBoundingRect: screen.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y),
             in: textContainer
         )
     }
