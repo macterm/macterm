@@ -529,7 +529,7 @@ enum FilesPaletteActions {
         // With `Preferences.previewMarkdownFiles` on, a Markdown file shows
         // in a Markdown pane, as one that Finder opens with Macterm.
         if !isDirectory, appState.openPreviewedMarkdown(path, inProject: project.id) != nil { return }
-        let command: PaneStartCommand? = isDirectory ? nil : .typed(TextFileEditor.typedCommand)
+        let command: PaneStartCommand? = isDirectory ? nil : .script(TextFileEditor.typedCommand)
         let env: [String: String]? = isDirectory ? nil : TextFileEditor.environment(path: path, line: nil)
         let directory = isDirectory ? path : nil
         guard let pane = appState.focusedPane(for: project.id) else {

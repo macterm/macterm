@@ -47,4 +47,12 @@ struct PaneStartCommandTests {
         #expect(PaneStartCommand.launch(.typed(""), remote: false, cli: cli, shell: "/bin/zsh") == PaneStartCommand.Launch())
         #expect(PaneStartCommand.launch(.wrapped(""), remote: false, cli: cli, shell: "/bin/zsh") == PaneStartCommand.Launch())
     }
+
+    @Test
+    func a_script_is_typed_as_a_typed_command_is() {
+        for remote in [false, true] {
+            let launch = PaneStartCommand.launch(.script(TextFileEditor.typedCommand), remote: remote, cli: cli, shell: "/bin/zsh")
+            #expect(launch == PaneStartCommand.Launch(input: TextFileEditor.typedCommand + "\n"))
+        }
+    }
 }
