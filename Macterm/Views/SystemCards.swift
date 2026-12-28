@@ -305,14 +305,16 @@ struct SystemCardBox<Content: View>: View {
 
     /// The title. "This Mac" goes after the name where the card is wide
     /// enough, else the symbol of a Mac stands for it (a small card).
-    private func titleLine(thisMac: Bool) -> some View {
+    func titleLine(thisMac: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
                 .cardTitleIcon()
             Text(verbatim: title)
                 .lineLimit(1)
                 .fixedSize()
-            Spacer(minLength: 4)
+                // Not a `Spacer`: it adds the spacing of the stack one more
+                // time, and a small card has no room for that.
+                .frame(maxWidth: .infinity, alignment: .leading)
             if isRemote {
                 if thisMac {
                     Text(verbatim: SystemCardText.thisMac)

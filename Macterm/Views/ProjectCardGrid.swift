@@ -705,10 +705,11 @@ enum ExtensionCardMetrics {
     static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
     /// The width of the icon in the title line of every card with a box:
-    /// the widest symbol of the cards (`desktopcomputer`). The symbols are
-    /// 9 to 20 pt wide, so without it the names of cards one under the
-    /// other or side by side start at different places (UI review 1319).
-    static let titleIconWidth: CGFloat = 20
+    /// that of the widest title symbol of Macterm's own cards
+    /// (`internaldrive`, Disk). The symbols are 9 to 19 pt wide, so without
+    /// it the names of cards side by side start at different places (UI
+    /// review 1319).
+    static let titleIconWidth: CGFloat = 19
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
     /// The most lines of the error in a card's body. The body of a small
@@ -719,9 +720,10 @@ enum ExtensionCardMetrics {
 
 extension View {
     /// The icon of a card's title line, in the center of a place of one
-    /// width (`ExtensionCardMetrics.titleIconWidth`).
+    /// width (`ExtensionCardMetrics.titleIconWidth`). A wider symbol of an
+    /// extension goes past it on both sides, and the name keeps its place.
     func cardTitleIcon() -> some View {
-        frame(minWidth: ExtensionCardMetrics.titleIconWidth)
+        frame(width: ExtensionCardMetrics.titleIconWidth)
     }
 }
 

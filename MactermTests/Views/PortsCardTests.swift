@@ -48,12 +48,15 @@ struct PortsCardTests {
         window.alphaValue = 0
         window.orderFrontRegardless()
         defer { window.close() }
-        try await Task.sleep(for: .milliseconds(300))
         let host = try #require(window.contentView)
 
         func trackers(in view: NSView) -> [RowHoverTracker.TrackerView] {
             if let view = view as? RowHoverTracker.TrackerView { return [view] }
             return view.subviews.flatMap { trackers(in: $0) }
+        }
+        for _ in 0 ..< 100 where trackers(in: host).count < 2 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
         }
         let rows = trackers(in: host).map { ($0, $0.convert($0.bounds, to: host)) }
             .sorted { $0.1.midY < $1.1.midY }
@@ -70,14 +73,25 @@ struct PortsCardTests {
             let color = try #require(rep.colorAt(x: Int(80 * scale), y: Int(row.midY * scale))?.usingColorSpace(.sRGB))
             return color.redComponent < 0.99
         }
+        /// Waits for the fill of a row to come or go.
+        func waitForFill(_ row: NSRect, _ wanted: Bool) async throws -> Bool {
+            for _ in 0 ..< 100 where try hasFill(row) != wanted {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return try hasFill(row) == wanted
+        }
         #expect(try !hasFill(rows[0].1))
         rows[0].0.onHoverChanged?(true)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(try hasFill(rows[0].1) == !isStill)
+        if isStill {
+            // Time for a fill that must not come.
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(try !hasFill(rows[0].1))
+        } else {
+            #expect(try await waitForFill(rows[0].1, true))
+        }
         #expect(try !hasFill(rows[1].1))
         rows[0].0.onHoverChanged?(false)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(try !hasFill(rows[0].1))
+        #expect(try await waitForFill(rows[0].1, false))
     }
 
     // MARK: - The size

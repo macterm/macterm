@@ -208,7 +208,7 @@ struct ProjectCardGridTests {
             NSHostingView(rootView: view.fixedSize()).fittingSize.width
         }
         let symbols = [
-            "cpu", "memorychip", "network", "internaldrive", GitCardContent.symbol, "cable.connector", "shippingbox", "desktopcomputer",
+            "cpu", "memorychip", "network", "internaldrive", GitCardContent.symbol, "cable.connector", "shippingbox", "person.3",
         ]
         for symbol in symbols {
             #expect(width(Image(systemName: symbol).cardTitleIcon()) == ExtensionCardMetrics.titleIconWidth, "\(symbol)")
@@ -217,6 +217,21 @@ struct ProjectCardGridTests {
         #expect(Set(symbols.map { symbol in
             width(ExtensionCardTitle(name: "Name", icon: .symbol(symbol), problem: nil, open: {}))
         }).count == 1)
+        #expect(Set(symbols.map { width(Self.systemBox("Name", symbol: $0, isRemote: false).titleLine(thisMac: false)) }).count == 1)
+    }
+
+    private static func systemBox(_ title: String, symbol: String, isRemote: Bool) -> SystemCardBox<EmptyView> {
+        SystemCardBox(title: title, symbol: symbol, isRemote: isRemote, accessibilityLabel: "") { EmptyView() }
+    }
+
+    /// In a remote project, the title of a small system card has the name
+    /// and the symbol of a Mac. A line wider than the card would make its
+    /// box wider than the cards beside it.
+    @Test(arguments: ["CPU", "Memory", "Network", "메모리", "네트워크", "内存", "网络"])
+    func a_small_system_card_title_fits_in_a_remote_project(name: String) {
+        let line = Self.systemBox(name, symbol: "network", isRemote: true).titleLine(thisMac: false)
+        let needed = NSHostingView(rootView: line.fixedSize()).fittingSize.width
+        #expect(needed <= Self.body(.small).width, "\(name): \(needed) pt of \(Self.body(.small).width) pt")
     }
 
     /// With the warning glyph, a small card's title keeps its whole name:
