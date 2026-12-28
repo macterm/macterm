@@ -220,18 +220,33 @@ struct ProjectCardGridTests {
         #expect(Set(symbols.map { width(Self.systemBox("Name", symbol: $0, isRemote: false).titleLine(thisMac: false)) }).count == 1)
     }
 
-    private static func systemBox(_ title: String, symbol: String, isRemote: Bool) -> SystemCardBox<EmptyView> {
-        SystemCardBox(title: title, symbol: symbol, isRemote: isRemote, accessibilityLabel: "") { EmptyView() }
+    private static func systemBox(
+        _ title: String,
+        symbol: String,
+        isRemote: Bool,
+        layout: SystemCardLayout = .small
+    ) -> SystemCardBox<EmptyView> {
+        SystemCardBox(title: title, symbol: symbol, isRemote: isRemote, layout: layout, accessibilityLabel: "") { EmptyView() }
     }
 
-    /// In a remote project, the title of a small system card has the name
-    /// and the symbol of a Mac. A line wider than the card would make its
-    /// box wider than the cards beside it.
-    @Test(arguments: ["CPU", "Memory", "Network", "메모리", "네트워크", "内存", "网络"])
-    func a_small_system_card_title_fits_in_a_remote_project(name: String) {
-        let line = Self.systemBox(name, symbol: "network", isRemote: true).titleLine(thisMac: false)
-        let needed = NSHostingView(rootView: line.fixedSize()).fittingSize.width
-        #expect(needed <= Self.body(.small).width, "\(name): \(needed) pt of \(Self.body(.small).width) pt")
+    /// In a remote project, the title of every small system card has the
+    /// name and the symbol of a Mac, never the words: "CPU 이 Mac" fits, and
+    /// "네트워크 이 Mac" does not (UI review 1338). A line wider than the
+    /// card would make its box wider than the cards beside it.
+    @Test(arguments: ["CPU", "Memory", "Network", "Disk", "메모리", "네트워크", "디스크", "内存", "网络", "磁盘"])
+    func a_small_system_card_has_the_symbol_of_a_mac_in_a_remote_project(name: String) {
+        func width(_ view: some View) -> CGFloat {
+            NSHostingView(rootView: view.fixedSize()).fittingSize.width
+        }
+        let box = Self.systemBox(name, symbol: "network", isRemote: true)
+        let symbolLine = width(box.titleLine(thisMac: false))
+        #expect(symbolLine <= Self.body(.small).width, "\(name): \(symbolLine) pt of \(Self.body(.small).width) pt")
+        // The width that the title asks for with no limit: of the line with
+        // the words where the card can show them.
+        #expect(width(box.titleLine) == symbolLine, "\(name)")
+        let medium = Self.systemBox(name, symbol: "network", isRemote: true, layout: .medium)
+        #expect(width(medium.titleLine) == width(medium.titleLine(thisMac: true)))
+        #expect(width(medium.titleLine) > symbolLine)
     }
 
     /// With the warning glyph, a small card's title keeps its whole name:
