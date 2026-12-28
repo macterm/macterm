@@ -148,10 +148,10 @@ final class RemoteHost {
     /// The first connect runs for more than `RemotePaneDriver.slowConnectAfter`.
     private var isConnectSlow = false
     @ObservationIgnored private var slowConnect: Task<Void, Never>?
-    /// A request asks the host over its quiet link (`checkQuietLink`).
-    private var asksQuietLink = false
-    /// The user asked too, so the login may follow that request.
-    @ObservationIgnored private var quietAskPrompts = false
+    /// The requests that ask the host over its quiet link (`checkQuietLink`).
+    private var quietAsks = 0
+    /// One of them is the user's, so the login may follow it.
+    @ObservationIgnored private var userAsks = false
 
     /// The host's panes are plain ssh shells: the user declined the server,
     /// or the host has no build. It stays while the connection is down,
@@ -181,6 +181,9 @@ final class RemoteHost {
     /// The roaming link that did not answer, while a login runs past it
     /// (`openPast`). It is the host's link again when that login fails.
     @ObservationIgnored private var passedLink: RemoteServers.Link?
+    /// The logins past the roaming link that failed. A request that started
+    /// before a Cancel must not ask again after it.
+    @ObservationIgnored private var failedPasses = 0
     /// The link whose end `watchEnd` waits for.
     @ObservationIgnored private weak var watchedLink: RemoteServers.Link?
     /// Tells a late event of an older roaming link from the current one.
@@ -225,7 +228,7 @@ final class RemoteHost {
     /// slow, or a try asks over the quiet link or logs in past it.
     var isReconnectingFiles: Bool {
         if state.isTrying { return connectionEnded || isConnectSlow || isQuiet }
-        return isQuiet && asksQuietLink
+        return isQuiet && quietAsks > 0
     }
 
     private func connectionDidChange(from old: State) {
@@ -291,20 +294,27 @@ final class RemoteHost {
     /// (Connect, Reload, Back), asks the host over it: the panes that show
     /// files say `Reconnecting` until the answer or the time
     /// limit. `prompts`: the user asked, so with no answer the login runs
-    /// (`openPast`).
+    /// (`openPast`), also when the link is not quiet yet.
     func checkQuietLink(prompts: Bool) {
-        guard isQuiet, let link else { return }
-        if prompts { quietAskPrompts = true }
-        guard !asksQuietLink else { return }
-        asksQuietLink = true
+        guard let link, isQuiet || (prompts && link.isRoaming) else { return }
+        guard quietAsks == 0 || (prompts && !userAsks) else { return }
+        quietAsks += 1
+        if prompts { userAsks = true }
+        let passes = failedPasses
+        let limit = answerLimit(prompts: prompts)
         Task { [weak self] in
-            let answered = await link.list(timeout: prompts ? Self.quietAnswerLimit : serverRequestTimeout) != nil
+            let answered = await link.list(timeout: limit) != nil
             guard let self else { return }
-            let mayAsk = quietAskPrompts
-            quietAskPrompts = false
-            if !answered, mayAsk { openPast(link) }
-            asksQuietLink = false
+            if prompts {
+                userAsks = false
+                if !answered { _ = openPast(link, after: passes) }
+            }
+            quietAsks -= 1
         }
+    }
+
+    private func answerLimit(prompts: Bool) -> Duration {
+        prompts && isQuiet ? Self.quietAnswerLimit : serverRequestTimeout
     }
 
     // MARK: - A pane
@@ -371,15 +381,15 @@ final class RemoteHost {
         _ session: String, pane: Pane, directory: String, link: RemoteServers.Link, prompts: Bool
     ) async throws -> Attachment? {
         guard configuration.key != nil else { return .ended }
-        guard let listed = await link.list(timeout: prompts && isQuiet ? Self.quietAnswerLimit : serverRequestTimeout) else {
+        let passes = failedPasses
+        guard let listed = await link.list(timeout: answerLimit(prompts: prompts)) else {
             try Task.checkCancellation()
             // A roaming link whose transport still runs is waiting for the
             // network: the next trigger asks again. Only a dead transport
             // drops it (`roamingEnded`). A host that restarted never answers
             // on it, so a pane that may ask the user logs in past it.
             if link.isRoaming, link.connection.isOpen, self.link === link {
-                if prompts {
-                    openPast(link)
+                if prompts, openPast(link, after: passes) {
                     try await waitForOpen(session, pane: pane)
                     return nil
                 }
@@ -497,6 +507,8 @@ final class RemoteHost {
         }
         tries[session]?.fire(true)
         if opening?.prompts == false { open(prompts: true) }
+        // An automatic try can wait for the roaming link now.
+        checkQuietLink(prompts: true)
     }
 
     /// The sweep of the app (a trigger: wake, a network change, activation,
@@ -605,12 +617,14 @@ final class RemoteHost {
     /// The host can have restarted, and then the link is dead, but its
     /// transport waits for `LinkTransport.deadAfter`. Or only the network is
     /// away, so the link stays until the login works: after a Cancel or a
-    /// failure it is the host's link again.
-    private func openPast(_ link: RemoteServers.Link) {
-        guard self.link === link, link.isRoaming, link.connection.isOpen else { return }
+    /// failure it is the host's link again. `passes`: `failedPasses` when the
+    /// request over the link started. False when nothing starts.
+    private func openPast(_ link: RemoteServers.Link, after passes: Int) -> Bool {
+        guard self.link === link, link.isRoaming, link.connection.isOpen, passes == failedPasses else { return false }
         logger.info("link: host=\(self.destination, privacy: .public) does not answer, ssh logs in")
         passedLink = link
         open(prompts: true)
+        return true
     }
 
     /// End the roaming link that a login ran past.
@@ -686,6 +700,7 @@ final class RemoteHost {
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
+                failedPasses += 1
                 state = .ready(link)
                 // The host answered on it during the login.
                 if !isQuiet { configuration.hostAnswered(destination) }

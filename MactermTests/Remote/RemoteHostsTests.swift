@@ -300,10 +300,9 @@ struct RemoteHostsTests {
     /// 1335: the server of a host that restarted never answers on the roaming
     /// link, which stays open for `LinkTransport.deadAfter` (5 minutes). A
     /// key or Connect asked only over it, so the login never asked. Now ssh
-    /// logs in past it. `byBar`: Connect on the project screen, for a pane
-    /// whose channel is on the quiet link and that is not lost.
-    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)), arguments: [false, true])
-    func the_user_logs_in_past_the_dead_roaming_link_of_a_host_that_restarted(byBar: Bool) async throws {
+    /// logs in past it.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)), arguments: Ask.allCases)
+    func the_user_logs_in_past_the_dead_roaming_link_of_a_host_that_restarted(ask: Ask) async throws {
         try await withSSHDHost(passphrase: "open-sesame") { host in
             let fixture = Fixture(host, roaming: true)
             let first = try await fixture.start(fixture.pane())
@@ -324,14 +323,20 @@ struct RemoteHostsTests {
             #expect(host.askpassQuestions == questions)
             #expect(fixture.host.link === link)
 
-            if byBar {
+            switch ask {
+            case .connect:
                 fixture.host.setLinkState(of: pane.session, lost: false, reconnecting: false)
                 let bar = try #require(LostHost.hosts(of: [pane]).first)
                 bar.connect()
                 #expect(bar.badge == .reconnecting)
                 #expect(try await Self.poll(for: .seconds(30)) { fixture.host.link.map { $0 !== link } ?? false })
-            } else {
+            case .key:
                 #expect(try await fixture.attach(pane).link !== link)
+            case .keyDuringAnAutomaticTry:
+                let attachment = Task { try await fixture.attach(pane, prompts: false).link }
+                try await Task.sleep(for: .milliseconds(500))
+                fixture.host.retry(pane.session)
+                #expect(try await attachment.value !== link)
             }
             #expect(host.askpassQuestions == questions + 1)
             #expect(!link.connection.isOpen)
@@ -339,10 +344,19 @@ struct RemoteHostsTests {
         }
     }
 
-    /// A login past the roaming link that fails, as with no network or after
-    /// a Cancel, keeps the link: it heals with no login.
+    enum Ask: CaseIterable {
+        case key
+        /// The driver waits for its automatic try, not for a key.
+        case keyDuringAnAutomaticTry
+        /// Connect on the project screen, for a pane whose channel is on the
+        /// quiet link and that is not lost.
+        case connect
+    }
+
+    /// A Cancel of the login past the roaming link keeps the link, and a pane
+    /// that asked before the Cancel does not ask again after it.
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
-    func a_login_past_the_roaming_link_that_fails_keeps_the_link() async throws {
+    func a_cancel_of_the_login_past_the_roaming_link_is_the_answer_for_every_pane() async throws {
         try await withSSHDHost { host in
             let fixture = Fixture(host, roaming: true)
             let pane = fixture.pane()
@@ -352,22 +366,28 @@ struct RemoteHostsTests {
             let server = try host.serverPID()
             #expect(kill(server, SIGSTOP) == 0)
             defer { kill(server, SIGCONT) }
-            // No new ssh connection either.
-            #expect(kill(host.sshd.process.processIdentifier, SIGSTOP) == 0)
-            defer { kill(host.sshd.process.processIdentifier, SIGCONT) }
-            try host.signalConnection()
             #expect(try await Self.poll(for: .seconds(20)) { fixture.host.isQuiet })
 
-            // Two panes ask at once: one connect, and each one is lost once.
+            let logins = LockedBox<[Bool]>([])
+            fixture.hosts.configuration.open = { _, prompts, _ in
+                logins.mutate { $0.append(prompts) }
+                throw SSHConnections.Failure.cancelled
+            }
             let other = fixture.pane()
-            async let one = fixture.attach(pane)
-            async let two = fixture.attach(other)
-            await #expect(throws: RemoteHost.Failure.self) { _ = try await one }
-            await #expect(throws: RemoteHost.Failure.self) { _ = try await two }
+            let one = Task { try await fixture.attach(pane).link }
+            // Its request over the link ends after the Cancel.
+            try await Task.sleep(for: .seconds(1))
+            let two = Task { try await fixture.attach(other).link }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await one.value }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await two.value }
+            #expect(logins.value == [true])
             #expect(pane.isRemoteLinkLost && other.isRemoteLinkLost)
-            #expect(fixture.host.link === link)
-            #expect(fixture.host.isQuiet)
 
+            // The next key asks again.
+            await #expect(throws: RemoteHost.Failure.self) { try await fixture.attach(pane) }
+            #expect(logins.value == [true, true])
+
+            #expect(fixture.host.link === link)
             #expect(kill(server, SIGCONT) == 0)
             #expect(try await Self.poll(for: .seconds(20)) { !fixture.host.isQuiet })
             #expect(try await fixture.attach(pane, prompts: false).link === link)
