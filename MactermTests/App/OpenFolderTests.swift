@@ -91,7 +91,7 @@ struct OpenFolderTests {
         #expect(state.activeProjectID == project.id)
         let editor = try #require(state.liveTabs[project.id]?.activeTab?.focusedPane)
         #expect(editor.env?[TextFileEditor.fileVariable] == (file.path(percentEncoded: false) as NSString).standardizingPath)
-        #expect(editor.start == .typed(TextFileEditor.typedCommand))
+        #expect(editor.start == .script(TextFileEditor.typedCommand))
     }
 
     @Test

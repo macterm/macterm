@@ -302,10 +302,10 @@ private struct TabSwitcherCard: View {
         // there is no surplus to center and the panel's padding reads the same
         // on every side at every window shape.
         VStack(alignment: .leading, spacing: 6) {
-            PaneMosaic(node: tab.splitRoot)
+            PaneMosaic(node: tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID))
                 // The mosaic gets the pane region's real proportions, so every
-                // leaf inside it gets its own pane's proportions and the
-                // captured frames drop in uncropped.
+                // leaf inside it gets its own pane's proportions, and the
+                // frames of a pane of this window fill it with no cut.
                 .aspectRatio(Self.safeAspect(paneAspect), contentMode: .fit)
                 .frame(height: Self.previewHeight(forPaneAspect: paneAspect))
                 // The gaps between leaves are the miniature split dividers,
@@ -461,16 +461,19 @@ private struct PaneMosaicLeaf: View {
             // yet. The leaf's own frame gets the fill with a hole where the
             // picture is, and the strips at its edges fill the safe area.
             let translucent = appState.tabCycler.translucentPicture(of: pane.id, opacity: backgroundOpacity)
+            let cursorRow = preview?.cursorRow
             Color.clear
-                .overlay(alignment: .topLeading) {
-                    if let translucent { Self.picture(translucent) }
+                .overlay {
+                    if let translucent { Self.picture(translucent, cursorRow: cursorRow) }
                 }
+                .clipped()
                 .background {
                     GeometryReader { leaf in
-                        let shown = Self.fitted(translucent?.size ?? .zero, in: leaf.size)
+                        let box = CGRect(origin: .zero, size: leaf.size)
+                        let placed = PanePicturePlacement.frame(of: translucent?.size ?? .zero, in: leaf.size, cursorRow: cursorRow)
                         Path { path in
-                            path.addRect(CGRect(origin: .zero, size: leaf.size))
-                            path.addRect(CGRect(origin: .zero, size: shown))
+                            path.addRect(box)
+                            path.addRect(placed.intersection(box))
                         }
                         .fill(background, style: FillStyle(eoFill: true))
                     }
@@ -490,8 +493,8 @@ private struct PaneMosaicLeaf: View {
         } else {
             Rectangle()
                 .fill(background)
-                .overlay(alignment: .topLeading) {
-                    if let image = preview?.image { Self.picture(image) }
+                .overlay {
+                    if let image = preview?.image { Self.picture(image, cursorRow: preview?.cursorRow) }
                 }
                 .clipped()
                 .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
@@ -508,20 +511,73 @@ private struct PaneMosaicLeaf: View {
             .background(color, ignoresSafeAreaEdges: fills ? edges : [])
     }
 
-    /// `.fit`, never `.fill`: the leaf's box already has this pane's real
-    /// proportions (the mosaic is laid out at the pane region's aspect), so
-    /// the frame lands in it whole. Cropping here is what made an earlier cut
-    /// of this show only the top half of every tall pane.
-    private static func picture(_ image: NSImage) -> some View {
-        Image(nsImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fit)
+    /// The picture at its place in the leaf (`PanePicturePlacement`). The
+    /// leaf cuts what goes past its edges. The picture takes no clicks.
+    private static func picture(_ image: NSImage, cursorRow: ClosedRange<CGFloat>?) -> some View {
+        GeometryReader { leaf in
+            let placed = PanePicturePlacement.frame(of: image.size, in: leaf.size, cursorRow: cursorRow)
+            Image(nsImage: image)
+                .resizable()
+                .frame(width: placed.width, height: placed.height)
+                .offset(x: placed.minX, y: placed.minY)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Where the picture of a pane goes in its box of a card (issue 1219). The
+/// box has the shape of the hovered window's pane area. A pane that another
+/// window draws has the shape of that window, so its picture does not fit
+/// its box.
+///
+/// - The picture fills the box, from the left edge, and keeps its
+///   proportions. The box cuts the rest.
+/// - A picture that is wider than its box shows at least
+///   `minimumWidthShown` of its width: the scale is smaller, and the empty
+///   part is under the picture.
+/// - A picture that is taller than its box shows its top, unless the
+///   cursor's row does not fit. Then the cursor's row is at the bottom edge,
+///   so the newest lines and the prompt show. The picture then starts on
+///   the edge of a whole row, so the top shows no half letters, and the gap
+///   under the cursor's row is less than one row. A new shell, with its
+///   prompt at the top, shows from the top.
+/// - A picture with no cursor row (a document, a terminal whose cursor
+///   libghostty did not give) shows its top. A full-screen program has a
+///   cursor row too, and it is where the program puts its cursor: in an
+///   editor, the line that is edited.
+enum PanePicturePlacement {
+    /// The least part of a wide picture's width that a box shows. Half,
+    /// from a comparison for UI review 1303: a cut to the box's height left
+    /// about 10 characters of each pane of a split tab, and the whole width
+    /// made the text too small to read.
+    static let minimumWidthShown: CGFloat = 0.5
+
+    /// The frame of a picture of `size` in a box of `box`, with its origin
+    /// at the box's top-left corner. Zero for an empty size.
+    static func frame(of size: CGSize, in box: CGSize, cursorRow: ClosedRange<CGFloat>?) -> CGRect {
+        guard size.width > 0, size.height > 0, box.width > 0, box.height > 0 else { return .zero }
+        let fit = min(box.width / size.width, box.height / size.height)
+        let fill = max(box.width / size.width, box.height / size.height)
+        let widthLimit = box.width / (size.width * minimumWidthShown)
+        let scale = max(fit, min(fill, widthLimit))
+        let width = size.width * scale, height = size.height * scale
+        var top: CGFloat = 0
+        if height > box.height, let cursorRow {
+            let cursorBottom = min(cursorRow.upperBound * height, height)
+            if cursorBottom > box.height { top = -firstWholeRow(from: cursorBottom - box.height, cursorRow: cursorRow, height: height) }
+        }
+        return CGRect(x: 0, y: top, width: width, height: height)
     }
 
-    /// The size of an image of `size` that `.fit` gives in `box`.
-    static func fitted(_ size: CGSize, in box: CGSize) -> CGSize {
-        guard size.width > 0, size.height > 0, box.width > 0, box.height > 0 else { return .zero }
-        let scale = min(box.width / size.width, box.height / size.height)
-        return CGSize(width: size.width * scale, height: size.height * scale)
+    /// The first edge of a row at or under `start`, counted in the rows of
+    /// the cursor's height from the cursor's row. A card that starts there
+    /// shows no half row at its top (Ethan, UI review 1313). The gap that
+    /// this leaves under the cursor's row is less than one row.
+    static func firstWholeRow(from start: CGFloat, cursorRow: ClosedRange<CGFloat>, height: CGFloat) -> CGFloat {
+        let rowHeight = (cursorRow.upperBound - cursorRow.lowerBound) * height
+        let cursorTop = cursorRow.lowerBound * height
+        guard rowHeight > 0, cursorTop > start else { return start }
+        let rows = ((cursorTop - start) / rowHeight + 0.001).rounded(.down)
+        return cursorTop - rows * rowHeight
     }
 }

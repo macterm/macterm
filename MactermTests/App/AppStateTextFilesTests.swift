@@ -45,7 +45,7 @@ struct AppStateTextFilesTests {
         #expect(panes.count == 2)
         let editor = try #require(panes.first { $0.id != clicked.id })
         #expect(tab.focusedPaneID == editor.id)
-        #expect(editor.start == .typed(TextFileEditor.typedCommand))
+        #expect(editor.start == .script(TextFileEditor.typedCommand))
         #expect(editor.env == [
             TextFileEditor.fileVariable: root + "/src/main.rs",
             TextFileEditor.lineVariable: "12",
@@ -177,7 +177,26 @@ struct AppStateTextFilesTests {
         state.openInEditor("/srv/app/a b.md", from: clicked, projects: [project])
         let editor = try #require(tab.focusedPane)
         #expect(editor.id != clicked.id && editor.remoteDestination == "me@host")
-        #expect(editor.start == TextFileEditor.typedCommand(hostPath: "/srv/app/a b.md").map(PaneStartCommand.typed))
+        #expect(editor.start == TextFileEditor.typedCommand(hostPath: "/srv/app/a b.md").map(PaneStartCommand.script))
+    }
+
+    /// A save in What's New would change the signed app (issue 1324).
+    @Test
+    func whats_new_does_not_open_in_the_editor() throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "/tmp")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let id = try #require(state.openMarkdown("/tmp/a.md", projectID: project.id))
+        let pane = try #require(tab.splitRoot.findPane(id: id))
+        let count = tab.splitRoot.allPanes().count
+        state.writer.paneSet(id, markdown: Pane.whatsNewFile)
+        #expect(pane.showsWhatsNew)
+        try state.openInEditor(#require(pane.markdownURL).path(percentEncoded: false), from: pane, projects: [project])
+        #expect(tab.splitRoot.allPanes().count == count)
+        // A file of the user opens.
+        state.writer.paneSet(id, markdown: "/tmp/a.md")
+        state.openInEditor("/tmp/a.md", from: pane, projects: [project])
+        #expect(tab.splitRoot.allPanes().count == count + 1)
     }
 
     @Test

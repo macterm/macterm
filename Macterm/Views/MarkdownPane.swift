@@ -207,7 +207,9 @@ private struct MarkdownDocument: NSViewRepresentable {
             // The model has the file already. What's New keeps its name
             // there, not a path into this build of the app.
             if view.url == pane.markdownURL { return }
-            writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
+            // Back can go to What's New after a client changed the file.
+            let file = view.url == WhatsNew.fileURL() ? Pane.whatsNewFile : view.url.path(percentEncoded: false)
+            writer?.paneSet(pane.id, markdown: file)
         }
         view.openInEditor = { [weak appState, weak projectStore] url in
             // The quick terminal's hosting view carries no environment.
