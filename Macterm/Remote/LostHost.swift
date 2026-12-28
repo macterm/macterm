@@ -32,7 +32,7 @@ struct LostHost: Identifiable {
 
     /// What a key in each lost pane does: connect at once, past the backoff,
     /// and the login may ask. A pane that shows a file takes no such key: its
-    /// own Connect runs. A quiet link stays, so the host is asked over it.
+    /// own Connect runs. A host on a quiet link is asked over it first.
     func connect() {
         for pane in panes where pane.isRemoteLinkLost {
             if let session = pane.sessionName { host.retry(session) }
@@ -40,7 +40,7 @@ struct LostHost: Identifiable {
         if panes.contains(where: { $0.sessionName == nil && $0.isRemoteLinkLost }) {
             Task { await host.connectForFiles() }
         } else {
-            host.checkQuietLink()
+            host.checkQuietLink(prompts: true)
         }
     }
 }

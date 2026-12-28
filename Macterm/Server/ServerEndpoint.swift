@@ -143,9 +143,13 @@ extension ServerEndpoint {
     }
 
     func list() async -> [SessionInfo]? {
+        await list(timeout: serverRequestTimeout)
+    }
+
+    func list(timeout: Duration) async -> [SessionInfo]? {
         do {
             let link = try await connection()
-            return try await link.call(MactermProtocol.SessionList.self, .init(), timeout: serverRequestTimeout)
+            return try await link.call(MactermProtocol.SessionList.self, .init(), timeout: timeout)
                 .sessions.map(SessionInfo.init)
         } catch {
             logger.warning("session list failed: \(String(describing: error), privacy: .public)")

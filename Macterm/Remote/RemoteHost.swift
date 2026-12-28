@@ -150,6 +150,8 @@ final class RemoteHost {
     @ObservationIgnored private var slowConnect: Task<Void, Never>?
     /// A request asks the host over its quiet link (`checkQuietLink`).
     private var asksQuietLink = false
+    /// The user asked too, so the login may follow that request.
+    @ObservationIgnored private var quietAskPrompts = false
 
     /// The host's panes are plain ssh shells: the user declined the server,
     /// or the host has no build. It stays while the connection is down,
@@ -165,7 +167,8 @@ final class RemoteHost {
     /// The connect that runs. The token tells it from a later one.
     /// `prompts`: the login may ask the user.
     @ObservationIgnored private var opening: (token: UUID, prompts: Bool)?
-    @ObservationIgnored private let opened = AsyncSignal<Void>()
+    /// A connect ended: nil, or the reason of its failure.
+    @ObservationIgnored private let opened = AsyncSignal<String?>()
     @ObservationIgnored private var tries: [String: AsyncSignal<Bool>] = [:]
     @ObservationIgnored private(set) var backoff = RemoteReconnectPolicy()
     /// Lists that failed on the current link, in a row.
@@ -175,6 +178,11 @@ final class RemoteHost {
     /// until it ends.
     @ObservationIgnored private var transport: LinkTransport?
     @ObservationIgnored private var standby: RemoteServers.Link?
+    /// The roaming link that did not answer, while a login runs past it
+    /// (`openPast`). It is the host's link again when that login fails.
+    @ObservationIgnored private var passedLink: RemoteServers.Link?
+    /// The link whose end `watchEnd` waits for.
+    @ObservationIgnored private weak var watchedLink: RemoteServers.Link?
     /// Tells a late event of an older roaming link from the current one.
     @ObservationIgnored private var roamingGeneration = 0
 
@@ -214,9 +222,9 @@ final class RemoteHost {
 
     /// `Reconnecting` of a pane that shows a file, for the reasons of a
     /// terminal pane: a try runs for a lost connection, a first connect is
-    /// slow, or a try asks over the quiet link.
+    /// slow, or a try asks over the quiet link or logs in past it.
     var isReconnectingFiles: Bool {
-        if state.isTrying { return connectionEnded || isConnectSlow }
+        if state.isTrying { return connectionEnded || isConnectSlow || isQuiet }
         return isQuiet && asksQuietLink
     }
 
@@ -224,7 +232,7 @@ final class RemoteHost {
         switch state {
         case let .ready(link):
             connectionEnded = false
-            watchEnd(of: link)
+            if watchedLink !== link { watchEnd(of: link) }
         case .plain:
             connectionEnded = false
         case .unreachable:
@@ -262,6 +270,7 @@ final class RemoteHost {
     /// links that end. A link that ended soon takes the backoff, so that a
     /// host that ends each link is not tried again and again at once.
     private func watchEnd(of link: RemoteServers.Link) {
+        watchedLink = link
         let start = ContinuousClock.now
         Task { [weak self] in
             for await _ in link.connection.events {}
@@ -273,17 +282,28 @@ final class RemoteHost {
         }
     }
 
+    /// How long the user waits for an answer over a quiet link before the
+    /// login: the time of one keepalive (3 s) and its answer.
+    private static let quietAnswerLimit: Duration = .seconds(4)
+
     /// A quiet link stays, and only its next packet makes it live. A try of
     /// a terminal pane, or an action of the user in a pane that shows a file
     /// (Connect, Reload, Back), asks the host over it: the panes that show
     /// files say `Reconnecting` until the answer or the time
-    /// limit.
-    func checkQuietLink() {
-        guard isQuiet, !asksQuietLink, let link else { return }
+    /// limit. `prompts`: the user asked, so with no answer the login runs
+    /// (`openPast`).
+    func checkQuietLink(prompts: Bool) {
+        guard isQuiet, let link else { return }
+        if prompts { quietAskPrompts = true }
+        guard !asksQuietLink else { return }
         asksQuietLink = true
         Task { [weak self] in
-            _ = await link.list()
-            self?.asksQuietLink = false
+            let answered = await link.list(timeout: prompts ? Self.quietAnswerLimit : serverRequestTimeout) != nil
+            guard let self else { return }
+            let mayAsk = quietAskPrompts
+            quietAskPrompts = false
+            if !answered, mayAsk { openPast(link) }
+            asksQuietLink = false
         }
     }
 
@@ -317,7 +337,7 @@ final class RemoteHost {
                 }
                 return .plain(arguments: owner.connections.ttyArguments(route, destination, command))
             case let .ready(link):
-                if let answer = try await decide(session, pane: pane, directory: directory, link: link) {
+                if let answer = try await decide(session, pane: pane, directory: directory, link: link, prompts: prompts) {
                     return answer
                 }
             }
@@ -337,21 +357,32 @@ final class RemoteHost {
 
     /// Waits until the connect that runs ends. Throws when it failed.
     private func waitForOpen(_ session: String, pane: Pane) async throws {
-        if opening != nil { try await opened.wait() }
-        if case let .unreachable(reason) = state {
+        var failure = opening == nil ? nil : try await opened.wait()
+        // Another connect started since: its end decides.
+        if opening != nil { failure = nil }
+        if case let .unreachable(reason) = state { failure = reason }
+        if let failure {
             lose(session, pane: pane)
-            throw Failure.unreachable(reason)
+            throw Failure.unreachable(failure)
         }
     }
 
-    private func decide(_ session: String, pane: Pane, directory: String, link: RemoteServers.Link) async throws -> Attachment? {
+    private func decide(
+        _ session: String, pane: Pane, directory: String, link: RemoteServers.Link, prompts: Bool
+    ) async throws -> Attachment? {
         guard configuration.key != nil else { return .ended }
-        guard let listed = await link.list() else {
+        guard let listed = await link.list(timeout: prompts && isQuiet ? Self.quietAnswerLimit : serverRequestTimeout) else {
             try Task.checkCancellation()
             // A roaming link whose transport still runs is waiting for the
             // network: the next trigger asks again. Only a dead transport
-            // drops it (`roamingEnded`).
+            // drops it (`roamingEnded`). A host that restarted never answers
+            // on it, so a pane that may ask the user logs in past it.
             if link.isRoaming, link.connection.isOpen, self.link === link {
+                if prompts {
+                    openPast(link)
+                    try await waitForOpen(session, pane: pane)
+                    return nil
+                }
                 backoff.tryFailed(now: Date())
                 lose(session, pane: pane)
                 throw Failure.unreachable("the roaming link did not answer")
@@ -490,7 +521,7 @@ final class RemoteHost {
         }
         guard woken > 0 || connectsForFiles else { return }
         backoff.recordAttempt(now: now)
-        if connectsForFiles { open(prompts: false) } else { checkQuietLink() }
+        if connectsForFiles { open(prompts: false) } else { checkQuietLink(prompts: false) }
         logger.info("remote host \(self.destination, privacy: .public): \(woken, privacy: .public) lost pane(s) try again")
     }
 
@@ -570,6 +601,26 @@ final class RemoteHost {
         }
     }
 
+    /// The user asked, and the roaming link did not answer: log in over ssh.
+    /// The host can have restarted, and then the link is dead, but its
+    /// transport waits for `LinkTransport.deadAfter`. Or only the network is
+    /// away, so the link stays until the login works: after a Cancel or a
+    /// failure it is the host's link again.
+    private func openPast(_ link: RemoteServers.Link) {
+        guard self.link === link, link.isRoaming, link.connection.isOpen else { return }
+        logger.info("link: host=\(self.destination, privacy: .public) does not answer, ssh logs in")
+        passedLink = link
+        open(prompts: true)
+    }
+
+    /// End the roaming link that a login ran past.
+    private func closePassedLink() {
+        guard let link = passedLink else { return }
+        passedLink = nil
+        endRoaming()
+        link.close()
+    }
+
     /// A step of the connect `token`, when it is still the current one.
     private func show(_ step: Step, of token: UUID) {
         guard opening?.token == token else { return }
@@ -613,6 +664,8 @@ final class RemoteHost {
             return
         }
         opening = nil
+        var failure: String?
+        if case .success = result { closePassedLink() }
         switch result {
         case let .success(.link(link)):
             listFailures = 0
@@ -628,10 +681,20 @@ final class RemoteHost {
             state = .plain(route)
             configuration.hostDidConnect(destination)
         case let .failure(error):
+            let reason = String(describing: error)
+            failure = reason
             backoff.tryFailed(now: Date())
-            state = .unreachable(reason: String(describing: error))
+            if let link = passedLink, link.connection.isOpen {
+                passedLink = nil
+                state = .ready(link)
+                // The host answered on it during the login.
+                if !isQuiet { configuration.hostAnswered(destination) }
+            } else {
+                closePassedLink()
+                state = .unreachable(reason: reason)
+            }
         }
-        opened.fire(())
+        opened.fire(failure)
     }
 
     /// Waits for a connect that may ask the user (a new project's folder
@@ -653,7 +716,7 @@ final class RemoteHost {
         // Another step (an install from Settings) can replace this connect:
         // wait for the one that is current.
         while opening != nil {
-            do { try await opened.wait() } catch { return }
+            do { _ = try await opened.wait() } catch { return }
         }
     }
 
@@ -663,7 +726,7 @@ final class RemoteHost {
     func installServer() async throws {
         owner.undecline(destination)
         while opening != nil {
-            try await opened.wait()
+            _ = try await opened.wait()
         }
         // The user's install drops the connection, which did not end.
         let ended = connectionEnded
@@ -699,7 +762,7 @@ final class RemoteHost {
         }
         if opening?.token == token {
             opening = nil
-            opened.fire(())
+            opened.fire(nil)
         }
         if let failure { throw failure }
     }
@@ -822,7 +885,12 @@ final class RemoteHost {
     /// The link ended by itself: no packet for a long time. The panes on it
     /// are lost, and the next connect uses ssh.
     private func roamingEnded(generation: Int) {
-        guard roamingGeneration == generation, let link, link.isRoaming else { return }
+        guard roamingGeneration == generation else { return }
+        if passedLink != nil {
+            connectionEnded = true
+            return closePassedLink()
+        }
+        guard let link, link.isRoaming else { return }
         logger.info("link: host=\(self.destination, privacy: .public) ended")
         drop()
     }
