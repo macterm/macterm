@@ -68,7 +68,8 @@ struct BackgroundCreationTests {
             newPaneWorkingDirectory: p.path, focus: false
         ))
 
-        #expect(warmed.map(\.id) == [newID])
+        // The source never had a view: it starts too (issue 1296).
+        #expect(warmed.map(\.id) == [newID, source.id])
     }
 
     @Test

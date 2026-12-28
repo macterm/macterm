@@ -224,8 +224,9 @@ final class RemoteHosts {
     }
 
     /// Run a command on a host to its end, over the host's server
-    /// (`command.run`), for a background read: Project Insights' Git state,
-    /// the terminfo install. It uses only a connection that is up, as
+    /// (`command.run`), for a background read: the Git state of Project
+    /// Insights and of the Git card, the space of the Disk card, the terminfo
+    /// install. It uses only a connection that is up, as
     /// `endSession`: a background read never asks for a login and never
     /// opens a connection of its own (design/005). nil when no connection or
     /// no server is up, or when the command did not end in time.

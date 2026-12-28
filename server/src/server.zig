@@ -64,8 +64,8 @@ pub const kill_grace_ms = 3000;
 /// SIGKILL, and the create fails.
 pub const spawn_ms = 10_000;
 
-/// A session that does not send its state this long after the connect is
-/// left out of the lists that wait for it. It is listed when it answers.
+/// The lists wait at most this long after the connect for the greeting of a
+/// session. One that did not send its state is then left out, until it answers.
 pub const settle_ms = 2000;
 
 /// The longest frame body that a client or a session may send.
@@ -490,6 +490,8 @@ pub const Server = struct {
             };
             registry.expireWaits(s, e, t);
             if (!e.settled(t)) continue;
+            registry.completeEntry(s, e);
+            if (e.state == null and !e.refused) registry.failCreates(s, e, "The session does not answer.");
             // A session that never answered: an info that waits for it gets
             // nothing true to show.
             if (e.state == null and !e.refused and e.waiters.items.len > 0) {

@@ -124,6 +124,12 @@ final class SystemSampler<Reader: SystemReader> {
     /// The newest value, if it is in the history's span.
     var latest: Reader.Value? { history.latest(at: timeSource.now)?.value }
 
+    /// The values in the history's span, oldest first.
+    var recentReadings: [Reader.Value] {
+        let now = timeSource.now
+        return history.samples.filter { now - $0.time <= SampleHistory<Reader.Value>.span }.map(\.value)
+    }
+
     /// Makes the caller a user while its task runs, then releases it. A card
     /// calls it from its `.task`, with its window's gate.
     func use(while gate: @escaping Gate) async {

@@ -35,8 +35,9 @@ const frame_max = server.frame_max;
 /// A server file of another build younger than this stays (`pruneBuilds`).
 const fresh_build_ms = 60_000;
 
-/// A `session.create` with `replace_exited` that waits until the exited
-/// session of its id is gone. `args` is the encoded `SessionCreate.Args`.
+/// A `session.create` that runs again later: when the greeting of the
+/// session of its id is in, or, with `replace_exited`, when that exited
+/// session is gone. `args` is the encoded `SessionCreate.Args`.
 pub const Replace = struct {
     peer: u64,
     re: u64,
@@ -84,6 +85,11 @@ pub const Input = union(enum) {
 /// an error when this time ends.
 pub const wait_grace_ms = 2000;
 
+/// The request that marks the end of a session's greeting. A session sends
+/// its hello, its state, its flags and its exit status, and then answers this
+/// one: it has no methods, so the answer is an error, in every build.
+const greeting_end: m.Request = .{ .id = 1, .m = "greeting.end" };
+
 /// The server's connection to one session process.
 pub const Entry = struct {
     id: []u8,
@@ -105,6 +111,10 @@ pub const Entry = struct {
     tty_read: bool = false,
     refused: bool = false,
     state: ?State = null,
+    /// The session answered `greeting_end`, or did not in `settle_ms`: its
+    /// flags and its exit status are in. A list that read them before would
+    /// show an exited session as running.
+    complete: bool = false,
     /// The session's attention flags, from its last `attention` message.
     attention: m.Attention = .{},
     exit: ?session.ExitStatus = null,
@@ -121,7 +131,7 @@ pub const Entry = struct {
     /// session when its shell exits.
     status_read: bool = false,
     waiters: std.ArrayList(Waiter) = .empty,
-    /// The creates that start a new session of this id when this one is
+    /// The creates that run again when this session is known (`settle`) or
     /// gone (`entryGone`).
     replacing: std.ArrayList(Replace) = .empty,
 
@@ -135,9 +145,9 @@ pub const Entry = struct {
         clients: ?u16 = null,
     };
 
-    /// Its state or its refusal is in, or it was silent too long.
+    /// Its greeting or its refusal is in, or it was silent too long.
     pub fn settled(e: *const Entry, now: i64) bool {
-        return e.state != null or e.refused or now - e.connected_at >= settle_ms;
+        return e.complete or e.refused or now - e.connected_at >= settle_ms;
     }
 
     /// The server can say something true about it.
@@ -222,6 +232,7 @@ pub fn connectEntry(s: *Server, id: []const u8) !void {
     errdefer s.gpa.free(e.id);
     try s.entries.append(s.gpa, e);
     sendEntryControl(s, e, s.hello());
+    sendEntryControl(s, e, greeting_end);
 }
 
 pub fn findEntry(s: *Server, id: []const u8) ?*Entry {
@@ -266,6 +277,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
                 std.log.info("server: session {s} refused the server: {s}", .{ e.id, r.reason });
                 refuseEntry(s, e);
             },
+            .response => |r| if (r.re == greeting_end.id) completeEntry(s, e),
             else => {},
         }
         return;
@@ -286,7 +298,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
         state.pty_len = @min(st.pty.bytes.len, state.pty_buf.len);
         @memcpy(state.pty_buf[0..state.pty_len], st.pty.bytes[0..state.pty_len]);
         e.state = state;
-        if (first) settle(s, e);
+        if (first) answerCreates(s, e);
     } else if (std.mem.eql(u8, msg.t, m.Attention.name)) {
         const a = m.decodePane(m.Attention, arena, msg) catch return brokenEntry(s, e, "a bad attention");
         const changed = !std.meta.eql(e.attention, a);
@@ -357,7 +369,27 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
     // `lead` and later messages: not the server's.
 }
 
-/// The session's state is in: the requests that wait for it get it.
+/// The state is in: the create that started the session needs no more.
+fn answerCreates(s: *Server, e: *Entry) void {
+    var i: usize = 0;
+    while (i < e.waiters.items.len) {
+        if (e.waiters.items[i].kind != .create) {
+            i += 1;
+            continue;
+        }
+        const w = e.waiters.orderedRemove(i);
+        peers.reply(s, w.peer, w.re, m.SessionCreate, .{ .session = e.info() });
+    }
+}
+
+/// The session's greeting is in, or its time ended (`Server.timers`).
+pub fn completeEntry(s: *Server, e: *Entry) void {
+    if (e.complete or e.state == null) return;
+    e.complete = true;
+    settle(s, e);
+}
+
+/// The session is known, or refused: the requests that wait for it get it.
 pub fn settle(s: *Server, e: *Entry) void {
     const waiters = e.waiters.toOwnedSlice(s.gpa) catch return;
     defer s.gpa.free(waiters);
@@ -372,6 +404,7 @@ pub fn settle(s: *Server, e: *Entry) void {
             peers.replyError(s, w.peer, w.re, .refused, "The session runs a build that this server cannot speak to.");
         } else wait(s, &e.waiters, w),
     };
+    startReplacements(s, e);
     answerLists(s);
 }
 
@@ -431,12 +464,13 @@ pub fn entryGone(s: *Server, e: *Entry) void {
     startReplacements(s, e);
 }
 
-/// The exited session is gone: each create that waited starts now.
+/// The session is known or gone: each create that waited runs again.
 pub fn startReplacements(s: *Server, e: *Entry) void {
-    // A create here cannot add to this list: `e` is dead, so `findEntry`
-    // does not give it.
-    defer e.replacing.clearRetainingCapacity();
-    for (e.replacing.items) |r| {
+    // A create here can wait again, for the end of an exited session.
+    var creates = e.replacing;
+    e.replacing = .empty;
+    defer creates.deinit(s.gpa);
+    for (creates.items) |r| {
         defer s.gpa.free(r.args);
         var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
         defer arena_state.deinit();
@@ -638,21 +672,17 @@ fn createFor(s: *Server, peer: u64, re: u64, args: m.SessionCreate.Args) void {
     const waiter: Waiter = .{ .peer = peer, .re = re, .kind = .create };
     // The same id again: the session that the first request started.
     if (findEntry(s, args.id)) |e| {
+        // Its shell can have exited: only the whole greeting says it.
+        if (!e.complete and !e.refused) return createLater(s, peer, re, e, args);
         // A session whose shell exited is not given out as a new one. With
         // `replace_exited`, the server ends it and starts the new one when
         // it is gone.
         if (e.exit != null and !e.refused) {
             if (!args.replace_exited) return peers.replyError(s, peer, re, .exited, "The session's shell exited. Send replace_exited to start a new session.");
-            const encoded = msgpack.encodeAlloc(s.gpa, args) catch
-                return peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
-            e.replacing.append(s.gpa, .{ .peer = peer, .re = re, .args = encoded }) catch {
-                s.gpa.free(encoded);
-                return peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
-            };
+            createLater(s, peer, re, e, args);
             return endEntry(s, e);
         }
-        if (e.listed()) return peers.reply(s, peer, re, m.SessionCreate, .{ .session = e.info() });
-        return wait(s, &e.waiters, waiter);
+        return peers.reply(s, peer, re, m.SessionCreate, .{ .session = e.info() });
     }
     for (s.spawns.items) |sp| if (std.mem.eql(u8, sp.id, args.id)) return wait(s, &sp.waiters, waiter);
     const sp = spawn(s, args.id, args) catch |err| {
@@ -662,13 +692,31 @@ fn createFor(s: *Server, peer: u64, re: u64, args: m.SessionCreate.Args) void {
     wait(s, &sp.waiters, waiter);
 }
 
+fn createLater(s: *Server, peer: u64, re: u64, e: *Entry, args: m.SessionCreate.Args) void {
+    const encoded = msgpack.encodeAlloc(s.gpa, args) catch
+        return peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
+    e.replacing.append(s.gpa, .{ .peer = peer, .re = re, .args = encoded }) catch {
+        s.gpa.free(encoded);
+        peers.replyError(s, peer, re, .start_failed, "The server is out of memory.");
+    };
+}
+
+/// The creates that wait for the greeting get an error.
+pub fn failCreates(s: *Server, e: *Entry, text: []const u8) void {
+    for (e.replacing.items) |r| {
+        peers.replyError(s, r.peer, r.re, .start_failed, text);
+        s.gpa.free(r.args);
+    }
+    e.replacing.clearRetainingCapacity();
+}
+
 pub fn kill(s: *Server, p: *Peer, re: u64, id: []const u8) void {
     if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .kill);
     const e = findEntry(s, id) orelse return peers.replyError(s, p.id, re, .not_found, "No session has this id.");
     if (e.refused) return peers.replyError(s, p.id, re, .refused, "The session runs a build that this server cannot speak to.");
     if (e.state == null) return peers.replyError(s, p.id, re, .starting, "The session is not ready.");
     wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .kill });
-    endEntry(s, e);
+    endForGood(s, e);
 }
 
 /// Ends the session of a pane that left the model (`model_ipc`). Nobody
@@ -677,6 +725,13 @@ pub fn kill(s: *Server, p: *Peer, re: u64, id: []const u8) void {
 pub fn endSession(s: *Server, id: []const u8) void {
     const e = findEntry(s, id) orelse return;
     if (e.refused or e.state == null) return;
+    endForGood(s, e);
+}
+
+/// A client ends the session: a create that came before must not start it
+/// again.
+fn endForGood(s: *Server, e: *Entry) void {
+    if (!e.complete) failCreates(s, e, "The session ended before it was ready.");
     endEntry(s, e);
 }
 
@@ -1021,13 +1076,13 @@ pub fn listRead(s: *Server) void {
     for (s.entries.items) |e| if (e.listed() and e.exit != null) statusRead(s, e);
 }
 
-/// `session.info`: the reply goes when the session is listed. A session on
-/// a host is read through the host's server (`forward.zig`).
+/// `session.info`: the reply goes when the session's greeting is in. A
+/// session on a host is read through the host's server (`forward.zig`).
 pub fn readInfo(s: *Server, p: *Peer, re: u64, id: []const u8) void {
     if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .info);
     const e = findEntry(s, id) orelse
         return peers.replyError(s, p.id, re, .not_found, "No session has this id.");
-    if (e.listed()) return replyInfo(s, p.id, re, e);
+    if (e.refused or e.complete) return replyInfo(s, p.id, re, e);
     wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .info });
 }
 

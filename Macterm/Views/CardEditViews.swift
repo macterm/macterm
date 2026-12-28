@@ -148,6 +148,7 @@ enum CardNames {
         case CardOffer.cpu.id: String(localized: "CPU")
         case CardOffer.memory.id: String(localized: "Memory", comment: "Name of the card of the memory of this Mac")
         case CardOffer.network.id: String(localized: "Network", comment: "Name of the card of the network rate of this Mac")
+        case CardOffer.disk.id: String(localized: "Disk", comment: "Name of the card of the free disk space of the project's volume")
         default: extensionCard?.name ?? id
         }
     }
@@ -311,7 +312,7 @@ struct CardGalleryItem: View {
                 }
                 Button("Add") { add(size) }
             }
-            ProjectCardView(card: offer.id, extensionCard: extensionCard, size: size, project: project, onLattice: true)
+            ProjectCardView(card: offer.id, extensionCard: extensionCard, size: size, project: project, onLattice: true, isPreview: true)
                 .modifier(StillCard(isStill: true, title: CardNames.title(of: offer.id, extensionCard: extensionCard)))
                 .frame(width: rect.width, height: rect.height)
         }

@@ -362,7 +362,7 @@ struct CardButtonStyle: PrimitiveButtonStyle {
 /// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
 /// box, no fill and no border: only their content shows (Ethan, UI review
 /// 0935), from edge to edge of the card, with no inner space (Ethan, UI
-/// review 1189). The CPU, Memory and Network cards have the box of an
+/// review 1189). The CPU, Memory, Network and Disk cards have the box of an
 /// extension card (`SystemCardBox`, design 021). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
@@ -378,6 +378,8 @@ struct ProjectCardView: View {
     let size: CardSize
     let project: Project
     let onLattice: Bool
+    /// A preview of the gallery. The Disk card then shows this Mac.
+    var isPreview = false
 
     @Environment(ProjectStore.self)
     private var projectStore
@@ -415,6 +417,8 @@ struct ProjectCardView: View {
             MemoryCard(project: project, size: size, onLattice: onLattice)
         case CardOffer.network.id:
             NetworkCard(project: project, size: size, onLattice: onLattice)
+        case CardOffer.disk.id:
+            DiskCard(project: project, size: size, onLattice: onLattice, isPreview: isPreview)
         default:
             EmptyView()
         }

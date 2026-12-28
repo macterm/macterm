@@ -24,7 +24,10 @@ MARKER = "macterm-demo-container"
 
 FAKES = {
     # vm -s <slot> ssh <command>: the command runs in the guest's home.
+    # VM_REFUSES: another session holds the slot.
     "vm": """
+        [ -z "$VM_REFUSES" ] || exit 4
+        [ "$3" != status ] || exit 0
         [ "$1" = -s ] && [ "$3" = ssh ] || { echo "fake vm: $*" >&2; exit 2; }
         echo "vm $2: $4" >>"$LOG"
         HOME="$GUEST_HOME" exec sh -c "$4"
@@ -219,6 +222,11 @@ class HostTests(unittest.TestCase):
         self.assertEqual(self.guest_config(), "")
         self.assertEqual(self.read(self.hosts), HOSTS)
         self.assertFalse(os.path.exists(os.path.join(self.guest, ".ssh", "demo-box-macterm-take")))
+
+    def test_down_on_the_slot_of_another_session_keeps_its_container(self):
+        code, _ = self.run_host("-s", "1", "down", VM_REFUSES="1")
+        self.assertEqual(code, 4)
+        self.assertEqual(self.calls("podman"), [])
 
     def test_bad_calls_are_refused(self):
         for args in ((), ("up",), ("-s", "1"), ("-s", "1", "start")):

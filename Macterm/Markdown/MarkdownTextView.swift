@@ -81,6 +81,12 @@ final class MarkdownTextView: NSTextView {
 
     // MARK: Pointer
 
+    /// The hit test of NSTextView ends at the right edge of the text column,
+    /// so the margin after it took no press (issue 1288). The left margin does.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) ?? (!isHiddenOrHasHiddenAncestor && frame.contains(point) ? self : nil)
+    }
+
     /// Where the pointer is, in the window, or nil when this view must not
     /// set the cursor: the window is not key, or a button is down (a drag
     /// keeps its cursor). A test sets it.
@@ -110,9 +116,7 @@ final class MarkdownTextView: NSTextView {
     /// NSTextView does not set its cursor on each move, so this sets it too.
     /// Over empty space NSTextView gets no event, or its I-beam would flash.
     private func setCursor(for event: NSEvent, _ textView: () -> Void) {
-        // The hit test of NSTextView ends at the right edge of the text column.
-        // The clip view gets the pointer in the margin after it.
-        guard (enclosingScrollView?.contentView ?? self).ownsPointer(at: event.locationInWindow) else { return }
+        guard ownsPointer(at: event.locationInWindow) else { return }
         // A drag keeps its cursor. No mouse-moved event comes during a drag,
         // but the pointer can enter an area.
         guard event.type == .mouseMoved || !isButtonDown() else { return }

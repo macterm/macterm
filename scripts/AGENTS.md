@@ -4,7 +4,7 @@ This file loads when you work in `scripts/`. The root `AGENTS.md` has the build,
 
 ## Unit tests (`scripts/test.sh`)
 
-`xcbeautify --quiet` prints only the names of the failed tests. When a run fails, `scripts/test.sh` prints the text of each failure from the newest result bundle (`scripts/test-failures.py`), so a CI log shows why a test failed.
+`xcbeautify --quiet` prints only the names of the failed tests. When a run fails, `scripts/test.sh` prints the text of each failure from the newest result bundle (`scripts/test-failures.py`), so a CI log shows why a test failed. For a crash of the test host, it also prints the crash report that the bundle keeps: the exception and the frames of the thread that crashed and of the main thread.
 
 ## End-to-end (`scripts/e2e/`)
 
@@ -67,7 +67,7 @@ The script stops only the process that it started, and it kills its own sessions
 
 `scripts/vm/vm` (on PATH as `macterm-vm`) runs clones of the Tart VM `macterm-base` for the user agent and the demo takes. `scripts/vm/README.md` has the setup, the base image, the step list and the traps.
 
-- **The code is in git, the machine state is not.** The ssh key, `known_hosts`, the venv and the slot locks are in `~/.local/share/macterm-vm/` (`scripts/vm/setup.sh` makes them). That folder is fixed, because each copy of `vm` must see the same locks: the clone names are global.
-- **Two slots, and never a slot of another session.** macOS runs at most two macOS guests. A test of the tool uses its own `tart clone` or a slot that it claimed with `vm fresh`, never `macterm-base` and never a slot that another session holds.
+- **The code is in git, the machine state is not.** The ssh key, `known_hosts`, the venv and the slot locks are in `~/.local/share/macterm-vm/` (`scripts/vm/setup.sh` makes them). The source of the GitHub token (`vm gh`) can be there too, and you make it. That folder is fixed, because each copy of `vm` must see the same locks: the clone names are global.
+- **Two slots, and never a slot of another session.** macOS runs at most two macOS guests. A test of the tool uses its own `tart clone` or a slot that it claimed with `vm fresh`, never `macterm-base` and never a slot that another session holds. `vm` refuses such a slot (`mine`: the session id in the lock, else the folder). Only `vm -s <n> down --force` passes, for the cleanup of a dead session.
 - **A held key needs one connection** (`vm steps`). Each `vm key`, `type` and `click` opens its own VNC connection, so a modifier does not stay down from one call to the next.
-- `python3 -m unittest discover -s scripts/vm` tests the step parser and runner with no VM. `Checks / VM Tool` runs it, and the tests of `scripts/record-demos/vm/`, on a change in either folder (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.
+- `python3 -m unittest discover -s scripts/vm` tests the step parser and runner, and the slot rules and `gh` of `vm` (a throwaway `HOME` with a false `tart` and `ssh`), with no VM. `Checks / VM Tool` runs it, and the tests of `scripts/record-demos/vm/`, on a change in either folder (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.
