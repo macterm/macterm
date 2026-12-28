@@ -46,10 +46,9 @@ final class TabCycler {
         let image: NSImage?
     }
 
-    /// Aspect ratio of the region a tab's panes fill on screen, so the
-    /// switcher's cards can be shaped like the thing they picture rather than
-    /// cropping it. Measured from whichever tab is visible; every tab fills
-    /// the same container, so one value shapes the strip.
+    /// Width over height of the window's pane area, so that a card has the
+    /// shape of what it pictures. Every tab fills the same area, so one value
+    /// shapes the strip.
     private(set) var paneContainerAspect: CGFloat?
 
     /// The panes whose renderers a cycle in flight is keeping awake
@@ -95,7 +94,7 @@ final class TabCycler {
     /// switcher shows it: the cards and the keyboard walk one list, so a limit
     /// that only applied with the overlay on would make a tab's reachability
     /// depend on a display preference.
-    func startIfNeeded(recency: [UUID], tabs: [TerminalTab], livePaneIDs: () -> Set<UUID>) {
+    func startIfNeeded(recency: [UUID], tabs: [TerminalTab], aspect: CGFloat?, livePaneIDs: () -> Set<UUID>) {
         guard order.isEmpty else { return }
         endTabPreview()
         let candidateLimit = Preferences.shared.recentTabCandidates
@@ -103,7 +102,7 @@ final class TabCycler {
             ? recency
             : Array(recency.prefix(candidateLimit))
         index = 0
-        preparePreviews(tabs: tabs, livePaneIDs: livePaneIDs)
+        preparePreviews(tabs: tabs, aspect: aspect, livePaneIDs: livePaneIDs)
     }
 
     /// Move the gesture to the next tab. False when there is nothing to move
@@ -134,14 +133,12 @@ final class TabCycler {
     }
 
     /// Ready the cards for the tabs a cycle is about to walk: shape them
-    /// from the visible tab (the only one with a measurable on-screen region),
-    /// forget panes that have closed, and start sampling. Skipped entirely
-    /// when the overlay is off, so the default cycling path costs nothing.
-    private func preparePreviews(tabs: [TerminalTab], livePaneIDs: () -> Set<UUID>) {
+    /// from `aspect`, the aspect of the window's pane area, forget panes that
+    /// have closed, and start sampling. Skipped entirely when the overlay is
+    /// off, so the default cycling path costs nothing.
+    private func preparePreviews(tabs: [TerminalTab], aspect: CGFloat?, livePaneIDs: () -> Set<UUID>) {
         guard Preferences.shared.showTabSwitcherOverlay else { return }
-        if let tab = order.first.flatMap({ id in tabs.first { $0.id == id } }), let aspect = PanePreviewCapture.containerAspect(of: tab) {
-            paneContainerAspect = aspect
-        }
+        notePaneContainerAspect(aspect)
         // Drop previews of panes that have closed. Checked across every
         // project, not just this one — a cached preview belongs to a pane,
         // and a pane in another project is still alive.
@@ -209,16 +206,16 @@ final class TabCycler {
         livePreviewPanes = []
     }
 
-    /// Keep `aspect` as the aspect of the pane area, measured on the tab
-    /// that a window shows. Nil keeps the last one.
+    /// Keep `aspect` as the aspect of the window's pane area
+    /// (`AppState.paneAreaAspect(in:)`). Nil keeps the last one.
     func notePaneContainerAspect(_ aspect: CGFloat?) {
         if let aspect { paneContainerAspect = aspect }
     }
 
     /// Show `tab` in the sidebar preview: wake its panes and sample them
     /// as a cycle does. Nothing while a cycle is in flight, because the
-    /// cycle owns the woken panes then. `aspect` shapes the preview, as the
-    /// visible tab shapes the cards.
+    /// cycle owns the woken panes then. `aspect` shapes the preview, as it
+    /// shapes the switcher's cards.
     func beginTabPreview(_ tab: TerminalTab, aspect: CGFloat?) {
         guard !isCycling else { return }
         notePaneContainerAspect(aspect)

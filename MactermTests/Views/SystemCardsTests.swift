@@ -162,6 +162,7 @@ struct SystemCardsTests {
     private static let room: CGFloat = 4
 
     private static let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: Double($0 % 50), run: 0) }
+    private static let space = DiskReader.Space(available: 120_000_000_000, total: 500_000_000_000, volumeName: "Macintosh HD")
     private static let gigabyte: UInt64 = 1024 * 1024 * 1024
     private static let use = MemoryReader.Use(
         total: 128 * gigabyte, app: 80 * gigabyte, wired: 9 * gigabyte, compressed: 12 * gigabyte,
@@ -456,12 +457,13 @@ struct SystemCardsTests {
     /// The three small cards have one chart each, at one place and one
     /// size (UI review 1229: only Memory had a chart). The test finds the
     /// lowest row of each chart's fill, and the top of the chart's frame is
-    /// that row less `SystemChart.smallHeight`.
+    /// that row less `SystemChart.smallHeight`. The gauge of the Disk card
+    /// ends at that row too.
     @Test
     func the_small_cards_have_charts_at_one_place() async throws {
         let bottoms = try await Self.inkRows(.small, threshold: 0.08, fromBottom: true)
         let first = try #require(bottoms.first)
-        #expect(bottoms.count == 3 && bottoms.allSatisfy { abs($0 - first) <= 1 }, "chart bottoms: \(bottoms)")
+        #expect(bottoms.count == 4 && bottoms.allSatisfy { abs($0 - first) <= 1 }, "chart bottoms: \(bottoms)")
     }
 
     private func expectTextTopsAgree(_ layout: SystemCardLayout) async throws {
@@ -470,7 +472,7 @@ struct SystemCardsTests {
         #expect(tops.allSatisfy { abs($0 - first) <= 1 }, "text tops: \(tops)")
     }
 
-    /// The first row of ink of each of the three cards of `layout`, under
+    /// The first row of ink of each of the four cards of `layout`, under
     /// the title (32 pt) and in the text column: from the top, or from the
     /// bottom edge up.
     private static func inkRows(_ layout: SystemCardLayout, threshold: CGFloat, fromBottom: Bool) async throws -> [CGFloat] {
@@ -486,10 +488,11 @@ struct SystemCardsTests {
             card(CPUCardContent(load: CPUReader.Load(usage: 0.06, cores: 10), points: points, layout: layout))
             card(MemoryCardContent(use: Self.use, parts: points, usedPercent: points, layout: layout))
             card(NetworkCardContent(rate: NetworkReader.Rate(received: 602_000, sent: 12000), points: points, layout: layout))
+            card(DiskCardContent(state: .space(Self.space), layout: layout))
         }
         .background(Color.white)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 3 * side, height: height),
+            contentRect: NSRect(x: 0, y: 0, width: 4 * side, height: height),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
         window.appearance = NSAppearance(named: .aqua)
@@ -509,7 +512,7 @@ struct SystemCardsTests {
             return [color.redComponent, color.greenComponent, color.blueComponent]
         }
         var tops: [CGFloat] = []
-        for index in 0 ..< 3 {
+        for index in 0 ..< 4 {
             let left = CGFloat(index) * side
             let fill = color(left + side / 2, 4)
             let ys = Array(stride(from: 32, to: height - 6, by: 1 / scale))

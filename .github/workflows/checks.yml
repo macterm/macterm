@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: useblacksmith/checkout@v1
 
-      - uses: jdx/mise-action@v5.6.2
+      - uses: jdx/mise-action@v5.7.0
         with:
           install_args: swiftformat
 
@@ -76,7 +76,7 @@ jobs:
       - name: Install curl
         run: apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates
 
-      - uses: jdx/mise-action@v5.6.2
+      - uses: jdx/mise-action@v5.7.0
         with:
           install_args: swiftlint
 
