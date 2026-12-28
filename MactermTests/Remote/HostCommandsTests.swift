@@ -153,6 +153,28 @@ struct HostCommandsTests {
         #expect(home.nothingRan)
     }
 
+    @Test
+    func the_disk_probe_reads_the_volume_of_each_folder_or_exits_2() throws {
+        let home = try Home()
+        for (sent, _) in Self.folders {
+            let result = try Self.run(HostCommands.diskProbeArgv(directory: sent), environment: home.environment, in: home.url)
+            #expect(result.status == 0, "\(sent)")
+            #expect(DiskReader.parse(df: result.output) != nil, "\(sent): \(result.output)")
+        }
+        for sent in ["~/gone", "/x;exit 0", "/x;touch pwned", "~$(touch pwned)", "~`touch pwned`", "~a b/c", "/no'such\"folder"] {
+            let result = try Self.run(HostCommands.diskProbeArgv(directory: sent), environment: home.environment, in: home.url)
+            #expect(result.status == 2, "\(sent)")
+            #expect(result.output.isEmpty, "\(sent)")
+        }
+        #expect(home.nothingRan)
+    }
+
+    @Test
+    func the_disk_probe_uses_only_the_options_that_every_df_has() {
+        #expect(HostCommands.diskProbeScript.hasSuffix("cd \"$d\" 2>/dev/null || exit 2; df -Pk . 2>/dev/null"))
+        #expect(!HostCommands.diskProbeScript.contains("profile"))
+    }
+
     @Test(arguments: ["/bin/sh", "/bin/csh"])
     func the_plain_shell_starts_in_each_folder_under_a_login_shell(_ loginShell: String) throws {
         // sshd gives the command line to the user's login shell.
