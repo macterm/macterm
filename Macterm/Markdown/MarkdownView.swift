@@ -297,31 +297,31 @@ final class MarkdownView: NSView {
         let clip = scrollView.contentView
         var screen = convert(clip.frame, from: scrollView)
         screen.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
-        if !isFlipped { screen.origin.y += clip.contentInsets.bottom }
+        screen.origin.y += clip.contentInsets.bottom
         return screen
     }
 
-    /// The videos that the pane plays now, with their places in the picture
-    /// (`picture`), for a card that plays them too (issue 1309). Only a video
-    /// on the screen of a shown pane plays (`MarkdownTextView.placeMedia`);
-    /// each other video is its still in the picture.
+    /// The videos that a card plays over their stills, with their places in
+    /// the picture (`picture`), for issue 1309
+    /// (`MarkdownVideoPlayer.playsInCard`). Only a video on the screen of a
+    /// shown pane plays (`MarkdownTextView.placeMedia`); each other video is
+    /// its still in the picture.
     func previewVideos() -> [PanePreviewVideo] {
         guard shownView === scrollView, bounds.width > 0, bounds.height > 0 else { return [] }
         let screen = textScreen
         func part(_ rect: CGRect) -> CGRect {
-            let top = isFlipped ? rect.minY - bounds.minY : bounds.maxY - rect.maxY
-            return CGRect(
+            CGRect(
                 x: (rect.minX - bounds.minX) / bounds.width,
-                y: top / bounds.height,
+                y: (bounds.maxY - rect.maxY) / bounds.height,
                 width: rect.width / bounds.width,
                 height: rect.height / bounds.height
             )
         }
         return textView.subviews.compactMap { $0 as? MarkdownPlayerView }.compactMap { view in
             let box = convert(view.bounds, from: view)
-            guard view.video.isOnScreen, !view.isHidden, box.intersects(screen) else { return nil }
+            guard view.video.playsInCard, !view.isHidden, box.intersects(screen) else { return nil }
             return PanePreviewVideo(
-                player: view.video.player,
+                video: view.video,
                 frame: part(box),
                 clip: part(screen),
                 cornerRadius: MarkdownPlayerView.cornerRadius / bounds.width

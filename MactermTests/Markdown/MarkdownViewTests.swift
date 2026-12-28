@@ -420,8 +420,8 @@ struct MarkdownViewTests {
         let videos = view.previewVideos()
         try #require(videos.count == 1)
         let video = try #require(videos.first)
-        #expect(video.player === player.player, "the card shows the pane's own player")
-        let box = view.convert(try #require(cell.view).bounds, from: cell.view)
+        #expect(video.video === player, "the card shows the pane's own player")
+        let box = try view.convert(#require(cell.view).bounds, from: cell.view)
         let expected = CGRect(
             x: box.minX / view.bounds.width,
             y: (view.bounds.height - box.maxY) / view.bounds.height,
@@ -433,10 +433,17 @@ struct MarkdownViewTests {
         #expect(video.clip.contains(video.frame))
         #expect(abs(video.cornerRadius * view.bounds.width - MarkdownPlayerView.cornerRadius) < 0.001)
 
-        // The window goes away: the pane pauses the video.
+        // The window goes away: the pane pauses the video. The card plays
+        // the paused player until the still has the frame where it stopped,
+        // so it does not go back to an older still.
+        await wait { player.still != nil }
+        try await Task.sleep(for: .milliseconds(150))
         visible = false
         _ = view.picture()
-        #expect(view.previewVideos().isEmpty, "a video that the pane does not show keeps its still")
+        #expect(!player.isPlaying)
+        #expect(view.previewVideos().count == 1, "the card keeps the paused frame until the new still")
+        await wait { view.previewVideos().isEmpty }
+        #expect(view.previewVideos().isEmpty, "then the card shows the still")
     }
 
     /// The picture is the text and the outline's lines, one line for each

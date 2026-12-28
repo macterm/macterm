@@ -8,14 +8,16 @@ import SwiftUI
 /// player over the still (`PanePreviewVideoView`), and the card plays what
 /// the pane plays: one player, no second load, no sound.
 ///
-/// Only a video on the screen of a shown pane has one
-/// (`MarkdownView.picture`). The pane pauses each other video, so its still
-/// is what the pane shows. A paused player shows the frame where it
-/// stopped, the same frame as the pane, so a pause, an end and Reduce Motion
-/// need nothing here.
+/// Only a video on the screen of a shown pane has one, and a video that the
+/// pane paused until its still has the paused frame
+/// (`MarkdownVideoPlayer.playsInCard`, `MarkdownView.previewVideos`). A
+/// paused player shows the frame where it stopped, the same frame as the
+/// pane, so a pause, an end and Reduce Motion need nothing here. A card
+/// asks again when it draws, because it can show a stored picture of a tab
+/// that a window stopped showing.
 struct PanePreviewVideo: Identifiable {
     let id: ObjectIdentifier
-    weak var player: AVPlayer?
+    weak var video: MarkdownVideoPlayer?
     /// The box of the player, as parts of the picture's width and height,
     /// from its top-left corner.
     let frame: CGRect
@@ -25,9 +27,9 @@ struct PanePreviewVideo: Identifiable {
     /// The radius of the box's corners, as a part of the picture's width.
     let cornerRadius: CGFloat
 
-    init(player: AVPlayer, frame: CGRect, clip: CGRect, cornerRadius: CGFloat) {
-        id = ObjectIdentifier(player)
-        self.player = player
+    init(video: MarkdownVideoPlayer, frame: CGRect, clip: CGRect, cornerRadius: CGFloat) {
+        id = ObjectIdentifier(video)
+        self.video = video
         self.frame = frame
         self.clip = clip
         self.cornerRadius = cornerRadius
@@ -51,10 +53,10 @@ struct PanePreviewVideoLayer: View {
     let placed: CGRect
 
     var body: some View {
-        if let player = video.player {
+        if let player = video.video, player.playsInCard {
             let clip = PanePreviewVideo.place(video.clip, in: placed)
             let box = PanePreviewVideo.place(video.frame, in: placed)
-            PanePreviewVideoView(player: player, cornerRadius: video.cornerRadius * placed.width)
+            PanePreviewVideoView(player: player.player, cornerRadius: video.cornerRadius * placed.width)
                 .frame(width: box.width, height: box.height)
                 .offset(x: box.minX - clip.minX, y: box.minY - clip.minY)
                 .frame(width: clip.width, height: clip.height, alignment: .topLeading)

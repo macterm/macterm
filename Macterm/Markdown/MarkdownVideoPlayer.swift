@@ -125,6 +125,21 @@ final class MarkdownVideoPlayer {
 
     var isPlaying: Bool { player.rate != 0 }
 
+    /// A card plays the video over its still (issue 1309): while the pane
+    /// shows it, and after a pause until the still has the frame where the
+    /// video stopped. A paused player shows that frame, so the card does not
+    /// go back to an older still while the new one is made.
+    var playsInCard: Bool {
+        isOnScreen || (still != nil && !isPlaying && !stillIsCurrent)
+    }
+
+    /// The still is of the frame where the video is.
+    private var stillIsCurrent: Bool {
+        guard pendingTime == nil, let stillTime else { return false }
+        let current = player.currentTime()
+        return CMTimeCompare(stillTime, current.isValid ? current : .zero) == 0
+    }
+
     func setOnScreen(_ value: Bool) {
         guard value != isOnScreen else { return }
         isOnScreen = value
