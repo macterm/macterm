@@ -31,8 +31,17 @@ enum TextFileEditor {
     static let fileVariable = "MACTERM_EDITOR_FILE"
     static let lineVariable = "MACTERM_EDITOR_LINE"
 
+    /// Tells the pane that the editor starts now, so that a later title is
+    /// the editor's and not the shell's title of this line
+    /// (`Pane.ownScript`): an empty title (OSC 2), then the end of a progress
+    /// report (OSC 9;4;0), which starts and ends no run. awk makes the ESC
+    /// and the BEL, because the line can have no backslash. With no awk, the
+    /// editor starts as usual and the pane keeps the editor's name.
+    static let startSignal = #"awk -v "f=%c]2;%c%c]9;4;0%c" "BEGIN{printf f,27,7,27,7}" 2>/dev/null; "#
+
     static let typedCommand = #" exec sh -c 'e=${VISUAL:-${EDITOR:-vi}}; "#
         + #"command -v ${e%% *} >/dev/null || { echo "macterm: editor not found: $e"; read -r _; exit 1; }; "#
+        + startSignal
         + #"exec $e ${MACTERM_EDITOR_LINE:+"+$MACTERM_EDITOR_LINE"} "$MACTERM_EDITOR_FILE"'"#
 
     /// The same line for a file on a host. A remote session gets no
@@ -51,6 +60,7 @@ enum TextFileEditor {
         }
         return #" exec sh -c 'e=${VISUAL:-${EDITOR:-vi}}; "#
             + #"command -v ${e%% *} >/dev/null || { echo "macterm: editor not found: $e"; read -r _; exit 1; }; "#
+            + startSignal
             + #"exec $e "$1"' sh "# + quoted
     }
 

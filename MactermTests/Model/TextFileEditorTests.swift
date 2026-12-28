@@ -55,6 +55,9 @@ struct TextFileEditorTests {
             .write(to: editor, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: editor.path)
 
+        // The signal to the pane comes first (`Pane.ownScript`).
+        let signal = "\u{1b}]2;\u{7}\u{1b}]9;4;0\u{7}"
+
         func run(_ env: [String: String]) throws -> String {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -71,12 +74,12 @@ struct TextFileEditorTests {
         // $EDITOR with arguments, a line, and a path no shell grammar likes.
         var withLine = TextFileEditor.environment(path: "/a b/it's $x.rs", line: 7)
         withLine["EDITOR"] = editor.path + " --wait"
-        #expect(try run(withLine) == "[--wait][+7][/a b/it's $x.rs]")
+        #expect(try run(withLine) == signal + "[--wait][+7][/a b/it's $x.rs]")
 
         // $VISUAL wins over $EDITOR.
         var visual = TextFileEditor.environment(path: "/x.md", line: nil)
         visual["VISUAL"] = editor.path
         visual["EDITOR"] = "/nonexistent/editor"
-        #expect(try run(visual) == "[/x.md]")
+        #expect(try run(visual) == signal + "[/x.md]")
     }
 }

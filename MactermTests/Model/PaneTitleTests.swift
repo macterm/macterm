@@ -508,6 +508,86 @@ struct PaneTitleTests {
         #expect(pane.displayTitle == "hx")
     }
 
+    // MARK: - The title that the editor sets (issue 1336)
+
+    private let execSh = SessionForeground(comm: "/bin/sh", isIdle: true, isShell: true, command: "sh -c …")
+
+    /// An editor pane whose script sent `TextFileEditor.startSignal`.
+    private func startedEditorPane(remotePath: String? = nil) -> Pane {
+        let pane = Pane(projectPath: remotePath ?? "/", projectID: UUID(), start: .script(TextFileEditor.typedCommand))
+        pane.applyForeground(nu)
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        pane.receiveReportedTitle(TextFileEditor.typedCommand)
+        pane.receiveLinkEvent(.progress(nil))
+        return pane
+    }
+
+    @Test(arguments: [nil, "dev@box.example:/srv"])
+    func the_editor_pane_shows_the_title_that_the_editor_sets(remotePath: String?) {
+        let pane = startedEditorPane(remotePath: remotePath)
+        #expect(pane.programTitle == nil)
+        pane.applyForeground(execHx)
+        // The empty title of the signal: the session can hold it.
+        pane.receiveReportedTitle("")
+        #expect(pane.displayTitle == "hx")
+        // The session ends the shell's run at the `exec`.
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
+        #expect(pane.displayTitle == "hx")
+        pane.receiveReportedTitle("notes.md (~) - VIM")
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+        // The session reports the same program again.
+        pane.applyForeground(execHx)
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+        pane.receiveReportedTitle("other.md (~) - VIM")
+        #expect(pane.displayTitle == "other.md (~) - VIM")
+    }
+
+    /// A fast editor sets its title before the session reports it, before or
+    /// after the end of the shell's run.
+    @Test(arguments: [true, false])
+    func a_title_before_the_report_of_the_editor_stays(runEndsFirst: Bool) {
+        let pane = startedEditorPane()
+        pane.applyForeground(execSh)
+        if runEndsFirst { pane.receiveSessionStatus(MactermProtocol.Status(state: .done)) }
+        pane.receiveReportedTitle("notes.md (~) - VIM")
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+        pane.applyForeground(execHx)
+        if !runEndsFirst { pane.receiveSessionStatus(MactermProtocol.Status(state: .done)) }
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+    }
+
+    /// The end of a progress report at a prompt is a prompt hook's, or the
+    /// end of the channel: the shell's title of the script still comes.
+    @Test(arguments: [MactermProtocol.MarkKind.prompt, .input])
+    func a_progress_end_before_the_script_is_not_its_signal(mark: MactermProtocol.MarkKind) {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
+        pane.receiveLinkEvent(.progress(nil))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: mark))
+        runStartScript(pane, title: line)
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    /// A program that the editor starts in a group of its own takes the
+    /// title away, and the shell that it starts gives none.
+    @Test
+    func a_shell_that_the_editor_starts_does_not_title_the_pane() {
+        let pane = startedEditorPane()
+        pane.applyForeground(execHx)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
+        pane.receiveReportedTitle("notes.md (~) - VIM")
+        pane.applyForeground(SessionForeground(comm: "/bin/zsh", isIdle: false, isShell: true, command: "zsh"))
+        #expect(pane.displayTitle == "zsh")
+        pane.receiveReportedTitle("~/dev")
+        #expect(pane.displayTitle == "zsh")
+        pane.applyForeground(execHx)
+        #expect(pane.displayTitle == "hx")
+        pane.receiveReportedTitle("notes.md (~) - VIM")
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+    }
+
     /// The line of a user (a layout's `run:`) keeps the shell's title, as a
     /// command that the user typed does.
     @Test
@@ -522,10 +602,10 @@ struct PaneTitleTests {
     @Test
     func the_end_mark_of_the_scripts_run_ends_it() {
         let pane = Pane(projectPath: "/", projectID: UUID(), start: .script("/bin/sh -c 'true'"))
-        #expect(pane.runsOwnScript)
+        #expect(pane.ownScript == .starting)
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
-        #expect(!pane.runsOwnScript)
+        #expect(pane.ownScript == nil)
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
         pane.applyForeground(hx)
         pane.receiveReportedTitle("✳ task")

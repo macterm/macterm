@@ -431,7 +431,7 @@ final class Pane: Identifiable {
         case let .status(status): receiveSessionStatus(status)
         case let .attention(flags): receiveAttention(flags)
         case let .programStatus(records): receiveProgramStatus(records)
-        case let .progress(report): progressReport = report
+        case let .progress(report): receiveProgressReport(report)
         case let .notification(title, body): postDesktopNotification(title: title, body: body)
         case .bell: ringBell()
         case .ended:
@@ -485,34 +485,64 @@ final class Pane: Identifiable {
     @ObservationIgnored
     private(set) var isShellAtPrompt = false
 
-    /// Whether the shell runs the script of Macterm's own that started the
-    /// pane (`PaneStartCommand.Mode.script`: the editor of a text file). The
-    /// shell sets the title to each line that it runs, so while this is true
-    /// the pane takes no title, and the program that the script starts names
-    /// it (`processTitle`). The editor's script ends the shell with `exec`,
-    /// so for the editor it stays true. The end mark of a run that started
-    /// after the pane (`ownScriptStarted`) ends it: fish sends an end mark
-    /// before its first prompt, before Macterm types the script.
-    @ObservationIgnored
-    private(set) var runsOwnScript: Bool
+    /// How far the script of Macterm's own that started the pane is
+    /// (`PaneStartCommand.Mode.script`: the editor of a text file).
+    enum OwnScript {
+        /// The shell did not start the program yet. The shell sets the title
+        /// to each line that it runs, here to the script, so the pane takes
+        /// no title.
+        case starting
+        /// The program of the script runs, in the shell's own process group
+        /// (`exec`). The title is the program's. With no title, the program
+        /// names the pane (`processTitle`).
+        case program
+    }
 
-    /// Whether the shell started a run (133;C) while `runsOwnScript`.
+    /// nil for a pane that no script started, and after the script's end.
+    ///
+    /// The script sends `TextFileEditor.startSignal` right before the
+    /// program: an empty title, then the end of a progress report. The
+    /// session can hold a title for a moment (16 ms), but it sends only the
+    /// newest one, and it sends the progress report after it parsed the
+    /// empty title. So a title that comes after the report is never the
+    /// shell's title of the script.
+    ///
+    /// The end mark of a run that started after the pane
+    /// (`ownScriptStarted`) ends it: fish sends an end mark before its first
+    /// prompt, before Macterm types the script.
+    @ObservationIgnored
+    private(set) var ownScript: OwnScript?
+
+    /// Whether the shell started a run (133;C) while `ownScript` is set.
     @ObservationIgnored
     private var ownScriptStarted = false
+
+    /// The program's OSC 9;4 report, or nil for its end. For `ownScript`,
+    /// the end is the script's signal that the program starts.
+    private func receiveProgressReport(_ report: MactermProtocol.Progress?) {
+        progressReport = report
+        if report == nil, ownScript == .starting { ownScript = .program }
+    }
 
     /// An OSC 133 mark that the session parsed.
     func receiveSessionMark(_ mark: MactermProtocol.Mark) {
         switch mark.kind {
         case .end:
-            if ownScriptStarted { runsOwnScript = false }
+            if ownScriptStarted { ownScript = nil }
             isShellAtPrompt = !runsV1Session
             // The shell owns the prompt again, so the program's title goes
             // now. Agents don't emit OSC 133; the shell around them does.
             programTitle = nil
         case .output:
-            if runsOwnScript { ownScriptStarted = true }
+            if ownScript != nil { ownScriptStarted = true }
             isShellAtPrompt = false
-        default:
+        case .prompt,
+             .input:
+            // The shell has a prompt, so the script did not start its
+            // program: the progress report was a prompt hook's, or the
+            // channel ended (`PaneSession.channelEnded`).
+            if ownScript == .program { ownScript = .starting }
+        case .unknown:
             break
         }
     }
@@ -558,8 +588,8 @@ final class Pane: Identifiable {
     func receiveReportedTitle(_ title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        // The shell's title for Macterm's own line: see `runsOwnScript`.
-        guard !runsOwnScript else { return }
+        // The shell's title for Macterm's own line: see `ownScript`.
+        guard ownScript != .starting else { return }
         // A bare version number is not a title: Claude Code sets its version
         // (`2.1.202`) as the title at its prompt.
         guard !ProcessInspector.looksLikeVersionString(trimmed) else { return }
@@ -571,9 +601,12 @@ final class Pane: Identifiable {
 
     /// Whether the latest report is a program rather than a shell: the
     /// session's own verdict and the shell name both, so a nested shell's
-    /// prompt titles don't count.
+    /// prompt titles don't count. The program of a script of Macterm's own
+    /// runs in the shell's group, so there that group is the program
+    /// (`ownScript`), also while the report still says `sh`.
     private var programHoldsForeground: Bool {
         guard let sample = foregroundSample, sample.name != nil else { return false }
+        if ownScript == .program, sample.isIdleShell { return true }
         return !sample.isIdleShell && !foregroundReportIsShell
     }
 
@@ -619,12 +652,16 @@ final class Pane: Identifiable {
         guard !isPromptHook(isShell: isShell) else { return }
         foregroundReportIsShell = isShell
         let nameChanged = name != foregroundProcessName
+        // The program of Macterm's own script can set its title before the
+        // report that names it: the shell's group had `sh` in front, and it
+        // still is the same group.
+        let isSameOwnScript = ownScript == .program && isIdleShell && foregroundSample?.isIdleShell == true
         if nameChanged || isIdleShell != foregroundSample?.isIdleShell {
             foregroundSample = ForegroundSample(name: name, isIdleShell: isIdleShell, sampledAt: Date())
         }
         remoteForegroundCommand = isShell ? nil : (foreground.command ?? name)
         // Another program took the pty: the title was the last one's.
-        if nameChanged, programTitle != nil { programTitle = nil }
+        if nameChanged, !isSameOwnScript, programTitle != nil { programTitle = nil }
         // The shell is back in front: whatever program titled the pane has
         // gone, and the run-state edge may never have fired (it ended idle).
         if !programHoldsForeground, executionState != .running, programTitle != nil {
@@ -850,7 +887,7 @@ final class Pane: Identifiable {
         self.start = start
         self.shell = shell
         self.env = env
-        runsOwnScript = start?.mode == .script
+        ownScript = start?.mode == .script ? .starting : nil
     }
 
     /// Shows another file in a pane that shows one (`pane.set`). No effect on
