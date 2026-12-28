@@ -14,7 +14,8 @@ name: Server Build
 # of the key from the `server-prebuilt` release. When it finds the build, the
 # macOS job Build does not run. Thus a commit that changes no server source
 # takes no macOS runner. Without the input (release.yml), Build always
-# builds from the commit.
+# runs, but it gives the caller the stored build when the release has one
+# (the step "Use the Served Build").
 #
 # A build that this job made goes to the `server-prebuilt` release, so that
 # setup on a Mac without Zig can download it. An asset is never replaced. A

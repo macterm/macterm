@@ -128,7 +128,8 @@ jobs:
   # build key when the release has it, so that most tips need one macOS runner
   # less (Ethan, 2026-12-29). With no complete prebuilt that verifies, it
   # builds the server from the commit (server-build.yml). A pull request branch
-  # of this repository can have made the prebuilt.
+  # of this repository can have made the prebuilt. The bundled bytes are the
+  # same as with `prebuilt: false`: that build also ends with the stored one.
   server:
     name: Bundled Server
     needs: gate
