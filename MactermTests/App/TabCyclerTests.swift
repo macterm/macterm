@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 @testable import Macterm
 import Testing
@@ -29,5 +30,36 @@ struct TabCyclerTests {
         cycler.startIfNeeded(recency: [UUID()], tabs: [], aspect: nil) { [] }
         #expect(!cycler.advance())
         _ = cycler.finish()
+    }
+
+    /// The card of a zoomed tab draws the zoomed pane alone, so it waits for
+    /// that picture only and wakes that renderer only (issue 1337).
+    @Test
+    func a_zoomed_tab_needs_and_wakes_only_its_zoomed_pane() throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let tab = try #require(state.model.activeTab(of: project.id))
+        let source = try #require(tab.focusedPaneID)
+        _ = try #require(state.splitPane(source, direction: .vertical, projectID: project.id, projectDirectory: "/tmp"))
+        let zoomed = try #require(tab.focusedPaneID)
+        state.toggleZoom(projectID: project.id)
+        #expect(tab.zoomedPaneID == zoomed)
+
+        let cycler = TabCycler()
+        var woken: [UUID] = []
+        cycler.setRendersForPreview = { pane, on in if on { woken.append(pane.id) } }
+        cycler.beginTabPreview(tab, aspect: nil)
+        #expect(woken == [zoomed])
+
+        let picture = try PanePreview(
+            image: NSImage(size: NSSize(width: 4, height: 4)),
+            background: PanePreviewCapture
+                .background(of: SurfaceRegistry.shared.preferredSurface(of: #require(tab.splitRoot.findPane(id: zoomed)))),
+            aspectRatio: 1
+        )
+        cycler.store(picture, for: zoomed)
+        #expect(cycler.hasPictures(of: tab))
+        state.toggleZoom(projectID: project.id)
+        #expect(!cycler.hasPictures(of: tab), "the hidden pane has no picture")
     }
 }
