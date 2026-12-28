@@ -58,6 +58,11 @@ enum UntrustedURLAlert {
         return alert
     }
 
+    /// The button that opens nothing: Cancel, or OK. It is the first button.
+    static func safeButton(of alert: NSAlert) -> NSButton {
+        alert.buttons[0]
+    }
+
     /// A sheet on the window of the pane whose link was clicked, else a modal.
     /// A modal in an inactive app never comes forward, so the app is
     /// activated for it first — forced, since cooperative activation is
@@ -67,8 +72,7 @@ enum UntrustedURLAlert {
         in window: NSWindow?,
         completion: @escaping (NSApplication.ModalResponse) -> Void
     ) {
-        // The first button is the safe one: Cancel, or OK.
-        let safe = alert.buttons[0]
+        let safe = safeButton(of: alert)
         if let window = window ?? NSApp.keyWindow {
             AlertKeys.beginSheet(alert, for: window, safe: safe, completion: completion)
         } else {

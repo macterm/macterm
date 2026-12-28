@@ -2,19 +2,18 @@ import AppKit
 
 /// The keys of an alert with a text box, while it shows (issue 1310).
 ///
-/// - **The first focus is on the safe button.** With keyboard navigation on,
-///   AppKit gives the focus to the first button that is not the default
-///   button. In the clipboard read and write alerts that is Allow, and one
-///   Space allowed a program. Until the user moves the focus (Tab or a
-///   click), each key first puts the focus back on the safe button, so a
-///   key that the user types as the alert comes up never presses another
-///   button.
-/// - **Return presses the default button.** The text box has the keys, and
-///   it took the first Return, so the first Return did nothing.
+/// - **No key presses a button that allows or opens.** With keyboard
+///   navigation on, AppKit gave the first focus to Allow, and one Space
+///   allowed a program. Each button other than the safe button and the
+///   default button now refuses the focus. The safe button has the first
+///   focus. Tab then Space cannot press Allow or Open Link. A click can.
+/// - **Return presses the default button.** The text box had the keys and
+///   took the first Return. A shown alert also clears the Return key of its
+///   default button. A repeated Return, or a Return with a modifier,
+///   presses nothing, so a held key does not paste.
 /// - **Escape presses the button with the Escape key, else the safe
-///   button.** NSAlert gives Escape only to a button that has the title
-///   Cancel and is not the default button, so Escape did not close the read
-///   and write alerts.
+///   button.** NSAlert gives Escape only to a button with the title Cancel,
+///   so Escape did not close the read and write alerts.
 ///
 /// The safe button wins over the keys of the text box: with keyboard
 /// navigation on, Page Down scrolls the box only after the user gives it
@@ -29,8 +28,6 @@ final class AlertKeys {
     /// Whether a button can have the focus: keyboard navigation is on.
     var buttonsTakeFocus: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     private var monitor: Any?
-    /// The user moved the focus with Tab or a click.
-    private var focusMoved = false
 
     /// The button that Return presses, and the button that Escape presses.
     /// They are read before the alert shows: a shown alert clears the
@@ -70,10 +67,13 @@ final class AlertKeys {
     }
 
     func start() {
-        if buttonsTakeFocus() { alert.window.initialFirstResponder = safe }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
-            self?.handle(event) ?? event
+        for button in alert.buttons where button !== safe && button !== defaultButton {
+            button.refusesFirstResponder = true
         }
+        // With keyboard navigation off, no button takes the focus, and the
+        // text box keeps the keys (`AlertTextView`).
+        if buttonsTakeFocus() { alert.window.initialFirstResponder = safe }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: filter)
     }
 
     func stop() {
@@ -81,44 +81,33 @@ final class AlertKeys {
         monitor = nil
     }
 
-    /// Acts on an event of the alert's window. It returns nil for an event
-    /// that it used.
+    /// The handler of the event monitor: nil for an event that it used, so
+    /// that AppKit does not get it.
+    lazy var filter: (NSEvent) -> NSEvent? = { [weak self] event in
+        guard let self else { return event }
+        return handle(event)
+    }
+
+    /// Acts on a key of the alert's window. It returns nil for a key that
+    /// it used.
     func handle(_ event: NSEvent) -> NSEvent? {
-        guard event.window === alert.window else { return event }
-        guard event.type == .keyDown else {
-            focusMoved = true
-            return event
-        }
+        guard event.type == .keyDown, event.window === alert.window else { return event }
         switch Key(event) {
         case .return:
-            press(defaultButton)
+            let modified = !event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            if !event.isARepeat, !modified { press(defaultButton) }
             return nil
         case .escape:
             press(escapeButton)
             return nil
-        case .tab:
-            focusMoved = true
-            return event
         case .other:
-            if let button = focusTarget(firstResponder: alert.window.firstResponder) {
-                alert.window.makeFirstResponder(button)
-            }
             return event
         }
-    }
-
-    /// The button that must get the focus before a key acts: the safe
-    /// button, while another button has the focus that AppKit gave it.
-    func focusTarget(firstResponder: NSResponder?) -> NSButton? {
-        guard !focusMoved, buttonsTakeFocus() else { return nil }
-        guard let button = firstResponder as? NSButton, button !== safe else { return nil }
-        return safe
     }
 
     enum Key {
         case `return`
         case escape
-        case tab
         case other
 
         init(_ event: NSEvent) {
@@ -126,7 +115,6 @@ final class AlertKeys {
             case 36,
                  76: self = .return
             case 53: self = .escape
-            case 48: self = .tab
             default: self = .other
             }
         }

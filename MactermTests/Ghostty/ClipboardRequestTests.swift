@@ -194,4 +194,13 @@ struct ClipboardRequestTests {
         #expect(ClipboardContents(items: [image, .init(mime: "text/plain", data: Data("hi".utf8))]).summary == "hi")
         #expect(ClipboardContents(items: [image]).summary.hasPrefix("image/png ("))
     }
+
+    /// The app gives the keys of a clipboard alert the button that refuses
+    /// as the safe button (`AlertKeys`).
+    @Test(arguments: [ClipboardQuestion.Kind.paste, .read, .write])
+    func the_safe_button_refuses(_ kind: ClipboardQuestion.Kind) {
+        let question = ClipboardQuestion(kind: kind, text: "x")
+        let alert = ClipboardDialog.alert(for: question)
+        #expect(ClipboardDialog.denyButton(of: alert, for: question).title == question.denyTitle)
+    }
 }

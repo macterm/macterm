@@ -72,23 +72,30 @@ struct AlertKeysTests {
         window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
     }
 
-    static func key(_ keyCode: UInt16, _ characters: String, in window: NSWindow?) throws -> NSEvent {
+    static func key(
+        _ keyCode: UInt16,
+        _ characters: String,
+        in window: NSWindow?,
+        flags: NSEvent.ModifierFlags = [],
+        isARepeat: Bool = false
+    ) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
-            modifierFlags: [],
+            modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window?.windowNumber ?? 0,
             context: nil,
             characters: characters,
             charactersIgnoringModifiers: characters,
-            isARepeat: false,
+            isARepeat: isARepeat,
             keyCode: keyCode
         ))
     }
 
     /// The first Return presses the default button, also while the text box
-    /// has the keys, and the text box does not get it.
+    /// has the keys. The handler of the event monitor uses the key, so the
+    /// text box does not get it.
     @Test(arguments: cases)
     func return_presses_the_default_button(_ testCase: Case) throws {
         let alert = testCase.make()
@@ -96,9 +103,25 @@ struct AlertKeysTests {
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
 
-        #expect(try keys.handle(Self.key(36, "\r", in: alert.window)) == nil)
-        #expect(try keys.handle(Self.key(76, "\u{3}", in: alert.window)) == nil)
+        #expect(try keys.filter(Self.key(36, "\r", in: alert.window)) == nil)
+        #expect(try keys.filter(Self.key(76, "\u{3}", in: alert.window)) == nil)
         #expect(presses.titles == [testCase.onReturn, testCase.onReturn])
+    }
+
+    /// A held Return, or a Return with a modifier, presses nothing, and the
+    /// text box does not get it.
+    @Test(arguments: cases)
+    func a_repeated_or_modified_return_presses_nothing(_ testCase: Case) throws {
+        let alert = testCase.make()
+        let (keys, presses) = try Self.keys(alert, testCase)
+        Self.show(alert)
+        defer { alert.window.orderOut(nil) }
+
+        #expect(try keys.filter(Self.key(36, "\r", in: alert.window, isARepeat: true)) == nil)
+        for flag: NSEvent.ModifierFlags in [.command, .option, .control, .shift] {
+            #expect(try keys.filter(Self.key(36, "\r", in: alert.window, flags: flag)) == nil)
+        }
+        #expect(presses.titles.isEmpty)
     }
 
     /// Escape denies a program and cancels a paste or a link.
@@ -109,37 +132,36 @@ struct AlertKeysTests {
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
 
-        #expect(try keys.handle(Self.key(53, "\u{1b}", in: alert.window)) == nil)
+        #expect(try keys.filter(Self.key(53, "\u{1b}", in: alert.window)) == nil)
         #expect(presses.titles == [testCase.onEscape])
     }
 
     /// With keyboard navigation on, the safe button has the first focus,
-    /// and a key that comes while another button has the focus that AppKit
-    /// gave it goes to the safe button. After a Tab, the user chose.
+    /// and no key can give the focus to a button that allows or opens.
     @Test(arguments: cases)
-    func the_first_focus_is_on_the_safe_button(_ testCase: Case) throws {
+    func no_key_reaches_a_button_that_allows(_ testCase: Case) throws {
         let alert = testCase.make()
         let (keys, presses) = try Self.keys(alert, testCase)
         keys.buttonsTakeFocus = { true }
         keys.start()
         defer { keys.stop() }
         #expect(alert.window.initialFirstResponder === keys.safe)
-
-        let other = try #require(alert.buttons.first { $0 !== keys.safe })
-        #expect(keys.focusTarget(firstResponder: other) === keys.safe)
-        #expect(keys.focusTarget(firstResponder: keys.safe) == nil)
+        #expect(!keys.safe.refusesFirstResponder)
+        for button in alert.buttons where button !== keys.safe && button !== keys.defaultButton {
+            #expect(button.refusesFirstResponder, "\(button.title)")
+        }
 
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
         let space = try Self.key(49, " ", in: alert.window)
-        #expect(keys.handle(space) === space)
-        #expect(try keys.handle(Self.key(48, "\t", in: alert.window)) != nil)
-        #expect(keys.focusTarget(firstResponder: other) == nil)
+        let tab = try Self.key(48, "\t", in: alert.window)
+        #expect(keys.filter(space) === space)
+        #expect(keys.filter(tab) === tab)
         #expect(presses.titles.isEmpty)
     }
 
-    /// With keyboard navigation off, no button takes the focus, and the
-    /// text box keeps the keys.
+    /// With keyboard navigation off, no button takes the first focus, and
+    /// the text box keeps the keys.
     @Test
     func with_navigation_off_the_text_box_keeps_the_keys() throws {
         let testCase = Self.cases[0]
@@ -148,34 +170,12 @@ struct AlertKeysTests {
         keys.buttonsTakeFocus = { false }
         keys.start()
         defer { keys.stop() }
+        Self.show(alert)
+        defer { alert.window.orderOut(nil) }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         let box = try #require(alert.accessoryView as? NSScrollView)
         #expect(alert.window.initialFirstResponder !== keys.safe)
         #expect(alert.window.firstResponder === box.documentView)
-        #expect(keys.focusTarget(firstResponder: alert.buttons[1]) == nil)
-    }
-
-    /// A click is a choice of the user, as a Tab is.
-    @Test
-    func a_click_ends_the_focus_rule() throws {
-        let testCase = Self.cases[0]
-        let alert = testCase.make()
-        let (keys, _) = try Self.keys(alert, testCase)
-        keys.buttonsTakeFocus = { true }
-        Self.show(alert)
-        defer { alert.window.orderOut(nil) }
-        let click = try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: .zero,
-            modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: alert.window.windowNumber,
-            context: nil,
-            eventNumber: 0,
-            clickCount: 1,
-            pressure: 1
-        ))
-        #expect(keys.handle(click) === click)
-        #expect(keys.focusTarget(firstResponder: alert.buttons[1]) == nil)
     }
 
     /// The keys of another window are not the alert's.
@@ -185,16 +185,16 @@ struct AlertKeysTests {
         let alert = testCase.make()
         let (keys, presses) = try Self.keys(alert, testCase)
         let event = try Self.key(53, "\u{1b}", in: nil)
-        #expect(keys.handle(event) === event)
+        #expect(keys.filter(event) === event)
         #expect(presses.titles.isEmpty)
     }
 
-    /// The app gives the clipboard alerts the button that refuses as the
-    /// safe button.
-    @Test(arguments: [ClipboardQuestion.Kind.paste, .read, .write])
-    func the_clipboard_alerts_refuse_with_their_safe_button(_ kind: ClipboardQuestion.Kind) {
-        let question = ClipboardQuestion(kind: kind, text: "x")
-        let alert = ClipboardDialog.alert(for: question)
-        #expect(ClipboardDialog.denyButton(of: alert, for: question).title == question.denyTitle)
+    /// The link alerts give `AlertKeys` the button that opens nothing.
+    @Test
+    func the_link_alerts_have_a_safe_button() {
+        let confirmation = UntrustedURLAlert.confirmation(handler: nil, displayString: "myapp://open")
+        #expect(UntrustedURLAlert.safeButton(of: confirmation).title == "Cancel")
+        let block = UntrustedURLAlert.block(reason: .malformedURL, displayString: "javascript:alert(1)")
+        #expect(UntrustedURLAlert.safeButton(of: block).title == "OK")
     }
 }
