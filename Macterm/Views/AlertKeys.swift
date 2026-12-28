@@ -94,7 +94,7 @@ final class AlertKeys {
         guard event.type == .keyDown, event.window === alert.window else { return event }
         switch Key(event) {
         case .return:
-            let modified = !event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+            let modified = !event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift])
             if !event.isARepeat, !modified { press(defaultButton) }
             return nil
         case .escape:
