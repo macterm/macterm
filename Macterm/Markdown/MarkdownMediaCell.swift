@@ -306,8 +306,11 @@ final class MarkdownPlayerView: AVPlayerView {
         return frame.contains(point) ? self : nil
     }
 
-    override func mouseDown(with event: NSEvent) {
-        if video.showsControls { super.mouseDown(with: event) } else { video.click() }
+    /// A press on the picture of a video with controls comes here after the
+    /// controls had it. It must end here: AVPlayerView gives it to the text
+    /// view, and a drag then selects the video and the text (issue 1288).
+    override func mouseDown(with _: NSEvent) {
+        if !video.showsControls { video.click() }
     }
 
     /// The document scrolls, also over a video.
