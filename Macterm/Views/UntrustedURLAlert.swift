@@ -83,6 +83,9 @@ enum UntrustedURLAlert {
     /// (`AlertTextView`, issue 1310). Call it after the buttons are added.
     static func setTextBox(_ text: String, in alert: NSAlert) {
         AlertColumns.setAccessory(of: alert) { textBox(text, width: $0.buttons.width) }
+        // The text has the keys before the alert shows, so the keys scroll
+        // it, and AppKit does not move the box (`AlertTextView`).
+        alert.window.makeFirstResponder((alert.accessoryView as? NSScrollView)?.documentView)
     }
 
     private static func textBox(_ text: String, width: CGFloat) -> NSScrollView {
@@ -110,16 +113,17 @@ enum UntrustedURLAlert {
     }
 }
 
-/// The text of an alert's text box. It is not a key view, so the alert does
-/// not give it the first keys.
+/// The text of an alert's text box. It is not a key view, and it has the
+/// keys before the alert shows (`UntrustedURLAlert.setTextBox`).
 ///
 /// When an alert shows, AppKit gives the first key view the keys, and
 /// scrolls the box to the center of that view: the box opened in the middle
 /// of a long text (issue 1310). The cursor at the start, or a button as the
 /// window's `initialFirstResponder`, did not stop it (measured on macOS
-/// 27.3, with `runModal` and with a window in front). A click still gives the
-/// text the keys, so a user can select and copy it. Tab does not go into the
-/// box.
+/// 27.3, with `runModal`, as a sheet and with a window in front). A text
+/// that is not a key view, and has the keys already, stays at the top. The
+/// keys scroll it (Page Down) and select it (Command-A). Return and Escape
+/// still press the alert's buttons. Tab does not go into the box.
 final class AlertTextView: NSTextView {
     override var canBecomeKeyView: Bool { false }
 }
