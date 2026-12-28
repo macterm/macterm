@@ -116,13 +116,18 @@ final class ClipboardDialog {
 
     private static func runAlert(_ question: ClipboardQuestion) -> Bool {
         let alert = alert(for: question)
-        let response = AlertKeys.runModal(alert, safe: denyButton(of: alert, for: question))
+        let response = keys(of: alert, for: question).runModal()
         return response == (question.allowsByDefault ? .alertFirstButtonReturn : .alertSecondButtonReturn)
     }
 
-    /// The button that refuses: Cancel for a paste, Deny for a program.
-    static func denyButton(of alert: NSAlert, for question: ClipboardQuestion) -> NSButton {
-        alert.buttons[question.allowsByDefault ? 1 : 0]
+    /// The keys of a clipboard alert. The safe button refuses: Cancel for a
+    /// paste, Deny for a program. A paste guards nothing, because the user
+    /// asked for it and Return pastes. A program's alert guards Allow.
+    static func keys(of alert: NSAlert, for question: ClipboardQuestion) -> AlertKeys {
+        let (allow, deny) = question.allowsByDefault
+            ? (alert.buttons[0], alert.buttons[1])
+            : (alert.buttons[1], alert.buttons[0])
+        return AlertKeys(alert, safe: deny, guarded: question.allowsByDefault ? [] : [allow])
     }
 
     /// The whole text is in a box that scrolls: a cut text could hide the

@@ -9,7 +9,7 @@ enum UntrustedURLAlert {
     static func presentConfirmation(for url: URL, displayString: String, in window: NSWindow?) {
         let opener = NSWorkspace.shared
         let handler = opener.urlForApplication(toOpen: url)?.deletingPathExtension().lastPathComponent
-        present(confirmation(handler: handler, displayString: displayString), in: window) { response in
+        present(keys(of: confirmation(handler: handler, displayString: displayString), opens: true), in: window) { response in
             // Cancel is deliberately the default button.
             guard response == .alertSecondButtonReturn else { return }
             opener.open(url)
@@ -35,7 +35,7 @@ enum UntrustedURLAlert {
     }
 
     static func presentBlock(reason: UntrustedURL.DenialReason, displayString: String, in window: NSWindow?) {
-        present(block(reason: reason, displayString: displayString), in: window) { response in
+        present(keys(of: block(reason: reason, displayString: displayString), opens: false), in: window) { response in
             // A blocked target never reaches Launch Services. Copying the
             // shown, sanitized value is a deliberate way forward without a
             // one-click bypass of the policy.
@@ -58,9 +58,10 @@ enum UntrustedURLAlert {
         return alert
     }
 
-    /// The button that opens nothing: Cancel, or OK. It is the first button.
-    static func safeButton(of alert: NSAlert) -> NSButton {
-        alert.buttons[0]
+    /// The keys of a link alert. The safe button is the first button: Cancel,
+    /// or OK. When the second button `opens` the link, no key presses it.
+    static func keys(of alert: NSAlert, opens: Bool) -> AlertKeys {
+        AlertKeys(alert, safe: alert.buttons[0], guarded: opens ? [alert.buttons[1]] : [])
     }
 
     /// A sheet on the window of the pane whose link was clicked, else a modal.
@@ -68,16 +69,15 @@ enum UntrustedURLAlert {
     /// activated for it first — forced, since cooperative activation is
     /// refused silently (see `MacosHidden.activateForWindowRequest`).
     private static func present(
-        _ alert: NSAlert,
+        _ keys: AlertKeys,
         in window: NSWindow?,
         completion: @escaping (NSApplication.ModalResponse) -> Void
     ) {
-        let safe = safeButton(of: alert)
         if let window = window ?? NSApp.keyWindow {
-            AlertKeys.beginSheet(alert, for: window, safe: safe, completion: completion)
+            keys.beginSheet(for: window, completion: completion)
         } else {
             NSApp.activate(ignoringOtherApps: true)
-            completion(AlertKeys.runModal(alert, safe: safe))
+            completion(keys.runModal())
         }
     }
 
@@ -89,8 +89,8 @@ enum UntrustedURLAlert {
     /// (`AlertTextView`, issue 1310). Call it after the buttons are added.
     static func setTextBox(_ text: String, in alert: NSAlert) {
         AlertColumns.setAccessory(of: alert) { textBox(text, width: $0.buttons.width) }
-        // The text has the keys before the alert shows, so the keys scroll
-        // it, and AppKit does not move the box (`AlertTextView`).
+        // The text has the keys before the alert shows, so AppKit does not
+        // move the box (`AlertTextView`).
         alert.window.makeFirstResponder((alert.accessoryView as? NSScrollView)?.documentView)
     }
 
@@ -130,8 +130,8 @@ enum UntrustedURLAlert {
 /// that is not a key view, and has the keys already, stays at the top. With
 /// keyboard navigation off, the keys scroll it (Page Down) and select it
 /// (Command-A) at once. With keyboard navigation on, the safe button has
-/// the first focus (`AlertKeys`), and the second Tab goes into the box,
-/// with no focus ring (seen in the VM).
+/// the first focus (`AlertKeys`), and a Tab moves the focus into the box,
+/// with no focus ring.
 final class AlertTextView: NSTextView {
     override var canBecomeKeyView: Bool { false }
 }

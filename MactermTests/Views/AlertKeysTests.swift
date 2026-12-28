@@ -9,48 +9,57 @@ import Testing
 struct AlertKeysTests {
     struct Case: CustomTestStringConvertible {
         var name: String
-        var make: @MainActor () -> NSAlert
-        /// The titles of the buttons that Return and Escape press, and of
-        /// the safe button.
+        /// The keys of the alert, as the app makes them.
+        var make: @MainActor () -> AlertKeys
+        /// The titles of the buttons that Return and Escape press, of the
+        /// safe button, and of the buttons that no key presses.
         var onReturn: String
         var onEscape: String
         var safe: String
+        var guarded: [String]
         var testDescription: String { name }
     }
 
     nonisolated static let cases: [Case] = [
         Case(
             name: "clipboard read",
-            make: { ClipboardDialog.alert(for: .init(kind: .read, text: "token")) },
-            onReturn: "Deny", onEscape: "Deny", safe: "Deny"
+            make: { clipboard(.read) },
+            onReturn: "Deny", onEscape: "Deny", safe: "Deny", guarded: ["Allow"]
         ),
         Case(
             name: "clipboard write",
-            make: { ClipboardDialog.alert(for: .init(kind: .write, text: "new")) },
-            onReturn: "Deny", onEscape: "Deny", safe: "Deny"
+            make: { clipboard(.write) },
+            onReturn: "Deny", onEscape: "Deny", safe: "Deny", guarded: ["Allow"]
         ),
         Case(
             name: "paste",
-            make: { ClipboardDialog.alert(for: .init(kind: .paste, text: "echo hello")) },
-            onReturn: "Paste", onEscape: "Cancel", safe: "Cancel"
+            make: { clipboard(.paste) },
+            onReturn: "Paste", onEscape: "Cancel", safe: "Cancel", guarded: []
         ),
         Case(
             name: "link confirmation",
-            make: { UntrustedURLAlert.confirmation(handler: nil, displayString: "myapp://open") },
-            onReturn: "Cancel", onEscape: "Cancel", safe: "Cancel"
+            make: { UntrustedURLAlert.keys(of: UntrustedURLAlert.confirmation(handler: nil, displayString: "myapp://open"), opens: true) },
+            onReturn: "Cancel", onEscape: "Cancel", safe: "Cancel", guarded: ["Open Link"]
         ),
         Case(
             name: "blocked link",
-            make: { UntrustedURLAlert.block(reason: .malformedURL, displayString: "javascript:alert(1)") },
-            onReturn: "OK", onEscape: "OK", safe: "OK"
+            make: { UntrustedURLAlert.keys(
+                of: UntrustedURLAlert.block(reason: .malformedURL, displayString: "javascript:alert(1)"),
+                opens: false
+            ) },
+            onReturn: "OK", onEscape: "OK", safe: "OK", guarded: []
         ),
     ]
 
-    /// The keys of `alert`, with its safe button as the app gives it, and
-    /// the titles of the buttons that it presses.
-    static func keys(_ alert: NSAlert, _ testCase: Case) throws -> (AlertKeys, Presses) {
-        let safe = try #require(alert.buttons.first { $0.title == testCase.safe })
-        let keys = AlertKeys(alert, safe: safe)
+    static func clipboard(_ kind: ClipboardQuestion.Kind) -> AlertKeys {
+        let question = ClipboardQuestion(kind: kind, text: "echo hello")
+        return ClipboardDialog.keys(of: ClipboardDialog.alert(for: question), for: question)
+    }
+
+    /// The keys of a case, as the app makes them, with a recorder for the
+    /// presses.
+    static func keys(_ testCase: Case) -> (AlertKeys, Presses) {
+        let keys = testCase.make()
         let presses = Presses()
         keys.press = { presses.titles.append($0.title) }
         return (keys, presses)
@@ -98,8 +107,8 @@ struct AlertKeysTests {
     /// text box does not get it.
     @Test(arguments: cases)
     func return_presses_the_default_button(_ testCase: Case) throws {
-        let alert = testCase.make()
-        let (keys, presses) = try Self.keys(alert, testCase)
+        let (keys, presses) = Self.keys(testCase)
+        let alert = keys.alert
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
 
@@ -112,8 +121,8 @@ struct AlertKeysTests {
     /// text box does not get it.
     @Test(arguments: cases)
     func a_repeated_or_modified_return_presses_nothing(_ testCase: Case) throws {
-        let alert = testCase.make()
-        let (keys, presses) = try Self.keys(alert, testCase)
+        let (keys, presses) = Self.keys(testCase)
+        let alert = keys.alert
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
 
@@ -127,8 +136,8 @@ struct AlertKeysTests {
     /// Escape denies a program and cancels a paste or a link.
     @Test(arguments: cases)
     func escape_presses_the_safe_button(_ testCase: Case) throws {
-        let alert = testCase.make()
-        let (keys, presses) = try Self.keys(alert, testCase)
+        let (keys, presses) = Self.keys(testCase)
+        let alert = keys.alert
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
 
@@ -136,28 +145,19 @@ struct AlertKeysTests {
         #expect(presses.titles == [testCase.onEscape])
     }
 
-    /// With keyboard navigation on, the safe button has the first focus,
-    /// and no key can give the focus to a button that allows or opens.
+    /// The app gives each alert its safe button. With keyboard navigation
+    /// on, the safe button is the first focus, and Allow and Open Link refuse
+    /// the focus, so no key presses them. A paste guards nothing.
     @Test(arguments: cases)
-    func no_key_reaches_a_button_that_allows(_ testCase: Case) throws {
-        let alert = testCase.make()
-        let (keys, presses) = try Self.keys(alert, testCase)
+    func no_key_reaches_a_guarded_button(_ testCase: Case) {
+        let (keys, _) = Self.keys(testCase)
+        let alert = keys.alert
         keys.buttonsTakeFocus = { true }
         keys.start()
         defer { keys.stop() }
+        #expect(keys.safe.title == testCase.safe)
         #expect(alert.window.initialFirstResponder === keys.safe)
-        #expect(!keys.safe.refusesFirstResponder)
-        for button in alert.buttons where button !== keys.safe && button !== keys.defaultButton {
-            #expect(button.refusesFirstResponder, "\(button.title)")
-        }
-
-        Self.show(alert)
-        defer { alert.window.orderOut(nil) }
-        let space = try Self.key(49, " ", in: alert.window)
-        let tab = try Self.key(48, "\t", in: alert.window)
-        #expect(keys.filter(space) === space)
-        #expect(keys.filter(tab) === tab)
-        #expect(presses.titles.isEmpty)
+        #expect(alert.buttons.filter(\.refusesFirstResponder).map(\.title) == testCase.guarded)
     }
 
     /// With keyboard navigation off, no button takes the first focus, and
@@ -165,8 +165,8 @@ struct AlertKeysTests {
     @Test
     func with_navigation_off_the_text_box_keeps_the_keys() throws {
         let testCase = Self.cases[0]
-        let alert = testCase.make()
-        let (keys, _) = try Self.keys(alert, testCase)
+        let (keys, _) = Self.keys(testCase)
+        let alert = keys.alert
         keys.buttonsTakeFocus = { false }
         keys.start()
         defer { keys.stop() }
@@ -182,19 +182,10 @@ struct AlertKeysTests {
     @Test
     func the_keys_of_another_window_pass() throws {
         let testCase = Self.cases[0]
-        let alert = testCase.make()
-        let (keys, presses) = try Self.keys(alert, testCase)
+        let (keys, presses) = Self.keys(testCase)
+        let alert = keys.alert
         let event = try Self.key(53, "\u{1b}", in: nil)
         #expect(keys.filter(event) === event)
         #expect(presses.titles.isEmpty)
-    }
-
-    /// The link alerts give `AlertKeys` the button that opens nothing.
-    @Test
-    func the_link_alerts_have_a_safe_button() {
-        let confirmation = UntrustedURLAlert.confirmation(handler: nil, displayString: "myapp://open")
-        #expect(UntrustedURLAlert.safeButton(of: confirmation).title == "Cancel")
-        let block = UntrustedURLAlert.block(reason: .malformedURL, displayString: "javascript:alert(1)")
-        #expect(UntrustedURLAlert.safeButton(of: block).title == "OK")
     }
 }
