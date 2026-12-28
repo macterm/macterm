@@ -67,6 +67,17 @@ struct RowHoverTracker: NSViewRepresentable {
             // the control of every row while the pointer was anywhere in
             // the list (the Keymaps clear badges after a recording).
             clipsToBounds = true
+            // The area is active only in the active app, and a pointer that
+            // leaves while Macterm is in the background gives no exit: a
+            // click that opens the browser would leave its row lit.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(appResignedActive), name: NSApplication.didResignActiveNotification, object: nil
+            )
+        }
+
+        @objc
+        func appResignedActive() {
+            report(false)
         }
 
         @available(*, unavailable)
