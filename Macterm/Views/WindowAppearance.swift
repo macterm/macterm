@@ -555,8 +555,15 @@ enum WindowAppearance {
 
     private static func retrySidebarRestore(_ window: NSWindow, remaining: Int) {
         guard remaining > 0 else {
-            logger.warning("sidebar restore gave up: split view never became ready")
-            sidebarRecords.object(forKey: window)?.gaveUp = true
+            logger.warning("sidebar restore gave up: the split view was not ready, or a hidden column did not close")
+            guard let record = sidebarRecords.object(forKey: window) else { return }
+            record.gaveUp = true
+            // A hidden sidebar has no width to wait for. The restore ends, so
+            // the window records the widths of the user again.
+            if record.plan?()?.visible == false {
+                record.restored = true
+                record.plan = nil
+            }
             return
         }
         Task { @MainActor [weak window] in
@@ -581,8 +588,9 @@ enum WindowAppearance {
         return record.plan != nil && !record.restored
     }
 
-    /// Whether `window`'s sidebar does not have its saved width yet, and the
-    /// restore still tries. The pane area of such a window changes when the
+    /// Whether `window`'s sidebar does not have its saved width yet, or a
+    /// sidebar that was hidden at the quit is not closed yet, and the restore
+    /// still tries. The pane area of such a window changes when the
     /// width lands, so it does not settle before (`PaneAreas.isLayingOut`).
     /// A restore that gave up does not hold it.
     static func isRestoringSidebarWidth(for window: NSWindow) -> Bool {
@@ -626,8 +634,9 @@ enum WindowAppearance {
             // SwiftUI's binding then closes it. Until it is closed the pane
             // area is narrower than the one the sessions had at the quit, so
             // the restore, and the layout of the window
-            // (`isRestoringSidebarWidth`), end only when the column is closed
-            // (issue 1325).
+            // (`isRestoringSidebarWidth`), go on until the column is closed,
+            // the plan shows the sidebar, or the restore gives up (issue
+            // 1325).
             guard sidebar.isCollapsed else { return }
             record.restored = true
             record.plan = nil
