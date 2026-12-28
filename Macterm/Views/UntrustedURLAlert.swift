@@ -67,11 +67,13 @@ enum UntrustedURLAlert {
         in window: NSWindow?,
         completion: @escaping (NSApplication.ModalResponse) -> Void
     ) {
+        // The first button is the safe one: Cancel, or OK.
+        let safe = alert.buttons[0]
         if let window = window ?? NSApp.keyWindow {
-            alert.beginSheetModal(for: window, completionHandler: completion)
+            AlertKeys.beginSheet(alert, for: window, safe: safe, completion: completion)
         } else {
             NSApp.activate(ignoringOtherApps: true)
-            completion(alert.runModal())
+            completion(AlertKeys.runModal(alert, safe: safe))
         }
     }
 
@@ -121,9 +123,11 @@ enum UntrustedURLAlert {
 /// of a long text (issue 1310). The cursor at the start, or a button as the
 /// window's `initialFirstResponder`, did not stop it (measured on macOS
 /// 27.3, with `runModal`, as a sheet and with a window in front). A text
-/// that is not a key view, and has the keys already, stays at the top. The
-/// keys scroll it (Page Down) and select it (Command-A). Return and Escape
-/// still press the alert's buttons. Tab does not go into the box.
+/// that is not a key view, and has the keys already, stays at the top. With
+/// keyboard navigation off, the keys scroll it (Page Down) and select it
+/// (Command-A) at once. With keyboard navigation on, the safe button has
+/// the first focus (`AlertKeys`), and the second Tab goes into the box,
+/// with no focus ring (seen in the VM).
 final class AlertTextView: NSTextView {
     override var canBecomeKeyView: Bool { false }
 }
