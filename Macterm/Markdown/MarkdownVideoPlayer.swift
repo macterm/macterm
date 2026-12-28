@@ -20,7 +20,8 @@ final class MarkdownVideoPlayer {
     /// The bytes of a video on a host. The asset does not keep it.
     private let remote: MarkdownRemoteVideo?
     private var reduceMotion: Bool
-    private var isOnScreen = false
+    /// The pane shows the video. Only such a video plays.
+    private(set) var isOnScreen = false
     /// The video plays while it is on screen.
     private var playsOnScreen: Bool
 
