@@ -564,7 +564,11 @@ enum WindowAppearance {
             try? await Task.sleep(for: .milliseconds(50))
             guard let window, let record = sidebarRecords.object(forKey: window), !record.restored else { return }
             restoreSidebarWidth(window: window)
-            if !record.restored { retrySidebarRestore(window, remaining: remaining - 1) }
+            // Only the tries with a plan count. A server that starts slowly
+            // gives the plan late, and the window keeps its wrong width until
+            // then.
+            let hasPlan = record.plan?() != nil
+            if !record.restored { retrySidebarRestore(window, remaining: hasPlan ? remaining - 1 : remaining) }
         }
     }
 

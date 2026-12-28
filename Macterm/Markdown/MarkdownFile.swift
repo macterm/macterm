@@ -69,7 +69,7 @@ enum MarkdownFile {
 ///
 /// It watches the file for a write in place, and the folder for a new file
 /// under the same name, because most editors write a second file and rename
-/// it.
+/// it. While the folder is gone too, it watches the nearest folder that exists.
 @MainActor
 final class MarkdownFileWatcher {
     /// What tells one state of the file from the next, with no read of it.
@@ -95,12 +95,13 @@ final class MarkdownFileWatcher {
     /// The file itself had an event. The stamp does not decide then: on some
     /// disks, two saves in one second have the same date.
     private var fileHadEvent = false
+    private var folderHadEvent = false
 
     init(url: URL, onChange: @escaping @MainActor () -> Void) {
         self.url = url.resolvingSymlinksInPath()
         stamp = Stamp(self.url)
         self.onChange = onChange
-        folder = source(for: self.url.deletingLastPathComponent(), [.write]) { $0.changed() }
+        watchFolder()
         watchFile()
     }
 
@@ -108,6 +109,18 @@ final class MarkdownFileWatcher {
         pending?.cancel()
         folder?.cancel()
         file?.cancel()
+    }
+
+    private func watchFolder() {
+        folder?.cancel()
+        var folder = url
+        repeat {
+            folder.deleteLastPathComponent()
+            self.folder = source(for: folder, [.write, .delete, .rename]) {
+                $0.folderHadEvent = true
+                $0.changed()
+            }
+        } while self.folder == nil && folder.pathComponents.count > 1
     }
 
     private func watchFile() {
@@ -140,6 +153,11 @@ final class MarkdownFileWatcher {
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled, let self else { return }
             pending = nil
+            if folderHadEvent {
+                folderHadEvent = false
+                // The path can be a new folder now, or one that is gone.
+                watchFolder()
+            }
             let stamp = Stamp(url)
             guard fileHadEvent || stamp != self.stamp else { return }
             fileHadEvent = false

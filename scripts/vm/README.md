@@ -12,8 +12,8 @@ recordings never touch the host's screen, keyboard or defaults domain.
   MAC, and boots it. `vm fresh --spare` claims only when the other slot
   stays free (a demo take). `vm -s <n> down` stops and deletes the clone and
   frees the slot. `vm slots` lists them. A lock whose VM is gone is reclaimed
-  after 3 hours. `install`, `open`, `ssh`, `shot`, `type`, `key`, `click`,
-  `steps`.
+  after 3 hours. `install`, `gh`, `open`, `ssh`, `shot`, `type`, `key`,
+  `click`, `steps`.
 - **A slot belongs to the session that claimed it.** A command on a slot of
   another session does nothing and exits with 4. The error names the owner and
   your slot. Without `-s`, a command uses your slot; with two slots of yours,
@@ -27,7 +27,9 @@ recordings never touch the host's screen, keyboard or defaults domain.
     VM it is. Look at `vm slots` first.
 - `vnc.py` (this folder): screenshots, typing (explicit Shift), key chords
   (`cmd-` = the `alt` key name), clicks in points, and `steps`: a list of
-  steps on one connection (below).
+  steps on one connection (below). Every call ends: a server that does not
+  answer in 30 s and a lost connection are errors (exit 1), with the reason on
+  stderr. `vm down` stops each call of its slot that still runs.
 - `setup.sh` (this folder): makes the machine state. It changes nothing that
   is already there.
 - The machine state, in `~/.local/share/macterm-vm/`, not in git:
@@ -36,6 +38,8 @@ recordings never touch the host's screen, keyboard or defaults domain.
     no host key, because each clone has a new one.
   - `venv/`: Python 3.9 venv with `vncdotool` 1.4.2 (MIT).
   - `run/`: the slot locks, the VNC address and the log of each slot.
+  - `gh-token` or `gh-token-command`, if you make one: the GitHub token for
+    `vm gh` (below).
 - `~/.local/bin/tart` → `~/.local/share/tart/tart.app` (Tart 2.41.1, from
   `github.com/openai/tart` releases, which `cirruslabs/tart` redirects to;
   Developer ID "Cirrus Labs, Inc. (9M2P8L4D89)", notarized; FSL-1.1-ALv2).
@@ -50,9 +54,21 @@ recordings never touch the host's screen, keyboard or defaults domain.
 1. Install Tart to `~/.local/share/tart/tart.app` and link
    `~/.local/bin/tart` to its binary.
 2. `scripts/vm/setup.sh`.
-3. `ln -sf ~/dev/macterm/scripts/vm/vm ~/.local/bin/macterm-vm`. Use a
-   checkout that stays on `main`, not a worktree that can go away. `vm`
+3. Make a checkout that only the tool uses, and link the tool to it. `vm`
    finds `vnc.py` beside its real path.
+
+   ```sh
+   git clone https://github.com/macterm/macterm.git ~/.local/share/macterm-vm/checkout
+   ln -sf ~/.local/share/macterm-vm/checkout/scripts/vm/vm ~/.local/bin/macterm-vm
+   ```
+
+   The checkout stays on `main`, and nothing updates it by itself. After a
+   merge that changes `scripts/vm`, wait until `macterm-vm slots` shows both
+   slots free, then update the tool:
+
+   ```sh
+   git -C ~/.local/share/macterm-vm/checkout pull --ff-only
+   ```
 4. Make `macterm-base` (below), or copy it from another Mac with
    `tart export` and `tart import`.
 
@@ -103,6 +119,39 @@ tart stop <clone>
 For a throwaway run: `tart clone macterm-base run-1`, run it,
 `tart delete run-1`. Never run `macterm-base` for a test.
 
+## GitHub in the VM
+
+`vm -s <n> gh` copies the `gh` of this Mac to `/usr/local/bin/gh` in the clone
+and signs it in, so that the palettes of the GitHub extension show real data.
+Run it after `vm fresh`, before you open the app.
+
+The token comes from the first of these that is there:
+
+1. The file `~/.local/share/macterm-vm/gh-token` (mode 600).
+2. The environment variable `GITHUB_PAT_MCP`.
+3. The output of `~/.local/share/macterm-vm/gh-token-command`, an executable
+   file that you make. Use it when a session does not have the variable.
+
+With no token, `gh` is there but not signed in.
+
+**Every program in the clone can read the token and do all that the token
+permits.** `vm` never prints the token. In the clone, it is only in
+`~/.config/gh/hosts.yml`, and `vm down` deletes it with the clone. Never run
+`vm gh` on a clone that becomes the base image.
+
+## Key names
+
+A chord is modifiers and one key, with `-` between them: `cmd-shift-p`. The
+modifiers are `cmd`, `shift` and `ctrl`. The key is one character or a name:
+
+- `enter` (`return`), `escape` (`esc`), `tab`, `space`, `comma`, `minus`
+- `delete` (`backspace`), `forwarddelete`
+- `up`, `down`, `left`, `right`, `home`, `end`, `pageup` (`pgup`),
+  `pagedown` (`pgdn`)
+- `f1` to `f12`
+
+An unknown name sends no key, and the error lists the names.
+
 ## Steps on one connection
 
 Each `vm key`, `type` or `click` opens its own VNC connection, so a
@@ -126,7 +175,7 @@ up ctrl
 
 | Step | Does |
 | --- | --- |
-| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a name (`tab`, `enter`) or one character |
+| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a key name (above) or one character |
 | `key <chord> ...` | chords, as `vm key`; a modifier that the list holds stays down |
 | `type <text>` | all text after `type `, as `vm type` |
 | `move <x> <y> [<seconds>]` | pointer to x, y in points; with seconds (at most 600), along a line in 50 ms steps |
@@ -154,13 +203,18 @@ mup
 ```
 
 `scripts/vm/test_vnc.py` tests the parser and the runner with a fake client:
-`python3 -m unittest discover -s scripts/vm`.
+`python3 -m unittest discover -s scripts/vm`. On a Mac with the venv, it also
+runs the real `vncdotool` against a server that does not answer.
 
 ## Traps
 
 - **Shift is dropped.** Tart's VNC server maps each keysym to a key code and
   takes modifiers from the keys that are down, so `vncdo type "A~&"` types
   `a`&7`. Send Shift explicitly (`vnc.py`).
+- **Home, End, Page Up and Page Down are dropped too.** `vm up` maps the
+  right-side Control, Shift, Option and Command keys of the guest to them
+  (`hidutil`), and `vnc.py` sends those. The guest forgets the map when it
+  restarts: run `vm -s <n> up` again.
 - **Command is the `alt` key name.** `super`, `lsuper`, `rsuper`, `meta`,
   `lmeta` and `hyper` do nothing; `keyDown("alt")` + `n` opened a Terminal
   window.

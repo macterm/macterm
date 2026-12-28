@@ -157,93 +157,76 @@ struct MainWindow: View {
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
         } detail: {
-            ZStack {
-                // The window's NSWindow.backgroundColor (set by WindowAppearance)
-                // fills the detail column at the configured opacity. No need
-                // to paint another tinted layer here — doing so stacks two
-                // translucent fills and the detail reads as darker than the
-                // strip around the sidebar.
-                if let project = activeProjectWithTabs {
-                    if showsTab(of: project) {
-                        TabContentView(project: project)
-                            .id(project.id)
-                    } else {
-                        EmptyProjectView(project: project)
-                            .id(project.id)
-                    }
-                } else {
-                    WelcomeView()
-                }
-            }
-            // Project memory: a floating glass panel over the terminal, on
-            // the trailing side. It covers the panes; it never resizes them.
-            .overlay(alignment: .trailing) {
-                if #available(macOS 26.0, *), windowState.projectMemoryPanelVisible,
-                   let project = activeProject, ProjectMemory.offersToggle(for: project)
-                {
-                    ProjectMemoryPanel(project: project)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
-            }
-            .animation(
-                NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.25),
-                value: ProjectMemory.showsPanel(in: windowState)
-            )
-            // Same safe-area reclaim as the sidebar: without it the terminal
-            // keeps a blank strip where the hidden titlebar used to be.
-            .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
-            .navigationTitle(activeProject?.displayName ?? appDisplayName)
-            .navigationSubtitle(activeTabTitle)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { width in
-                detailWidth = width
-            }
-            .toolbar {
-                // Only while an update downloads or waits: a structural branch,
-                // so that an idle toolbar has no empty item.
-                if Updater.shared.updateAvailable {
-                    ToolbarItem(placement: .primaryAction) {
-                        UpdateToolbarButton()
+            WindowContentView()
+                // Project memory: a floating glass panel over the terminal, on
+                // the trailing side. It covers the panes; it never resizes them.
+                .overlay(alignment: .trailing) {
+                    if #available(macOS 26.0, *), windowState.projectMemoryPanelVisible,
+                       let project = activeProject, ProjectMemory.offersToggle(for: project)
+                    {
+                        ProjectMemoryPanel(project: project)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                // macOS 26 puts adjacent plain buttons in one glass capsule.
-                // A fixed spacer keeps the update button apart from the
-                // Project Insights button. The spacer reads `updateAvailable`,
-                // not `status`, so a download does not rebuild the toolbar.
-                if #available(macOS 26.0, *), Updater.shared.updateAvailable, showsProjectInsightsButton {
-                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                .animation(
+                    NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.25),
+                    value: ProjectMemory.showsPanel(in: windowState)
+                )
+                // Same safe-area reclaim as the sidebar: without it the terminal
+                // keeps a blank strip where the hidden titlebar used to be.
+                .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
+                .navigationTitle(activeProject?.displayName ?? appDisplayName)
+                .navigationSubtitle(activeTabTitle)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.width
+                } action: { width in
+                    detailWidth = width
                 }
-                if showsProjectInsightsButton {
-                    ToolbarItem(placement: .primaryAction) {
-                        // Filled while the panel is up, as a toggle's state.
-                        Button(
-                            String(localized: "Project Insights"),
-                            systemImage: windowState.projectMemoryPanelVisible ? "info.circle.fill" : "info.circle"
-                        ) {
-                            windowState.projectMemoryPanelVisible.toggle()
+                .toolbar {
+                    // Only while an update downloads or waits: a structural branch,
+                    // so that an idle toolbar has no empty item.
+                    if Updater.shared.updateAvailable {
+                        ToolbarItem(placement: .primaryAction) {
+                            UpdateToolbarButton()
                         }
-                        // AppKit draws this toolbar item, and its help shows (issue 1198).
-                        // swiftlint:disable:next no_swiftui_help
-                        .help(String(localized: "Show or hide the Project Insights panel"))
+                    }
+                    // macOS 26 puts adjacent plain buttons in one glass capsule.
+                    // A fixed spacer keeps the update button apart from the
+                    // Project Insights button. The spacer reads `updateAvailable`,
+                    // not `status`, so a download does not rebuild the toolbar.
+                    if #available(macOS 26.0, *), Updater.shared.updateAvailable, showsProjectInsightsButton {
+                        ToolbarSpacer(.fixed, placement: .primaryAction)
+                    }
+                    if showsProjectInsightsButton {
+                        ToolbarItem(placement: .primaryAction) {
+                            // Filled while the panel is up, as a toggle's state.
+                            Button(
+                                String(localized: "Project Insights"),
+                                systemImage: windowState.projectMemoryPanelVisible ? "info.circle.fill" : "info.circle"
+                            ) {
+                                windowState.projectMemoryPanelVisible.toggle()
+                            }
+                            // AppKit draws this toolbar item, and its help shows (issue 1198).
+                            // swiftlint:disable:next no_swiftui_help
+                            .help(String(localized: "Show or hide the Project Insights panel"))
+                        }
+                    }
+                    // Structural branch, not a placement ternary: each side is its
+                    // own toolbar item identity, so flipping the preference tears
+                    // down and re-places the control instead of relying on AppKit
+                    // migrating an existing item between toolbar slots.
+                    if switcherPosition == .leading {
+                        // `.navigation` is the leading slot — AppKit puts it ahead
+                        // of the inline window title, next to the sidebar (#186).
+                        ToolbarItem(placement: .navigation) {
+                            TabSwitcherToolbarItem(availableWidth: detailWidth)
+                        }
+                    } else {
+                        ToolbarItem(placement: .primaryAction) {
+                            TabSwitcherToolbarItem(availableWidth: detailWidth)
+                        }
                     }
                 }
-                // Structural branch, not a placement ternary: each side is its
-                // own toolbar item identity, so flipping the preference tears
-                // down and re-places the control instead of relying on AppKit
-                // migrating an existing item between toolbar slots.
-                if switcherPosition == .leading {
-                    // `.navigation` is the leading slot — AppKit puts it ahead
-                    // of the inline window title, next to the sidebar (#186).
-                    ToolbarItem(placement: .navigation) {
-                        TabSwitcherToolbarItem(availableWidth: detailWidth)
-                    }
-                } else {
-                    ToolbarItem(placement: .primaryAction) {
-                        TabSwitcherToolbarItem(availableWidth: detailWidth)
-                    }
-                }
-            }
         }
         .overlay(alignment: .leading) {
             if isOverlayPeeking, !windowState.sidebarVisible {
@@ -350,6 +333,8 @@ struct MainWindow: View {
                 }
             }
             guard !appState.hasRestoredSelection else { return }
+            // This window gives its pane area after the restore.
+            appState.holdWarmsUntilPaneArea()
             // The GUI state, the first-run seed, then the pinned tabs.
             appState.restoreAtLaunch(projectStore: projectStore)
             // After the restore, so the saved windows' projects exist. This
@@ -882,18 +867,6 @@ struct MainWindow: View {
         return appState.model.project(pid)
     }
 
-    private var activeProjectWithTabs: Project? {
-        guard let project = activeProject else { return nil }
-        return project
-    }
-
-    /// Whether this window shows a tab of `project`: false for a project with
-    /// no tabs and for the project screen (`WindowState.showsProjectScreen`),
-    /// which show `EmptyProjectView`.
-    private func showsTab(of project: Project) -> Bool {
-        appState.selectedTab(for: project.id, in: windowState) != nil
-    }
-
     /// The window's project offers the toggle (`ProjectMemory.offersToggle`)
     /// and its button is not hidden (Settings → Appearance → Toolbar).
     private var showsProjectInsightsButton: Bool {
@@ -1078,6 +1051,72 @@ struct EmptyProjectView: View {
     }
 }
 
+/// What a window shows beside its sidebar: a tab, the project screen, or the
+/// welcome view.
+struct WindowContentView: View {
+    @Environment(AppState.self)
+    private var appState
+    @Environment(WindowState.self)
+    private var windowState
+
+    var body: some View {
+        ZStack {
+            PaneAreaReporter()
+            // The window's NSWindow.backgroundColor (set by WindowAppearance)
+            // fills the detail column at the configured opacity. No need
+            // to paint another tinted layer here — doing so stacks two
+            // translucent fills and the detail reads as darker than the
+            // strip around the sidebar.
+            if let project = windowState.activeProjectID.flatMap(appState.model.project) {
+                if appState.selectedTab(for: project.id, in: windowState) != nil {
+                    TabContentView(project: project)
+                        .id(project.id)
+                } else {
+                    // A project with no tabs, or the project screen
+                    // (`WindowState.showsProjectScreen`).
+                    EmptyProjectView(project: project)
+                        .id(project.id)
+                }
+            } else {
+                WelcomeView()
+            }
+        }
+    }
+}
+
+/// Reports the size of the window's pane area (`AppState.paneAreaChanged`):
+/// the space that a tab fills, whatever the window shows now. It is a
+/// sibling of `TabContentView`, the project screen and the welcome view, so
+/// it gets the same space. The tabs that no window shows and the preview
+/// cards therefore have the size of the pane area before the window draws a
+/// tab.
+struct PaneAreaReporter: View {
+    @Environment(AppState.self)
+    private var appState
+    @Environment(WindowState.self)
+    private var windowState
+
+    private struct Identity: Hashable {
+        let windowID: UUID
+        let projectID: UUID?
+    }
+
+    var body: some View {
+        // A view that SwiftUI made for no window reports nothing.
+        if appState.windowDraws(windowState) {
+            let projectID = windowState.activeProjectID
+            Color.clear
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                    appState.paneAreaChanged(size, project: projectID, in: windowState)
+                }
+                // Another project reports again at the same size.
+                .id(Identity(windowID: windowState.id, projectID: projectID))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct TabContentView: View {
     let project: Project
     @Environment(AppState.self)
@@ -1159,11 +1198,6 @@ struct TabContentView: View {
         )
         .environment(\.paneHost, .window(windowState.id))
         .environment(\.modelWriter, appState.writer)
-        // The size of the pane area, for the tabs of the project that no
-        // window shows (`AppState.paneAreaChanged`, `BackgroundTabLayout`).
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            appState.paneAreaChanged(size, project: project.id, in: windowState)
-        }
         // Pane grab-handle drags and sidebar tab drags are both captured
         // per leaf (see LeafDropDelegate for why there is no whole-area
         // target), sharing one resolution rendered here (#227). Uses

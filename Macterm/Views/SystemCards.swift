@@ -329,7 +329,7 @@ struct SystemCardBox<Content: View>: View {
 }
 
 /// The large number of a system card.
-private struct SystemCardNumber: View {
+struct SystemCardNumber: View {
     let text: String?
 
     static let size: CGFloat = 26
@@ -700,8 +700,8 @@ struct MemoryStackChart: View {
 
 // MARK: - Network
 
-/// The Network card: the rate down and up of the interfaces that are up and
-/// not loopback. Small: the two rates. Medium: the two rates and a 2-minute
+/// The Network card: the rate down and up of the hardware interfaces, each
+/// byte one time (`NetworkReader`). Small: the two rates. Medium: the two rates and a 2-minute
 /// line of each.
 struct NetworkCard: View {
     let project: Project
@@ -843,6 +843,17 @@ extension View {
     }
 }
 
+extension SystemSampler {
+    /// Makes a card a user while its task runs, with its window's gate. A
+    /// card with no window (the gallery's sheet) has the app's state only.
+    func use(appState: AppState, windowState: WindowState?) async {
+        await use {
+            guard let windowState else { return NSApp.isActive }
+            return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
+        }
+    }
+}
+
 private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
     let sampler: SystemSampler<Reader>
 
@@ -853,11 +864,7 @@ private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.task {
-            let (appState, windowState) = (appState, windowState)
-            await sampler.use {
-                guard let windowState else { return NSApp.isActive }
-                return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
-            }
+            await sampler.use(appState: appState, windowState: windowState)
         }
     }
 }
