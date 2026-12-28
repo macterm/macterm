@@ -81,6 +81,35 @@ struct MarkdownFileWatcherTests {
         #expect(changes == 4)
         withExtendedLifetime(watcher) {}
     }
+
+    /// A file whose folder is gone too, as after a change of the git branch.
+    @Test
+    func tellsOfAFileThatComesBackWithItsFolder() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inner = folder.appending(path: "a/b")
+        let url = inner.appending(path: "c.md")
+        var changes = 0
+        let watcher = MarkdownFileWatcher(url: url) { changes += 1 }
+        defer { withExtendedLifetime(watcher) {} }
+        for count in 1 ... 2 {
+            try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+            // The file comes after the watcher found its folder.
+            try await Task.sleep(for: .milliseconds(400))
+            changes = 0
+            try Data("\(count)".utf8).write(to: url)
+            await wait { changes > 0 }
+            #expect(changes > 0, "round \(count)")
+            changes = 0
+            try FileManager.default.removeItem(at: folder)
+            await wait { changes > 0 }
+        }
+    }
+
+    private func wait(until done: () -> Bool) async {
+        for _ in 0 ..< 100 where !done() {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
 }
 
 struct MarkdownLinkTests {
