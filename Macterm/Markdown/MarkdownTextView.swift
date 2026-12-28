@@ -336,6 +336,15 @@ final class MarkdownTextView: NSTextView {
         return (index, point.y - line.minY)
     }
 
+    /// Gives the text on screen its layout, as a draw does.
+    func layOutScreen() {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(
+            forBoundingRect: visibleRect.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y),
+            in: textContainer
+        )
+    }
+
     /// The character at a height in the view. Only the text there gets a
     /// layout.
     func character(atY y: CGFloat) -> Int {

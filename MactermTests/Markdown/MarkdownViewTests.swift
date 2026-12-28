@@ -922,6 +922,39 @@ struct MarkdownViewTests {
         #expect(clip.bounds.minX > 0)
     }
 
+    /// The sidebar animates, so a pane gets a row of widths. The text at the
+    /// top left of the screen stays there at each width and comes back to
+    /// the same place, at 1x and zoomed (UI review 1311). The scroll comes
+    /// right after the load, so the text above the screen gets its layout
+    /// after the scroll: a place read at the scroll is old.
+    @Test(arguments: [false, true])
+    func aRowOfWidthsKeepsTheTextAtTheTopLeft(zoomed: Bool) async throws {
+        let words = (0 ..< 60).map { "word\($0)" }.joined(separator: " ")
+        let view = try await view("# Title\n\n" + (0 ..< 200).map { "Paragraph \($0) \(words)" }.joined(separator: "\n\n"))
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        let full = view.frame
+        if zoomed { view.pinch(by: 1, at: NSPoint(x: 400, y: 300)) }
+        view.textView.scroll(NSPoint(x: zoomed ? 150 : 0, y: 6000))
+        // A draw gives the text on screen its layout, and the place is what
+        // it shows.
+        _ = view.picture()
+        let start = view.textView.firstVisible
+        let side = clip.bounds.minX
+        let widths = (1 ... 12).map { full.width - 20 * CGFloat($0) }
+        for width in widths + widths.reversed().dropFirst() + [full.width] {
+            view.frame = NSRect(x: full.width - width, y: 0, width: width, height: full.height)
+            try await Task.sleep(for: .milliseconds(16))
+            // The top of the screen is the same height below the line of the
+            // character, at each width.
+            let top = view.textView.top(ofCharacterAt: start.index) + start.offset
+            #expect(abs(view.textView.visibleRect.minY - top) < 1, "width \(width): \(view.textView.visibleRect.minY) for \(top)")
+        }
+        #expect(view.textView.firstVisible.index == start.index)
+        #expect(abs(view.textView.firstVisible.offset - start.offset) < 1)
+        #expect(abs(clip.bounds.minX - side) < 1, "\(clip.bounds) after \(side)")
+    }
+
     /// A tab switch gives the view another size for a moment: no size, or
     /// the size of the incubator. Back at its size, the view shows the same
     /// place, zoomed or not (UI review of PR 1287). A split that changes the

@@ -213,6 +213,7 @@ final class MarkdownView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize != frame.size
+        if changed { readPlaceIfMoved() }
         isResizing = true
         super.setFrameSize(newSize)
         isResizing = false
@@ -230,6 +231,16 @@ final class MarkdownView: NSView {
     /// the incubator), and AppKit moves the text to the left edge, and the
     /// text wraps again at another width, so the place moved, also at 1x.
     /// A zoomed terminal pane keeps its view, and this pane does the same.
+    ///
+    /// The view reads the place at the first size change after a scroll
+    /// (`readPlaceIfMoved`), not at the scroll. The text above the screen
+    /// gets its layout after a scroll, so the text on screen changes with no
+    /// scroll, and a place read at the scroll put back an older place: the
+    /// sidebar undid the last scroll. The sidebar animates, so the view gets
+    /// a row of widths. The view reads the place one time for the row:
+    /// after a size change, the first character on screen is the start of
+    /// its line at the new width, so a place read at each step goes back a
+    /// little at each step.
     private var restingPlace: RestingPlace?
 
     private struct RestingPlace {
@@ -238,15 +249,26 @@ final class MarkdownView: NSView {
         var side: CGFloat
     }
 
+    /// Whether the text moved since the view read `restingPlace`: a scroll,
+    /// a zoom, a new text or another view in place of the text.
+    private var placeMoved = true
     private var isResizing = false
 
     private var hasRoom: Bool { bounds.width >= 1 && bounds.height >= 1 }
 
     private func notePlace() {
-        guard !isResizing, hasRoom, shownView === scrollView else { return }
+        if !isResizing { placeMoved = true }
+    }
+
+    private func readPlaceIfMoved() {
+        guard placeMoved, hasRoom, shownView === scrollView else { return }
+        // The text on screen as a draw shows it: a read with no layout gives
+        // layout to the text above, which moves the text on screen.
+        textView.layOutScreen()
         let first = textView.firstVisible
         let side = scrollView.contentView.bounds.minX - textView.textContainerInset.width
         restingPlace = RestingPlace(index: first.index, offset: first.offset, side: side)
+        placeMoved = false
     }
 
     /// Puts the text of `restingPlace` at the top left of the screen again.
@@ -365,6 +387,7 @@ final class MarkdownView: NSView {
     private func show(_ view: NSView) {
         guard view.superview !== self else { return }
         pictureChanged()
+        placeMoved = true
         let hadFocus = hasFocus
         shownView?.removeFromSuperview()
         shownView = view
