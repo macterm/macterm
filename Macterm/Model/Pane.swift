@@ -485,15 +485,32 @@ final class Pane: Identifiable {
     @ObservationIgnored
     private(set) var isShellAtPrompt = false
 
+    /// Whether the shell runs the script of Macterm's own that started the
+    /// pane (`PaneStartCommand.Mode.script`: the editor of a text file). The
+    /// shell sets the title to each line that it runs, so while this is true
+    /// the pane takes no title, and the program that the script starts names
+    /// it (`processTitle`). The editor's script ends the shell with `exec`,
+    /// so for the editor it stays true. The end mark of a run that started
+    /// after the pane (`ownScriptStarted`) ends it: fish sends an end mark
+    /// before its first prompt, before Macterm types the script.
+    @ObservationIgnored
+    private(set) var runsOwnScript: Bool
+
+    /// Whether the shell started a run (133;C) while `runsOwnScript`.
+    @ObservationIgnored
+    private var ownScriptStarted = false
+
     /// An OSC 133 mark that the session parsed.
     func receiveSessionMark(_ mark: MactermProtocol.Mark) {
         switch mark.kind {
         case .end:
+            if ownScriptStarted { runsOwnScript = false }
             isShellAtPrompt = !runsV1Session
             // The shell owns the prompt again, so the program's title goes
             // now. Agents don't emit OSC 133; the shell around them does.
             programTitle = nil
         case .output:
+            if runsOwnScript { ownScriptStarted = true }
             isShellAtPrompt = false
         default:
             break
@@ -541,6 +558,8 @@ final class Pane: Identifiable {
     func receiveReportedTitle(_ title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // The shell's title for Macterm's own line: see `runsOwnScript`.
+        guard !runsOwnScript else { return }
         // A bare version number is not a title: Claude Code sets its version
         // (`2.1.202`) as the title at its prompt.
         guard !ProcessInspector.looksLikeVersionString(trimmed) else { return }
@@ -591,7 +610,7 @@ final class Pane: Identifiable {
     /// args. It is the shell verdict, not the idle one: `runningCommand`
     /// returns nil for any shell argv[0], nested or not.
     func applyForeground(_ foreground: SessionForeground?) {
-        guard let foreground, !foreground.comm.isEmpty else { return }
+        guard let foreground, !foreground.comm.isEmpty, !Self.isSessionLogin(foreground) else { return }
         let name = Self.remoteProcessName(comm: foreground.comm, command: foreground.command)
         guard !name.isEmpty else { return }
         let isShell = foreground.isShell ?? ProcessInspector.isShellProcessName(name)
@@ -641,6 +660,18 @@ final class Pane: Identifiable {
     /// The report the agent logo was last matched against.
     @ObservationIgnored
     private var lastAppliedForeground: SessionForeground?
+
+    /// Whether the report is the session's own login(1), in front before the
+    /// shell that it starts takes its own process group. libghostty starts a
+    /// local shell through `/usr/bin/login` on macOS, and the session counts
+    /// login as the shell's group (`isIdle`). It is not a program of the
+    /// pane, so it does not name the pane: the pane keeps its name until the
+    /// shell's report. A `login` that a user starts in a group of its own is
+    /// not idle and names the pane. An `exec login` keeps the shell's group,
+    /// and keeps the shell's name.
+    static func isSessionLogin(_ foreground: SessionForeground) -> Bool {
+        foreground.isIdle == true && foreground.comm == "/usr/bin/login"
+    }
 
     /// The tab name for a reported foreground: the basename of `comm`
     /// (`normalizeRemoteComm`), or, when that is a bare version, the name the
@@ -819,6 +850,7 @@ final class Pane: Identifiable {
         self.start = start
         self.shell = shell
         self.env = env
+        runsOwnScript = start?.mode == .script
     }
 
     /// Shows another file in a pane that shows one (`pane.set`). No effect on
