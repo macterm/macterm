@@ -258,6 +258,60 @@ struct RemoteHostTests {
         }
     }
 
+    /// The bar of the project screen, after a Cancel on the login question.
+    @Test
+    func connect_of_the_bar_asks_again_at_once_as_a_key_does() async throws {
+        try await withFakeHost { fake in
+            fake.fails = true
+            let panes = [fake.pane(), fake.pane()]
+            let drivers = panes.map { fake.driver($0, RecordingPaneHost()) }
+            defer { drivers.forEach { $0.stop() } }
+            drivers.forEach { $0.start() }
+            try await until { panes.allSatisfy { $0.isRemoteLinkLost && fake.waiters($0) == 1 } }
+            let before = fake.connects.count
+            let bar = try #require(LostHost.hosts(of: panes).first)
+            #expect(bar.badge == .lost)
+
+            // The backoff holds the sweep, not the button. The two panes
+            // share one connect, which may ask.
+            fake.host.reconnect(answered: false, now: Date())
+            #expect(fake.connects.count == before)
+            fake.fails = false
+            fake.holdsConnect = true
+            bar.connect()
+            #expect(bar.badge == .reconnecting)
+            try await until { fake.connects.count > before }
+            // A second click starts nothing more.
+            bar.connect()
+            fake.releaseConnect()
+            try await until { LostHost.hosts(of: panes).isEmpty }
+            #expect(fake.connects.dropFirst(before) == [true])
+        }
+    }
+
+    /// A try of the sweep asks nothing, so a click during it connects again.
+    @Test
+    func connect_of_the_bar_during_a_quiet_try_may_ask() async throws {
+        try await withFakeHost { fake in
+            let pane = fake.pane()
+            let driver = fake.driver(pane, RecordingPaneHost())
+            defer { driver.stop() }
+            driver.start()
+            try await until { pane.hostSessionDirectory != nil }
+            try #require(fake.host.link).close()
+            try await until { pane.isRemoteLinkLost && fake.waiters(pane) == 1 }
+            fake.holdsConnect = true
+            fake.host.reconnect(answered: true, now: Date())
+            try await until { fake.connects == [true, false] }
+            let bar = try #require(LostHost.hosts(of: [pane]).first)
+            #expect(bar.badge == .reconnecting)
+            bar.connect()
+            try await until { fake.connects == [true, false, true] }
+            fake.releaseConnect()
+            try await until { LostHost.hosts(of: [pane]).isEmpty }
+        }
+    }
+
     @Test
     func a_pane_whose_session_is_gone_closes() async throws {
         try await withFakeHost { fake in
@@ -336,6 +390,31 @@ struct RemoteHostTests {
             fake.releaseConnect()
             try await until { pane.remoteLinkBadge == nil && file.remoteLinkBadge == nil }
             #expect(fake.connects == [true, false])
+        }
+    }
+
+    /// A file pane has no driver, so no key wakes it: the button connects.
+    @Test(arguments: [false, true])
+    func connect_of_the_bar_serves_a_file_pane(withTerminal: Bool) async throws {
+        try await withFakeHost { fake in
+            fake.fails = true
+            let terminal = fake.pane()
+            let driver = fake.driver(terminal, RecordingPaneHost())
+            defer { driver.stop() }
+            let file = fake.filePane()
+            if withTerminal {
+                driver.start()
+                try await until { terminal.isRemoteLinkLost && fake.waiters(terminal) == 1 }
+            } else {
+                await fake.host.connectAsking()
+            }
+            let panes = withTerminal ? [terminal, file] : [file]
+            #expect(file.isRemoteLinkLost)
+            let before = fake.connects.count
+            fake.fails = false
+            try #require(LostHost.hosts(of: panes).first).connect()
+            try await until { fake.host.link != nil && LostHost.hosts(of: panes).isEmpty }
+            #expect(fake.connects.dropFirst(before) == [true])
         }
     }
 

@@ -251,6 +251,16 @@ struct RemoteHostsTests {
             #expect(file.remoteLinkBadge == .lost && !file.isDisconnected)
             await fixture.host.connectForFiles()
             #expect(file.remoteLinkBadge == .reconnecting)
+            deadline = Date().addingTimeInterval(30)
+            while file.remoteLinkBadge != .lost, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            #expect(file.remoteLinkBadge == .lost)
+            // Connect on the project screen does the same for a terminal pane.
+            let bar = try #require(LostHost.hosts(of: [pane]).first)
+            #expect(bar.badge == .lost)
+            bar.connect()
+            #expect(bar.badge == .reconnecting)
             // Reload does the same, and its text stays (UI review 1173).
             deadline = Date().addingTimeInterval(30)
             while file.remoteLinkBadge != .lost, Date() < deadline {
