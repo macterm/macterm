@@ -308,6 +308,7 @@ struct SystemCardBox<Content: View>: View {
     private func titleLine(thisMac: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
+                .cardTitleIcon()
             Text(verbatim: title)
                 .lineLimit(1)
                 .fixedSize()

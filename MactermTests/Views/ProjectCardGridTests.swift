@@ -200,6 +200,25 @@ struct ProjectCardGridTests {
         #expect(height(String(repeating: "Not a git repository ", count: 6)) <= body.height)
     }
 
+    /// The names in the title lines of cards side by side start at one
+    /// place, whichever icon they have (UI review 1319).
+    @Test
+    func the_name_of_every_card_starts_at_one_place() {
+        func width(_ view: some View) -> CGFloat {
+            NSHostingView(rootView: view.fixedSize()).fittingSize.width
+        }
+        let symbols = [
+            "cpu", "memorychip", "network", "internaldrive", GitCardContent.symbol, "cable.connector", "shippingbox", "desktopcomputer",
+        ]
+        for symbol in symbols {
+            #expect(width(Image(systemName: symbol).cardTitleIcon()) == ExtensionCardMetrics.titleIconWidth, "\(symbol)")
+        }
+        #expect(Set(symbols.map { width(CardBoxTitle(name: "Name", symbol: $0)) }).count == 1)
+        #expect(Set(symbols.map { symbol in
+            width(ExtensionCardTitle(name: "Name", icon: .symbol(symbol), problem: nil, open: {}))
+        }).count == 1)
+    }
+
     /// With the warning glyph, a small card's title keeps its whole name:
     /// the glyph takes the place of the icon (UI review 1073, "Open I…").
     /// The line with the icon does not fit "Open Issues".
@@ -212,6 +231,8 @@ struct ProjectCardGridTests {
                 NSHostingView(rootView: view.fixedSize()).fittingSize.width
             }
             #expect(fitting(title.line(glyphFirst: true)) <= width, "\(name) fits with the glyph in the icon's place")
+            let noProblem = ExtensionCardTitle(name: name, icon: .symbol("number"), problem: nil, open: {})
+            #expect(fitting(noProblem) <= width, "\(name) fits with the icon")
             if name == "Open Issues" {
                 #expect(fitting(title.line(glyphFirst: false)) > width, "the line with the icon does not fit")
             }

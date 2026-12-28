@@ -114,13 +114,24 @@ struct PortRows: View {
 }
 
 /// A port, and the name of its process at the trailing edge. A click opens
-/// the address.
+/// the address. The row under the pointer has a fill, so that it looks
+/// clickable (Ethan, UI review 1319). The hover comes from `RowHoverTracker`,
+/// never `.onHover`, and changes only the opacity of the fill. A card that
+/// runs nothing (`StillCard`) shows no fill.
 struct PortRow: View {
     let port: ListeningPort
     let showsProcess: Bool
 
+    /// How far the fill, the click and the help go past the text on each
+    /// side, into the inset of the card. The text keeps its place.
+    static let overhang: CGFloat = 6
+
     @Environment(\.openURL)
     private var openURL
+    @Environment(\.isStillCard)
+    private var isStill
+    @State
+    private var isHovered = false
 
     var body: some View {
         let address = PortsCardContent.address(port)
@@ -140,10 +151,18 @@ struct PortRow: View {
             }
             .lineLimit(1)
             .padding(ExtensionCardRow.insets)
+            .padding(.horizontal, Self.overhang)
+            .background {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(.quaternary)
+                    .opacity(isHovered && !isStill ? 1 : 0)
+            }
+            .background(RowHoverTracker(isHovered: $isHovered))
             .contentShape(.rect)
         }
         .buttonStyle(CardButtonStyle())
         .appKitHelp(verbatim: address)
         .accessibilityLabel(Text(verbatim: address))
+        .padding(.horizontal, -Self.overhang)
     }
 }

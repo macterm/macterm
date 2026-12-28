@@ -28,6 +28,58 @@ struct PortsCardTests {
         #expect(PortsCardContent.remoteLine(.medium) == "Not available for a remote project")
     }
 
+    // MARK: - The hover
+
+    /// The pointer on a row draws a fill behind it, and only there. A card
+    /// that runs nothing (`StillCard`) draws none.
+    @Test(arguments: [false, true])
+    func the_row_under_the_pointer_has_a_fill(isStill: Bool) async throws {
+        let size = CGSize(width: 104, height: 60)
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: PortRows(ports: Array(Self.ports.prefix(2)), showsProcess: false)
+            .environment(\.isStillCard, isStill)
+            .frame(width: size.width, height: size.height, alignment: .top)
+            .background(Color.white))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        let host = try #require(window.contentView)
+
+        func trackers(in view: NSView) -> [RowHoverTracker.TrackerView] {
+            if let view = view as? RowHoverTracker.TrackerView { return [view] }
+            return view.subviews.flatMap { trackers(in: $0) }
+        }
+        let rows = trackers(in: host).map { ($0, $0.convert($0.bounds, to: host)) }
+            .sorted { $0.1.midY < $1.1.midY }
+        try #require(rows.count == 2)
+        let first = rows[0].1
+        #expect(first.width == size.width + 2 * PortRow.overhang, "the fill goes past the text")
+
+        /// Whether the middle of a row, where no text is, is not white.
+        func hasFill(_ row: NSRect) throws -> Bool {
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+            let color = try #require(rep.colorAt(x: Int(80 * scale), y: Int(row.midY * scale))?.usingColorSpace(.sRGB))
+            return color.redComponent < 0.99
+        }
+        #expect(try !hasFill(rows[0].1))
+        rows[0].0.onHoverChanged?(true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try hasFill(rows[0].1) == !isStill)
+        #expect(try !hasFill(rows[1].1))
+        rows[0].0.onHoverChanged?(false)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try !hasFill(rows[0].1))
+    }
+
     // MARK: - The size
 
     /// The inside of a card: its inset and the 5 pt of the `GroupBox` on

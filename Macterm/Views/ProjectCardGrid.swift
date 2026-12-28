@@ -682,6 +682,7 @@ struct CardBoxTitle: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
+                .cardTitleIcon()
             Text(verbatim: name)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -703,12 +704,25 @@ enum ExtensionCardMetrics {
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
+    /// The width of the icon in the title line of every card with a box:
+    /// the widest symbol of the cards (`desktopcomputer`). The symbols are
+    /// 9 to 20 pt wide, so without it the names of cards one under the
+    /// other or side by side start at different places (UI review 1319).
+    static let titleIconWidth: CGFloat = 20
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
     /// The most lines of the error in a card's body. The body of a small
     /// card holds 3 (`ProjectCardGridTests`), so a longer error than
     /// "Not a git repository" also shows whole.
     static let problemLines = 3
+}
+
+extension View {
+    /// The icon of a card's title line, in the center of a place of one
+    /// width (`ExtensionCardMetrics.titleIconWidth`).
+    func cardTitleIcon() -> some View {
+        frame(minWidth: ExtensionCardMetrics.titleIconWidth)
+    }
 }
 
 /// The title line of an extension card, inside its box: the extension's
@@ -735,10 +749,10 @@ struct ExtensionCardTitle: View {
     /// edge; or with the glyph in the place of the icon (`glyphFirst`).
     func line(glyphFirst: Bool) -> some View {
         HStack(spacing: 6) {
-            if glyphFirst { warning }
+            if glyphFirst { warning.cardTitleIcon() }
             Button(action: open) {
                 HStack(spacing: 6) {
-                    if !glyphFirst { PaletteIconImage(icon: icon) }
+                    if !glyphFirst { PaletteIconImage(icon: icon).cardTitleIcon() }
                     Text(verbatim: name)
                         .lineLimit(1)
                 }
@@ -747,7 +761,9 @@ struct ExtensionCardTitle: View {
             }
             .buttonStyle(CardButtonStyle())
             .accessibilityHint(Text("Opens the palette"))
-            Spacer(minLength: 0)
+            // Not a `Spacer`: it adds the spacing of the stack after the
+            // name, and a small card has no room for that.
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !glyphFirst { warning }
         }
     }
