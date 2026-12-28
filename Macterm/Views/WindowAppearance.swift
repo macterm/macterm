@@ -557,7 +557,6 @@ enum WindowAppearance {
         guard remaining > 0 else {
             logger.warning("sidebar restore gave up: split view never became ready")
             sidebarRecords.object(forKey: window)?.gaveUp = true
-            NotificationCenter.default.post(name: .sidebarWidthRestored, object: window)
             return
         }
         Task { @MainActor [weak window] in
@@ -625,7 +624,6 @@ enum WindowAppearance {
         if !plan.visible {
             record.restored = true
             record.plan = nil
-            NotificationCenter.default.post(name: .sidebarWidthRestored, object: window)
             return
         }
         // Visible by record but collapsed on screen — AppKit's autosaved
@@ -640,7 +638,6 @@ enum WindowAppearance {
         record.plan = nil
         split.setPosition(plan.width, ofDividerAt: 0)
         logger.info("sidebar width restored to \(plan.width, privacy: .public)")
-        NotificationCenter.default.post(name: .sidebarWidthRestored, object: window)
     }
 
     /// Move the live main-window sidebar divider to an explicit width.

@@ -61,8 +61,9 @@ struct PanePreview {
     var paneFill = false
     /// The rows of the cursor's cell, as parts of the picture's height from
     /// its top (0 to 1). A card keeps this row in view
-    /// (`PanePicturePlacement`). nil for a document, and for a terminal whose
-    /// cursor libghostty did not give.
+    /// (`PanePicturePlacement`). Nil for a document, for a terminal that the
+    /// user scrolled back, and for a terminal whose cursor libghostty did not
+    /// give.
     var cursorRow: ClosedRange<CGFloat>?
 
     init(
@@ -178,9 +179,13 @@ enum PanePreviewCapture {
         return preview
     }
 
-    /// The cursor's row in `view`, as parts of its height from the top.
+    /// The cursor's row in `view`, as parts of its height from the top. Nil
+    /// for a view that the user scrolled back: libghostty gives the cursor's
+    /// place on the screen, not in the scrolled view, and a card then shows
+    /// the top of what the user reads.
     @MainActor
     static func cursorRow(of view: GhosttyTerminalNSView) -> ClosedRange<CGFloat>? {
+        if let bar = view.scrollbarSnapshot, bar.offset < bar.maxScrollableRow { return nil }
         guard let cell = view.cursorCellRect() else { return nil }
         return cursorRow(cell: cell, height: view.bounds.height)
     }

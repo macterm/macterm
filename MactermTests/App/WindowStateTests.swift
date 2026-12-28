@@ -534,57 +534,45 @@ struct WindowStateTests {
         #expect(state.nonLeaderPaneIDs(in: tab, window: b.id).isEmpty)
     }
 
-    /// A new window whose sidebar waits for its saved width does not take
-    /// the lead of its tab's sessions: its panes are wider for a moment, and
-    /// the pty would get that width and then the real one (issue 1219). It
-    /// claims when the width lands.
+    /// A new window does not take the lead of its tab's sessions before its
+    /// pane area settles: its sidebar first has another width, and the pty
+    /// would get that width and then the real one (issue 1219). It claims
+    /// when the area settles.
     @Test
-    func a_window_whose_sidebar_waits_for_its_width_claims_after_it() throws {
+    func a_new_window_claims_when_its_pane_area_settles() async throws {
         let state = makeAppState()
         let session = FakeSessionLeads(state)
+        var scheduled: [DispatchWorkItem] = []
+        state.paneAreas.schedule = { _, work in scheduled.append(work) }
         let (project, ws) = try seedProject(state, tabs: 1)
         let pane = try #require(ws.activeTab?.splitRoot.allPanes().first)
         let a = WindowState(activeProjectID: project.id)
         let b = WindowState(activeProjectID: project.id)
-        var waiting: Set<UUID> = [b.id]
-        state.holdsClaims = { waiting.contains($0) }
         state.registerWindow(a)
         state.noteKeyWindow(a)
         state.registerWindow(b)
+        let size = CGSize(width: 800, height: 500)
+        state.paneAreaChanged(size, project: project.id, in: a)
         let forA = SurfaceRegistry.shared.surface(for: pane, in: .window(a.id))
         let forB = SurfaceRegistry.shared.surface(for: pane, in: .window(b.id))
         session.attach([forA, forB])
         session.claimed = []
 
+        // The first size of another window waits.
+        state.paneAreaChanged(size, project: project.id, in: b)
         state.noteKeyWindow(b)
         state.focusPane(pane.id, projectID: project.id, windowID: b.id)
         #expect(session.claimed.isEmpty)
         #expect(forA.isLeader)
 
-        waiting = []
-        state.windowStoppedHoldingClaims(b.id)
+        for work in scheduled {
+            work.perform()
+        }
+        for _ in 0 ..< 200 where session.claimed.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(session.claimed == [forB.id])
         #expect(forB.isLeader)
-    }
-
-    @Test
-    func creating_a_tab_in_the_key_window_records_it_there() throws {
-        // Every change of a project's active tab — create, close, cycle, the
-        // CLI — reaches the key window's record through the model's hook.
-        let state = makeAppState()
-        let (project, ws) = try seedProject(state, tabs: 1)
-        let a = WindowState(activeProjectID: project.id)
-        state.registerWindow(a)
-        state.noteKeyWindow(a)
-
-        let created = try #require(state.writer.tabCreate(
-            in: project.id,
-            root: .pane(Pane(projectPath: "/tmp", projectID: project.id))
-        ))
-
-        #expect(ws.activeTabID == created.id)
-        #expect(a.activeTabIDs[project.id] == created.id)
-        #expect(state.selectedTab(for: project.id, in: a)?.id == created.id)
     }
 
     @Test

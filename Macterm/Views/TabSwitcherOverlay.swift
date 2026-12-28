@@ -512,8 +512,7 @@ private struct PaneMosaicLeaf: View {
     }
 
     /// The picture at its place in the leaf (`PanePicturePlacement`). The
-    /// leaf cuts what goes past its edges. The part past the leaf takes no
-    /// clicks.
+    /// leaf cuts what goes past its edges. The picture takes no clicks.
     private static func picture(_ image: NSImage, cursorRow: ClosedRange<CGFloat>?) -> some View {
         GeometryReader { leaf in
             let placed = PanePicturePlacement.frame(of: image.size, in: leaf.size, cursorRow: cursorRow)
@@ -539,8 +538,9 @@ private struct PaneMosaicLeaf: View {
 /// - A picture that is taller than its box shows its top, unless the
 ///   cursor's row does not fit. Then the cursor's row is at the bottom edge,
 ///   so the newest lines and the prompt show. The picture then starts on
-///   the edge of a whole row, so the top shows no half letters. A new shell, with its prompt
-///   at the top, shows from the top.
+///   the edge of a whole row, so the top shows no half letters, and the gap
+///   under the cursor's row is less than one row. A new shell, with its
+///   prompt at the top, shows from the top.
 /// - A picture with no cursor row (a document, a terminal whose cursor
 ///   libghostty did not give) shows its top. A full-screen program has a
 ///   cursor row too, and it is where the program puts its cursor: in an
@@ -554,14 +554,11 @@ enum PanePicturePlacement {
 
     /// The frame of a picture of `size` in a box of `box`, with its origin
     /// at the box's top-left corner. Zero for an empty size.
-    static func frame(
-        of size: CGSize, in box: CGSize, cursorRow: ClosedRange<CGFloat>?,
-        minimumWidthShown: CGFloat = minimumWidthShown
-    ) -> CGRect {
+    static func frame(of size: CGSize, in box: CGSize, cursorRow: ClosedRange<CGFloat>?) -> CGRect {
         guard size.width > 0, size.height > 0, box.width > 0, box.height > 0 else { return .zero }
         let fit = min(box.width / size.width, box.height / size.height)
         let fill = max(box.width / size.width, box.height / size.height)
-        let widthLimit = box.width / (size.width * max(minimumWidthShown, 0.01))
+        let widthLimit = box.width / (size.width * minimumWidthShown)
         let scale = max(fit, min(fill, widthLimit))
         let width = size.width * scale, height = size.height * scale
         var top: CGFloat = 0

@@ -1532,14 +1532,6 @@ final class AppState {
             (center, center.addObserver(forName: .terminalSessionLead, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.claimLeadershipForKeyWindow() }
             }),
-            (center, center.addObserver(forName: .sidebarWidthRestored, object: nil, queue: .main) { [weak self] note in
-                let nsWindow = note.object as? NSWindow
-                MainActor.assumeIsolated {
-                    guard let self, let nsWindow, let window = self.windowRegistry.state(for: nsWindow) else { return }
-                    // After the layout that the new width starts.
-                    DispatchQueue.main.async { [weak self] in self?.windowStoppedHoldingClaims(window.id) }
-                }
-            }),
             (center, center.addObserver(
                 forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
             ) { [weak self] _ in
@@ -2428,23 +2420,26 @@ final class AppState {
         )
     }
 
-    /// Whether the surfaces of window `windowID` hold their claims: while its
+    /// Whether the surfaces of window `windowID` hold their claims: until
+    /// the window's pane area settles for the first time, and while its
     /// sidebar waits for its saved width (issue 1219). A new window first
-    /// lays out with the sidebar at the width of its content, so its panes
-    /// are wider for a moment. A claim then gives the pty that width, and the
-    /// saved width a second resize. The window claims when the width lands
-    /// (`sidebarWidthRestored`). A seam for tests.
+    /// lays out with the sidebar at the width of its content, and a hidden
+    /// sidebar closes with an animation, so its panes have another size for
+    /// a moment. A claim then would resize the pty two times. The window
+    /// claims when its area settles (`AppState.paneAreaChanged`). A seam for
+    /// tests.
     @ObservationIgnored
     lazy var holdsClaims: (UUID) -> Bool = { [weak self] windowID in
-        guard let self, let window = windows.first(where: { $0.id == windowID }), let nsWindow = nsWindow(for: window)
+        guard let self else { return false }
+        if paneAreas.current(in: windowID) != nil, !paneAreas.isSettled(windowID) { return true }
+        guard let window = windows.first(where: { $0.id == windowID }), let nsWindow = nsWindow(for: window)
         else { return false }
         return WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
     }
 
     /// Window `windowID` stopped holding its claims (`holdsClaims`). As the
-    /// key window, it claims the panes of its tab now. The caller waits one
-    /// main-queue turn after the width lands, so the panes have their new
-    /// size when they claim.
+    /// key window, it claims the panes of its tab now, at the size that
+    /// settled.
     func windowStoppedHoldingClaims(_ windowID: UUID) {
         guard windowID == keyWindowID else { return }
         claimLeadershipForKeyWindow()

@@ -55,18 +55,15 @@ struct PanePicturePlacementTests {
         #expect(frame.minY == 0)
     }
 
-    /// A wider picture shows at least the part of its width that the rule
-    /// asks for, with the empty part under it. With no limit, it fills the
-    /// height and the box cuts its width.
+    /// A much wider picture shows half of its width, with the empty part
+    /// under it. A picture that is only a little wider fills the height, and
+    /// the box cuts its width.
     @Test
-    func a_wide_picture_shows_the_part_of_its_width_that_the_rule_asks_for() {
-        let wide = CGSize(width: 400, height: 50)
-        let cut = PanePicturePlacement.frame(of: wide, in: box, cursorRow: nil, minimumWidthShown: 0.01)
-        #expect(cut == CGRect(x: 0, y: 0, width: 400, height: 50))
-        let half = PanePicturePlacement.frame(of: wide, in: box, cursorRow: nil, minimumWidthShown: 0.5)
+    func a_wide_picture_shows_at_least_half_of_its_width() {
+        let half = PanePicturePlacement.frame(of: CGSize(width: 400, height: 50), in: box, cursorRow: nil)
         #expect(half == CGRect(x: 0, y: 0, width: 200, height: 25))
-        let whole = PanePicturePlacement.frame(of: wide, in: box, cursorRow: nil, minimumWidthShown: 1)
-        #expect(whole == CGRect(x: 0, y: 0, width: 100, height: 12.5))
+        let cut = PanePicturePlacement.frame(of: CGSize(width: 150, height: 50), in: box, cursorRow: nil)
+        #expect(cut == CGRect(x: 0, y: 0, width: 150, height: 50))
     }
 
     @Test

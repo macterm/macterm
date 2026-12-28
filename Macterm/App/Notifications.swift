@@ -33,10 +33,6 @@ extension Notification.Name {
     /// one that says it leads (`object` is the surface's id). The key window
     /// claims again (`AppState.claimLeadershipForKeyWindow`).
     static let terminalSessionLead = Notification.Name("MactermTerminalSessionLead")
-    /// A window's sidebar has its saved width, or its restore ended without
-    /// it (`object` is the `NSWindow`). The window's surfaces claim again
-    /// (`AppState.holdsClaims`).
-    static let sidebarWidthRestored = Notification.Name("MactermSidebarWidthRestored")
     /// A pane's `attention` flags changed (`object` is the pane's id).
     /// Observed by `AppState`, which marks the pane seen on the spot when the
     /// user already looks at it and derives the Dock badge again (`BellBadge`).
