@@ -173,7 +173,8 @@ struct AppStateTests {
         warmed = []
         window.activeProjectID = other.id
         let hidden = try open("issue-1286-c.md", focus: true)
-        #expect(warmed.map(\.id) == [hidden])
+        // The shell has no view in a test, so it starts too (issue 1296).
+        #expect(warmed.map(\.id) == (newTab ? [hidden] : [hidden, shell.id]))
         #expect(warmed.first?.markdownFile == NSTemporaryDirectory() + "issue-1286-c.md")
     }
 
@@ -201,7 +202,57 @@ struct AppStateTests {
         state.incubatePane = { warmed.append($0) }
         let ids = state.makeGrid(pane.id, rows: 2, columns: 2, projectID: project.id, projectDirectory: project.path)
         #expect(ids.count == 3)
-        #expect(warmed.map(\.id) == ids)
+        // The first cell was never shown: it starts too (issue 1296).
+        #expect(warmed.map(\.id) == ids + [pane.id])
+    }
+
+    /// A project that was only added starts nothing. A command for its tab
+    /// (a split, a grid, a Markdown pane) starts every pane of that tab, and
+    /// no other tab of the project (issue 1296).
+    @Test(arguments: ["split", "grid", "markdown"], ["/tmp", "host:~/repo"])
+    func a_command_for_a_tab_that_never_started_starts_all_its_panes(kind: String, path: String) throws {
+        let state = makeAppState()
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        let project = seedProject(state, path: path, select: false)
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let first = try #require(tab.focusedPane)
+        #expect(warmed.isEmpty, "a project that is only added starts nothing")
+
+        // A new tab is not a command for the first tab.
+        let otherTab = try #require(state.createTab(projectID: project.id, projectPath: project.path, focus: false))
+        #expect(!warmed.contains(first.id))
+        warmed = []
+
+        switch kind {
+        case "split":
+            #expect(state.splitPane(first.id, direction: .horizontal, projectID: project.id, focus: false) != nil)
+        case "grid":
+            let made = state.makeGrid(first.id, rows: 1, columns: 2, projectID: project.id, projectDirectory: project.path)
+            #expect(made.count == 1)
+        default:
+            let file = NSTemporaryDirectory() + "issue-1296.md"
+            #expect(state.openMarkdown(file, projectID: project.id, beside: first.id, focus: false) != nil)
+        }
+
+        #expect(Set(warmed) == Set(tab.splitRoot.allPanes().map(\.id)))
+        #expect(warmed.contains(first.id))
+        #expect(warmed.count == 2)
+        #expect(state.model.tab(otherTab) != nil)
+    }
+
+    /// A pane that has its view keeps it: a command for its tab warms only
+    /// the new pane.
+    @Test
+    func a_split_beside_a_pane_that_has_its_view_warms_only_the_new_pane() throws {
+        let state = makeAppState()
+        let project = seedProject(state)
+        let source = try #require(state.liveTabs[project.id]?.activeTab?.focusedPane)
+        _ = SurfaceRegistry.shared.ensureView(of: source)
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        let id = try #require(state.splitPane(source.id, direction: .horizontal, projectID: project.id, focus: false))
+        #expect(warmed == [id])
     }
 
     // MARK: - Splits

@@ -5,13 +5,17 @@ import Foundation
 /// The size of the tabs that no window shows (`BackgroundTabLayout`,
 /// `PaneAreas`).
 extension AppState {
-    /// A window's tab area has `size` (`TabContentView`). When the size
-    /// settles, every tab that no window shows takes its size again.
-    func paneAreaChanged(_ size: CGSize, project projectID: UUID, in window: WindowState) {
+    /// A window's pane area has `size` (`PaneAreaReporter`), whether it shows
+    /// a tab, the project screen or no project. When the size settles, every
+    /// tab that no window shows takes its size again.
+    func paneAreaChanged(_ size: CGSize, project projectID: UUID?, in window: WindowState) {
         paneAreas.report(size, project: projectID, window: window.id) { [weak self] in
             // Not in the geometry callback of SwiftUI: a layout changes
             // observed state (the previews).
-            DispatchQueue.main.async { self?.layOutBackgroundTabs() }
+            DispatchQueue.main.async {
+                self?.layOutBackgroundTabs()
+                self?.releaseHeldWarmsWhenSettled()
+            }
         }
     }
 
@@ -55,6 +59,12 @@ extension AppState {
               let area = paneArea(forProject: pane.projectID)
         else { return nil }
         return BackgroundTabLayout.paneSizes(of: tab, in: area)[pane.id]
+    }
+
+    /// Width over height of the pane area of `window` now, for the preview
+    /// cards. Nil before the window reported its size.
+    func paneAreaAspect(in window: WindowState) -> CGFloat? {
+        paneAreas.current(in: window.id).map { $0.width / $0.height }
     }
 
     private func paneArea(forProject projectID: UUID) -> CGSize? {

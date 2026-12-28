@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// When a window's pane area settles, and which window's area a tab that no
@@ -10,7 +11,7 @@ struct PaneAreasTests {
     /// A `PaneAreas` whose timers run only when the test says so.
     private final class Clock {
         var work: [DispatchWorkItem] = []
-        var resizing: Set<UUID> = []
+        var layingOut: Set<UUID> = []
 
         func runAll() {
             let due = work
@@ -24,7 +25,7 @@ struct PaneAreasTests {
     private func areas(_ clock: Clock) -> PaneAreas {
         let areas = PaneAreas()
         areas.schedule = { _, item in clock.work.append(item) }
-        areas.isResizing = { clock.resizing.contains($0) }
+        areas.isLayingOut = { clock.layingOut.contains($0) }
         return areas
     }
 
@@ -64,15 +65,35 @@ struct PaneAreasTests {
         let areas = areas(clock)
         var count = 0
         areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
-        clock.resizing = [window]
+        clock.layingOut = [window]
         areas.report(CGSize(width: 700, height: 500), project: project, window: window) { count += 1 }
         clock.runAll()
         clock.runAll()
         #expect(count == 1)
-        clock.resizing = []
+        clock.layingOut = []
+        // A size that waited for a layout waits one more delay.
+        clock.runAll()
+        #expect(count == 1)
         clock.runAll()
         #expect(count == 2)
         #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 700, height: 500))
+    }
+
+    /// The first window waits for its sidebar too, and then settles once.
+    @Test
+    func the_first_window_waits_while_it_lays_out() {
+        let clock = Clock()
+        let areas = areas(clock)
+        var count = 0
+        clock.layingOut = [window]
+        areas.report(CGSize(width: 864, height: 500), project: project, window: window) { count += 1 }
+        #expect(count == 0)
+        #expect(areas.area(forProjectShownIn: [window]) == nil)
+        clock.layingOut = []
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
+        clock.runAll()
+        #expect(count == 1)
+        #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 800, height: 500))
     }
 
     /// A change back to the settled size before the delay lays out nothing.
@@ -312,5 +333,247 @@ struct PaneAreasTests {
         state.paneAreas.counts = { $0 != large.id }
         state.terminalWindowVisibilityChanged(largeWindow)
         #expect(laidOut[hidden.id] == CGSize(width: 800, height: 500))
+    }
+
+    // MARK: - The panes at a launch (UI review 1314)
+
+    /// A launch starts no restored pane before the window has its last size:
+    /// not at the size from before the sidebar has its saved width, and not
+    /// with no size. Each pane then starts one time, at its size in the area.
+    @Test
+    func at_a_launch_the_panes_start_at_the_settled_size_only() async throws {
+        let (state, project, window, hidden) = try twoTabs()
+        let pane = try #require(hidden.splitRoot.allPanes().first)
+        var started: [UUID: [CGSize?]] = [:]
+        state.incubatePane = { [weak state] in started[$0.id, default: []].append(state?.backgroundPaneSize(of: $0)) }
+        state.layOutBackgroundTab = { _, _ in [] }
+        let clock = Clock()
+        state.paneAreas.schedule = { _, item in clock.work.append(item) }
+        var hasSidebarWidth = false
+        state.paneAreas.isLayingOut = { _ in !hasSidebarWidth }
+
+        state.holdWarmsUntilPaneArea()
+        state.restoreWindows(adopting: window)
+        state.warmStaggered([pane])
+        // A second path of the launch names the same pane.
+        state.warmStaggered([pane])
+        state.paneAreaChanged(CGSize(width: 864, height: 500), project: project.id, in: window)
+        clock.runAll()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(started.isEmpty)
+
+        hasSidebarWidth = true
+        state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: window)
+        clock.runAll()
+        try await waitUntil { !started.isEmpty }
+        #expect(started == [pane.id: [CGSize(width: 800, height: 500)]])
+
+        // After the launch, a pane starts at once.
+        state.warmStaggered([pane])
+        #expect(started[pane.id]?.count == 2)
+    }
+
+    /// With two restored windows, no pane starts before each has its area: a
+    /// pane of the project of the second one would start at the size of the
+    /// first.
+    @Test
+    func at_a_launch_the_panes_wait_for_each_window() async throws {
+        let (state, project, window, hidden) = try twoTabs()
+        let pane = try #require(hidden.splitRoot.allPanes().first)
+        let other = TestModel.project(state, name: "other", select: false)
+        let second = WindowState(activeProjectID: other.id)
+        state.registerWindow(second)
+        let root = SplitNode.pane(Pane(projectPath: "/tmp", projectID: other.id))
+        let otherHidden = try #require(state.writer.tabCreate(in: other.id, root: root, focus: false))
+        let otherPane = try #require(otherHidden.splitRoot.allPanes().first)
+        var started: [UUID: CGSize?] = [:]
+        state.incubatePane = { [weak state] in started[$0.id] = state?.backgroundPaneSize(of: $0) }
+        state.layOutBackgroundTab = { _, _ in [] }
+        let clock = Clock()
+        state.paneAreas.schedule = { _, item in clock.work.append(item) }
+
+        state.holdWarmsUntilPaneArea()
+        state.restoreWindows(adopting: window)
+        state.warmStaggered([pane, otherPane])
+        state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: window)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(started.isEmpty)
+        state.paneAreaChanged(CGSize(width: 1400, height: 900), project: other.id, in: second)
+        clock.runAll()
+        try await waitUntil { started.count == 2 }
+        #expect(started == [
+            pane.id: CGSize(width: 800, height: 500), otherPane.id: CGSize(width: 1400, height: 900),
+        ])
+    }
+
+    /// The real rule of the app: a window lays out until its sidebar has its
+    /// saved width, and a model that comes late does not end that.
+    @Test
+    func a_window_whose_sidebar_waits_for_its_width_lays_out() {
+        let state = TestModel.appState()
+        let window = offScreenWindow(CGSize(width: 800, height: 500))
+        defer { window.close() }
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState())
+        #expect(!state.paneAreas.isLayingOut(windowState.id))
+        WindowAppearance.armSidebarWidthRestore(for: window) { nil }
+        #expect(state.paneAreas.isLayingOut(windowState.id))
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(!state.paneAreas.isLayingOut(windowState.id))
+    }
+
+    /// A hidden sidebar closes with an animation after the window got its
+    /// record. The steps of it do not settle.
+    @Test
+    func the_first_size_after_a_layout_waits_too() {
+        let clock = Clock()
+        let areas = areas(clock)
+        var settles: [CGFloat] = []
+        clock.layingOut = [window]
+        for width in [640.0, 700, 760, 800] {
+            areas.report(CGSize(width: width, height: 500), project: project, window: window) { settles.append(width) }
+            clock.layingOut = []
+        }
+        #expect(settles.isEmpty)
+        clock.runAll()
+        #expect(settles == [800])
+    }
+
+    /// A window that gives no area holds the panes only for a time, and a
+    /// pane that closed in that time does not start.
+    @Test
+    func a_launch_with_no_area_starts_the_panes_that_are_left() async throws {
+        let (state, _, _, hidden) = try twoTabs()
+        let pane = try #require(hidden.splitRoot.allPanes().first)
+        let closed = Pane(projectPath: "/tmp", projectID: pane.projectID)
+        var started: [UUID] = []
+        state.incubatePane = { started.append($0.id) }
+        state.holdWarmsUntilPaneArea(timeout: 0.05)
+        state.warmStaggered([closed, pane])
+        #expect(started.isEmpty)
+        try await waitUntil { !started.isEmpty }
+        #expect(started == [pane.id])
+    }
+
+    // MARK: - The window's content area (UI review 1304)
+
+    /// Show the content of a window (`WindowContentView`) in `window`, which
+    /// is not on screen.
+    private func host(_ state: AppState, _ windowState: WindowState, in window: NSWindow) {
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(
+            rootView: WindowContentView()
+                .environment(state)
+                .environment(windowState)
+                .environment(TestModel.projectStore(state))
+        )
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+
+    private func offScreenWindow(_ size: CGSize) -> NSWindow {
+        NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+    }
+
+    /// The project screen gives each pane of a tab with four panes its
+    /// quarter of the window's area, and the cards the shape of that area. No
+    /// window drew a terminal.
+    @Test
+    func the_project_screen_gives_the_tabs_the_size_of_the_window_area() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let area = CGSize(width: 901, height: 601)
+        let window = offScreenWindow(area)
+        defer { window.close() }
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.showProjectScreen(project, in: windowState)
+        let panes = (0 ..< 4).map { _ in Pane(projectPath: "/tmp", projectID: project.id) }
+        func column(_ top: Pane, _ bottom: Pane) -> SplitNode {
+            .split(SplitBranch(direction: .vertical, first: .pane(top), second: .pane(bottom)))
+        }
+        let root = SplitNode.split(SplitBranch(
+            direction: .horizontal, first: column(panes[0], panes[1]), second: column(panes[2], panes[3])
+        ))
+        let active = try #require(state.model.tabs(of: project.id).first)
+        let grid = try #require(state.writer.tabCreate(in: project.id, root: root, focus: false))
+        var laidOut: [UUID: CGSize] = [:]
+        state.layOutBackgroundTab = { tab, size in
+            laidOut[tab.id] = size
+            return []
+        }
+        #expect(state.paneAreaAspect(in: windowState) == nil)
+
+        host(state, windowState, in: window)
+        try await waitUntil { laidOut.count == 2 }
+
+        #expect(laidOut == [active.id: area, grid.id: area])
+        #expect(state.paneAreaAspect(in: windowState) == area.width / area.height)
+        for pane in panes {
+            #expect(state.backgroundPaneSize(of: pane) == CGSize(width: 450, height: 300))
+        }
+    }
+
+    /// A window with no project gives its area too: a sidebar row of any
+    /// project can show a card there.
+    @Test
+    func a_window_with_no_project_gives_its_area() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let area = CGSize(width: 820, height: 510)
+        let window = offScreenWindow(area)
+        defer { window.close() }
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: nil))
+        windowState.activeProjectID = nil
+        let pane = try #require(state.model.tabs(of: project.id).first?.splitRoot.allPanes().first)
+        state.layOutBackgroundTab = { _, _ in [] }
+        host(state, windowState, in: window)
+        try await waitUntil { state.backgroundPaneSize(of: pane) != nil }
+        #expect(state.backgroundPaneSize(of: pane) == area)
+    }
+
+    /// A view that SwiftUI made for no window reports nothing.
+    @Test
+    func a_view_of_an_unregistered_window_reports_nothing() async throws {
+        let state = TestModel.appState()
+        let window = offScreenWindow(CGSize(width: 820, height: 510))
+        defer { window.close() }
+        let stray = WindowState(activeProjectID: nil)
+        host(state, stray, in: window)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(state.paneAreaAspect(in: stray) == nil)
+    }
+
+    /// The switcher's cards take the shape of the key window's area.
+    @Test
+    func the_switcher_takes_the_shape_of_the_window_area() throws {
+        let (state, project, window, _) = try twoTabs()
+        let shows = Preferences.shared.showTabSwitcherOverlay
+        Preferences.shared.showTabSwitcherOverlay = true
+        defer { Preferences.shared.showTabSwitcherOverlay = shows }
+        state.layOutBackgroundTab = { _, _ in [] }
+        state.tabCycler.setRendersForPreview = { _, _ in }
+        state.noteKeyWindow(window)
+        state.paneAreaChanged(CGSize(width: 900, height: 300), project: project.id, in: window)
+        state.cycleRecentTab(projectID: project.id)
+        defer { _ = state.tabCycler.finish() }
+        #expect(state.paneContainerAspect == 3)
+    }
+
+    /// The cards follow a resize at once, before the size settles, and a
+    /// closed window keeps no size.
+    @Test
+    func the_current_area_is_the_last_reported_one() {
+        let clock = Clock()
+        let areas = areas(clock)
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) {}
+        areas.report(CGSize(width: 600, height: 500), project: project, window: window) {}
+        #expect(areas.area(forProjectShownIn: [window]) == CGSize(width: 800, height: 500))
+        #expect(areas.current(in: window) == CGSize(width: 600, height: 500))
+        areas.forget(window)
+        #expect(areas.current(in: window) == nil)
     }
 }

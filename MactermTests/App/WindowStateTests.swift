@@ -1619,6 +1619,118 @@ struct WindowStateTests {
         #expect(reader.selectedTab(for: project.id, in: first)?.id == behind)
     }
 
+    /// The tab behind the project screen gets its view off-screen, as the
+    /// project's other tabs do, so its row has a hover card (issue 1296).
+    @Test(arguments: [false, true])
+    func the_tab_behind_the_project_screen_gets_its_view_off_screen(fromAnotherProject: Bool) throws {
+        let state = makeAppState()
+        state.incubatePane = { _ in }
+        let (project, ws, window) = try keyWindowOnTwoTabs(state)
+        let behind = try #require(ws.tabs[1].focusedPane)
+        if fromAnotherProject {
+            let other = Project(name: "other", path: "/tmp/other", sortOrder: 1)
+            addToModel([other], state)
+            state.selectProject(other, in: window)
+        }
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+
+        state.showProjectScreen(project, in: window)
+        #expect(warmed.contains(behind.id))
+    }
+
+    /// The first tab of a project that was only added starts when a window
+    /// shows the project screen, not before.
+    @Test(arguments: ["/tmp", "host:~/repo"])
+    func the_project_screen_starts_the_one_tab_of_a_project_that_was_only_added(path: String) throws {
+        let state = makeAppState()
+        let (_, _, window) = try keyWindowOnTwoTabs(state)
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        let added = Project(name: "added", path: path, sortOrder: 1)
+        addToModel([added], state)
+        #expect(warmed.isEmpty)
+
+        state.showProjectScreen(added, in: window)
+        #expect(warmed == state.model.tabs(of: added.id).flatMap { $0.splitRoot.allPanes().map(\.id) })
+        #expect(warmed.count == 1)
+    }
+
+    /// A later window that comes with the project screen (a restore) warms
+    /// its tab when it becomes key. A pane that has its view is left alone.
+    @Test
+    func a_window_that_becomes_key_on_the_project_screen_warms_its_tab_once() throws {
+        let state = makeAppState()
+        let (_, _, window) = try keyWindowOnTwoTabs(state)
+        let other = Project(name: "other", path: "/tmp/other", sortOrder: 1)
+        addToModel([other], state)
+        let pane = try #require(state.model.activeTab(of: other.id)?.focusedPane)
+        var warmed: [UUID] = []
+        state.incubatePane = {
+            warmed.append($0.id)
+            _ = SurfaceRegistry.shared.ensureView(of: $0)
+        }
+        let second = WindowState(activeProjectID: other.id)
+        second.showsProjectScreen = true
+        state.registerWindow(second)
+        #expect(warmed.isEmpty)
+
+        state.noteKeyWindow(second)
+        #expect(warmed == [pane.id])
+        state.noteKeyWindow(window)
+        state.noteKeyWindow(second)
+        #expect(warmed == [pane.id])
+    }
+
+    /// A tab that a window draws starts there at its real size, never in the
+    /// incubator: no project screen, or another window that shows the tab.
+    @Test
+    func a_tab_that_a_window_draws_is_not_warmed_for_the_project_screen() throws {
+        let state = makeAppState()
+        state.incubatePane = { _ in }
+        let (project, ws, window) = try keyWindowOnTwoTabs(state)
+        let shown = try #require(ws.tabs[1].focusedPane)
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+
+        state.selectProject(project, in: window)
+        #expect(!warmed.contains(shown.id))
+
+        let other = WindowState(activeProjectID: project.id)
+        state.registerWindow(other)
+        #expect(state.selectedTab(for: project.id, in: other) === ws.tabs[1])
+        state.showProjectScreen(project, in: window)
+        #expect(!warmed.contains(shown.id))
+    }
+
+    /// The restore learns of the project screen only with the window, after
+    /// `restoreSelection` warmed the other tabs.
+    @Test(arguments: [false, true])
+    func a_relaunch_warms_the_active_tab_only_behind_the_project_screen(onProjectScreen: Bool) throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
+        let projects = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
+        let files = ProjectFileStore(directoryURL: projects)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        writer.incubatePane = { _ in }
+        let (project, ws, window) = try keyWindowOnTwoTabs(writer)
+        let active = try #require(ws.tabs[1].focusedPane)
+        if onProjectScreen { writer.showProjectScreen(project, in: window) }
+        writer.persistState()
+
+        let reader = relaunch(writer, gui: tmp, files: files)
+        var warmed: [UUID] = []
+        reader.incubatePane = { warmed.append($0.id) }
+        reader.restoreSelection(projects: [project])
+        #expect(!warmed.contains(active.id))
+        let first = WindowState()
+        reader.restoreWindows(adopting: first)
+
+        #expect(first.showsProjectScreen == onProjectScreen)
+        #expect(warmed.contains(active.id) == onProjectScreen)
+    }
+
     /// Another client of the server: the Zig CLI sends its requests
     /// straight to the model. Its batches come to the app in a main-queue
     /// turn of their own.
