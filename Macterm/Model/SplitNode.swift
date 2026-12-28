@@ -92,6 +92,14 @@ extension SplitNode {
         }
     }
 
+    /// What a window draws of this tree: the zoomed pane alone, else the
+    /// whole tree. The tab's previews draw the same (issue 1219), because a
+    /// zoomed pane has the size of the whole area.
+    func shown(zoomedPaneID: UUID?) -> SplitNode {
+        if let zoomedPaneID, let pane = findPane(id: zoomedPaneID) { return .pane(pane) }
+        return self
+    }
+
     func findPane(id: UUID) -> Pane? {
         switch self {
         case let .pane(p): p.id == id ? p : nil

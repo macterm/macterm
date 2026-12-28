@@ -9,12 +9,16 @@ extension AppState {
     /// a tab, the project screen or no project. When the size settles, every
     /// tab that no window shows takes its size again.
     func paneAreaChanged(_ size: CGSize, project projectID: UUID?, in window: WindowState) {
+        // A window holds its claims until its first area settles, and claims
+        // then (`holdsClaims`).
+        let heldClaims = !paneAreas.isSettled(window.id) || holdsClaims(window.id)
         paneAreas.report(size, project: projectID, window: window.id) { [weak self] in
             // Not in the geometry callback of SwiftUI: a layout changes
             // observed state (the previews).
             DispatchQueue.main.async {
                 self?.layOutBackgroundTabs()
                 self?.releaseHeldWarmsWhenSettled()
+                if heldClaims { self?.windowStoppedHoldingClaims(window.id) }
             }
         }
     }
