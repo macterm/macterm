@@ -51,7 +51,9 @@ enum PinnedLayoutMatcher {
         var removed: [PinnedTabRecord]
     }
 
-    static func match(entries: [LayoutTab], records: [PinnedTabRecord]) -> Matching {
+    /// `byPosition` false leaves out the last pass, so an entry pairs only
+    /// with a record that has its name or its layout.
+    static func match(entries: [LayoutTab], records: [PinnedTabRecord], byPosition: Bool = true) -> Matching {
         var consumed = Set<UUID>()
         var byEntry: [PinnedTabRecord?] = Array(repeating: nil, count: entries.count)
         // Pass 1: name.
@@ -75,7 +77,7 @@ enum PinnedLayoutMatcher {
         // convert into an "edit", keeping a live session the user meant to
         // unpin under the new entry's declaration.
         var leftovers = records.filter { !consumed.contains($0.id) }
-        for (i, entry) in entries.enumerated() where byEntry[i] == nil {
+        for (i, entry) in entries.enumerated() where byPosition && byEntry[i] == nil {
             guard let index = leftovers.firstIndex(where: { namesCompatible(entry.name, $0.declaration.name) })
             else { continue }
             let record = leftovers.remove(at: index)
@@ -96,6 +98,20 @@ enum PinnedLayoutMatcher {
 }
 
 extension LayoutNode {
+    /// The same tree with no `run:` and no `shell:`.
+    var withoutCommands: LayoutNode {
+        switch self {
+        case var .pane(pane):
+            pane.run = nil
+            pane.shell = nil
+            return .pane(pane)
+        case var .split(branch):
+            branch.first = branch.first.withoutCommands
+            branch.second = branch.second.withoutCommands
+            return .split(branch)
+        }
+    }
+
     /// Merge a freshly captured pinned declaration with the previous one so
     /// an established `run:` is never ERASED by a capture that observed the
     /// pane idle. The live capture reads what's running NOW, which is nil at
