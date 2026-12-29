@@ -286,9 +286,17 @@ extension AppActions {
         guard project.isSelectable else {
             throw Failure(code: "invalid_args", message: "no window shows \(project.name)")
         }
+        // A hidden project has no project screen (issue 1362).
+        guard appState.windowCanShow(project) else {
+            throw Failure(
+                code: "invalid_args",
+                message: "\(project.name) has no tab, so no window shows it",
+                hint: "make a tab with `macterm tab new --project \(project.alias ?? project.id.uuidString)`"
+            )
+        }
         if project.sidebar == .top {
-            // The pinned project shows its records, loaded or not: it has
-            // its own selection path.
+            // The pinned project has its own selection path: one selection
+            // for every window.
             appState.selectPinnedProject()
         } else if !project.isTreeProject {
             try appState.selectProject(project, in: resolveWindow(args.window))

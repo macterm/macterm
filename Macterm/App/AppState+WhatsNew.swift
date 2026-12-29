@@ -129,14 +129,19 @@ extension AppState {
 
     /// Shows in `window` what it showed before a tab of its own: that tab,
     /// else the project screen of that project. Nothing when the project is
-    /// gone: the window keeps the tab that the close selected.
+    /// gone, or is a hidden project with no tab: the window keeps what the
+    /// close showed.
     func showEarlierSelection(_ earlier: WindowState.TabOfItsOwn, in window: WindowState) {
-        guard let projectID = earlier.earlierProjectID, let project = model.project(projectID) else { return }
+        // A hidden project with no tab has no screen: the window keeps what
+        // the close showed (issue 1362).
+        guard let projectID = earlier.earlierProjectID, let project = model.project(projectID),
+              windowCanShow(project)
+        else { return }
         if earlier.earlierShowedProjectScreen, project.isTreeProject {
             showProjectScreen(project, in: window)
         } else if let tabID = earlier.earlierTabID, model.tabs(of: projectID).contains(where: { $0.id == tabID }) {
             showTab(tabID, of: project, in: window)
-        } else if project.isSelectable, window === keyWindow {
+        } else if window === keyWindow {
             showLastTab(of: project)
         }
     }

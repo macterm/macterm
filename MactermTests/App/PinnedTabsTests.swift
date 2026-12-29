@@ -157,7 +157,6 @@ struct PinnedTabsTests {
     @Test
     func new_tab_created_inside_the_pinned_project_gets_a_record() throws {
         let fx = makeFixture()
-        fx.state.selectPinnedProject()
         let tabID = try #require(
             fx.state.createTab(projectID: fx.pinnedID, projectPath: PinnedTabs.fallbackRoot)
         )
