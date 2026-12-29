@@ -581,6 +581,18 @@ struct PaneTitleTests {
         #expect(pane.displayTitle == "notes.md (~) - VIM")
     }
 
+    /// A prompt hook that ran before the script does not use up the name.
+    @Test
+    func a_hook_before_the_script_keeps_the_name_in_the_signal() {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(TextFileEditor.typedCommand))
+        pane.applyForeground(nu)
+        pane.applyForeground(SessionForeground(comm: "/opt/homebrew/bin/starship", isIdle: false, isShell: false, command: "starship"))
+        pane.applyForeground(nu)
+        pane.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .remove)))
+        pane.receiveReportedTitle("macterm-editor:helix")
+        #expect(pane.displayTitle == "helix")
+    }
+
     /// The session can report the editor before the name in the signal, and
     /// it sends no second report.
     @Test(arguments: [true, false])

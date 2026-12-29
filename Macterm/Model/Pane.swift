@@ -696,7 +696,11 @@ final class Pane: Identifiable {
         if ownScript != nil, isIdleShell, TextFileEditor.isScript(commandLine: foreground.command ?? "") { return }
         if ownScript == .program, isIdleShell { isShellAtPrompt = false }
         if startedEditor != nil { startedEditor = nil }
-        if ownScript != nil, isIdleShell, let shell = foregroundProcessName, shell != name { startedEditorIsKnown = true }
+        // Another name in the shell's own group, not the return of the shell
+        // from a prompt hook.
+        if ownScript != nil, isIdleShell, let last = foregroundSample, last.isIdleShell, last.name != name {
+            startedEditorIsKnown = true
+        }
         foregroundReportIsShell = isShell
         let nameChanged = name != foregroundProcessName
         // The program of Macterm's own script can set its title before the
