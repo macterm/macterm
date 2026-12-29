@@ -596,13 +596,7 @@ private struct QuickTerminalView: View {
                 QuickTerminalDragHandle()
             }
             if let tab = state.tab, let projectID = state.projectID {
-                let renderedNode: SplitNode = {
-                    if let zoomID = tab.zoomedPaneID, let pane = tab.splitRoot.findPane(id: zoomID) {
-                        return .pane(pane)
-                    }
-                    return tab.splitRoot
-                }()
-                splitTree(tab, projectID: projectID, renderedNode)
+                splitTree(tab, projectID: projectID, tab.shownRoot)
             }
         }
         // No SwiftUI background: the panel window paints the tint itself

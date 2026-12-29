@@ -302,7 +302,7 @@ private struct TabSwitcherCard: View {
         // there is no surplus to center and the panel's padding reads the same
         // on every side at every window shape.
         VStack(alignment: .leading, spacing: 6) {
-            PaneMosaic(node: tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID))
+            PaneMosaic(node: tab.shownRoot)
                 // The mosaic gets the pane region's real proportions, so every
                 // leaf inside it gets its own pane's proportions, and the
                 // frames of a pane of this window fill it with no cut.
@@ -464,7 +464,7 @@ private struct PaneMosaicLeaf: View {
             let cursorRow = preview?.cursorRow
             Color.clear
                 .overlay {
-                    if let translucent { Self.picture(translucent, cursorRow: cursorRow) }
+                    if let translucent { Self.picture(translucent, cursorRow: cursorRow, videos: preview?.videos ?? []) }
                 }
                 .clipped()
                 .background {
@@ -494,7 +494,7 @@ private struct PaneMosaicLeaf: View {
             Rectangle()
                 .fill(background)
                 .overlay {
-                    if let image = preview?.image { Self.picture(image, cursorRow: preview?.cursorRow) }
+                    if let image = preview?.image { Self.picture(image, cursorRow: preview?.cursorRow, videos: preview?.videos ?? []) }
                 }
                 .clipped()
                 .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
@@ -511,15 +511,23 @@ private struct PaneMosaicLeaf: View {
             .background(color, ignoresSafeAreaEdges: fills ? edges : [])
     }
 
-    /// The picture at its place in the leaf (`PanePicturePlacement`). The
-    /// leaf cuts what goes past its edges. The picture takes no clicks.
-    private static func picture(_ image: NSImage, cursorRow: ClosedRange<CGFloat>?) -> some View {
+    /// The picture at its place in the leaf (`PanePicturePlacement`), with
+    /// the videos that play on it (issue 1309). The leaf cuts what goes past
+    /// its edges. The picture takes no clicks.
+    private static func picture(
+        _ image: NSImage, cursorRow: ClosedRange<CGFloat>?, videos: [PanePreviewVideo]
+    ) -> some View {
         GeometryReader { leaf in
             let placed = PanePicturePlacement.frame(of: image.size, in: leaf.size, cursorRow: cursorRow)
-            Image(nsImage: image)
-                .resizable()
-                .frame(width: placed.width, height: placed.height)
-                .offset(x: placed.minX, y: placed.minY)
+            ZStack(alignment: .topLeading) {
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: placed.width, height: placed.height)
+                    .offset(x: placed.minX, y: placed.minY)
+                ForEach(videos) { video in
+                    PanePreviewVideoLayer(video: video, placed: placed)
+                }
+            }
         }
         .allowsHitTesting(false)
     }

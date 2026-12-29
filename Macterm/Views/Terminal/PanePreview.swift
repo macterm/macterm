@@ -65,6 +65,9 @@ struct PanePreview {
     /// user scrolled back, and for a terminal whose cursor libghostty did not
     /// give.
     var cursorRow: ClosedRange<CGFloat>?
+    /// The videos that play on the picture of a document (issue 1309). A
+    /// card plays them over their stills (`PanePreviewVideoLayer`).
+    var videos: [PanePreviewVideo] = []
 
     init(
         image: NSImage?,
