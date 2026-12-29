@@ -494,11 +494,11 @@ struct ProjectCardView: View {
         case CardOffer.git.id:
             GitCard(project: project)
         case CardOffer.cpu.id:
-            CPUCard(project: project, size: size, onLattice: onLattice)
+            CPUCard(project: project, size: size, onLattice: onLattice, isPreview: isPreview)
         case CardOffer.memory.id:
-            MemoryCard(project: project, size: size, onLattice: onLattice)
+            MemoryCard(project: project, size: size, onLattice: onLattice, isPreview: isPreview)
         case CardOffer.network.id:
-            NetworkCard(project: project, size: size, onLattice: onLattice)
+            NetworkCard(project: project, size: size, onLattice: onLattice, isPreview: isPreview)
         case CardOffer.disk.id:
             DiskCard(project: project, size: size, onLattice: onLattice, isPreview: isPreview)
         case CardOffer.ports.id:

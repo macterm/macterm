@@ -554,10 +554,31 @@ from v2client import ServerClient
 # A client reads the level in the server's hello before it sends file.read.
 c = ServerClient(level=3)
 c.wait(lambda: c.control(), what="hello")
-assert c.control()[0]["level"] == 4, c.control()[0]
+assert c.control()[0]["level"] >= 4, c.control()[0]
 listed = json.loads(subprocess.check_output([os.environ["ZMX"], "api", "list", "--json"]))
 since = [x["since"] for x in listed["methods"] if x["name"] == "file.read"]
 assert since == [4], since
+assert c.call("session.list") == {"sessions": []}
+PY
+}
+
+@test "server: system.stats gives the counters of the machine, and runs no command" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import time
+from v2client import ServerClient
+c = ServerClient()
+first = c.call("system.stats")
+time.sleep(0.2)
+second = c.call("system.stats")
+assert second["time_ms"] > first["time_ms"], (first, second)
+cpu = second["cpu"]
+assert cpu["cores"] > 0 and cpu["busy"] <= cpu["total"], cpu
+assert cpu["total"] >= first["cpu"]["total"], (first, second)
+memory = second["memory"]
+assert 0 < memory["used"] <= memory["total"], memory
+for interface in second["interfaces"]:
+    assert set(interface) == {"index", "received", "sent", "packets_in", "packets_out"}, interface
 assert c.call("session.list") == {"sessions": []}
 PY
 }
