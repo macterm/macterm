@@ -30,23 +30,17 @@ struct MainWindow: View {
     private var initialSidebarVisibilityBeingApplied: Bool?
     private var sidebarPresentation: SidebarPresentationState { windowState.sidebar }
 
-    /// The window starts with the sidebar of the quit, so the restore of
-    /// its sidebar needs no server (issue 1325).
-    private let startsWithSavedSidebar: Bool
-
-    /// `savedSidebar` is the window's sidebar at the quit
+    /// `savedSidebar` is the window's sidebar at the last quit
     /// (`AppState.sidebarOfNextWindow`). Nil for a new window, which shows
     /// the sidebar. The window state and the column start with it, and
     /// `WindowAppearance` puts it on the split view before the window shows
-    /// (`armSidebarWidthRestore`). So the first frame has the sidebar of the
-    /// quit, and the panes get their size once (issue 1325).
+    /// (`armSidebarWidthRestore`), so the panes get their size once.
     init(savedSidebar: AppState.SavedSidebar? = nil) {
         let state = WindowState()
         if let savedSidebar {
             state.sidebarVisible = savedSidebar.visible
             if let width = savedSidebar.width { state.sidebarWidth = width }
         }
-        startsWithSavedSidebar = savedSidebar != nil
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
     }
@@ -282,12 +276,12 @@ struct MainWindow: View {
                 // and before the geometry hook writes the column's
                 // content-derived width over the stored value.
                 let resolved = appState.canonicalWindowState(for: window, proposed: windowState)
+                // The plan needs no server: the launch window starts with its
+                // saved sidebar (issue 1325), and the server's restore gives it
+                // the same values. Only at the first launch after v1 does the
+                // restore change it later.
                 WindowAppearance.armSidebarWidthRestore(for: window) {
-                    // nil until the launch task has read the saved windows,
-                    // unless the window started with its saved sidebar; the
-                    // restore retries until then.
-                    guard appState.hasRestoredWindows || startsWithSavedSidebar else { return nil }
-                    return WindowAppearance.SidebarRestorePlan(
+                    WindowAppearance.SidebarRestorePlan(
                         width: CGFloat(resolved.sidebarWidth),
                         visible: resolved.sidebarVisible
                     )

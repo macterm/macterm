@@ -217,12 +217,6 @@ struct SidebarContent: View {
             }
     }
 
-    /// True in the overlay sidebar while it shows the footer: the rows end
-    /// at the footer, so none draws through it, and the footer is on the
-    /// same glass as the rows, with no line and no bar (Ethan, issue
-    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
-    /// soft edge does not cover rows that a scroll view with no background
-    /// draws.
     /// The SwiftUI bar draws the footer before macOS 26, in the overlay,
     /// and where the accessory did not take it. Not before the accessory
     /// answers, so that no frame has two buttons (issue 1325).
@@ -232,6 +226,12 @@ struct SidebarContent: View {
         return footerInAccessory == false
     }
 
+    /// True in the overlay sidebar while it shows the footer: the rows end
+    /// at the footer, so none draws through it, and the footer is on the
+    /// same glass as the rows, with no line and no bar (Ethan, issue
+    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
+    /// soft edge does not cover rows that a scroll view with no background
+    /// draws.
     private var rowsEndAtFooter: Bool {
         isOverlay && showNewProjectButton
     }

@@ -45,11 +45,12 @@ struct MainWindowTests {
         #expect(state.sidebarOfNextWindow == nil)
     }
 
-    /// The window shows only when its sidebar is that of the quit: hidden,
-    /// or shown at its saved width, with one plus button. The first frames
-    /// had a sidebar at 144 pt with two plus buttons, which then closed or
-    /// grew. The window is at alpha 1 here, off the screen, because the
-    /// alpha is what the test reads.
+    /// The window shows first with its sidebar at the last quit: hidden, or
+    /// shown at its saved width, with one plus button. The first frames had
+    /// a sidebar at 144 pt with two plus buttons, which then closed or grew.
+    /// The restore shows the window, before the hold's limit. The window is
+    /// at alpha 1 here, off the screen, because the alpha is what the test
+    /// reads.
     @Test(arguments: [false, true])
     func the_window_shows_first_with_the_sidebar_of_the_quit(visible: Bool) async throws {
         var saved = WindowSnapshot(sidebarVisible: visible)
@@ -71,7 +72,8 @@ struct MainWindowTests {
             try await Task.sleep(for: .milliseconds(2))
         }
         let expected = Sidebar(collapsed: !visible, width: visible ? 300 : nil, plusButtons: visible ? 1 : 0)
-        #expect(firstShown != nil)
+        let shownAt = try #require(firstShown)
+        #expect(shownAt < WindowAppearance.sidebarHoldLimit, "shown at \(shownAt) s")
         #expect(shown.allSatisfy { $0 == expected }, "expected \(expected), shown \(Set(shown.map(\.description)))")
     }
 

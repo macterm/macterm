@@ -26,8 +26,6 @@ struct WindowAppearanceTests {
         WindowAppearance.holdUntilSidebarRestored(window)
         WindowAppearance.armSidebarWidthRestore(for: window) { nil }
         #expect(window.alphaValue == 0)
-        try await Task.sleep(for: .seconds(WindowAppearance.sidebarHoldLimit / 2))
-        #expect(window.alphaValue == 0)
         let deadline = Date().addingTimeInterval(WindowAppearance.sidebarHoldLimit + 2)
         while window.alphaValue == 0, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))

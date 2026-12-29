@@ -526,8 +526,8 @@ enum WindowAppearance {
     }
 
     /// The longest time that a window waits hidden for its sidebar
-    /// (`holdUntilSidebarRestored`). A window whose plan needs the server
-    /// shows at this time, with the sidebar that it has then.
+    /// (`holdUntilSidebarRestored`). A window whose split view is not ready
+    /// then shows with the sidebar that it has.
     static let sidebarHoldLimit: TimeInterval = 0.5
 
     private static let sidebarRecords = NSMapTable<NSWindow, SidebarRecord>.weakToStrongObjects()
@@ -554,9 +554,8 @@ enum WindowAppearance {
     /// reported "restored window has a minimum-width sidebar until I click
     /// it". Bounded, so a window that never lays out cannot spin.
     ///
-    /// The first try is at once: when the plan is known at the attach (the
-    /// launch window starts with the sidebar of the quit, and a new window
-    /// with the default), the window shows with it (issue 1325).
+    /// The first try is at once, at the attach, so that a window that
+    /// `holdUntilSidebarRestored` hides shows with its sidebar.
     static func armSidebarWidthRestore(for window: NSWindow, plan: @escaping () -> SidebarRestorePlan?) {
         let record = sidebarRecord(for: window)
         guard !record.restored else { return }
@@ -569,9 +568,9 @@ enum WindowAppearance {
 
     /// Keep `window` hidden until its sidebar is restored, for
     /// `sidebarHoldLimit` at most. Called when the window's view moves into
-    /// it, before AppKit shows it: the restore needs the attach, which comes
-    /// after the window shows, so the first frames had the default sidebar
-    /// (issue 1325).
+    /// it, before AppKit shows it. The restore needs the attach, which comes
+    /// after AppKit shows the window, so the first frames had SwiftUI's own
+    /// sidebar (issue 1325).
     static func holdUntilSidebarRestored(_ window: NSWindow) {
         let record = sidebarRecord(for: window)
         guard !record.restored, record.heldAlpha == nil else { return }
@@ -630,6 +629,7 @@ enum WindowAppearance {
     }
 
     static func forgetSidebarWidthRestore(for window: NSWindow) {
+        if let record = sidebarRecords.object(forKey: window) { release(window, record: record) }
         if let slot = sidebarRecords.object(forKey: window)?.autosaveSlot {
             clearSidebarAutosave(slot: slot)
         }
@@ -652,6 +652,7 @@ enum WindowAppearance {
               !record.restored,
               let split = window.contentView?.firstSplitView,
               split.arrangedSubviews.count > 1,
+              split.bounds.width > 0,
               let sidebar = split.owningSplitViewController?.splitViewItems.first
         else { return }
         // The snapshot has not been read yet: the retry comes back.
@@ -661,7 +662,7 @@ enum WindowAppearance {
         // AppKit autosaved for this slot. A hidden sidebar has no width to
         // restore. Collapse it here: SwiftUI's column starts hidden, but
         // SwiftUI collapses the item only some frames after the window
-        // shows (issue 1325).
+        // shows.
         if !plan.visible {
             sidebar.isCollapsed = true
             record.restored = true
