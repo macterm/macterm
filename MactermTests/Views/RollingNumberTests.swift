@@ -86,10 +86,18 @@ struct RollingNumberTests {
         return seen.count(where: { $0 != before && $0 != after })
     }
 
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), arguments: [(0.12, 0.47), (0.09, 0.1), (0.99, 1)])
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), arguments: [(0.12, 0.47), (0.05, 0.09)])
     func a_new_value_rolls(old: Double, new: Double) async throws {
         let model = Model(number: old)
         #expect(try await Self.picturesBetween(SystemNumber(model: model)) { model.number = new } >= 3)
+    }
+
+    /// The sign moves when the count of digits changes, and SwiftUI draws it
+    /// on a digit on its way.
+    @Test(arguments: [(0.09, 0.1), (0.99, 1), (1, 0.06)])
+    func a_value_with_another_count_of_digits_does_not_roll(old: Double, new: Double) async throws {
+        let model = Model(number: old)
+        #expect(try await Self.picturesBetween(SystemNumber(model: model)) { model.number = new } <= 1)
     }
 
     /// SwiftUI ignores the duration of an animation here and rolls for
@@ -216,10 +224,15 @@ struct RollingNumberTests {
         // A stat that moves takes its number with it.
         ([("Open", "9"), ("Draft", "2")], [("Draft", "2"), ("Open", "9")]),
         // Another stat in its place.
-        ([("Open", "9")], [("Closed", "31")]),
+        ([("Open", "9")], [("Closed", "3")]),
         // A text with no number only switches.
         ([("Build", "passed")], [("Build", "failed")]),
         ([("Build", "none")], [("Build", "31")]),
+        // Another sign, unit or count of digits.
+        ([("Traffic", "0 kB/s")], [("Traffic", "148 kB/s")]),
+        ([("Traffic", "9 kB/s")], [("Traffic", "1 MB/s")]),
+        ([("Done", "99 %")], [("Done", "100 %")]),
+        ([("Stars", "999")], [("Stars", "1,000")]),
     ])
     func a_stat_does_not_roll_into_another(old: [(String, String)], new: [(String, String)]) async throws {
         let model = Model(rows: old.map { Self.row($0.0, $0.1) })
@@ -227,6 +240,15 @@ struct RollingNumberTests {
             model.rows = new.map { Self.row($0.0, $0.1) }
         }
         #expect(between <= 1)
+    }
+
+    @Test(arguments: [
+        ("12 %", "47 %", true), ("9", "10", true), ("1,284", "1,310", true), ("3.36 GB", "3.35 GB", true),
+        ("99 %", "100 %", false), ("0 kB/s", "148 kB/s", false), ("9 kB/s", "1 MB/s", false),
+        ("3.3 GB", "3.37 GB", false), ("999", "1,000", false), ("3", "-3", false), ("none", "3", false),
+    ])
+    func a_shape_is_the_sign_the_unit_and_the_places_of_the_digits(one: String, other: String, same: Bool) {
+        #expect((StatNumber.shape(of: one) == StatNumber.shape(of: other)) == same)
     }
 
     @Test

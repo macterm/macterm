@@ -4,8 +4,9 @@ import SwiftUI
 /// Every number card uses it: the system cards and each stat of an extension
 /// card. A list row does not.
 ///
-/// It rolls only from a number to a number. A first value, a text with no
-/// number and a view that shows for the first time only switch.
+/// It rolls only to a text of the same shape (`StatNumber.shape`), because
+/// SwiftUI draws a sign or a unit on the digits while it moves to its new
+/// place (UI review 1413). A first value, a text with no number and a view that shows for the first time only switch.
 /// `SystemSampler` and `ExtensionCardRuns` turn the animation off for the
 /// first values after a time when the card did not show.
 private struct RollingNumber: ViewModifier {
@@ -31,9 +32,9 @@ private struct RollingNumber: ViewModifier {
                 value == nil || reduceMotion ? nil : .easeOut(duration: Self.naturalDuration).speed(Self.naturalDuration / duration),
                 value: text
             )
-            // The first number after a text with no number is a new view,
-            // so it has no old value to roll from.
-            .id(value != nil)
+            // A text of another shape is a new view, so it has no old value
+            // to roll from.
+            .id(StatNumber.shape(of: text))
     }
 }
 
@@ -79,6 +80,15 @@ enum StatNumber {
             && before.dropLast().last.map { $0.isASCII && $0.isLetter } != true
         let scale = text[end...].first { $0 != " " }.flatMap { scales[$0] } ?? 1
         return (isNegative ? -number : number) * scale
+    }
+
+    /// The text with each digit as "0". Two texts of one shape have their
+    /// digits, sign and unit at the same places: "12 %" and "47 %" have one
+    /// shape, "99 %" and "100 %" have two. All texts with only digits have
+    /// one shape, because no other character can be in the way.
+    static func shape(of text: String) -> String {
+        if !text.isEmpty, text.allSatisfy(isDigit) { return "0" }
+        return String(text.map { isDigit($0) ? "0" : $0 })
     }
 
     /// An ASCII digit only: "一" is also a whole number to `Character`, and
