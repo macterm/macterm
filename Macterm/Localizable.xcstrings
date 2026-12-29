@@ -11965,22 +11965,6 @@
         }
       }
     },
-    "Show new tab button on projects" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트에 새로운 탭 버튼 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在项目上显示新建标签页按钮"
-          }
-        }
-      }
-    },
     "Show or hide the Project Insights panel" : {
       "localizations" : {
         "ko" : {
@@ -12009,23 +11993,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示或隐藏快速终端浮层。"
-          }
-        }
-      }
-    },
-    "Show plus button" : {
-      "comment" : "Settings → Appearance → Sidebar: the plus button at the foot of the sidebar",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "더하기 버튼 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示加号按钮"
           }
         }
       }

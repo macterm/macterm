@@ -70,7 +70,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
     }
 
     let footer: AnyView
-    /// False when the user hides the plus button.
+    /// False in the overlay sidebar, which keeps the SwiftUI bar.
     let isOn: Bool
     @Binding var isInstalled: Bool?
 
