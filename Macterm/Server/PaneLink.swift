@@ -17,7 +17,7 @@ enum PaneLinkEvent {
     case attention(MactermProtocol.Attention)
     /// Every OSC 7501 program status record of the pane.
     case programStatus([MactermProtocol.ProgramRecord])
-    /// The OSC 9;4 progress report of the pane. Nil: none.
+    /// The OSC 9;4 progress report of the pane. Nil or `remove`: none.
     case progress(MactermProtocol.Progress?)
     /// A desktop notification that a program asked for (OSC 9, OSC 777).
     case notification(title: String, body: String)

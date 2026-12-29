@@ -1170,7 +1170,7 @@ struct TabContentView: View {
 
     @ViewBuilder
     private func tabContent(_ tab: TerminalTab) -> some View {
-        let renderedNode = renderedNode(of: tab)
+        let renderedNode = tab.shownRoot
         SplitRootView(
             tabID: tab.id,
             root: tab.splitRoot,
@@ -1217,10 +1217,6 @@ struct TabContentView: View {
                 if value == nil { dropResolution = nil }
             }
         }
-    }
-
-    private func renderedNode(of tab: TerminalTab) -> SplitNode {
-        tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID)
     }
 
     private func split(_ paneID: UUID, direction: SplitDirection, position: SplitPosition) {

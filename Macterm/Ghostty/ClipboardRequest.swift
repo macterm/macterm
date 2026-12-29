@@ -115,8 +115,15 @@ final class ClipboardDialog {
     }
 
     private static func runAlert(_ question: ClipboardQuestion) -> Bool {
-        let response = alert(for: question).runModal()
+        let alert = alert(for: question)
+        let response = keys(of: alert, for: question).runModal()
         return response == (question.allowsByDefault ? .alertFirstButtonReturn : .alertSecondButtonReturn)
+    }
+
+    /// The keys of a clipboard alert. The safe button refuses: Cancel for a
+    /// paste, Deny for a program.
+    static func keys(of alert: NSAlert, for question: ClipboardQuestion) -> AlertKeys {
+        AlertKeys(alert, safe: alert.buttons[question.allowsByDefault ? 1 : 0])
     }
 
     /// The whole text is in a box that scrolls: a cut text could hide the
@@ -125,11 +132,11 @@ final class ClipboardDialog {
         let alert = NSAlert()
         alert.messageText = question.title
         alert.informativeText = question.message
-        alert.accessoryView = UntrustedURLAlert.textBox(question.text)
         let titles = [question.allowTitle, question.denyTitle]
         for title in question.allowsByDefault ? titles : titles.reversed() {
             alert.addButton(withTitle: title)
         }
+        UntrustedURLAlert.setTextBox(question.text, in: alert)
         return alert
     }
 }
