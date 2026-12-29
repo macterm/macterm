@@ -213,9 +213,9 @@ struct SidebarContent: View {
             }
     }
 
-    /// True in the overlay sidebar: the rows end at the footer, so none draws through it, and the footer is on the
-    /// same glass as the rows, with no line and no bar (Ethan, issue
-    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
+    /// True in the overlay sidebar: the rows end at the footer, so none
+    /// draws through it, and the footer is on the same glass as the rows,
+    /// with no line and no bar (Ethan, issue 0938). AppKit's hard edge draws an opaque bar on the glass, and its
     /// soft edge does not cover rows that a scroll view with no background
     /// draws.
     private var rowsEndAtFooter: Bool {
@@ -821,9 +821,10 @@ private struct SidebarProjectHeader: View {
     @State
     private var isPressed = false
 
-    /// The action is showing: the row is live, and the pointer is on it. Every difference between a revealed row and an idle
-    /// one is driven off this ONE Bool as a numeric value — a padding, an
-    /// opacity, a hit-test flag — never as a branch in the view tree.
+    /// The action is showing: the row is live, and the pointer is on it.
+    /// Every difference between a revealed row and an idle one is driven off
+    /// this ONE Bool as a numeric value — a padding, an opacity, a hit-test
+    /// flag — never as a branch in the view tree.
     private var isRevealed: Bool {
         SidebarProjectAction.isRevealed(
             isInteractive: isInteractive,

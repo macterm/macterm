@@ -17,7 +17,9 @@ struct SidebarProjectActionTests {
     /// The two toggles that hid the buttons are gone (Ethan, issue 1361).
     /// A user who turned them off has a stored `false`, which hides nothing:
     /// the plus button is at the foot of the sidebar, and the trailing end
-    /// of a project row takes the press for its New Tab button.
+    /// of a project row takes the press for its New Tab button. The window
+    /// here has no split view, so the footer is the SwiftUI bar, never
+    /// `SidebarFooterAccessory`.
     @Test(arguments: [false, true])
     func a_stored_false_of_the_old_toggles_hides_no_button(isOverlay: Bool) async throws {
         let keys = ["macterm.sidebar.showNewProjectButton", "macterm.sidebar.showProjectNewTabButton"]

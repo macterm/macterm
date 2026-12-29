@@ -91,10 +91,8 @@ struct PreferencesTests {
     /// The toggles of the sidebar's plus button and of the New Tab button of
     /// a project row are gone (issue 1361). A launch removes what they stored.
     @Test
-    func a_launch_removes_the_stored_values_of_the_sidebar_button_toggles() throws {
-        let name = "macterm-tests-sidebar-buttons-\(UUID().uuidString)"
-        let suite = try #require(UserDefaults(suiteName: name))
-        defer { suite.removePersistentDomain(forName: name) }
+    func a_launch_removes_the_stored_values_of_the_sidebar_button_toggles() {
+        let suite = IsolatedDefaults.make()
         let keys = ["macterm.sidebar.showNewProjectButton", "macterm.sidebar.showProjectNewTabButton"]
         for key in keys {
             suite.set(false, forKey: key)
