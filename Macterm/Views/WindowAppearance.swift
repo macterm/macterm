@@ -591,11 +591,11 @@ enum WindowAppearance {
     }
 
     /// AppKit gives the keys of a window to its first key view when the
-    /// window first orders front. At launch the window has no pane yet, so
-    /// that view is the sidebar's outline view, and its selected row shows in
-    /// the accent color until the pane takes the keys (UI review 1376). The
-    /// window that shows gives those keys back to the window. The pane takes
-    /// them when it is in the window (`FocusRestoration`).
+    /// window first orders front. With no pane yet, that view is the
+    /// sidebar's outline view, and its selected row shows in the accent
+    /// color (UI review 1376). So the release removes those keys. A pane
+    /// takes them when it is in the window (`FocusRestoration`). With no
+    /// pane, no view has them.
     private static func takeKeysFromSidebar(of window: NSWindow) {
         guard let view = window.firstResponder as? NSView,
               let sidebar = window.contentView?.firstSplitView?.owningSplitViewController?.splitViewItems.first,

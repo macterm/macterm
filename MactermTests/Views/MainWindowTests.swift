@@ -94,12 +94,13 @@ struct MainWindowTests {
         let window = hostedWindow(state, alpha: 1, makes: KeyWindow.self)
         defer { close(window, state) }
         let start = Date()
-        // AppKit chooses the first key view of a window that orders front
-        // as key, as the window of a launch does. The test host is not the
-        // active app, so the window takes no keys from the user's app, and
-        // AppKit does not tell it that it became key: the test does.
         window.makeKeyAndOrderFront(nil)
+        // The test host is not the active app, so AppKit does not call
+        // `becomeKey`.
         window.becomeKey()
+        // The fault needs AppKit's choice: the outline view has the keys
+        // while the window is hidden.
+        #expect(window.alphaValue == 0 && window.firstResponder is NSOutlineView, "AppKit gave the outline view no keys")
         var emphasized: Set<String> = []
         var selectedRows = 0
         var outlineHadKeys = false
@@ -109,7 +110,7 @@ struct MainWindowTests {
                 window.contentView?.forEachDescendant(withClassName: "SidebarOutlineRowView") { view in
                     guard let row = view as? NSTableRowView, row.isSelected else { return }
                     selectedRows += 1
-                    if row.isEmphasized { emphasized.insert(String(describing: type(of: window.firstResponder as Any))) }
+                    if row.isEmphasized { emphasized.insert(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none") }
                 }
             }
             try await Task.sleep(for: .milliseconds(2))
