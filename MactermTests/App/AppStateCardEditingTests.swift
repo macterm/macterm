@@ -86,6 +86,140 @@ struct AppStateCardEditingTests {
         #expect(stored(state)?.screen.contains { $0.card == CardOffer.project.id } == false)
     }
 
+    private func addCPU(_ state: AppState, _ project: Project, _ window: WindowState) {
+        state.changeCards(of: project, in: window, failure: "") { $0.addToScreen(CardOffer.cpu, size: .medium, shown: $1.shown) }
+    }
+
+    private func card(_ id: String, in arrangement: CardArrangement?) -> CardArrangement.Placed? {
+        arrangement?.screen.first { $0.card == id }
+    }
+
+    @Test
+    func a_size_outside_edit_mode_writes_at_once() {
+        let (state, project, window) = screen()
+        addCPU(state, project, window)
+        #expect(card(CardOffer.cpu.id, in: stored(state))?.size == .medium)
+
+        state.changeCards(of: project, in: window, columns: 4, failure: "") {
+            $0.resize(CardOffer.cpu.id, to: .small, columns: 4, drawn: $1.drawn)
+        }
+        #expect(window.cardEdit == nil)
+        #expect(card(CardOffer.cpu.id, in: stored(state))?.size == .small)
+        #expect(state.cardLayout.stored == stored(state))
+    }
+
+    @Test
+    func a_move_outside_edit_mode_writes_at_once() throws {
+        let (state, project, window) = screen()
+        addCPU(state, project, window)
+        let drawn = ProjectCardGrid.screen(for: project, appState: state).drawn(columns: 4)
+        let before = try #require(stored(state))
+        let direction = try #require(CardMoveDirection.allCases.first {
+            before.place(of: CardOffer.cpu.id, moved: $0, columns: 4, drawn: drawn) != nil
+        })
+        let cell = try #require(before.place(of: CardOffer.cpu.id, moved: direction, columns: 4, drawn: drawn))
+
+        state.changeCards(of: project, in: window, columns: 4, failure: "") {
+            $0.move(CardOffer.cpu.id, direction, columns: 4, drawn: $1.drawn)
+        }
+        #expect(window.cardEdit == nil)
+        let after = try #require(stored(state))
+        #expect(after != before)
+        #expect(after == before.placing(CardOffer.cpu.id, at: cell, shown: Set(drawn.keys)))
+    }
+
+    /// A card that draws nothing keeps its stored row, and the screen draws
+    /// no hole for it. A size outside edit mode starts from the rows that
+    /// the screen draws, as an edit does (`ProjectCardGrid.Screen.forEdit`).
+    @Test
+    func a_size_outside_edit_mode_counts_only_the_drawn_rows() throws {
+        let (state, project, window) = screen()
+        let hidden = "nobody/hidden"
+        let arrangement = CardArrangement(
+            screen: [
+                .init(card: hidden, size: .medium, cell: .init(column: 0, row: 0)),
+                .init(card: CardOffer.cpu.id, size: .medium, cell: .init(column: 0, row: 2)),
+                .init(card: CardOffer.memory.id, size: .medium, cell: .init(column: 0, row: 4)),
+            ],
+            insights: [],
+            seen: CardOffer.builtIn.map(\.id) + [hidden]
+        )
+        try state.cardLayout.write(arrangement)
+        let screen = ProjectCardGrid.screen(for: project, appState: state)
+        #expect(!screen.shown.contains(hidden))
+        let drawnBefore = try #require(screen.drawn(columns: 4)[CardOffer.memory.id])
+
+        state.changeCards(of: project, in: window, columns: 4, failure: "") {
+            $0.resize(CardOffer.memory.id, to: .small, columns: 4, drawn: $1.drawn)
+        }
+        let memory = try #require(card(CardOffer.memory.id, in: stored(state)))
+        #expect(memory.size == .small)
+        // It stays under CPU, where it drew.
+        #expect(memory.cell == drawnBefore.cell)
+    }
+
+    /// The places of a change are read after the edit of another window
+    /// ends: a card that the edit added takes its place.
+    @Test
+    func a_change_outside_edit_mode_counts_the_cards_of_another_windows_edit() throws {
+        let (state, project, first) = screen()
+        state.changeCards(of: project, in: first, failure: "") { arrangement, _ in
+            arrangement.removeFromScreen(CardOffer.project.id)
+            arrangement.removeFromScreen(CardOffer.shortcuts.id)
+            arrangement.addToScreen(CardOffer.cpu, size: .small)
+        }
+        state.beginEditingCards(in: first)
+        state.editCards(in: first) { $0.addToScreen(CardOffer.memory, size: .small) }
+
+        let second = WindowState(activeProjectID: project.id)
+        state.registerWindow(second)
+        state.showProjectScreen(project, in: second)
+        state.changeCards(of: project, in: second, columns: 4, failure: "") {
+            $0.resize(CardOffer.cpu.id, to: .large, columns: 4, drawn: $1.drawn)
+        }
+
+        let written = try #require(stored(state))
+        let cpu = try #require(card(CardOffer.cpu.id, in: written))
+        let memory = try #require(card(CardOffer.memory.id, in: written))
+        #expect(cpu.size == .large)
+        #expect(!cpu.area.overlaps(memory.area))
+    }
+
+    @Test
+    func a_change_that_changes_nothing_writes_no_file() {
+        let (state, project, window) = screen()
+        state.changeCards(of: project, in: window, failure: "") { _, _ in }
+        #expect(!FileManager.default.fileExists(atPath: state.cardLayout.store.fileURL.path))
+    }
+
+    @Test
+    func a_change_outside_edit_mode_ends_the_edit_of_another_window() {
+        let (state, project, first) = screen()
+        state.beginEditingCards(in: first)
+        state.editCards(in: first) { $0.removeFromScreen(CardOffer.shortcuts.id) }
+
+        let second = WindowState(activeProjectID: project.id)
+        state.registerWindow(second)
+        state.showProjectScreen(project, in: second)
+        addCPU(state, project, second)
+
+        #expect(first.cardEdit == nil)
+        #expect(second.cardEdit == nil)
+        let written = stored(state)
+        // The change starts from what the edit of the first window wrote.
+        #expect(written?.screen.contains { $0.card == CardOffer.shortcuts.id } == false)
+        #expect(written?.screen.contains { $0.card == CardOffer.cpu.id } == true)
+    }
+
+    @Test
+    func a_change_in_edit_mode_changes_only_the_draft() {
+        let (state, project, window) = screen()
+        state.beginEditingCards(in: window)
+        addCPU(state, project, window)
+        #expect(stored(state) == nil)
+        #expect(window.cardEdit?.arrangement.screen.contains { $0.card == CardOffer.cpu.id } == true)
+    }
+
     @Test
     func a_file_that_does_not_read_is_not_written_over() throws {
         let (state, project, window) = screen()

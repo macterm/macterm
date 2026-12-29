@@ -451,35 +451,32 @@ struct ProjectCardGridTests {
     }
 }
 
-/// Edit Cards in the context menus of the project screen shows its keybind
-/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
-/// the test checks it on a menu that SwiftUI made and that never opened.
-/// The real project screen runs in a window that is not shown.
+/// The context menus of the project screen (Ethan, issue 1364): a card has
+/// the same menu in and out of edit mode, with no Edit Cards row, and a
+/// right click beside the cards or on "No Cards" opens no menu. The test
+/// asks the views for the menu that SwiftUI made, and never opens it. The
+/// real project screen runs in a window that is not shown.
 @MainActor
 @Suite(.serialized)
 struct ProjectCardMenuTests {
     private struct Harness {
+        let state: AppState
+        let project: Project
         let window: NSWindow
         let view: NSView
         let windowState: WindowState
-        let control: ControlCount
-        /// The middle of the first card, from the view's top left.
-        let card: CGPoint
+        let size: CGSize
     }
 
-    /// The runs of the control button: a plain button with a shortcut, in
-    /// the same window, shows that the window answers a chord.
-    private final class ControlCount: @unchecked Sendable {
-        var runs = 0
-    }
-
-    private let action = HotkeyAction.editCards
-
-    private func makeHarness() async throws -> Harness {
+    /// `height`: lower than the cards by default, so the grid starts at
+    /// the top with its padding.
+    private func makeHarness(
+        height: CGFloat = 170,
+        cards: (AppState, Project, WindowState) -> Void = { _, _, _ in }
+    ) -> Harness {
         let state = TestModel.appState()
         let project = TestModel.project(state)
-        // Lower than the cards, so the grid starts at the top with its padding.
-        let size = CGSize(width: 900, height: 170)
+        let size = CGSize(width: 900, height: height)
         let window = NSWindow(
             contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false
@@ -488,37 +485,39 @@ struct ProjectCardMenuTests {
         let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
         state.noteKeyWindow(windowState)
         state.showProjectScreen(project, in: windowState)
-        let control = ControlCount()
+        cards(state, project, windowState)
         let view = NSHostingView(
             rootView: EmptyProjectView(project: project)
                 .environment(state)
                 .environment(windowState)
                 .environment(TestModel.projectStore(state))
-                .background {
-                    Button("Control") { control.runs += 1 }
-                        .keyboardShortcut("k", modifiers: [.command, .option])
-                        .opacity(0)
-                }
+                // A long slide, so that a busy runner still takes pictures
+                // of the cards part of the way.
+                .environment(\.cardSlideDuration, Self.slide)
         )
         window.contentView = view
         window.alphaValue = 0
         window.orderFrontRegardless()
         view.layoutSubtreeIfNeeded()
+        return Harness(state: state, project: project, window: window, view: view, windowState: windowState, size: size)
+    }
 
-        let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
-        let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
-        let frame = try #require(layout.frames.first)
+    /// The middle of `card`, from the view's top left.
+    private func middle(of card: String, in harness: Harness) throws -> CGPoint {
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state, window: harness.windowState)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: harness.size.width)
+        let frame = try #require(layout.frames.first { $0.card == card })
         // The grid is centered. A scroller (a Mac with no trackpad) takes
         // a few points of width, far less than half a card.
-        let left = (size.width - layout.size.width) / 2
-        let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
-        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
-        // The first draw comes on a later turn of the main loop.
-        let deadline = ContinuousClock.now + .seconds(5)
-        while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(100))
+        let left = (harness.size.width - layout.size.width) / 2
+        // The grid is centered vertically too while it fits, in the area
+        // above the button bar: the document view of the scroll view.
+        guard let document = Self.scrollView(in: harness.view)?.documentView else {
+            return CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
         }
-        return harness
+        let top = (document.frame.height - layout.size.height) / 2 + frame.rect.midY
+        let point = CGPoint(x: left + frame.rect.midX, y: document.isFlipped ? top : document.frame.height - top)
+        return harness.view.convert(point, from: document)
     }
 
     /// The menu that a right click at `point` (from the view's top left)
@@ -541,91 +540,354 @@ struct ProjectCardMenuTests {
         return nil
     }
 
-    /// The menu of the first card.
-    private func cardMenu(in harness: Harness) -> NSMenu? {
-        menu(at: harness.card, in: harness)
+    /// The rows of the menu at `point`: each title, and whether it is on.
+    private func rows(at point: CGPoint, in harness: Harness) -> [String]? {
+        menu(at: point, in: harness)?.items.map { "\($0.title) \($0.isEnabled ? "on" : "off")" }
     }
 
-    /// The menu of the screen, in the padding above the cards.
-    private func screenMenu(in harness: Harness) -> NSMenu? {
-        menu(at: CGPoint(x: 2, y: 2), in: harness)
-    }
-
-    private func editCards(in menu: NSMenu?) throws -> NSMenuItem {
-        try #require(menu?.items.first { $0.title == "Edit Cards" })
-    }
-
-    /// The key of Edit Cards in the card's menu and in the screen's menu,
-    /// read until both are `key` or 5 seconds pass: a rebind draws the
-    /// menus again on a later turn of the main loop.
-    private func keys(in harness: Harness, becoming key: String) async throws -> [String] {
+    /// Reads `read` until `done` holds for its answer or 5 seconds pass:
+    /// SwiftUI draws the screen on a later turn of the main loop.
+    private func poll<T>(_ read: () -> T, until done: (T) -> Bool) async throws -> T {
         let deadline = ContinuousClock.now + .seconds(5)
         while true {
-            let keys = [cardMenu(in: harness), screenMenu(in: harness)].map { menu in
-                menu?.items.first { $0.title == "Edit Cards" }?.keyEquivalent ?? "no menu"
-            }
-            if keys.allSatisfy({ $0 == key }) || ContinuousClock.now > deadline { return keys }
+            let value = read()
+            if done(value) || ContinuousClock.now > deadline { return value }
             try await Task.sleep(for: .milliseconds(100))
         }
     }
 
-    /// Sets the binding of Edit Cards for one test, and puts back the
-    /// binding from before.
-    private func withBinding(_ shortcut: String, _ body: () async throws -> Void) async throws {
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
-        defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
-            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
-        }
-        HotkeyRegistry.setShortcutString(shortcut, for: action)
-        try await body()
+    /// A bitmap of the screen as it draws now. The accessibility tree of
+    /// the screen is empty on a CI runner, so the tests read the pixels.
+    private func picture(of harness: Harness) -> NSBitmapImageRep? {
+        harness.view.layoutSubtreeIfNeeded()
+        guard let rep = harness.view.bitmapImageRepForCachingDisplay(in: harness.view.bounds) else { return nil }
+        harness.view.cacheDisplay(in: harness.view.bounds, to: rep)
+        return rep
     }
 
-    @Test
-    func edit_cards_shows_its_keybind_and_answers_no_chord() async throws {
-        try await withBinding("cmd+opt+e") {
-            let harness = try await makeHarness()
-            defer { harness.window.close() }
-
-            let cardMenu = cardMenu(in: harness)
-            #expect(cardMenu?.items.contains { $0.title == "Remove Card" } == true)
-            let card = try editCards(in: cardMenu)
-            #expect(card.keyEquivalent == "e")
-            #expect(card.keyEquivalentModifierMask == [.command, .option])
-            let screenMenu = screenMenu(in: harness)
-            #expect(screenMenu?.items.contains { $0.title == "Remove Card" } == false)
-            let screen = try editCards(in: screenMenu)
-            #expect(screen.keyEquivalent == "e")
-            #expect(screen.keyEquivalentModifierMask == [.command, .option])
-
-            let windowNumber = harness.window.windowNumber
-            /// The menus are closed: their chord reaches no item, while the
-            /// chord of a plain button in the same window runs it.
-            func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
-                try #require(NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
-                    windowNumber: windowNumber, context: nil, characters: key,
-                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
-                ))
+    /// Whether the screen draws more than its background: a pixel of a
+    /// grid over the screen has a second color.
+    private func drawsSomething(_ harness: Harness) -> Bool {
+        guard let rep = picture(of: harness) else { return false }
+        var colors = Set<String>()
+        for x in stride(from: 0, to: rep.pixelsWide, by: 3) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 3) {
+                colors.insert(rep.colorAt(x: x, y: y).map { "\($0)" } ?? "none")
+                if colors.count > 1 { return true }
             }
-            #expect(try harness.window.performKeyEquivalent(with: chord("k", 40)))
-            #expect(harness.control.runs == 1)
-            #expect(try !harness.window.performKeyEquivalent(with: chord("e", 14)))
-            #expect(harness.windowState.cardEdit == nil)
+        }
+        return false
+    }
+
+    /// Puts the CPU card, which has three sizes, alone on the screen, so
+    /// the click finds no other card.
+    private static func addCPU(_ state: AppState, _ project: Project, _ window: WindowState) {
+        state.changeCards(of: project, in: window, failure: "") { arrangement, _ in
+            arrangement.removeFromScreen(CardOffer.project.id)
+            arrangement.removeFromScreen(CardOffer.shortcuts.id)
+            arrangement.addToScreen(CardOffer.cpu, size: .medium)
         }
     }
 
     @Test
-    func edit_cards_follows_a_rebind_and_a_clear() async throws {
-        try await withBinding("cmd+opt+e") {
-            let harness = try await makeHarness()
-            defer { harness.window.close() }
+    func a_card_has_the_same_menu_in_and_out_of_edit_mode() async throws {
+        let harness = makeHarness(cards: Self.addCPU)
+        defer { harness.window.close() }
+        let point = try middle(of: CardOffer.cpu.id, in: harness)
 
-            HotkeyRegistry.setShortcutString("cmd+opt+j", for: action)
-            #expect(try await keys(in: harness, becoming: "j") == ["j", "j"])
-
-            HotkeyRegistry.setShortcutString("none", for: action)
-            #expect(try await keys(in: harness, becoming: "") == ["", ""])
+        let outside = try #require(try await poll {
+            rows(at: point, in: harness)
+        } until: {
+            $0?.contains("Remove Card on") == true
+        })
+        for title in ["Small", "Medium", "Large", "Move Up", "Move Down", "Move Left", "Move Right", "Remove Card"] {
+            #expect(outside.contains { $0.hasPrefix(title + " ") }, "\(title) in \(outside)")
         }
+        #expect(!outside.contains { $0.hasPrefix("Edit Cards") })
+        let before = try #require(picture(of: harness)?.tiffRepresentation)
+
+        harness.state.beginEditingCards(in: harness.windowState)
+        // The screen draws edit mode on a later turn: its picture changes.
+        #expect(try await poll {
+            picture(of: harness)?.tiffRepresentation
+        } until: {
+            $0 != nil && $0 != before
+        } != before)
+        let editing = rows(at: point, in: harness)
+        #expect(editing == outside)
+    }
+
+    /// A row of the menu runs outside edit mode: the size is stored, and
+    /// no edit starts.
+    @Test
+    func a_size_of_the_menu_outside_edit_mode_is_stored() async throws {
+        let harness = makeHarness(cards: Self.addCPU)
+        defer { harness.window.close() }
+        let point = try middle(of: CardOffer.cpu.id, in: harness)
+        _ = try await poll {
+            menu(at: point, in: harness)
+        } until: {
+            $0 != nil
+        }
+        let menu = try #require(menu(at: point, in: harness))
+        let small = try #require(menu.items.firstIndex { $0.title == "Small" })
+        menu.performActionForItem(at: small)
+
+        let size = try await poll {
+            harness.state.cardLayout.stored?.screen.first { $0.card == CardOffer.cpu.id }?.size
+        } until: {
+            $0 == .small
+        }
+        #expect(size == .small)
+        #expect(harness.windowState.cardEdit == nil)
+    }
+
+    /// Puts `cards` alone on the screen.
+    private static func place(_ cards: [CardArrangement.Placed]) -> (AppState, Project, WindowState) -> Void {
+        { state, project, window in
+            state.changeCards(of: project, in: window, failure: "") { arrangement, _ in
+                arrangement.screen = cards
+                arrangement.seen = CardOffer.builtIn.map(\.id)
+            }
+        }
+    }
+
+    /// Runs the row `title` of the menu of `card`, as a click on it does.
+    private func choose(_ title: String, of card: String, in harness: Harness) async throws {
+        let point = try middle(of: card, in: harness)
+        _ = try await poll {
+            menu(at: point, in: harness)
+        } until: {
+            $0 != nil
+        }
+        let menu = try #require(menu(at: point, in: harness))
+        let index = try #require(menu.items.firstIndex { $0.title == title })
+        menu.performActionForItem(at: index)
+    }
+
+    /// The pixels of `rect` (from the view's top left: the hosting view is
+    /// flipped) in a picture.
+    private func pixels(of rect: CGRect, in harness: Harness) throws -> Data {
+        let rep = try #require(harness.view.bitmapImageRepForCachingDisplay(in: rect))
+        harness.view.cacheDisplay(in: rect, to: rep)
+        return try #require(rep.tiffRepresentation)
+    }
+
+    /// A picture of the whole view when it stops changing: two pictures
+    /// 300 ms apart agree.
+    /// The time of a slide in these tests.
+    private static let slide = 1.0
+
+    private func settledPicture(of harness: Harness) async throws -> Data {
+        let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
+        var settled = try pixels(of: full, in: harness)
+        for _ in 0 ..< 20 {
+            try await Task.sleep(for: .milliseconds(300))
+            let next = try pixels(of: full, in: harness)
+            if next == settled { break }
+            settled = next
+        }
+        return settled
+    }
+
+    /// The count of different pictures of the view, after `act`, that are
+    /// neither the picture before it nor the picture after its cards stop.
+    /// A slide (`slide`) gives many such pictures. A jump gives none, or one
+    /// when two parts of the view change in two frames (UI review 1401).
+    private func picturesBetween(in harness: Harness, after act: () async throws -> Void) async throws -> Int {
+        let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
+        let before = try await settledPicture(of: harness)
+        try await act()
+        var seen: [Data] = []
+        let end = ContinuousClock.now + .milliseconds(500)
+        while ContinuousClock.now < end {
+            let picture = try pixels(of: full, in: harness)
+            if !seen.contains(picture) { seen.append(picture) }
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        let after = try await settledPicture(of: harness)
+        #expect(after != before)
+        return seen.count(where: { $0 != before && $0 != after })
+    }
+
+    /// Sends a left-button event at `point` (from the view's top left).
+    private func send(_ type: NSEvent.EventType, at point: CGPoint, in harness: Harness) throws {
+        let location = harness.view.convert(point, to: nil)
+        let event = try #require(NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        harness.window.sendEvent(event)
+    }
+
+    /// Two small cards side by side over the project card. Their content
+    /// stops changing, so a picture then changes only when a card moves. The
+    /// moves keep the rows, so the grid stays in the middle of a window of
+    /// 400 pt and nothing scrolls.
+    private static let smallCards: [CardArrangement.Placed] = [
+        .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+        .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 2, row: 0)),
+        // A small card spans two lattice rows.
+        .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
+    ]
+
+    /// A move of the menu slides the cards (UI review 1401).
+    @Test
+    func a_move_of_the_menu_slides_the_cards() async throws {
+        let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
+        defer { harness.window.close() }
+        let between = try await picturesBetween(in: harness) {
+            try await choose("Move Left", of: CardOffer.disk.id, in: harness)
+        }
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        #expect(screen.placed.first { $0.card == CardOffer.disk.id }?.cell.column == 1)
+        #expect(between >= 3)
+    }
+
+    /// A size with no free place at the card's cell moves the card, and it
+    /// slides to its new place.
+    @Test
+    func a_size_of_the_menu_that_moves_the_card_slides_it() async throws {
+        let harness = makeHarness(height: 400, cards: Self.place([
+            // Medium does not fit at the last column: the card goes left.
+            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 3, row: 0)),
+            .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
+        ]))
+        defer { harness.window.close() }
+        let between = try await picturesBetween(in: harness) {
+            try await choose("Medium", of: CardOffer.git.id, in: harness)
+        }
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        let git = try #require(screen.placed.first { $0.card == CardOffer.git.id })
+        #expect(git.size == .medium)
+        #expect(git.cell.column == 2)
+        #expect(between >= 3)
+    }
+
+    /// A drag in edit mode slides the cards that it pushes aside (UI review
+    /// 1401).
+    @Test
+    func a_drag_slides_the_cards_that_it_pushes() async throws {
+        let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
+        defer { harness.window.close() }
+        harness.state.beginEditingCards(in: harness.windowState)
+        // Git onto Disk: Disk goes to the place that Git leaves.
+        let from = try middle(of: CardOffer.git.id, in: harness)
+        let to = try middle(of: CardOffer.disk.id, in: harness)
+        let between = try await picturesBetween(in: harness) {
+            try send(.leftMouseDown, at: from, in: harness)
+            for step in 1 ... 8 {
+                let x = from.x + (to.x - from.x) * CGFloat(step) / 8
+                try send(.leftMouseDragged, at: CGPoint(x: x, y: from.y), in: harness)
+            }
+        }
+        try send(.leftMouseUp, at: to, in: harness)
+        #expect(between >= 3)
+    }
+
+    /// A new size applies at once: right after the change, the card draws
+    /// as it does when its cards stop moving. Only a place animates (UI
+    /// review 1387: the rows of a growing card drew over its title).
+    @Test
+    func a_new_size_of_the_menu_draws_at_once() async throws {
+        let harness = makeHarness(cards: Self.place([
+            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+        ]))
+        defer { harness.window.close() }
+        _ = try await settledPicture(of: harness)
+        try await choose("Medium", of: CardOffer.git.id, in: harness)
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        #expect(screen.placed.first?.size == .medium)
+        let card = try middle(of: CardOffer.git.id, in: harness)
+        let rect = CGRect(x: card.x - 140, y: card.y - 67, width: 280, height: 134).insetBy(dx: -4, dy: -4)
+        // Within the time of a slide.
+        try await Task.sleep(for: .milliseconds(50))
+        let early = try pixels(of: rect, in: harness)
+        try await Task.sleep(for: .seconds(Self.slide + 0.4))
+        let late = try pixels(of: rect, in: harness)
+        #expect(early == late)
+    }
+
+    /// A size with no free place at the card's cell moves it to the nearest
+    /// free place, here below the visible cards: the screen scrolls to it.
+    @Test
+    func a_card_that_a_new_size_puts_below_the_view_scrolls_into_view() async throws {
+        // Lower than the cards after the change (490 pt), so the grid
+        // starts at the top, and higher than the large card.
+        let harness = makeHarness(height: 400, cards: Self.place([
+            .init(card: CardOffer.cpu.id, size: .medium, cell: .init(column: 0, row: 0)),
+            .init(card: CardOffer.memory.id, size: .medium, cell: .init(column: 2, row: 0)),
+            .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 0, row: 1)),
+            .init(card: CardOffer.network.id, size: .small, cell: .init(column: 1, row: 1)),
+        ]))
+        defer { harness.window.close() }
+        let scrollView = try #require(Self.scrollView(in: harness.view))
+        // The clip view is flipped: its bounds are the visible rows.
+        #expect(scrollView.contentView.bounds.minY == 0)
+
+        try await choose("Large", of: CardOffer.cpu.id, in: harness)
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        let cpu = try #require(screen.placed.first { $0.card == CardOffer.cpu.id })
+        #expect(cpu.size == .large)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: harness.size.width)
+        let frame = try #require(layout.frames.first { $0.card == CardOffer.cpu.id })
+        let bottom = ProjectScreenGrid.padding + frame.rect.maxY
+        // The card ends below the window: the screen must scroll.
+        #expect(bottom > harness.size.height)
+
+        // The Customize button's bar covers the bottom of the clip view.
+        let bar = scrollView.contentInsets.bottom
+        #expect(bar > 0)
+        let visible = try await poll {
+            scrollView.contentView.bounds
+        } until: {
+            $0.maxY - bar >= bottom
+        }
+
+        #expect(visible.maxY - bar >= bottom)
+        #expect(visible.minY <= ProjectScreenGrid.padding + frame.rect.minY)
+    }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for subview in view.subviews {
+            if let scroll = scrollView(in: subview) { return scroll }
+        }
+        return nil
+    }
+
+    @Test
+    func a_right_click_beside_the_cards_opens_no_menu() async throws {
+        let harness = makeHarness()
+        defer { harness.window.close() }
+        let card = try middle(of: CardOffer.project.id, in: harness)
+        // The card's menu answers first, so the screen is up.
+        #expect(try await poll {
+            menu(at: card, in: harness)
+        } until: {
+            $0 != nil
+        } != nil)
+        // The padding above the cards, and the margin beside them.
+        #expect(menu(at: CGPoint(x: 2, y: 2), in: harness) == nil)
+        #expect(menu(at: CGPoint(x: harness.size.width - 4, y: card.y), in: harness) == nil)
+    }
+
+    @Test
+    func no_cards_opens_no_menu() async throws {
+        let harness = makeHarness { state, project, window in
+            for card in ProjectCardGrid.screen(for: project, appState: state).placed {
+                state.removeCard(card.card, of: project, in: window)
+            }
+        }
+        defer { harness.window.close() }
+        #expect(ProjectCardGrid.screen(for: harness.project, appState: harness.state).placed.isEmpty)
+        // "No Cards" and its Edit Cards button drew.
+        #expect(try await poll {
+            drawsSomething(harness)
+        } until: {
+            $0
+        })
+        #expect(menu(at: CGPoint(x: harness.size.width / 2, y: harness.size.height / 2), in: harness) == nil)
+        #expect(menu(at: CGPoint(x: 2, y: 2), in: harness) == nil)
     }
 }
