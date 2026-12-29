@@ -181,8 +181,8 @@ struct CardArrangementTests {
         func offer(replacing id: String) -> CardOffer {
             CardOffer(id: "x/New", places: [.screen, .insights], size: .large, replaces: [CardReplacement(card: id)])
         }
-        let stored = Self.arrangement(["docker/Images", "macterm/git"], seen: ["x/New"])
-        for id in ["docker/Images", "macterm/git"] {
+        let stored = Self.arrangement(["docker/Images", "macterm/disk"], seen: ["x/New"])
+        for id in ["docker/Images", "macterm/disk"] {
             let resolved = CardArrangement.resolve(
                 stored: stored, extensionOffers: [Self.images, offer(replacing: id)], settled: ["docker", "x"]
             )
@@ -402,56 +402,73 @@ struct CardArrangementTests {
         #expect(resolved.screen.contains(Self.placed("macterm/network", .medium, 0, 4)))
     }
 
-    // MARK: - The Git card (issue 1074)
+    // MARK: - The Status card of the Git extension (issue 1368)
 
-    @Test
-    func the_git_card_offers_the_screen_and_insights_and_is_off_on_the_screen() {
-        #expect(CardOffer.git.places == [.screen, .insights])
-        // No list of files (UI review 1167): a large card would show no more.
-        #expect(CardOffer.git.size == .small)
-        #expect(CardOffer.git.sizes == [.small, .medium])
-        #expect(!CardOffer.defaultScreen.contains(.git))
-    }
+    private static let gitStatus = CardOffer(
+        id: "git/Status",
+        places: [.screen],
+        size: .small,
+        sizes: [.small, .medium],
+        replaces: [CardReplacement(card: "macterm/git")]
+    )
 
-    @Test
-    func a_file_does_not_get_the_git_card_on_the_screen() {
-        let resolved = CardArrangement.resolve(stored: Self.stored, extensionOffers: [Self.containers], settled: ["docker"])
-        #expect(!resolved.screen.contains { $0.card == "macterm/git" })
-        // A file that never saw the card (written by hand, or before it was
-        // an offer) gets it in Insights only.
-        var unseen = Self.stored
-        unseen.seen.removeAll { $0 == "macterm/git" }
-        unseen.insights.removeAll { $0 == "macterm/git" }
-        let added = CardArrangement.resolve(stored: unseen, extensionOffers: [Self.containers], settled: ["docker"])
-        #expect(added.screen == Self.stored.screen)
-        #expect(added.insights.contains("macterm/git"))
-        #expect(added.seen.contains("macterm/git"))
-    }
-
-    @Test
-    func a_git_card_that_the_user_added_stays_on_the_screen() {
+    /// The Git card of an older file becomes the Status card, at the same
+    /// cell and size. The Git card of Project Insights stays.
+    @Test(arguments: [CardSize.small, .medium])
+    func a_git_card_on_the_screen_becomes_the_status_card(size: CardSize) {
         var stored = Self.stored
-        stored.screen.append(Self.placed("macterm/git", .small, 0, 1))
-        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
-        #expect(resolved.screen.contains(Self.placed("macterm/git", .small, 0, 1)))
+        stored.screen.append(Self.placed("macterm/git", size, 0, 4))
+        let resolved = CardArrangement.resolve(
+            stored: stored, extensionOffers: [Self.containers, Self.gitStatus], settled: ["docker", "git"]
+        )
+        #expect(resolved.screen == Self.stored.screen + [Self.placed("git/Status", size, 0, 4)])
+        #expect(resolved.insights == Self.stored.insights)
+        #expect(resolved.seen.contains("macterm/git") && resolved.seen.contains("git/Status"))
+        let again = CardArrangement.resolve(
+            stored: resolved, extensionOffers: [Self.containers, Self.gitStatus], settled: ["docker", "git"]
+        )
+        #expect(again == resolved)
     }
 
-    /// A large Git card of a file from before UI review 1167 becomes small,
-    /// at the same cell.
+    /// A size that the new card does not have (a file from before UI review
+    /// 1167) becomes the size of the card.
     @Test
-    func a_large_git_card_becomes_small() {
+    func a_large_git_card_becomes_a_small_status_card() {
         var stored = Self.stored
-        stored.screen.append(Self.placed("macterm/git", .large, 0, 1))
-        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
-        #expect(resolved.screen.contains(Self.placed("macterm/git", .small, 0, 1)))
+        stored.screen.append(Self.placed("macterm/git", .large, 0, 4))
+        let resolved = CardArrangement.resolve(
+            stored: stored, extensionOffers: [Self.containers, Self.gitStatus], settled: ["docker", "git"]
+        )
+        #expect(resolved.screen.last == Self.placed("git/Status", .small, 0, 4))
     }
 
     @Test
-    func the_default_has_no_git_card_on_the_screen() {
-        for offers in [[], [Self.containers, Self.images, Self.pulls]] {
-            let derived = CardArrangement.derived(extensionOffers: offers)
-            #expect(!derived.screen.contains { $0.card == "macterm/git" })
-            #expect(derived.insights.contains("macterm/git"))
+    func a_git_card_on_the_screen_goes_without_the_extension() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/git", .small, 0, 4))
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved == Self.stored)
+    }
+
+    /// The Status card goes on a screen only in the place of an old
+    /// `macterm/git`, or from the gallery (issue 1369): a file with no Git
+    /// card on its screen, and a file whose user removed it, do not get it.
+    @Test
+    func the_status_card_goes_on_no_screen_by_itself() {
+        var removed = Self.stored
+        removed.seen.append("macterm/git")
+        for stored in [Self.stored, removed] {
+            let resolved = CardArrangement.resolve(
+                stored: stored, extensionOffers: [Self.containers, Self.gitStatus], settled: ["docker", "git"]
+            )
+            #expect(resolved.screen == stored.screen)
+            #expect(resolved.seen.contains("git/Status"))
         }
+    }
+
+    @Test
+    func macterm_has_its_git_card_in_insights_only() {
+        #expect(CardOffer.git.places == [.insights])
+        #expect(CardArrangement.derived(extensionOffers: []).insights.contains("macterm/git"))
     }
 }

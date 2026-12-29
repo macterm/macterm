@@ -69,6 +69,13 @@
             "enum": ["small", "medium", "large"],
             "description": "The size that the card gallery picks first: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
           },
+          "sizes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["small", "medium", "large"] },
+            "description": "The sizes that the card can have. When absent, it can have all three. The value of size: (medium when absent) must be in the list."
+          },
           "template": {
             "type": "string",
             "enum": ["list", "stats"],

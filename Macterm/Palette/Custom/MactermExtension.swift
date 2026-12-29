@@ -350,7 +350,8 @@ struct ExtensionManifest: Codable, Equatable {
     /// `palettes/`, `node` a node of it with a `list:` (the palette's root
     /// when absent), and `every` how often the rows run again. `place` is
     /// where it can show (both places when absent), `size` the size that
-    /// the card gallery picks first (issue 1369), and
+    /// the card gallery picks first (issue 1369), `sizes` the sizes that it
+    /// can have (all when absent), and
     /// `template` how it draws the rows (a list when absent). `at` is what
     /// differs at a size, and `replaces` the older cards that it takes the
     /// place of (issue 1365).
@@ -361,11 +362,12 @@ struct ExtensionManifest: Codable, Equatable {
         var every: String?
         var place: String?
         var size: String?
+        var sizes: [String]?
         var template: String?
         var at: [String: AtSize]?
         var replaces: [Replaced]?
 
-        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size", "template", "at", "replaces"]
+        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size", "sizes", "template", "at", "replaces"]
 
         /// An entry of `at:`: the node and the template at one size. What it
         /// leaves out is that of the card.
@@ -420,6 +422,13 @@ struct ExtensionManifest: Codable, Equatable {
         /// `size:`: medium when absent. `parse` refused any other value.
         var cardSize: CardSize {
             size.flatMap(CardSize.init(rawValue:)) ?? .medium
+        }
+
+        /// `sizes:`, from small to large: every size of an extension card
+        /// when absent. `parse` refused any other value.
+        var cardSizes: [CardSize] {
+            guard let sizes else { return CardSize.extensionSizes }
+            return CardSize.extensionSizes.filter { sizes.contains($0.rawValue) }
         }
 
         /// `template:`: a list when absent. `parse` refused any other value.
@@ -504,6 +513,13 @@ struct ExtensionManifest: Codable, Equatable {
             }
             if let value = card.size, !isCardSize(value) {
                 throw CustomPaletteError.invalid("\(place): size: must be small, medium or large")
+            }
+            if let sizes = card.sizes, sizes.isEmpty || !sizes.allSatisfy(isCardSize) {
+                throw CustomPaletteError.invalid("\(place): sizes: must be one or more of small, medium and large")
+            }
+            // `size:` is medium when absent.
+            if !card.cardSizes.contains(card.cardSize) {
+                throw CustomPaletteError.invalid("\(place): size: \(card.cardSize.rawValue) is not in sizes:")
             }
             if let value = card.template, CardTemplate(rawValue: value) == nil {
                 throw CustomPaletteError.invalid("\(place): template: must be list or stats")
