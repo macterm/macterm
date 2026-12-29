@@ -14,6 +14,10 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     /// takes from the text before (`MarkdownBuilder.reusing`).
     var scale: CGFloat
     var labelAttributes: [NSAttributedString.Key: Any]
+    /// The builder sets it on a cell in a table.
+    var isInTable = false
+    /// The `columnWidth` of the last measure of the table (`MarkdownTable.measure`).
+    var measuredWidth: CGFloat?
     /// The size changed: the text needs a new layout around the cell.
     var onSize: () -> Void = {}
     var loader = MarkdownMediaLoader.shared
@@ -25,6 +29,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     private(set) var view: NSView?
     private(set) var player: MarkdownVideoPlayer?
     private var isLoaded = false
+    private var hasFailed = false
     /// The load of a file on a host. It ends with the cell, so an old text
     /// holds back no read of the next one.
     private var hostLoad: Task<Void, Never>?
@@ -38,7 +43,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
         // not move.
         if media.kind == .image, case let .file(url) = media.source {
             isLoaded = true
-            if let image = NSImage(contentsOf: url) { show(image) }
+            if let image = NSImage(contentsOf: url) { show(image) } else { hasFailed = true }
         }
     }
 
@@ -53,7 +58,33 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
         NSAttributedString(string: media.label, attributes: labelAttributes)
     }
 
-    private var isBox: Bool { view is MarkdownVideoBox }
+    /// The video is a box, or becomes one when it loads. In a table, the box
+    /// has its space from the start.
+    private var isBox: Bool {
+        view is MarkdownVideoBox || (isInTable && media.kind != .image && !media.playsInText)
+    }
+
+    /// An image or a video in a table shows at its own size, but the column
+    /// gives a larger one only this width for sure. A table that then does not
+    /// fit scrolls. A column with more room shows it larger.
+    static let tableWidth: CGFloat = 240
+
+    /// The smallest width of the column of this cell.
+    var columnWidth: CGFloat {
+        let most = Self.tableWidth * scale
+        if isBox { return most }
+        return natural == nil && expected == nil ? 0 : size(room: most).width
+    }
+
+    /// The size of an image or a video in a table before it is there, so that
+    /// the rows do not move when it arrives: the size that the file gives, or
+    /// the usual size of a video, which fills its column. An image with no size
+    /// in the file has none.
+    private var expected: CGSize? {
+        guard isInTable, natural == nil, !hasFailed else { return nil }
+        if let width = media.width, let height = media.height { return CGSize(width: width, height: height) }
+        return media.kind == .image ? nil : CGSize(width: 1280, height: 720)
+    }
 
     /// The size in the text. With no media yet, it is the size of the label.
     private func size(room: CGFloat) -> CGSize {
@@ -61,7 +92,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
             let width = min(room, 360 * scale)
             return CGSize(width: width, height: MarkdownVideoBox.height(width: width))
         }
-        guard let natural else {
+        guard let natural = natural ?? expected else {
             let size = label.size()
             return CGSize(width: min(ceil(size.width), room), height: ceil(size.height))
         }
@@ -69,7 +100,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     }
 
     private func baseline(for size: CGSize) -> CGFloat {
-        guard natural != nil || isBox else { return (labelAttributes[.font] as? NSFont)?.descender ?? 0 }
+        guard natural != nil || expected != nil || isBox else { return (labelAttributes[.font] as? NSFont)?.descender ?? 0 }
         if media.kind != .image || size.height > 40 * scale { return 0 }
         // A small image, as a badge, sits in the line as a letter does.
         return -3 * scale
@@ -159,11 +190,10 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
                         self?.isLoaded = false
                         return
                     } catch {
-                        return
+                        image = nil
                     }
                 }
-                guard let image else { return }
-                self?.show(image)
+                if let image { self?.show(image) } else { self?.hasFailed = true }
                 self?.onSize()
             }
             if case .host = media.source { hostLoad = task }

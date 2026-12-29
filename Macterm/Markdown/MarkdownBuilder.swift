@@ -778,6 +778,7 @@ final class MarkdownBuilder {
             cell = MarkdownMediaCell(media, scale: scale, labelAttributes: attributes(style))
             cell.files = files
         }
+        cell.isInTable = style.blocks.contains { $0 is NSTextTableBlock }
         let attachment = NSTextAttachment()
         attachment.attachmentCell = cell
         let text = NSMutableAttributedString(attachment: attachment)

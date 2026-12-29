@@ -649,6 +649,100 @@ struct MarkdownViewTests {
         #expect(try rect(of: "next", in: text).minY >= scroller.frame.maxY)
     }
 
+    /// The size of each image and video in the layout, in order.
+    private func mediaSizes(_ view: MarkdownView) throws -> [CGSize] {
+        let text = view.textView
+        let layoutManager = try #require(text.layoutManager), storage = try #require(text.textStorage)
+        try layoutManager.ensureLayout(for: #require(text.textContainer))
+        var sizes: [CGSize] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard (value as? NSTextAttachment)?.attachmentCell is MarkdownMediaCell else { return }
+            sizes.append(layoutManager.attachmentSize(forGlyphAt: layoutManager.glyphIndexForCharacter(at: range.location)))
+        }
+        return sizes
+    }
+
+    /// A picture in a narrow column was as small as the longest word of the
+    /// column (UI review 1410). An icon keeps its own size.
+    @Test(arguments: [300, 500, 800] as [CGFloat])
+    func aPictureInATableKeepsItsSize(width: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 320, height: 180))
+        try MarkdownMediaTests.writePNG(folder.appending(path: "icon.png"), size: CGSize(width: 16, height: 16))
+        let words = (1 ... 6).map { "Some words of column \($0)" }.joined(separator: " | ")
+        let view = try await view("""
+        | Pot | Icon | a | b | c | d | e | f |
+        | --- | --- | --- | --- | --- | --- | --- | --- |
+        | ![pot](pot.png) | ![icon](icon.png) | \(words) |
+        """)
+        defer { close() }
+        let sizes = try mediaSizes(view)
+        // The edges of the columns are on whole points.
+        #expect(abs(sizes[0].width - 240) <= 1 && abs(sizes[0].height - 135) <= 1)
+        #expect(sizes[1] == CGSize(width: 16, height: 16))
+        #expect(try table(view).overflow > 0)
+    }
+
+    /// A column with room shows a picture at its own size.
+    @Test
+    func aPictureInAWideColumnIsNotCut() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 320, height: 180))
+        let view = try await view("| Pot | Name |\n| --- | --- |\n| ![pot](pot.png) | Pot |")
+        defer { close() }
+        #expect(try mediaSizes(view) == [CGSize(width: 320, height: 180)])
+        #expect(try table(view).overflow == 0)
+    }
+
+    /// The space of a picture with a size in the file is there before the
+    /// picture. When it does not load, its column is as narrow as its words.
+    @Test
+    func aPictureThatDoesNotLoadGivesItsSpaceBack() async throws {
+        window.setContentSize(NSSize(width: 500, height: 500))
+        let view = try await view("""
+        <table><tr><td><img src="https://127.0.0.1:9/a.png" width="200" height="100" alt="a"></td>
+        <td><img src="https://127.0.0.1:9/b.png" alt="b"></td><td>Some words</td></tr></table>
+        """)
+        defer { close() }
+        let first = try mediaSizes(view)
+        #expect(first[0] == CGSize(width: 200, height: 100) && first[1].width < 20)
+        #expect(try table(view).minimums[0] > 200)
+        showOffScreen()
+        view.textView.placeMedia()
+        await wait { ((try? table(view).minimums[0]) ?? 200) < 60 }
+        #expect(try table(view).minimums[0] < 60)
+        #expect(try mediaSizes(view)[0].width < 20)
+    }
+
+    /// A video of the usual shape moves no row when it loads. A small one gives
+    /// its column a new width.
+    @Test(arguments: [CGSize(width: 640, height: 360), CGSize(width: 64, height: 36)])
+    func aVideoInATableHasItsSpace(size: CGSize) async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: size)
+        let view = try await view("""
+        <table><tr><td><video src="clip.mp4"></video></td><td><video src="clip.webm"></video></td><td>x</td></tr></table>
+        """)
+        defer { close() }
+        let first = try mediaSizes(view)
+        let minimum = try table(view).minimums[0]
+        #expect(first[0].width >= 240 && minimum > 240)
+        showOffScreen()
+        view.textView.placeMedia()
+        let cells = view.textView.mediaCells
+        await wait { cells.allSatisfy { $0.view != nil } && cells[0].measuredWidth == cells[0].columnWidth }
+        if size.width > 240 {
+            #expect(try mediaSizes(view) == first)
+            #expect(try table(view).minimums[0] == minimum)
+        } else {
+            #expect(try mediaSizes(view)[0] == size)
+            #expect(try table(view).minimums[0] < 100)
+        }
+    }
+
     /// The rest of a gesture stays with the view that has its start.
     @Test
     func aGestureStaysWithTheTableOfItsStart() async throws {

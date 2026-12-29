@@ -430,7 +430,7 @@ final class MarkdownTextView: NSTextView {
             )
             // A new size needs a new layout, which must not start in a draw.
             cell.onSize = { [weak self, weak cell] in
-                Task { @MainActor in if let cell { self?.mediaChanged(cell) } }
+                if let self, let cell { mediaChanged(cell) }
             }
             // The scroller of a wide table clips the images in it.
             let table = MarkdownTable.outermost(in: textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil))
@@ -465,13 +465,32 @@ final class MarkdownTextView: NSTextView {
         return cells
     }
 
+    /// The cells with a new size that wait for a layout.
+    private var changedMedia: [MarkdownMediaCell] = []
+
+    /// Many images can arrive together, for example from the cache, and one
+    /// layout has them all.
     private func mediaChanged(_ cell: MarkdownMediaCell) {
+        changedMedia.append(cell)
+        guard changedMedia.count == 1 else { return }
+        Task { @MainActor [weak self] in self?.layOutChangedMedia() }
+    }
+
+    private func layOutChangedMedia() {
+        let changed = changedMedia
+        changedMedia = []
         guard let textStorage, let layoutManager else { return }
-        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, stop in
-            guard (value as? NSTextAttachment)?.attachmentCell === cell else { return }
+        // The columns of the cells can need another width.
+        if changed.contains(where: { $0.isInTable && $0.measuredWidth != $0.columnWidth }) {
+            onGeometryChange { measureTables() }
+        }
+        let cells = Set(changed.map(ObjectIdentifier.init))
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
+            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell,
+                  cells.contains(ObjectIdentifier(cell))
+            else { return }
             layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
             layoutManager.invalidateDisplay(forCharacterRange: range)
-            stop.pointee = true
         }
         needsDisplay = true
     }

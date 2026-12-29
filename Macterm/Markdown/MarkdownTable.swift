@@ -220,7 +220,7 @@ final class MarkdownTable: NSTextTable {
             }
             string.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, paragraph, _, _ in
                 let (word, short) = words.widths(in: paragraph, of: text)
-                let width = min(word, limit)
+                let width = max(min(word, limit), mediaWidth(in: paragraph, of: text))
                 let comfort = max(width, min(short, limit))
                 add(style.headIndent + width, comfort: style.headIndent + comfort, in: style.textBlocks[...])
             }
@@ -235,6 +235,19 @@ final class MarkdownTable: NSTextTable {
             add(table.minimumWidth, comfort: table.minimumWidth, in: parents[ObjectIdentifier(table)] ?? [])
         }
         return result
+    }
+
+    /// The width of the widest image or video in a paragraph.
+    private static func mediaWidth(in range: NSRange, of text: NSAttributedString) -> CGFloat {
+        var widest: CGFloat = 0
+        text.enumerateAttribute(.attachment, in: range) { value, _, _ in
+            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell else { return }
+            MainActor.assumeIsolated {
+                cell.measuredWidth = cell.columnWidth
+                widest = max(widest, cell.columnWidth)
+            }
+        }
+        return widest
     }
 
     /// A cell with the width of its longest word, and the width that also keeps
