@@ -639,7 +639,35 @@ struct ExtensionCardsTests {
             status: 1,
             line: "Cannot connect to GitHub"
         ),
-        (message: "HTTP 502: Bad Gateway", status: 1, line: "HTTP 502: Bad Gateway"),
+        (
+            message: "GraphQL: Could not resolve to a Repository with the name \"o/r\". (repository)",
+            status: 1,
+            line: "Repository not found"
+        ),
+        (message: "gh: Could not resolve to a Repository with the name \"o/r\".", status: 1, line: "Repository not found"),
+        (message: "the \"o/r\" repository has disabled issues", status: 1, line: "Issues are turned off"),
+        (
+            message: "GraphQL: API rate limit exceeded for user ID 1. (repository)",
+            status: 1,
+            line: "GitHub rate limit reached. Try again later"
+        ),
+        (
+            message: "HTTP 403: You have exceeded a secondary rate limit. (https://api.github.com/graphql)",
+            status: 1,
+            line: "GitHub rate limit reached. Try again later"
+        ),
+        (
+            message: "GraphQL: Resource protected by organization SAML enforcement. You must grant your OAuth token access. (repository)",
+            status: 1,
+            line: "No access to this repository"
+        ),
+        (
+            message: "GraphQL: Resource not accessible by personal access token (repository.issues)",
+            status: 1,
+            line: "No access to this repository"
+        ),
+        (message: "HTTP 502: Bad Gateway (https://api.github.com/graphql)", status: 1, line: "GitHub has a problem. Try again later"),
+        (message: "unknown flag: --json", status: 1, line: "unknown flag: --json"),
     ])
     func a_github_card_gives_a_short_line_for_an_error(message: String, status: Int, line: String) throws {
         let folder = URL(fileURLWithPath: #filePath)
@@ -694,6 +722,10 @@ struct ExtensionCardsTests {
         let count = "{\"data\":{\"repository\":{\"\(field)\":{\"totalCount\":1104}}}}"
         #expect(try Self.jq(filter, count) == "{\"title\":\"\(label)\",\"count\":\"1104\"}")
         #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
+        if field == "issues" {
+            let off = "{\"data\":{\"repository\":{\"hasIssuesEnabled\":false,\"issues\":{\"totalCount\":0}}}}"
+            #expect(try Self.jq(filter, off).isEmpty, "no 0 when issues are turned off")
+        }
         // The label is the card's name, so the card does not draw it twice
         // (`ExtensionCardStats.label`, UI review 1073).
         let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id })

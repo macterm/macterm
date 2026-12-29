@@ -207,6 +207,11 @@ struct ProjectCardGridTests {
             "Not logged in to GitHub. Run gh auth login",
             "GitHub refused the login. Run gh auth login",
             "Cannot connect to GitHub",
+            "Repository not found",
+            "Issues are turned off",
+            "GitHub rate limit reached. Try again later",
+            "No access to this repository",
+            "GitHub has a problem. Try again later",
             "Needs gh",
         ] {
             #expect(height(text, .body) <= body.height, "\(text): \(height(text, .body)) of \(body.height)")
