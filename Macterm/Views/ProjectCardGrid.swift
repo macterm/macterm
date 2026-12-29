@@ -99,8 +99,11 @@ struct ProjectCardGrid: View {
                 // that it shows apply at once, so the content stays in its
                 // box under its title, and a card that changes its content
                 // with its size does not fade from one to the other (UI
-                // review 1387).
-                .animation(motion) { $0.offset(x: shown.minX, y: shown.minY) }
+                // review 1387). Only for a change of the place: the card's
+                // own animations stay.
+                .transaction(value: shown) { $0.animation = nil }
+                .modifier(CardSlide(origin: shown.origin))
+                .animation(motion, value: shown)
                 .zIndex(onTop ? 1 : 0)
             }
         }
@@ -319,6 +322,23 @@ private struct ExtensionCardRunsModifier: ViewModifier {
     }
 }
 
+/// The place of a card in the grid: an offset that SwiftUI interpolates
+/// at each frame of a move. A picture of the view (`cacheDisplay`) then
+/// shows a card part of the way, so a test sees whether the cards slide
+/// (UI review 1401: they jumped, and no test saw it).
+struct CardSlide: GeometryEffect {
+    var origin: CGPoint
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(origin.x, origin.y) }
+        set { origin = CGPoint(x: newValue.first, y: newValue.second) }
+    }
+
+    func effectValue(size _: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: origin.x, y: origin.y))
+    }
+}
+
 /// The gridlines of edit mode (Ethan, issue 1047): an outline of each
 /// free lattice cell of the window, so the user sees the column limit and
 /// where a card can go. A cell under a card has no outline: a card's box
@@ -330,8 +350,9 @@ private struct CardLatticeLines: View {
     let rows: Int
     /// Where the cards draw now, the cards of a drag included.
     let covered: [CGRect]
-    /// The animation of the cards: an outline fades as a card comes or
-    /// goes, at the same time.
+    /// The animation of the cards: an outline fades in as a card leaves its
+    /// cell, at the same time. It goes at once when a card comes, so it
+    /// never shows through the card's box (UI review 1401).
     let motion: Animation?
 
     var body: some View {
@@ -347,7 +368,7 @@ private struct CardLatticeLines: View {
                     .frame(width: cell.width, height: cell.height)
                     .offset(x: cell.minX, y: cell.minY)
                     .opacity(isFree ? 1 : 0)
-                    .animation(motion, value: isFree)
+                    .animation(isFree ? motion : nil, value: isFree)
             }
         }
         .allowsHitTesting(false)
@@ -1066,9 +1087,23 @@ struct CardReveal: NSViewRepresentable {
         // The rect with the grid's padding, so the card does not touch the
         // edge of the window.
         let rect = request.rect.insetBy(dx: 0, dy: -ProjectScreenGrid.padding)
-        let motion = motion
-        // After the new layout is in the document view.
-        DispatchQueue.main.async {
+        Self.scroll(view, to: rect, motion: motion, tries: Self.tries)
+    }
+
+    /// The turns that a scroll waits for the document view to hold the card.
+    private static let tries = 30
+
+    /// Scrolls when the document view holds the card's rect. The new layout
+    /// can come a few frames after the change, and a scroll before it stops
+    /// short (UI review 1401, with Reduce Motion).
+    private static func scroll(_ view: AnchorView, to rect: CGRect, motion: Bool, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) {
+            guard let document = view.enclosingScrollView?.documentView else { return }
+            let held = document.bounds.contains(view.convert(rect, to: document))
+            guard held || tries == 0 else {
+                scroll(view, to: rect, motion: motion, tries: tries - 1)
+                return
+            }
             NSAnimationContext.runAnimationGroup { context in
                 context.allowsImplicitAnimation = motion
                 view.scrollToVisible(rect)

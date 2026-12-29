@@ -507,7 +507,14 @@ struct ProjectCardMenuTests {
         // The grid is centered. A scroller (a Mac with no trackpad) takes
         // a few points of width, far less than half a card.
         let left = (harness.size.width - layout.size.width) / 2
-        return CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
+        // The grid is centered vertically too while it fits, in the area
+        // above the button bar: the document view of the scroll view.
+        guard let document = Self.scrollView(in: harness.view)?.documentView else {
+            return CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
+        }
+        let top = (document.frame.height - layout.size.height) / 2 + frame.rect.midY
+        let point = CGPoint(x: left + frame.rect.midX, y: document.isFlipped ? top : document.frame.height - top)
+        return harness.view.convert(point, from: document)
     }
 
     /// The menu that a right click at `point` (from the view's top left)
@@ -661,6 +668,116 @@ struct ProjectCardMenuTests {
         let rep = try #require(harness.view.bitmapImageRepForCachingDisplay(in: rect))
         harness.view.cacheDisplay(in: rect, to: rep)
         return try #require(rep.tiffRepresentation)
+    }
+
+    /// A picture of the whole view when it stops changing: two pictures
+    /// 300 ms apart agree.
+    private func settledPicture(of harness: Harness) async throws -> Data {
+        let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
+        var settled = try pixels(of: full, in: harness)
+        for _ in 0 ..< 20 {
+            try await Task.sleep(for: .milliseconds(300))
+            let next = try pixels(of: full, in: harness)
+            if next == settled { break }
+            settled = next
+        }
+        return settled
+    }
+
+    /// The count of different pictures of the view, after `act`, that are
+    /// neither the picture before it nor the picture after its cards stop.
+    /// A slide of 0.2 s gives many such pictures. A jump gives none, or one
+    /// when two parts of the view change in two frames (UI review 1401: the
+    /// cards jumped, and the unit tests said nothing).
+    private func picturesBetween(in harness: Harness, after act: () async throws -> Void) async throws -> Int {
+        let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
+        let before = try await settledPicture(of: harness)
+        try await act()
+        var seen: [Data] = []
+        let end = ContinuousClock.now + .milliseconds(500)
+        while ContinuousClock.now < end {
+            let picture = try pixels(of: full, in: harness)
+            if !seen.contains(picture) { seen.append(picture) }
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        let after = try await settledPicture(of: harness)
+        #expect(after != before)
+        return seen.count(where: { $0 != before && $0 != after })
+    }
+
+    /// Sends a left-button event at `point` (from the view's top left).
+    private func send(_ type: NSEvent.EventType, at point: CGPoint, in harness: Harness) throws {
+        let location = harness.view.convert(point, to: nil)
+        let event = try #require(NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        harness.window.sendEvent(event)
+    }
+
+    /// Two small cards side by side over the project card. Their content
+    /// stops changing, so a picture then changes only when a card moves. The
+    /// moves keep the rows, so the grid stays in the middle of a window of
+    /// 400 pt and nothing scrolls.
+    private static let smallCards: [CardArrangement.Placed] = [
+        .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+        .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 2, row: 0)),
+        // A small card spans two lattice rows.
+        .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
+    ]
+
+    /// A move of the menu slides the cards (UI review 1401).
+    @Test
+    func a_move_of_the_menu_slides_the_cards() async throws {
+        let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
+        defer { harness.window.close() }
+        let between = try await picturesBetween(in: harness) {
+            try await choose("Move Left", of: CardOffer.disk.id, in: harness)
+        }
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        #expect(screen.placed.first { $0.card == CardOffer.disk.id }?.cell.column == 1)
+        #expect(between >= 3)
+    }
+
+    /// A size with no free place at the card's cell moves the card, and it
+    /// slides to its new place.
+    @Test
+    func a_size_of_the_menu_that_moves_the_card_slides_it() async throws {
+        let harness = makeHarness(height: 400, cards: Self.place([
+            // Medium does not fit at the last column: the card goes left.
+            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 3, row: 0)),
+            .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
+        ]))
+        defer { harness.window.close() }
+        let between = try await picturesBetween(in: harness) {
+            try await choose("Medium", of: CardOffer.git.id, in: harness)
+        }
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        let git = try #require(screen.placed.first { $0.card == CardOffer.git.id })
+        #expect(git.size == .medium)
+        #expect(git.cell.column == 2)
+        #expect(between >= 3)
+    }
+
+    /// A drag in edit mode slides the cards that it pushes aside, as on
+    /// `main` (UI review 1401).
+    @Test
+    func a_drag_slides_the_cards_that_it_pushes() async throws {
+        let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
+        defer { harness.window.close() }
+        harness.state.beginEditingCards(in: harness.windowState)
+        // Git onto Disk: Disk goes to the place that Git leaves.
+        let from = try middle(of: CardOffer.git.id, in: harness)
+        let to = try middle(of: CardOffer.disk.id, in: harness)
+        let between = try await picturesBetween(in: harness) {
+            try send(.leftMouseDown, at: from, in: harness)
+            for step in 1 ... 8 {
+                let x = from.x + (to.x - from.x) * CGFloat(step) / 8
+                try send(.leftMouseDragged, at: CGPoint(x: x, y: from.y), in: harness)
+            }
+        }
+        try send(.leftMouseUp, at: to, in: harness)
+        #expect(between >= 3)
     }
 
     /// A new size applies at once: right after the change, the card draws
