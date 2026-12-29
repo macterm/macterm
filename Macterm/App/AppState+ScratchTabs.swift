@@ -42,7 +42,8 @@ extension AppState {
     /// Select the scratch project itself (the sidebar's Scratch Tabs header),
     /// in `window`, or app-wide when none is given.
     func selectScratchTabs(in window: WindowState? = nil) {
-        guard let id = ensureScratchProject(), let project = model.project(id) else { return }
+        // With no tab, the window keeps what it shows (issue 1362).
+        guard let id = ensureScratchProject(), let project = model.project(id), windowCanShow(project) else { return }
         selectProject(project, in: window)
         // The project can be restored with no selection (every tab was
         // closed, then a tab was created from the CLI with `--no-focus`);
@@ -75,6 +76,8 @@ extension AppState {
             activeProjectID = scratch
         }
         let id = createTab(projectID: scratch, projects: [], command: command, env: env, focus: focus)
+        // A refused tab leaves the window on the scratch project.
+        if id == nil { leaveEmptyHiddenProjects() }
         logger.info("createScratchTab: \(id?.uuidString ?? "nil", privacy: .public)")
         return id
     }

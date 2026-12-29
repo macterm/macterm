@@ -74,6 +74,8 @@ extension AppState {
             activeProjectID = pinned
         }
         let id = createTab(projectID: pinned, projects: [])
+        // A refused tab leaves the window on the pinned project.
+        if id == nil { leaveEmptyHiddenProjects() }
         logger.info("createPinnedTab: \(id?.uuidString ?? "nil", privacy: .public)")
         return id
     }
@@ -383,7 +385,7 @@ extension AppState {
         persistState()
     }
 
-    /// The pinned tabs that could start have started: a window that still
+    /// The launch start of the pinned tabs is over. A window that still
     /// shows the pinned project with no tab goes back (issue 1362).
     private func finishStartingPinnedTabs() {
         guard !hasFinishedStartingPinnedTabs else { return }

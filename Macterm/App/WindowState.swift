@@ -265,15 +265,12 @@ final class WindowState: Identifiable {
         var showsProjectScreen: Bool { tabID == nil }
     }
 
-    static let earlierPlacesLimit = 20
-
     /// Records `place` as the latest place of the window. Its project's
     /// older place goes.
     func notePlace(_ place: Place) {
         guard earlierPlaces.first != place else { return }
         earlierPlaces.removeAll { $0.projectID == place.projectID }
         earlierPlaces.insert(place, at: 0)
-        if earlierPlaces.count > Self.earlierPlacesLimit { earlierPlaces.removeLast() }
     }
 
     init(activeProjectID: UUID? = nil, sidebarWidth: Double? = nil) {

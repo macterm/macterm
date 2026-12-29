@@ -182,7 +182,7 @@ final class AppState {
         defer {
             // A saved selection of a hidden project with no tab is not
             // shown (issue 1362).
-            leaveEmptyHiddenProjects(atLaunch: true)
+            leaveEmptyHiddenProjects()
             // The adopted window is in `renderingWindows` from here on.
             settleWindowSelections()
             // `restoreSelection` warmed the other tabs before the window
@@ -376,6 +376,8 @@ final class AppState {
     /// view sits one Space over. Only when no window shows the project does
     /// the key window take it.
     func revealProject(_ projectID: UUID) {
+        // A hidden project with no tab has no screen (issue 1362).
+        if let project = model.project(projectID), !windowCanShow(project) { return }
         guard let showing = windows.first(where: { $0.activeProjectID == projectID }) else {
             activeProjectID = projectID
             return
@@ -446,7 +448,7 @@ final class AppState {
         applyRestoredFrame(of: window)
         // A restored window's saved selection, or the key window's, of a
         // hidden project with no tab is not shown (issue 1362).
-        leaveEmptyHiddenProjects(atLaunch: !hasFinishedStartingPinnedTabs)
+        leaveEmptyHiddenProjects()
         settleWindowSelections()
         logger.debug("registerWindow: \(window.id, privacy: .public) count=\(self.windows.count)")
         frontRestoredKeyWindowIfNeeded()
@@ -1739,6 +1741,9 @@ final class AppState {
     /// each new connection. The first launch with no import imports v1's
     /// files (design/010 §8).
     private func modelDidInstall(_ state: MactermProtocol.StateSubscribe.Result) {
+        // A close made while the app was not connected comes in no batch
+        // (issue 1362).
+        leaveEmptyHiddenProjects()
         writer.modelOptions(autoTiling: Preferences.shared.autoTilingEnabled)
         guard let data = state.model, !state.readonly, !data.importedV1 else { return }
         importV1Files()
@@ -1801,10 +1806,8 @@ final class AppState {
         Task { await materializeRestoredDesktopWidgets(restoredWidgets) }
         if let id = Preferences.shared.activeProjectID, let project = model.project(id), project.isSelectable {
             // A project of the top or the bottom section shows only while
-            // it has a tab or a record: else the window would show an empty
-            // detail view with nothing selected.
-            let shown = project.isTreeProject || !model.tabs(of: id).isEmpty || (project.sidebar == .top && !pinnedRecords.isEmpty)
-            if shown {
+            // it has a tab, or rows that the launch starts (issue 1362).
+            if windowCanShow(project) {
                 activeProjectID = id
                 if project.isTreeProject { recordProjectVisit(id) }
                 markActiveTabSeen(projectID: id)
@@ -1911,9 +1914,9 @@ final class AppState {
         }
     }
 
-    /// Show any project that a window can select: the pinned project shows
-    /// its records, loaded or not (`selectPinnedProject`); every other
-    /// project is a plain selection. Intents use it (design/010 §11).
+    /// Show any project that a window can select: the pinned project has
+    /// its own path (`selectPinnedProject`); every other project is a plain
+    /// selection. Intents use it (design/010 §11).
     func select(project: Project) {
         guard project.isSelectable else { return }
         if project.sidebar == .top {

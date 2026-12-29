@@ -7,12 +7,13 @@ import Foundation
 extension AppState {
     /// Whether a window can show `project` now: a project of the tree
     /// always (a tab, else its project screen), a hidden project only
-    /// while it has a tab. With `atLaunch`, the pinned project with rows
-    /// counts too while the launch did not start its tabs yet.
-    func windowCanShow(_ project: Project, atLaunch: Bool = false) -> Bool {
+    /// while it has a tab. Until the launch starts the pinned tabs, the
+    /// pinned project with rows counts too, because the start gives it its
+    /// tabs (`hasFinishedStartingPinnedTabs`).
+    func windowCanShow(_ project: Project) -> Bool {
         guard project.isSelectable else { return false }
         if project.isTreeProject || !model.tabs(of: project.id).isEmpty { return true }
-        return atLaunch && project.sidebar == .top && !pinnedRecords.isEmpty
+        return project.sidebar == .top && !pinnedRecords.isEmpty && !hasFinishedStartingPinnedTabs
     }
 
     /// Sends each window that shows a hidden project with no tab back to
@@ -20,36 +21,38 @@ extension AppState {
     /// project (`WindowState.earlierPlaces`), else the latest project of the
     /// recency, else the first project of the sidebar, else no project.
     /// The model's hook calls it when a project lost its last tab, by any
-    /// client (`ModelMirror.onProjectsEmptied`), and the restore calls it
-    /// with `atLaunch`.
-    func leaveEmptyHiddenProjects(atLaunch: Bool = false) {
-        for window in windowsThatShowEmptyHiddenProjects(atLaunch: atLaunch) {
-            guard let leaving = window.activeProjectID else { continue }
-            returnToEarlierPlace(window, leaving: leaving, atLaunch: atLaunch)
+    /// client (`ModelMirror.onProjectsEmptied`), and so do the install of
+    /// the model, the restore and a failed request for a new tab.
+    func leaveEmptyHiddenProjects() {
+        for window in renderingWindows {
+            // A window that an earlier return moved is checked again.
+            guard let leaving = window.activeProjectID, let project = model.project(leaving),
+                  !windowCanShow(project)
+            else { continue }
+            returnToEarlierPlace(window, leaving: leaving)
         }
     }
 
-    private func windowsThatShowEmptyHiddenProjects(atLaunch: Bool) -> [WindowState] {
-        renderingWindows.filter { window in
-            guard let id = window.activeProjectID, let project = model.project(id) else { return false }
-            return !windowCanShow(project, atLaunch: atLaunch)
-        }
-    }
-
-    private func returnToEarlierPlace(_ window: WindowState, leaving: UUID, atLaunch: Bool) {
+    private func returnToEarlierPlace(_ window: WindowState, leaving: UUID) {
         for place in window.earlierPlaces where place.projectID != leaving {
-            guard let project = model.project(place.projectID), windowCanShow(project, atLaunch: atLaunch) else { continue }
+            guard let project = model.project(place.projectID), windowCanShow(project) else { continue }
             show(place, of: project, in: window)
             return
         }
-        let shown = model.projects.filter { $0.id != leaving && windowCanShow($0, atLaunch: atLaunch) }
+        let shown = model.projects.filter { $0.id != leaving && windowCanShow($0) }
         if let recent = recentProjects(from: shown, limit: 1).first {
             selectProject(recent, in: window)
-        } else if let first = model.treeProjects.first(where: { $0.parent == nil }) {
+        } else if let first = firstProjectOfSidebar {
             selectProject(first, in: window)
         } else {
             selectProject(nil, in: window)
         }
+    }
+
+    /// The first project of the top level, in the order of the sidebar
+    /// (`ProjectStore.children(of:)`).
+    private var firstProjectOfSidebar: Project? {
+        model.treeProjects.filter { $0.parent == nil }.min { $0.sortOrder < $1.sortOrder }
     }
 
     /// Shows `place` in `window`: its project screen, else its tab, else
@@ -62,8 +65,9 @@ extension AppState {
         {
             showTab(tabID, of: project, in: window)
         } else {
-            // The pinned project has one selection for every window: its
-            // active tab.
+            // The recorded tab is gone, or the project is Pinned, which has
+            // one selection for every window: the window shows the tab that
+            // it selects in the project.
             selectProject(project, in: window)
         }
     }
