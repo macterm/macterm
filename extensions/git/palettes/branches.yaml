@@ -33,3 +33,25 @@ nodes:
       - { title: Switch to it, action: { run: git switch "$BRANCH", in: split } }
       - { title: Log, action: { run: git log --oneline --graph "$BRANCH", in: split } }
       - { title: Diff against HEAD, action: { run: git diff HEAD..."$BRANCH", in: split } }
+  # The Status card (extension.yaml): the branch, ahead and behind of its
+  # upstream, and the count of changed files, one JSON object per line. The
+  # lines are short, so that a small card shows them whole. An upstream branch
+  # that is gone gives no counts, and reads as no upstream. The options keep
+  # git from taking the index lock and from starting a file system monitor.
+  status:
+    list: |
+      status=$(git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch)
+      printf '%s\n' "$status" | awk '
+        function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+        function row(s) { printf "{\"title\":\"%s\"}\n", esc(s) }
+        /^# branch\.oid / { commit = substr($3, 1, 7); next }
+        /^# branch\.head / { branch = substr($0, 15); next }
+        /^# branch\.ab / { counts = "↑" substr($3, 2) "   ↓" substr($4, 2); next }
+        /^[12u?] / { changed++ }
+        END {
+          row(branch == "(detached)" ? "Detached at " commit : branch)
+          row(counts == "" ? "No upstream" : counts)
+          row(changed ? changed " changed" : "No changes")
+        }'
+    title: .title
+    action: { run: git status, in: split }

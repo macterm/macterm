@@ -264,10 +264,11 @@ struct ExtensionCardsTests {
 
     @Test
     func a_card_has_its_place_and_size() throws {
-        let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large }\n"
+        let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large, sizes: [large, medium] }\n"
         let cards = try ExtensionCard.all(in: makeStore(manifest: manifest, palettes: ["docker.yaml": Self.docker]))
         #expect(cards.map(\.places) == [[.screen, .insights], [.screen, .insights], [.insights]])
         #expect(cards.map(\.size) == [.medium, .medium, .large])
+        #expect(cards.map(\.offer.sizes) == [CardSize.extensionSizes, CardSize.extensionSizes, [.medium, .large]])
     }
 
     /// `at:` gives a card another node and template at a size (issue 1365).
@@ -474,7 +475,7 @@ struct ExtensionCardsTests {
     /// reason of its file (Ethan, UI review 0927), and its listing never
     /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
     @Test(arguments: [
-        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Branches", "git/Worktrees",
+        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Status", "git/Branches", "git/Worktrees",
         "github/Pull Requests", "github/Issues",
     ])
     func a_repository_card_whose_when_fails_shows_its_reason(id: String) async throws {
@@ -540,26 +541,27 @@ struct ExtensionCardsTests {
         #expect(try Self.runListing(command, bin: empty).status == 127)
     }
 
-    /// The Branches card lists the local branches, the branch with the
-    /// latest commit first.
-    /// The detail is the age of the latest commit, or Current for the
-    /// branch that is checked out.
-    @Test
-    func the_branches_card_lists_the_latest_commit_first_and_marks_the_current_one() throws {
-        let palette = try #require(Self.repositoryStore().palette(id: "git/branches"))
-        let command = try #require(palette.nodes["branches"]?.listing?.command)
-        let repo = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-branches-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: repo) }
-        let now = Int(Date().timeIntervalSince1970)
-        func sh(_ script: String, date: Int? = nil) throws -> String {
-            let date = date ?? now
+    /// A temporary folder where scripts run with a git of no user config.
+    private struct GitFolder {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-git-card-\(UUID().uuidString)")
+
+        init() throws {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        /// The output of `script`, run as a listing runs. `date` is the date
+        /// of its commits, in seconds.
+        func sh(_ script: String, date: Int = 1_700_000_000) throws -> String {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
             process.arguments = ["-o", "errexit", "-c", script]
-            process.currentDirectoryURL = repo
+            process.currentDirectoryURL = url
             process.environment = [
-                "PATH": "/usr/bin:/bin", "HOME": repo.path, "GIT_CONFIG_NOSYSTEM": "1",
+                "PATH": "/usr/bin:/bin", "HOME": url.path, "GIT_CONFIG_NOSYSTEM": "1",
                 "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@a",
                 "GIT_COMMITTER_DATE": "\(date) +0000", "GIT_AUTHOR_DATE": "\(date) +0000",
             ]
@@ -573,6 +575,68 @@ struct ExtensionCardsTests {
             process.waitUntilExit()
             #expect(process.terminationStatus == 0, "\(problem)")
             return text
+        }
+    }
+
+    /// The Status card of the Git extension takes the place of Macterm's
+    /// Git card on the project screen (issue 1368).
+    @Test
+    func the_git_extension_has_the_status_card() throws {
+        let cards = ExtensionCard.all(in: Self.repositoryStore()).filter { $0.id.hasPrefix("git/") }
+        #expect(cards.map(\.id) == ["git/Status", "git/Branches", "git/Worktrees"])
+        let offer = try #require(cards.first).offer
+        #expect(offer.size == .small && offer.sizes == [.small, .medium] && offer.places == [.screen])
+        #expect(offer.replaces == [CardReplacement(card: "macterm/git")])
+        #expect(!CardOffer.builtIn.contains { $0.id == "macterm/git" && $0.places.contains(.screen) })
+    }
+
+    /// The three lines of the Status card: the branch, ahead and behind,
+    /// and the count of changed files.
+    @Test
+    func the_status_card_shows_the_branch_the_counts_and_the_changed_files() throws {
+        let command = try #require(Self.repositoryStore().palette(id: "git/branches")?.nodes["status"]?.listing?.command)
+        let repo = try GitFolder()
+        defer { repo.remove() }
+        func lines() throws -> [String] {
+            try repo.sh(command).split(separator: "\n").map { line in
+                let row = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String])
+                return try #require(row["title"])
+            }
+        }
+        _ = try repo.sh("git init -q -b main . && echo '*' > .git/info/exclude")
+        #expect(try lines() == ["main", "No upstream", "No changes"], "no commit yet")
+
+        _ = try repo.sh("echo 1 > a && echo 1 > b && git add -f a b && git commit -q -m one")
+        _ = try repo.sh("git branch base && git switch -q -c 'o\"ld' --track base")
+        #expect(try lines() == ["o\"ld", "↑0   ↓0", "No changes"])
+
+        // One commit on each side, then a staged, a changed and a new file.
+        _ = try repo.sh("git commit -q --allow-empty -m two && git commit -q --allow-empty -m three")
+        _ = try repo.sh("git switch -q base && git commit -q --allow-empty -m four && git switch -q -")
+        _ = try repo.sh("git mv a c && echo 2 > b && : > .git/info/exclude && echo 1 > 'new file'")
+        #expect(try lines() == ["o\"ld", "↑2   ↓1", "3 changed"])
+
+        _ = try repo.sh("git branch -q -D base")
+        #expect(try lines()[1] == "No upstream", "an upstream branch that is gone has no counts")
+
+        _ = try repo.sh("git switch -q --detach")
+        let commit = try repo.sh("git rev-parse HEAD").prefix(7)
+        #expect(try lines() == ["Detached at \(commit)", "No upstream", "3 changed"])
+    }
+
+    /// The Branches card lists the local branches, the branch with the
+    /// latest commit first.
+    /// The detail is the age of the latest commit, or Current for the
+    /// branch that is checked out.
+    @Test
+    func the_branches_card_lists_the_latest_commit_first_and_marks_the_current_one() throws {
+        let palette = try #require(Self.repositoryStore().palette(id: "git/branches"))
+        let command = try #require(palette.nodes["branches"]?.listing?.command)
+        let repo = try GitFolder()
+        defer { repo.remove() }
+        let now = Int(Date().timeIntervalSince1970)
+        func sh(_ script: String, date: Int? = nil) throws -> String {
+            try repo.sh(script, date: date ?? now)
         }
         _ = try sh("git init -q -b main && git commit -q --allow-empty -m one", date: now - 3 * 86400)
         _ = try sh("git branch 'o\"ld' && git switch -q -c new && git commit -q --allow-empty -m two", date: now - 2 * 3600)

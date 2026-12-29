@@ -3,10 +3,22 @@ name: Git
 description: "Switch, log and diff the branches of the project, and open its worktrees"
 icon: icon.png
 authors: [thdxg]
+# Status and Branches show on the project screen only, because Project
+# Insights has Macterm's own Git card.
 cards:
+  # Three short lines, so a large card has nothing more to show. It takes the
+  # place of the Git card that Macterm had on the project screen.
+  - name: Status
+    palette: branches
+    node: status
+    every: 15s
+    place: screen
+    size: small
+    sizes: [small, medium]
+    replaces:
+      - { card: macterm/git }
   - name: Branches
     palette: branches
-    # Project Insights has Macterm's own Git card, with the branches.
     place: screen
   - name: Worktrees
     palette: worktrees

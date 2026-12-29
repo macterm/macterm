@@ -361,7 +361,7 @@ struct CardButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-/// One card in the card's frame. An extension card and the Git and Ports cards are a
+/// One card in the card's frame. An extension card and the Ports card are a
 /// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
 /// box, no fill and no border: only their content shows (Ethan, UI review
 /// 0935), from edge to edge of the card, with no inner space (Ethan, UI
@@ -412,8 +412,6 @@ struct ProjectCardView: View {
             ProjectNameCard(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
         case CardOffer.shortcuts.id:
             ShortcutsCard()
-        case CardOffer.git.id:
-            GitCard(project: project)
         case CardOffer.cpu.id:
             CPUCard(project: project, size: size, onLattice: onLattice)
         case CardOffer.memory.id:
@@ -665,9 +663,8 @@ struct ExtensionCardProblem: View {
 
 /// The box of a card in the style of an extension card (Ethan, UI review
 /// 0935): a native `GroupBox`, its title line, then the content under it,
-/// with the insets of `ExtensionCardMetrics`. An extension card, the
-/// Git card and the Ports card use it (Ethan, UI review 1204: the Git card had another
-/// style). The content's lines are rows with `ExtensionCardRow.insets`, so
+/// with the insets of `ExtensionCardMetrics`. An extension card and the
+/// Ports card use it (Ethan, UI review 1204: one style for both). The content's lines are rows with `ExtensionCardRow.insets`, so
 /// the last row has its own half gap under it.
 struct CardBox<Title: View, Content: View>: View {
     let accessibilityLabel: String

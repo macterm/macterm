@@ -258,6 +258,24 @@ struct ProjectCardGridTests {
         #expect(try pixels(problem(tooLong)) != pixels(line(tooLong, .caption).clipped()), "it is cut")
     }
 
+    /// The lines of the Git extension's Status card show whole on a small
+    /// card (UI reviews 1167 and 1204): its three rows, each in one line,
+    /// also with 3-digit counts and a short branch name with a folder.
+    @Test
+    func a_small_card_holds_the_three_lines_of_the_status_card() {
+        let body = Self.body(.small)
+        let lines = ["feature/checkout", "Detached at abc1234", "No upstream", "↑999   ↓999", "No changes", "5000 changed"]
+        for line in lines {
+            let row = ExtensionCardRow(item: PaletteItem(id: line, title: line, action: {}), style: .titleOnly, run: { _ in })
+            let width = NSHostingView(rootView: row.fixedSize()).fittingSize.width
+            #expect(width <= body.width, "\(line) needs \(width) pt of \(body.width)")
+        }
+        let items = lines.prefix(3).map { PaletteItem(id: $0, title: $0, action: {}) }
+        let rows = ExtensionCardRows(items: items, style: .titleOnly, run: { _ in })
+        let height = NSHostingView(rootView: rows.list(3).frame(width: body.width)).fittingSize.height
+        #expect(height <= body.height, "needs \(height) pt of \(body.height)")
+    }
+
     /// The names in the title lines of cards side by side start at one
     /// place, whichever icon they have (UI review 1319).
     @Test
@@ -266,7 +284,7 @@ struct ProjectCardGridTests {
             NSHostingView(rootView: view.fixedSize()).fittingSize.width
         }
         let symbols = [
-            "cpu", "memorychip", "network", "internaldrive", GitCardContent.symbol, "cable.connector", "shippingbox", "person.3",
+            "cpu", "memorychip", "network", "internaldrive", "arrow.triangle.branch", "cable.connector", "shippingbox", "person.3",
         ]
         for symbol in symbols {
             #expect(width(Image(systemName: symbol).cardTitleIcon()) == ExtensionCardMetrics.titleIconWidth, "\(symbol)")
