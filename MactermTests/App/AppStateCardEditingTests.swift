@@ -280,6 +280,9 @@ struct AppStateCardEditingTests {
             return try #require(screen.extensionCards["t/Items"])
         }
         state.beginEditingCards(in: window)
+        // No extension card is on the screen by default (issue 1369).
+        let offer = try #require(ExtensionCard.read(state.customPalettes).cards.first { $0.id == "t/Items" }?.offer)
+        state.editCards(in: window) { $0.addToScreen(offer, size: .large) }
         #expect(try shown().node == "all")
         state.editCards(in: window) { $0.resize("t/Items", to: .small, columns: 4, drawn: [:]) }
         #expect(try shown().node == "count")

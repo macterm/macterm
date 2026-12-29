@@ -350,7 +350,7 @@ struct ExtensionManifest: Codable, Equatable {
     /// `palettes/`, `node` a node of it with a `list:` (the palette's root
     /// when absent), and `every` how often the rows run again. `place` is
     /// where it can show (both places when absent), `size` the size that
-    /// it gets on the project screen when Macterm adds it (design 018), and
+    /// the card gallery picks first (issue 1369), and
     /// `template` how it draws the rows (a list when absent). `at` is what
     /// differs at a size, and `replaces` the older cards that it takes the
     /// place of (issue 1365).

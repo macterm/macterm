@@ -57,7 +57,8 @@ struct CardReplacement: Equatable {
 struct CardOffer: Equatable {
     let id: String
     let places: Set<CardPlace>
-    /// The size that it gets on the project screen when Macterm adds it.
+    /// The size that the gallery picks first, and that the project card and
+    /// Shortcuts get on the default screen.
     let size: CardSize
     /// The sizes that it can have. A stored entry with another size gets
     /// `size` (`CardArrangement.resolve`).
@@ -67,13 +68,6 @@ struct CardOffer: Equatable {
     /// rows of its size. Shortcuts shows one hint in each line there, so it
     /// needs 2 rows (UI review 1030: two hints in each line cut the labels).
     let stackedRows: Int?
-    /// Whether Macterm puts it on the project screen by itself, when it is
-    /// new (`CardArrangement.resolve`). Macterm's cards for the screen that
-    /// are off by default (design 021: the Git, CPU, Memory, Network,
-    /// Disk and Ports cards) do not go there: the user adds them from the gallery. A new
-    /// card is in no file's `seen`, so without this rule every file would
-    /// get it at once.
-    let joinsScreen: Bool
     /// The older cards that it takes the place of (`CardArrangement.resolve`).
     let replaces: [CardReplacement]
 
@@ -83,7 +77,6 @@ struct CardOffer: Equatable {
         size: CardSize,
         sizes: [CardSize] = CardSize.extensionSizes,
         stackedRows: Int? = nil,
-        joinsScreen: Bool = true,
         replaces: [CardReplacement] = []
     ) {
         self.id = id
@@ -91,7 +84,6 @@ struct CardOffer: Equatable {
         self.size = size
         self.sizes = sizes
         self.stackedRows = stackedRows
-        self.joinsScreen = joinsScreen
         self.replaces = replaces
     }
 
@@ -106,26 +98,30 @@ struct CardOffer: Equatable {
     /// The Git state of the project (`GitCard`). It is off by default on
     /// the screen. It has no list of files (UI review 1167), so it has no
     /// large size. A medium card gives a long branch name more width.
-    static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .small, sizes: [.small, .medium], joinsScreen: false)
+    static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .small, sizes: [.small, .medium])
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
     /// The CPU, memory and network of this Mac, with a 2-minute chart
     /// (`SystemCards`, design 021 §1). Off by default: the user adds them
     /// from the gallery.
-    static let cpu = CardOffer(id: "macterm/cpu", places: [.screen], size: .medium, sizes: [.small, .medium, .large], joinsScreen: false)
+    static let cpu = CardOffer(id: "macterm/cpu", places: [.screen], size: .medium, sizes: [.small, .medium, .large])
     static let memory = CardOffer(
         id: "macterm/memory",
         places: [.screen],
         size: .medium,
-        sizes: [.small, .medium, .large],
-        joinsScreen: false
+        sizes: [.small, .medium, .large]
     )
-    static let network = CardOffer(id: "macterm/network", places: [.screen], size: .medium, sizes: [.small, .medium], joinsScreen: false)
+    static let network = CardOffer(id: "macterm/network", places: [.screen], size: .medium, sizes: [.small, .medium])
     /// The free space of the volume of the project's folder (`DiskCard`), on
     /// the host for a remote project. Off by default.
-    static let disk = CardOffer(id: "macterm/disk", places: [.screen], size: .small, sizes: [.small, .medium], joinsScreen: false)
+    static let disk = CardOffer(id: "macterm/disk", places: [.screen], size: .small, sizes: [.small, .medium])
     /// The TCP ports that the processes in the project's panes listen on
     /// (`PortsCard`). Off by default.
-    static let ports = CardOffer(id: "macterm/ports", places: [.screen], size: .small, joinsScreen: false)
+    static let ports = CardOffer(id: "macterm/ports", places: [.screen], size: .small)
+
+    /// The cards of the screen while there is no file, and the only cards
+    /// that Macterm puts on the screen by itself (Ethan, issue 1369). Every
+    /// other card for the screen is in the gallery, and the user adds it.
+    static let defaultScreen: [CardOffer] = [project, shortcuts]
 
     /// Macterm's own cards, in the order of the default arrangement.
     static let builtIn: [CardOffer] = [project, shortcuts, summary, suggested, git, recent, cpu, memory, network, disk, ports]
@@ -161,15 +157,14 @@ struct CardArrangement: Equatable {
     var seen: [String]
 
     /// The arrangement that Macterm uses while there is no file (design 018
-    /// §7): the project card, then each extension card for the screen at
-    /// its size, and Shortcuts only when no extension card is there, each
-    /// at the first free cell in reading order. Insights: Summary,
-    /// Suggested, Git, the extension cards for Insights, then Recent.
-    /// `extensionOffers` are in the order of `ExtensionCard.all`.
+    /// §7): the project card, then Shortcuts (`CardOffer.defaultScreen`), in
+    /// every project. No extension card is on the screen (Ethan, issue
+    /// 1369). Insights: Summary, Suggested, Git, the extension cards for
+    /// Insights, then Recent. `extensionOffers` are in the order of
+    /// `ExtensionCard.all`.
     static func derived(extensionOffers: [CardOffer]) -> CardArrangement {
-        let forScreen = extensionOffers.filter { $0.places.contains(.screen) }
         var arrangement = CardArrangement(screen: [], insights: [], seen: [])
-        for offer in [CardOffer.project] + forScreen + (forScreen.isEmpty ? [.shortcuts] : []) {
+        for offer in CardOffer.defaultScreen {
             arrangement.addToScreen(offer)
         }
         arrangement.insights = ([CardOffer.summary, .suggested, .git]
@@ -198,11 +193,12 @@ struct CardArrangement: Equatable {
     ///   more is replaced, so an extension cannot take a card that is still
     ///   there. An old card in `seen` is the new one there too, so a
     ///   card that the user removed stays removed under its new name.
-    /// - A card that is not in `seen` goes to the first free cell in
-    ///   reading order (screen) or to the end (Insights), at its size, and
-    ///   joins `seen`. A card that is off on the screen by default
-    ///   (`CardOffer.joinsScreen`) goes to Insights only. A card in `seen` and in no list was removed by the
-    ///   user and stays removed. `seen` names a card, not a place: a card
+    /// - A card that is not in `seen` goes to the end of Insights when it
+    ///   has that place, and joins `seen`. On the screen, only a card of
+    ///   `CardOffer.defaultScreen` goes to the first free cell in reading
+    ///   order: a new card of an extension or of Macterm is only in the
+    ///   gallery (Ethan, issue 1369). A card in `seen` and in no list was
+    ///   removed by the user and stays removed. `seen` names a card, not a place: a card
     ///   that gets a second place later is not added to it.
     /// - A card that is twice in one list is kept once, at its first place.
     /// - A screen entry with a size that its card does not have gets the
@@ -251,25 +247,10 @@ struct CardArrangement: Equatable {
             arrangement.seen.append(id)
         }
         for offer in offers where !seen.contains(offer.id) {
-            if offer.places.contains(.screen), offer.joinsScreen, !onScreen.contains(offer.id) { arrangement.addToScreen(offer) }
+            if CardOffer.defaultScreen.contains(offer), !onScreen.contains(offer.id) { arrangement.addToScreen(offer) }
             if offer.places.contains(.insights), !inInsights.contains(offer.id) { arrangement.insights.append(offer.id) }
             arrangement.seen.append(offer.id)
             seen.insert(offer.id)
-        }
-        return arrangement
-    }
-
-    /// The arrangement that an edit starts from while there is no file: the
-    /// screen as the project shows it (`derived` of the cards that draw
-    /// there, `drawing`), then each other card for the screen at the first
-    /// free cell, so that it still shows in a project where it draws.
-    /// Insights and `seen` are those of `derived` with every offer.
-    static func firstEdit(extensionOffers: [CardOffer], drawing: Set<String>) -> CardArrangement {
-        let forScreen = extensionOffers.filter { $0.places.contains(.screen) }
-        var arrangement = derived(extensionOffers: extensionOffers)
-        arrangement.screen = derived(extensionOffers: forScreen.filter { drawing.contains($0.id) }).screen
-        for offer in forScreen where !drawing.contains(offer.id) {
-            arrangement.addToScreen(offer)
         }
         return arrangement
     }
