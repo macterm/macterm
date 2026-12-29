@@ -394,6 +394,58 @@ struct MarkdownViewTests {
         #expect(player.still !== started, "a pause takes a new still")
     }
 
+    /// A card plays the video that the pane plays, at the place of its still
+    /// in the picture. A video that the pane does not show gives no video to
+    /// the card: its still stays (issue 1309).
+    @Test
+    func aVideoOnTheScreenGoesToTheCardAtThePlaceOfItsStill() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(
+            at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180), level: { _ in 160 }
+        )
+        let view = try await view("Text.\n\n<video src=\"clip.mp4\" width=\"320\" height=\"180\" autoplay loop></video>")
+        defer { close() }
+        view.textView.reduceMotion = { false }
+        var visible = false
+        view.textView.isWindowVisible = { _ in visible }
+        let cell = try #require(view.textView.mediaCells.first)
+        _ = view.picture()
+        await wait { cell.player != nil }
+        _ = view.picture()
+        #expect(view.previewVideos().isEmpty, "a pane that no window shows plays nothing")
+
+        visible = true
+        _ = view.picture()
+        let player = try #require(cell.player)
+        let videos = view.previewVideos()
+        try #require(videos.count == 1)
+        let video = try #require(videos.first)
+        #expect(video.video === player, "the card shows the pane's own player")
+        let box = try view.convert(#require(cell.view).bounds, from: cell.view)
+        let expected = CGRect(
+            x: box.minX / view.bounds.width,
+            y: (view.bounds.height - box.maxY) / view.bounds.height,
+            width: box.width / view.bounds.width,
+            height: box.height / view.bounds.height
+        )
+        #expect(abs(video.frame.minX - expected.minX) < 0.001 && abs(video.frame.minY - expected.minY) < 0.001)
+        #expect(abs(video.frame.width - expected.width) < 0.001 && abs(video.frame.height - expected.height) < 0.001)
+        #expect(video.clip.contains(video.frame))
+        #expect(abs(video.cornerRadius * view.bounds.width - MarkdownPlayerView.cornerRadius) < 0.001)
+
+        // The window goes away: the pane pauses the video. The card plays
+        // the paused player until the still has the frame where it stopped,
+        // so it does not go back to an older still.
+        await wait { player.still != nil }
+        try await Task.sleep(for: .milliseconds(150))
+        visible = false
+        _ = view.picture()
+        #expect(!player.isPlaying)
+        #expect(view.previewVideos().count == 1, "the card keeps the paused frame until the new still")
+        await wait { view.previewVideos().isEmpty }
+        #expect(view.previewVideos().isEmpty, "then the card shows the still")
+    }
+
     /// The picture is the text and the outline's lines, one line for each
     /// heading. A bitmap of the whole view also draws the outline's hidden
     /// panel, over the lines and the start of the text.

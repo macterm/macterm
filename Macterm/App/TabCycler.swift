@@ -275,7 +275,8 @@ final class TabCycler {
         let last = panePreviews[paneID]
         if preview.image == nil, last?.image != nil { return }
         // A write draws the cards again, so none for a pane at rest.
-        if let last, last.image === preview.image, last.background == preview.background { return }
+        if let last, last.image === preview.image, last.background == preview.background,
+           last.videos.map(\.id) == preview.videos.map(\.id) { return }
         panePreviews[paneID] = preview
     }
 }

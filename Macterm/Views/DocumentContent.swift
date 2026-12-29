@@ -93,15 +93,18 @@ final class DocumentContent: PaneContent {
             SurfaceIncubator.shared.place(markdownView, size: markdownView.frame.size)
         }
         let stamp = markdownView.pictureStamp
-        if let previous, previous.image != nil, previous.frame == stamp, previous.background == background {
+        if var previous, previous.image != nil, previous.frame == stamp, previous.background == background {
+            previous.videos = markdownView.previewVideos()
             return previous
         }
         guard let rep = markdownView.picture() else {
             return PanePreview(image: nil, background: background, aspectRatio: nil)
         }
-        return PanePreviewCapture.preview(
+        var preview = PanePreviewCapture.preview(
             of: rep, background: background, fillsBackground: fillsBackground, longEdge: longEdge, frame: stamp
         )
+        preview.videos = markdownView.previewVideos()
+        return preview
     }
 
     /// The view shows the file or an empty state, not the blank view or the
