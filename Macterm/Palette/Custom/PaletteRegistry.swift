@@ -11,10 +11,15 @@ private let logger = Logger(subsystem: appBundleID, category: "PaletteRegistry")
 /// build's validator, so one using something newer than this build is shown
 /// with why, and can't be installed until Macterm is updated.
 ///
-/// One request lists every extension's files (GitHub's Git Trees API, at
-/// `<ref>:extensions`); their text — manifest, palettes, README, any script —
-/// comes from `raw.githubusercontent.com`, which the API's hourly limit
-/// doesn't count. Read each time Settings → Extensions opens, at most once an
+/// One request resolves the ref to a commit, and one lists every extension's
+/// files at that commit (GitHub's Git Trees API, at `<commit>:extensions`).
+/// Their text — manifest, palettes, README, any script — comes from
+/// `raw.githubusercontent.com` at the same commit, which the API's hourly
+/// limit doesn't count. Never read a file there by a branch: that host and
+/// `URLSession` cache it for some minutes, so the tree and the file can be of
+/// two commits. Each file is checked against its blob SHA in the tree
+/// (`fetchFile`), and a file that does not match fails the whole operation.
+/// Read each time Settings → Extensions opens, at most once an
 /// hour (`refreshInterval`), never in the background. Screenshots are read
 /// only when a card shows them (`ExtensionScreenshotLoader`). Installing copies the
 /// folder into `~/.config/macterm/extensions/<id>/`; nothing here runs its
@@ -42,6 +47,9 @@ final class PaletteRegistry {
         /// The folder's name: the installed extension's id.
         let id: String
         let files: [File]
+        /// The commit that `files` was listed at. Install reads the other
+        /// files at it.
+        let commit: String
         /// Each text file's contents, by path — everything but images —
         /// read once, so what Install writes is exactly what was validated.
         let texts: [String: String]
@@ -57,8 +65,9 @@ final class PaletteRegistry {
         /// why it can't.
         let palettes: [(path: String, result: Result<CustomPalette, CustomPaletteError>)]
 
-        init(id: String, files: [File], texts: [String: String], images: [String: Data] = [:]) {
+        init(id: String, commit: String, files: [File], texts: [String: String], images: [String: Data] = [:]) {
             self.id = id
+            self.commit = commit
             self.files = files
             self.texts = texts
             self.images = images
@@ -173,6 +182,16 @@ final class PaletteRegistry {
         return "main"
     }
 
+    /// The last commit of `ref`, a branch, a tag or a commit.
+    nonisolated static func commitURL(ref: String) -> URL {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.github.com"
+        components.path = "/repos/\(repository)/commits"
+        components.queryItems = [URLQueryItem(name: "sha", value: ref), URLQueryItem(name: "per_page", value: "1")]
+        return components.url ?? URL(fileURLWithPath: "/")
+    }
+
     /// Every file under `extensions/` at `ref`, in one request.
     nonisolated static func treeURL(ref: String) -> URL {
         var components = URLComponents()
@@ -233,6 +252,34 @@ final class PaletteRegistry {
             .sorted { $0.id < $1.id }
     }
 
+    /// The commit of an answer to `commitURL`.
+    nonisolated private static func parseCommit(_ data: Data) throws -> String {
+        struct Commit: Decodable { let sha: String }
+        guard let sha = try JSONDecoder().decode([Commit].self, from: data).first?.sha else {
+            throw URLError(.cannotParseResponse)
+        }
+        return sha
+    }
+
+    /// The bytes of a file of an extension at `commit`, only when they are
+    /// those that the tree lists.
+    nonisolated private static func fetchFile(
+        _ file: File, id: String, commit: String, ref: String, fetch: Fetch
+    ) async throws -> Data {
+        let (data, status) = try await fetch(fileURL(ref: commit, id: id, path: file.path))
+        guard status == 200 else { throw RegistryError(status: status, ref: ref) }
+        try check(data, file, id: id)
+        return data
+    }
+
+    /// Throws when `data` is not the blob that the tree lists for `file`.
+    nonisolated private static func check(_ data: Data, _ file: File, id: String) throws {
+        let sha = ExtensionSource.blobSHA(data)
+        guard sha != file.sha else { return }
+        logger.error("\(id, privacy: .public)/\(file.path, privacy: .public): wrong blob \(sha, privacy: .public)")
+        throw MismatchError()
+    }
+
     /// `refresh`, and returns when the read is over: at once when the
     /// extensions were read in the last hour.
     func refreshAndWait() async {
@@ -251,15 +298,17 @@ final class PaletteRegistry {
         task = Task { @MainActor [weak self] in
             let outcome: Result<[Entry], Error>
             do {
-                let (tree, status) = try await fetch(Self.treeURL(ref: ref))
+                let (head, headStatus) = try await fetch(Self.commitURL(ref: ref))
+                guard headStatus == 200 else { throw RegistryError(status: headStatus, ref: ref) }
+                let commit = try Self.parseCommit(head)
+                let (tree, status) = try await fetch(Self.treeURL(ref: commit))
                 guard status == 200 else { throw RegistryError(status: status, ref: ref) }
                 let extensions = try Self.parseTree(tree)
                 let texts = try await withThrowingTaskGroup(of: (String, String, String).self) { group in
                     for (id, files) in extensions {
                         for file in files where !MactermExtension.isImage(file.path) {
                             group.addTask {
-                                let (data, status) = try await fetch(Self.fileURL(ref: ref, id: id, path: file.path))
-                                guard status == 200 else { throw RegistryError(status: status, ref: ref) }
+                                let data = try await Self.fetchFile(file, id: id, commit: commit, ref: ref, fetch: fetch)
                                 return (id, file.path, String(decoding: data, as: UTF8.self))
                             }
                         }
@@ -273,19 +322,18 @@ final class PaletteRegistry {
                 // The icon file that each manifest names, when the folder has
                 // it. A path that is not in the folder stays unread, and the
                 // entry says so.
-                let iconFiles: [(id: String, path: String)] = extensions.compactMap { id, files in
+                let iconFiles: [(id: String, file: File)] = extensions.compactMap { id, files in
                     guard let text = texts[id]?[MactermExtension.manifestName],
                           let icon = (try? ExtensionManifest.parse(yaml: text))?.icon,
-                          MactermExtension.isIconFile(icon), files.contains(where: { $0.path == icon })
+                          MactermExtension.isIconFile(icon), let file = files.first(where: { $0.path == icon })
                     else { return nil }
-                    return (id, icon)
+                    return (id, file)
                 }
                 let images = try await withThrowingTaskGroup(of: (String, String, Data).self) { group in
-                    for (id, path) in iconFiles {
+                    for (id, file) in iconFiles {
                         group.addTask {
-                            let (data, status) = try await fetch(Self.fileURL(ref: ref, id: id, path: path))
-                            guard status == 200 else { throw RegistryError(status: status, ref: ref) }
-                            return (id, path, data)
+                            let data = try await Self.fetchFile(file, id: id, commit: commit, ref: ref, fetch: fetch)
+                            return (id, file.path, data)
                         }
                     }
                     var images: [String: [String: Data]] = [:]
@@ -295,7 +343,7 @@ final class PaletteRegistry {
                     return images
                 }
                 outcome = .success(extensions.map {
-                    Entry(id: $0.id, files: $0.files, texts: texts[$0.id] ?? [:], images: images[$0.id] ?? [:])
+                    Entry(id: $0.id, commit: commit, files: $0.files, texts: texts[$0.id] ?? [:], images: images[$0.id] ?? [:])
                 })
             } catch {
                 outcome = .failure(error)
@@ -320,6 +368,13 @@ final class PaletteRegistry {
                 ? String(localized: "Macterm's repository has no extensions at \(ref).")
                 : String(localized: "GitHub answered \(status).", comment: "The value is the HTTP status code of the answer from GitHub")
         }
+    }
+
+    /// A file that is not the one that the tree lists.
+    struct MismatchError: LocalizedError, EnglishDescribedError {
+        static let message: LocalizedStringResource = "A file from GitHub does not match the repository. Try again later."
+        var errorDescription: String? { String(localized: Self.message) }
+        var englishDescription: String { String(english: Self.message) }
     }
 
     enum InstallError: LocalizedError, Equatable {
@@ -369,7 +424,11 @@ final class PaletteRegistry {
     func adoptUnrecordedInstalls(in store: CustomPaletteStore) {
         var adopted = false
         for installed in store.extensions where installed.source == nil {
-            guard let entry = entries.first(where: { $0.id == installed.id }), entry.shas == installed.files else { continue }
+            // Hash the folder again. The store can be from before an edit, and
+            // a record that is newer than an edit hides it (`isModified`).
+            guard let entry = entries.first(where: { $0.id == installed.id }),
+                  entry.shas == ExtensionSource.files(in: installed.folder)
+            else { continue }
             do {
                 try ExtensionSource(repository: Self.repository, ref: ref, files: entry.shas).write(in: installed.folder)
                 adopted = true
@@ -392,10 +451,14 @@ final class PaletteRegistry {
         let fm = FileManager.default
         let destination = store.extensionsURL.appendingPathComponent(entry.id, isDirectory: true)
         var contents: [String: Data] = entry.texts.mapValues { Data($0.utf8) }.merging(entry.images) { text, _ in text }
-        for file in entry.files where contents[file.path] == nil {
-            let (data, status) = try await fetch(Self.fileURL(ref: ref, id: entry.id, path: file.path))
-            guard status == 200 else { throw RegistryError(status: status, ref: ref) }
-            contents[file.path] = data
+        // Every file is checked before anything is staged, so a bad one
+        // leaves the old folder and writes no record.
+        for file in entry.files {
+            if let data = contents[file.path] {
+                try Self.check(data, file, id: entry.id)
+            } else {
+                contents[file.path] = try await Self.fetchFile(file, id: entry.id, commit: entry.commit, ref: ref, fetch: fetch)
+            }
         }
         try fm.createDirectory(at: store.extensionsURL, withIntermediateDirectories: true)
         let staging = store.extensionsURL.appendingPathComponent(".\(entry.id).installing-\(UUID().uuidString)", isDirectory: true)
@@ -454,7 +517,7 @@ enum ExtensionGalleryItem: Identifiable, Equatable {
     /// What Update offers on the card of an installed extension: the
     /// repository's version, when its files differ from the copy on disk.
     enum Update: Equatable {
-        /// The copy is as Install wrote it. Update replaces it at once.
+        /// The user did not change the copy. Update replaces it at once.
         case available(PaletteRegistry.Entry)
         /// The copy has changes of the user's own, or no record of where it
         /// came from. Update asks first, because the copy goes to the Trash.
@@ -476,8 +539,8 @@ enum ExtensionGalleryItem: Identifiable, Equatable {
     var update: Update? {
         guard case let .installed(installed, entry?) = self, entry.shas != installed.files else { return nil }
         guard let source = installed.source else { return .replacesChanges(entry) }
-        if source.files == entry.shas { return nil }
-        return installed.isModified ? .replacesChanges(entry) : .available(entry)
+        if !installed.isModified { return .available(entry) }
+        return source.files == entry.shas ? nil : .replacesChanges(entry)
     }
 
     var title: String {

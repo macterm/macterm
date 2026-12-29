@@ -586,9 +586,10 @@ struct CustomPaletteScopeTests {
     func a_run_action_with_a_pinned_tab_active_splits_beside_it() throws {
         let (context, _, _) = try makeContext(files: [:])
         let state = context.appState
-        state.selectPinnedProject()
-        let pinnedID = try #require(state.pinnedProjectID)
+        let pinnedID = try #require(state.ensurePinnedProject())
         _ = try #require(state.createTab(projectID: pinnedID, projectPath: PinnedTabs.fallbackRoot))
+        // Pinned with no tab is not a selection (issue 1362).
+        state.selectPinnedProject()
         let before = state.liveTabs[pinnedID]?.tabs.count
         CustomPaletteActions.perform(
             .run(command: "htop", in: .tab),
@@ -610,9 +611,9 @@ struct CustomPaletteScopeTests {
     func a_run_action_beside_a_remote_pinned_pane_refuses_with_a_toast() throws {
         let (context, _, _) = try makeContext(files: [:])
         let state = context.appState
-        state.selectPinnedProject()
-        let pinnedID = try #require(state.pinnedProjectID)
+        let pinnedID = try #require(state.ensurePinnedProject())
         _ = try #require(state.createTab(projectID: pinnedID, projectPath: "me@box:/srv"))
+        state.selectPinnedProject()
         #expect(state.focusedPane(for: pinnedID)?.isRemote == true)
         CustomPaletteActions.perform(
             .run(command: "htop", in: .tab),

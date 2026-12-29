@@ -1379,8 +1379,6 @@ private struct AppearanceSettings: View {
     @State private var sidebarIconSize: String = Preferences.shared.sidebarIconSize.rawValue
     @State private var autoAssignProjectColors: Bool = Preferences.shared.autoAssignProjectColors
     @State private var peekSidebarWhenHidden: Bool = Preferences.shared.peekSidebarWhenHidden
-    @State private var showNewProjectButton: Bool = Preferences.shared.showNewProjectButton
-    @State private var showProjectNewTabButton: Bool = Preferences.shared.showProjectNewTabButton
     @State private var showSidebarTabPreview: Bool = Preferences.shared.showSidebarTabPreview
     @State private var showTabSwitcherOverlay: Bool = Preferences.shared.showTabSwitcherOverlay
     @State private var recentTabCandidates: Int = Preferences.shared.recentTabCandidates
@@ -1543,16 +1541,6 @@ private struct AppearanceSettings: View {
                 Toggle("Auto-assign project colors", isOn: $autoAssignProjectColors)
                     .onChange(of: autoAssignProjectColors) { _, v in
                         Preferences.shared.autoAssignProjectColors = v
-                    }
-
-                Toggle(isOn: $showNewProjectButton) {
-                    Text("Show plus button", comment: "Settings → Appearance → Sidebar: the plus button at the foot of the sidebar")
-                }
-                .onChange(of: showNewProjectButton) { _, v in Preferences.shared.showNewProjectButton = v }
-
-                Toggle("Show new tab button on projects", isOn: $showProjectNewTabButton)
-                    .onChange(of: showProjectNewTabButton) { _, v in
-                        Preferences.shared.showProjectNewTabButton = v
                     }
 
                 Toggle("Show tab preview on hover", isOn: $showSidebarTabPreview)
