@@ -232,6 +232,12 @@ final class ModelMirror {
     /// close, a zoom, a ratio, a move. Never from `install`.
     @ObservationIgnored var onTabsChanged: ((Set<UUID>) -> Void)?
 
+    /// Projects whose last tab left in a batch, by any client: a close, a
+    /// move, a shell that ended. Never from `install`. The windows on a
+    /// hidden project go back to what they showed before (issue 1362,
+    /// `AppState.leaveEmptyHiddenProjects`).
+    @ObservationIgnored var onProjectsEmptied: ((Set<UUID>) -> Void)?
+
     /// A project that went into another parent (nil: the top level) in one
     /// batch.
     struct ProjectMove: Equatable {
@@ -445,6 +451,7 @@ final class ModelMirror {
             return
         }
         guard batch.seq > seq else { return }
+        let hadTabs = Set(tabsByProject.filter { !$0.value.isEmpty }.keys)
         let changedTabs = applyValues(batch)
         var removed: [MactermProtocol.PaneRemoved] = []
         for case let .model(.paneRemoved(e)) in batch.events {
@@ -460,6 +467,8 @@ final class ModelMirror {
             source: .batch(foreign: batch.cause == nil, tabOrder: tabOrder)
         )
         if !changedTabs.isEmpty { onTabsChanged?(Set(changedTabs.map(uuid))) }
+        let emptied = hadTabs.filter { tabs(of: $0).isEmpty }
+        if !emptied.isEmpty { onProjectsEmptied?(emptied) }
     }
 
     /// Applies the values of a batch to `data`. Returns the ids of the tabs

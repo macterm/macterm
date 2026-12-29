@@ -119,13 +119,10 @@ enum IntentTargets {
     }
 
     /// The Shortcuts rule (design/010 §11, §2): a project that a window can
-    /// show, of the tree or with a tab. The quick terminal and the widgets
-    /// never are.
+    /// show, of the tree or with a tab (`AppState.windowCanShow`, issue
+    /// 1362). The quick terminal and the widgets never are.
     static func isShortcutTarget(_ project: Project, in ctx: AppCommandContext) -> Bool {
-        guard project.isSelectable else { return false }
-        if project.isTreeProject { return true }
-        return !ctx.appState.model.tabs(of: project.id).isEmpty
-            || (project.sidebar == .top && !ctx.appState.pinnedRecords.isEmpty)
+        ctx.appState.windowCanShow(project)
     }
 
     /// Show a project and front its window — what Focus Project and the

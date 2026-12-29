@@ -180,6 +180,9 @@ final class AppState {
 
     func restoreWindows(adopting first: WindowState) {
         defer {
+            // A saved selection of a hidden project with no tab is not
+            // shown (issue 1362).
+            leaveEmptyHiddenProjects()
             // The adopted window is in `renderingWindows` from here on.
             settleWindowSelections()
             // `restoreSelection` warmed the other tabs before the window
@@ -373,6 +376,8 @@ final class AppState {
     /// view sits one Space over. Only when no window shows the project does
     /// the key window take it.
     func revealProject(_ projectID: UUID) {
+        // A hidden project with no tab has no screen (issue 1362).
+        if let project = model.project(projectID), !windowCanShow(project) { return }
         guard let showing = windows.first(where: { $0.activeProjectID == projectID }) else {
             activeProjectID = projectID
             return
@@ -441,6 +446,9 @@ final class AppState {
         // A restored window, or the scene's own window when `restoreWindows`
         // handed it the first saved entry before it attached.
         applyRestoredFrame(of: window)
+        // A restored window's saved selection, or the key window's, of a
+        // hidden project with no tab is not shown (issue 1362).
+        leaveEmptyHiddenProjects()
         settleWindowSelections()
         logger.debug("registerWindow: \(window.id, privacy: .public) count=\(self.windows.count)")
         frontRestoredKeyWindowIfNeeded()
@@ -664,7 +672,7 @@ final class AppState {
     /// plus the scene's own window from the moment `restoreWindows` adopts it,
     /// not only once it registers. The launch task can give that window its
     /// project before the window attaches, and it draws its tab in that gap.
-    private var renderingWindows: [WindowState] {
+    var renderingWindows: [WindowState] {
         var candidates = windows
         if let adopted = windowAdoptedBeforeRegistration, !candidates.contains(where: { $0.id == adopted.id }) {
             candidates.append(adopted)
@@ -697,8 +705,14 @@ final class AppState {
                     window.activeTabIDs[projectID] = current
                 }
             }
-            for pane in selectedTab(for: projectID, in: window)?.splitRoot.allPanes() ?? [] {
+            let tab = selectedTab(for: projectID, in: window)
+            for pane in tab?.splitRoot.allPanes() ?? [] {
                 shown[window.id, default: []].insert(pane.id)
+            }
+            // What the window shows now, for the return from a hidden
+            // project with no tab (issue 1362). Such a project is no place.
+            if let project = model.project(projectID), tab != nil || project.isTreeProject {
+                window.notePlace(WindowState.Place(projectID: projectID, tabID: tab?.id))
             }
         }
         let registry = SurfaceRegistry.shared
@@ -1050,6 +1064,13 @@ final class AppState {
     /// of the first start's new panes yet, and makes those panes again.
     @ObservationIgnored
     var hasStartedPinnedTabs = false
+
+    /// Whether the start of the pinned tabs at launch is over. Until then,
+    /// a window keeps a saved selection of the pinned project with rows
+    /// that do not run yet: the start gives it its tabs
+    /// (`leaveEmptyHiddenProjects(atLaunch:)`).
+    @ObservationIgnored
+    var hasFinishedStartingPinnedTabs = false
 
     /// Most-recent-first stack of project IDs. Persisted to UserDefaults.
     @ObservationIgnored
@@ -1499,6 +1520,7 @@ final class AppState {
         model.onForeignTabListChanged = { [weak self] projects in self?.tabListChangedByAnotherClient(projects) }
         model.onProjectsMoved = { [weak self] moves in self?.projectsMovedInModel(moves) }
         model.onTabsChanged = { [weak self] ids in self?.layOutBackgroundTabs(ids: ids) }
+        model.onProjectsEmptied = { [weak self] _ in self?.leaveEmptyHiddenProjects() }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -1719,6 +1741,9 @@ final class AppState {
     /// each new connection. The first launch with no import imports v1's
     /// files (design/010 §8).
     private func modelDidInstall(_ state: MactermProtocol.StateSubscribe.Result) {
+        // A close made while the app was not connected comes in no batch
+        // (issue 1362).
+        leaveEmptyHiddenProjects()
         writer.modelOptions(autoTiling: Preferences.shared.autoTilingEnabled)
         guard let data = state.model, !state.readonly, !data.importedV1 else { return }
         importV1Files()
@@ -1781,10 +1806,8 @@ final class AppState {
         Task { await materializeRestoredDesktopWidgets(restoredWidgets) }
         if let id = Preferences.shared.activeProjectID, let project = model.project(id), project.isSelectable {
             // A project of the top or the bottom section shows only while
-            // it has a tab or a record: else the window would show an empty
-            // detail view with nothing selected.
-            let shown = project.isTreeProject || !model.tabs(of: id).isEmpty || (project.sidebar == .top && !pinnedRecords.isEmpty)
-            if shown {
+            // it has a tab, or rows that the launch starts (issue 1362).
+            if windowCanShow(project) {
                 activeProjectID = id
                 if project.isTreeProject { recordProjectVisit(id) }
                 markActiveTabSeen(projectID: id)
@@ -1891,9 +1914,9 @@ final class AppState {
         }
     }
 
-    /// Show any project that a window can select: the pinned project shows
-    /// its records, loaded or not (`selectPinnedProject`); every other
-    /// project is a plain selection. Intents use it (design/010 §11).
+    /// Show any project that a window can select: the pinned project has
+    /// its own path (`selectPinnedProject`); every other project is a plain
+    /// selection. Intents use it (design/010 §11).
     func select(project: Project) {
         guard project.isSelectable else { return }
         if project.sidebar == .top {
@@ -4182,10 +4205,11 @@ final class AppState {
     /// them) — without it, the keyboard could enter a section but never
     /// leave it. `projects` is in tree order, so every project, with a
     /// folder or not, is a slot in the order of the sidebar. A section
-    /// project is a slot only while the sidebar draws it.
+    /// project is a slot only while it has a tab: it has no project screen
+    /// (issue 1362), so Pinned with only rows that do not run is no slot.
     private func stepProject(_ step: Int, projects: [Project]) {
         var slots = projects.map(\.id)
-        if let pinned = pinnedProjectID, !pinnedRecords.isEmpty {
+        if let pinned = pinnedProjectID, !model.tabs(of: pinned).isEmpty {
             slots.insert(pinned, at: 0)
         }
         for bottom in model.projects where bottom.sidebar == .bottom && !model.tabs(of: bottom.id).isEmpty {
