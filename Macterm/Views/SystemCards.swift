@@ -304,6 +304,8 @@ struct SystemCardBox<Content: View>: View {
 /// The large number of a system card.
 struct SystemCardNumber: View {
     let text: String?
+    /// The value of `text`, for the direction of its roll.
+    let value: Double?
 
     static let size: CGFloat = 26
     static let weight: Font.Weight = .semibold
@@ -325,7 +327,9 @@ struct SystemCardNumber: View {
     }
 
     var body: some View {
-        Text(verbatim: text ?? SystemCardText.noValue)
+        let shown = text ?? SystemCardText.noValue
+        Text(verbatim: shown)
+            .rollingNumber(shown, value: value)
             .font(.system(size: Self.size, weight: Self.weight))
             .monospacedDigit()
             .foregroundStyle(text == nil ? .tertiary : .primary)
@@ -342,6 +346,7 @@ struct SystemCardNumber: View {
 /// move the chart.
 struct SystemLargeHeader: View {
     let number: String?
+    let value: Double?
     let line: String?
 
     /// The space between the header and the chart.
@@ -357,7 +362,7 @@ struct SystemLargeHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            SystemCardNumber(text: number)
+            SystemCardNumber(text: number, value: value)
             if let line {
                 Text(verbatim: line)
                     .font(.callout)
@@ -447,6 +452,7 @@ struct CPUCardContent: View {
             VStack(alignment: .leading, spacing: SystemLargeHeader.gap) {
                 SystemLargeHeader(
                     number: load.map { SystemCardText.percent($0.usage) },
+                    value: load?.usage,
                     line: load.map { SystemCardText.cores($0.cores) }
                 )
                 chart(axis: true)
@@ -456,7 +462,7 @@ struct CPUCardContent: View {
     }
 
     private var number: some View {
-        SystemCardNumber(text: load.map { SystemCardText.percent($0.usage) })
+        SystemCardNumber(text: load.map { SystemCardText.percent($0.usage) }, value: load?.usage)
     }
 
     private func secondary(_ text: String) -> some View {
@@ -548,6 +554,7 @@ struct MemoryCardContent: View {
             VStack(alignment: .leading, spacing: SystemLargeHeader.gap) {
                 SystemLargeHeader(
                     number: use.map { SystemCardText.bytes($0.used) },
+                    value: use.map { Double($0.used) },
                     line: use.map { SystemCardText.ofTotal($0.total) }
                 )
                 chart(axis: true)
@@ -557,7 +564,7 @@ struct MemoryCardContent: View {
     }
 
     private var number: some View {
-        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
+        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) }, value: use.map { Double($0.used) })
     }
 
     private func total(_ use: MemoryReader.Use) -> some View {
@@ -662,17 +669,22 @@ struct NetworkCardContent: View {
         )
     }
 
+    private func rateText(_ value: Double?) -> some View {
+        let text = value.map(SystemCardText.rate) ?? SystemCardText.noValue
+        return Text(verbatim: text).rollingNumber(text, value: value)
+    }
+
     private var rates: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text(verbatim: rate.map { SystemCardText.rate($0.received) } ?? SystemCardText.noValue)
+                rateText(rate?.received)
             } icon: {
                 Image(systemName: "arrow.down")
                     .fontWeight(.semibold)
                     .foregroundStyle(Color.accentColor)
             }
             Label {
-                Text(verbatim: rate.map { SystemCardText.rate($0.sent) } ?? SystemCardText.noValue)
+                rateText(rate?.sent)
             } icon: {
                 Image(systemName: "arrow.up")
                     .fontWeight(.light)

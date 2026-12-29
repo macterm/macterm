@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 
 /// One reading of the system: CPU, memory, network or the space of a
 /// volume. A reader that needs two reads for a value (a difference of
@@ -156,7 +157,7 @@ final class SystemSampler<Reader: SystemReader> {
     func acquire(_ gate: Gate?) -> UUID {
         let id = UUID()
         users[id] = .some(gate)
-        if gate != nil { show() }
+        if gate != nil { catchUp() }
         if task == nil {
             observe()
             // The task holds the sampler until the last release cancels it.
@@ -180,7 +181,7 @@ final class SystemSampler<Reader: SystemReader> {
     /// The gate of a card may have opened. The app has the notifications;
     /// tests call this.
     func gateMayHaveOpened() {
-        if isWatched { show() }
+        if isWatched { catchUp() }
         wakeup.wake()
     }
 
@@ -189,6 +190,15 @@ final class SystemSampler<Reader: SystemReader> {
     private func show() {
         history = recorded
         shownAt = timeSource.now
+    }
+
+    /// Shows the samples of the time when no card showed. They are not a
+    /// change that the user sees, so the numbers do not roll
+    /// (`View.rollingNumber`).
+    private func catchUp() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { show() }
     }
 
     private func observe() {
