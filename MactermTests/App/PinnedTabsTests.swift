@@ -1085,16 +1085,23 @@ struct PinnedTabsTests {
     }
 
     /// A pinned tab that was unloaded at the quit is an entry with no live
-    /// tab. It must not take the live tab of the entry after it.
+    /// tab. The layout, without the commands, finds the entry of the live tab.
     @Test
-    func an_unloaded_entry_does_not_take_the_tab_of_another_entry() throws {
+    func with_no_records_a_live_split_tab_gets_the_entry_with_its_layout() throws {
         let fx = makeFixture()
-        let p = seedProject(fx.state, path: "/usr")
+        let p = seedProject(fx.state)
         let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        _ = try split(fx.state, tab)
         fx.state.pinTab(tab.id, fromProject: p.id)
+        let split = LayoutNode.split(LayoutBranch(
+            direction: .horizontal,
+            ratio: 0.5,
+            first: .pane(LayoutPane(cwd: "/tmp", run: "make")),
+            second: .pane(LayoutPane(cwd: "/tmp", shell: "/bin/zsh"))
+        ))
         try fx.state.pinnedLayoutStore.write(tabs: [
             LayoutTab(layout: .pane(LayoutPane(cwd: "/tmp", run: "btop"))),
-            LayoutTab(layout: .pane(LayoutPane(cwd: "/usr", run: "make"))),
+            LayoutTab(layout: split),
         ])
 
         let state = fx.relaunch()
@@ -1102,7 +1109,35 @@ struct PinnedTabsTests {
 
         #expect(state.pinnedRecords.count == 2)
         #expect(state.pinnedRecords.last?.id == tab.id)
-        #expect(state.pinnedRecords.last?.declaration.layout == .pane(LayoutPane(cwd: "/usr", run: "make")))
+        #expect(state.pinnedRecords.last?.declaration.layout == split)
+    }
+
+    /// With records, a pinned tab with no record is one that the CLI made
+    /// while the app was closed. It is not the tab of an entry that the user
+    /// added by hand in the same time.
+    @Test
+    func a_hand_added_entry_does_not_take_a_tab_with_another_folder() throws {
+        let fx = makeFixture()
+        fx.state.restoreSelection(projects: [])
+        let p = seedProject(fx.state)
+        let recorded = try addTab(fx.state, in: p)
+        fx.state.writer.tabSet(recorded.id, title: "server")
+        fx.state.pinTab(recorded.id, fromProject: p.id)
+        let records = fx.savedRecords
+        let made = try addTab(fx.state, in: p)
+        fx.state.pinTab(made.id, fromProject: p.id)
+        let added = LayoutTab(layout: .pane(LayoutPane(cwd: "/usr", run: "make")))
+        try fx.state.pinnedLayoutStore.write(tabs: records.map(\.declaration) + [added])
+
+        let state = fx.relaunch()
+        state.restorePinnedState(records)
+        state.reconcilePinnedLayoutAtLaunch(projects: [])
+        state.persistState()
+
+        #expect(state.pinnedRecords.count == 3)
+        #expect(Set(state.pinnedTabs.map(\.id)) == [recorded.id, made.id])
+        #expect(state.pinnedRecords.first { $0.id == made.id }?.declaration.layout == .pane(LayoutPane(cwd: "/tmp")))
+        #expect(state.pinnedRecords.contains { $0.declaration == added })
     }
 
     /// A tab that the CLI made in the pinned project while the app was

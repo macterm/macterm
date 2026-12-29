@@ -51,7 +51,9 @@ enum PinnedLayoutMatcher {
         var removed: [PinnedTabRecord]
     }
 
-    static func match(entries: [LayoutTab], records: [PinnedTabRecord]) -> Matching {
+    /// `byPosition` false leaves out the last pass, so an entry pairs only
+    /// with a record that has its name or its layout.
+    static func match(entries: [LayoutTab], records: [PinnedTabRecord], byPosition: Bool = true) -> Matching {
         var consumed = Set<UUID>()
         var byEntry: [PinnedTabRecord?] = Array(repeating: nil, count: entries.count)
         // Pass 1: name.
@@ -75,7 +77,7 @@ enum PinnedLayoutMatcher {
         // convert into an "edit", keeping a live session the user meant to
         // unpin under the new entry's declaration.
         var leftovers = records.filter { !consumed.contains($0.id) }
-        for (i, entry) in entries.enumerated() where byEntry[i] == nil {
+        for (i, entry) in entries.enumerated() where byPosition && byEntry[i] == nil {
             guard let index = leftovers.firstIndex(where: { namesCompatible(entry.name, $0.declaration.name) })
             else { continue }
             let record = leftovers.remove(at: index)

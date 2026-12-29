@@ -466,16 +466,19 @@ extension AppState {
         }
     }
 
-    /// One record for each entry that matched no record: of the live pinned
-    /// tab that the entry declares, else a new unloaded one. Only a tab with
-    /// no record can match. `gui-state.json` has the records, so a launch
+    /// One record for each entry that matched no record: of a live pinned
+    /// tab that fits the entry, else a new unloaded one. Only a tab with no
+    /// record can match. `gui-state.json` has the records, so a launch
     /// without it (lost, or a file that does not read) has none, while the
     /// model still has the tabs. An entry that made a new tab there doubled
     /// the pinned tabs (issue 1383).
     ///
     /// The commands do not count in the match: before its session attaches,
-    /// a pane does not say what it runs. A live tab that no entry declares
-    /// (made by the CLI while the app was closed) stays pinned:
+    /// a pane does not say what it runs. So two entries with no name and the
+    /// same folder can change places. The position counts only when every
+    /// record is lost: else a tab with no record is one that the CLI made
+    /// while the app was closed, and it must not take an entry that the user
+    /// added by hand. A tab that no entry takes stays pinned:
     /// `syncPinnedRecordsWithModel` gives it a record.
     private func recordsForUnmatchedEntries(_ entries: [LayoutTab]) -> [PinnedTabRecord] {
         let known = Set(pinnedRecords.map(\.id))
@@ -487,7 +490,8 @@ extension AppState {
             )
         }
         let plain = entries.map { LayoutTab(name: $0.name, layout: $0.layout.withoutCommands) }
-        return zip(entries, PinnedLayoutMatcher.match(entries: plain, records: live).pairs).map { entry, pair in
+        let matching = PinnedLayoutMatcher.match(entries: plain, records: live, byPosition: pinnedRecords.isEmpty)
+        return zip(entries, matching.pairs).map { entry, pair in
             PinnedTabRecord(id: pair.record?.id ?? UUID(), declaration: entry, originProjectID: nil)
         }
     }
