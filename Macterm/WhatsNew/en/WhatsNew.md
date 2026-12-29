@@ -60,7 +60,7 @@ Coding agents can use your tabs and panes through the [MCP server](https://macte
 - Context menus show the keybind of each action.
 - New extensions are available for GitHub and Tailscale.
 - Pick a color theme for the Dock icon.
-- Add a Git card to a project's screen to see its branch and changed files.
+- To see a project's branch and changed files, add the Status card of the Git extension to the project screen with Customize.
 
 ## Changes
 

@@ -45,8 +45,9 @@ struct ExtensionsSettings: View {
                     title: String(localized: "Extensions", comment: "Settings pane"),
                     caption: String(
                         localized: """
-                        An extension, such as Git or Docker, adds screens to the command palette and cards to \
-                        the project screen. Install one from the list, or write your own.
+                        An extension, such as Git or Docker, adds screens to the command palette. Some also have \
+                        cards: add them to the project screen with Customize. Install one from the list, or write \
+                        your own.
                         """
                     ),
                     docs: .extensions

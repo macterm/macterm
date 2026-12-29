@@ -530,18 +530,13 @@ struct CardEditingTests {
     // MARK: - The first edit with no file
 
     @Test
-    func the_first_edit_starts_from_the_screen_that_shows() {
+    func the_first_edit_starts_from_the_default() {
         let offers = [Self.containers, Self.images]
-        let first = CardArrangement.firstEdit(extensionOffers: offers, drawing: [Self.images.id])
-        let shown = CardArrangement.derived(extensionOffers: [Self.images])
-        // The cards that draw keep the places that the screen shows.
-        #expect(Array(first.screen.prefix(shown.screen.count)) == shown.screen)
-        // The card that does not draw here gets a free place, so it shows
-        // in a project where it draws.
-        #expect(first.screen.last?.card == Self.containers.id)
-        #expect(!Self.overlaps(first))
+        let first = CardArrangement.resolve(stored: nil, extensionOffers: offers, settled: ["docker"])
+        // The project card and Shortcuts only: the user adds an extension
+        // card from the gallery (issue 1369).
+        #expect(first.screen.map(\.card) == CardOffer.defaultScreen.map(\.id))
         #expect(Set(first.seen) == Set((CardOffer.builtIn + offers).map(\.id)))
-        #expect(first.insights == CardArrangement.derived(extensionOffers: offers).insights)
     }
 
     @Test

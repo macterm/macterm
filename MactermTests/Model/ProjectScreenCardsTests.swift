@@ -31,31 +31,13 @@ struct ProjectScreenCardsTests {
 
     // MARK: - No file
 
-    @Test
-    func with_no_file_the_default_has_the_cards_that_draw() {
-        let result = Self.cards(drawing: ["docker/Containers", "docker/Images"])
-        #expect(result.placed == [
-            Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Containers", .large, 0, 1),
-            Self.placed("docker/Images", .small, 2, 1),
-        ])
-        #expect(result.running == ["docker/Containers", "docker/Images"])
-    }
-
-    @Test
-    func with_no_file_a_card_that_draws_nothing_leaves_no_hole() {
-        let result = Self.cards(drawing: ["docker/Images"])
-        #expect(result.placed == [
-            Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Images", .small, 0, 1),
-        ])
-        #expect(result.running == ["docker/Containers", "docker/Images"], "a card that shows nothing still runs")
-    }
-
-    @Test
-    func with_no_file_and_no_extension_card_that_draws_the_shortcuts_show() {
-        let result = Self.cards(drawing: [])
+    /// With no file, no extension card is on the screen, and none runs
+    /// (Ethan, issue 1369).
+    @Test(arguments: [Set<String>(), ["docker/Containers", "docker/Images"]])
+    func with_no_file_the_screen_is_the_project_card_and_shortcuts(drawing: Set<String>) {
+        let result = Self.cards(drawing: drawing)
         #expect(result.placed.map(\.card) == ["macterm/project", "macterm/shortcuts"])
+        #expect(result.running.isEmpty)
     }
 
     @Test

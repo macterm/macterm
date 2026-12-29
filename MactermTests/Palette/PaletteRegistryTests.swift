@@ -369,6 +369,14 @@ struct PaletteRegistryTests {
         #expect(message("{ name: W, palette: p, place: insights, size: large }") == nil)
         #expect(message("{ name: W, palette: p, place: sidebar }") == "extension.yaml: cards[0]: place: must be screen or insights")
         #expect(message("{ name: W, palette: p, size: huge }") == "extension.yaml: cards[0]: size: must be small, medium or large")
+        #expect(message("{ name: W, palette: p, sizes: [medium, large] }") == nil)
+        for sizes in ["[]", "[small, huge]", "[wide]"] {
+            #expect(message("{ name: W, palette: p, size: small, sizes: \(sizes) }")
+                == "extension.yaml: cards[0]: sizes: must be one or more of small, medium and large")
+        }
+        #expect(message("{ name: W, palette: p, size: large, sizes: [small, medium] }")
+            == "extension.yaml: cards[0]: size: large is not in sizes:")
+        #expect(message("{ name: W, palette: p, sizes: [small] }") == "extension.yaml: cards[0]: size: medium is not in sizes:")
         #expect(message("{ name: W, palette: p, template: stats }") == nil)
         #expect(message("{ name: W, palette: p, template: list }") == nil)
         #expect(message("{ name: W, palette: p, template: gauge }") == "extension.yaml: cards[0]: template: must be list or stats")
