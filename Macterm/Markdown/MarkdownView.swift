@@ -545,7 +545,7 @@ final class MarkdownView: NSView {
     /// can ask. The pill of the pane shows the try.
     private func askHost() {
         guard let host = remote?.host else { return }
-        if case .ready = host.fileAccess { return host.checkQuietLink() }
+        if case .ready = host.fileAccess { return host.checkQuietLink(prompts: true) }
         Task { await host.connectForFiles() }
     }
 
@@ -596,7 +596,7 @@ final class MarkdownView: NSView {
         // A quiet link stays. A read that waits on it asks the host, so
         // that the pill shows it.
         if let host = remote?.host, host.isQuiet, case .ready = host.fileAccess {
-            if isReadingRemote { host.checkQuietLink() }
+            if isReadingRemote { host.checkQuietLink(prompts: false) }
             return
         }
         if isReadingRemote {
