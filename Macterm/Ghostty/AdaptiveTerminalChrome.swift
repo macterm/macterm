@@ -363,6 +363,15 @@ final class AdaptiveTerminalChrome {
         }
     }
 
+    /// The background color of the program in `view`, with no transparency.
+    /// Nil when it has none of its own, and with the setting off. A pane keeps
+    /// it while no window shows it, so a card draws the pane on its own color
+    /// (`PanePreviewCapture.background(of:)`).
+    func programBackground(of view: GhosttyTerminalNSView) -> NSColor? {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return nil }
+        return currentCandidate(for: view)?.withAlphaComponent(1)
+    }
+
     private func currentCandidate(for view: GhosttyTerminalNSView) -> NSColor? {
         reportedCandidate(for: view) ?? effectiveCandidate(view.sampledDominantBackgroundColor)
     }

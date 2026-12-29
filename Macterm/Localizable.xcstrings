@@ -1554,23 +1554,6 @@
         }
       }
     },
-    "App" : {
-      "comment" : "Memory card: the memory of apps, as in Activity Monitor",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App"
-          }
-        }
-      }
-    },
     "App Icon" : {
       "localizations" : {
         "ko" : {
@@ -2098,19 +2081,25 @@
         }
       }
     },
-    "CPU, %@" : {
-      "comment" : "CPU card: the accessibility label, for example CPU, 23%",
+    "CPU, %@, average of %lld cores" : {
+      "comment" : "CPU card: the accessibility label, for example CPU, 23%, average of 10 cores",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CPU, %1$@, average of %2$lld cores"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "CPU, %@"
+            "value" : "CPU, %1$@, 코어 %2$lld개 평균"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "CPU，%@"
+            "value" : "CPU，%1$@，%2$lld 个核心平均"
           }
         }
       }
@@ -3145,23 +3134,6 @@
         }
       }
     },
-    "Compressed" : {
-      "comment" : "Memory card: the compressed memory, as in Activity Monitor",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "압축됨"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已压缩"
-          }
-        }
-      }
-    },
     "Config file path" : {
       "localizations" : {
         "ko" : {
@@ -3425,23 +3397,6 @@
         }
       }
     },
-    "Cores: %lld" : {
-      "comment" : "CPU card: the number of CPU cores of this Mac",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코어: %lld개"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "核心：%lld 个"
-          }
-        }
-      }
-    },
     "Correct the errors in %@ first." : {
       "localizations" : {
         "ko" : {
@@ -3486,23 +3441,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "创建项目"
-          }
-        }
-      }
-    },
-    "Critical" : {
-      "comment" : "Memory card: the memory pressure is critical",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "위험"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "严重"
           }
         }
       }
@@ -5775,46 +5713,6 @@
         }
       }
     },
-    "Load %@" : {
-      "comment" : "CPU card: the load average of the last minute",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "부하 %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "负载 %@"
-          }
-        }
-      }
-    },
-    "Load %@ %@ %@" : {
-      "comment" : "CPU card: the load average of the last 1, 5 and 15 minutes",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Load %1$@ %2$@ %3$@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "부하 %1$@ %2$@ %3$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "负载 %1$@ %2$@ %3$@"
-          }
-        }
-      }
-    },
     "Load Ghostty's default config files" : {
       "localizations" : {
         "ko" : {
@@ -6610,25 +6508,25 @@
         }
       }
     },
-    "Memory, %@ used of %@, pressure %@" : {
+    "Memory, %@ used of %@" : {
       "comment" : "Memory card: the accessibility label",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Memory, %1$@ used of %2$@, pressure %3$@"
+            "value" : "Memory, %1$@ used of %2$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메모리, %2$@ 중 %1$@ 사용, 압력 %3$@"
+            "value" : "메모리, %2$@ 중 %1$@ 사용"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "内存，已使用 %1$@（共 %2$@），压力 %3$@"
+            "value" : "内存，已使用 %1$@（共 %2$@）"
           }
         }
       }
@@ -8219,23 +8117,6 @@
         }
       }
     },
-    "Normal" : {
-      "comment" : "Memory card: the memory pressure is normal",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "정상"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正常"
-          }
-        }
-      }
-    },
     "Not Connected" : {
       "comment" : "Title of a Markdown pane whose file is on an ssh host",
       "localizations" : {
@@ -9582,23 +9463,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
-          }
-        }
-      }
-    },
-    "Pressure: %@" : {
-      "comment" : "Memory card: the memory pressure",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "압력: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压力：%@"
           }
         }
       }
@@ -14460,23 +14324,6 @@
         }
       }
     },
-    "Unknown" : {
-      "comment" : "Memory card: the memory pressure is not known",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "알 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未知"
-          }
-        }
-      }
-    },
     "Unknown command" : {
       "localizations" : {
         "ko" : {
@@ -15059,23 +14906,6 @@
         }
       }
     },
-    "Wired" : {
-      "comment" : "Memory card: the wired memory, as in Activity Monitor",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "고정"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "联动"
-          }
-        }
-      }
-    },
     "Working Directory" : {
       "localizations" : {
         "ko" : {
@@ -15257,6 +15087,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动填充“%@”的密码"
+          }
+        }
+      }
+    },
+    "avg of %lld cores" : {
+      "comment" : "CPU card: under the CPU use, which is the average of all CPU cores",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코어 %lld개 평균"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个核心平均"
           }
         }
       }
@@ -15699,30 +15546,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成"
-          }
-        }
-      }
-    },
-    "memoryCard.pressure.warning" : {
-      "comment" : "Memory card: the memory pressure is at the warning level",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Warning"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "경고"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "警告"
           }
         }
       }

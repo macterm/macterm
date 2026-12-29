@@ -4,9 +4,10 @@ import AppKit
 /// Macterm is the active app and the card's window is on screen. A window
 /// that is minimized, on another space or covered runs nothing.
 ///
-/// One rule for every card: the extension cards (`ExtensionCardSchedule`)
-/// and the system samplers (`SystemSampler`) both ask it. Do not write a
-/// second copy of it.
+/// One rule for every card on a screen: the extension cards
+/// (`ExtensionCardSchedule`) and the cards of the system samplers both ask it.
+/// Do not write a second copy of it. The one use with no gate keeps the charts
+/// of the placed system cards going (`SystemSamplers.follow`).
 @MainActor
 enum CardRunGate {
     static func isOpen(_ window: NSWindow?) -> Bool {
