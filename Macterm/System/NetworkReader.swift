@@ -101,9 +101,9 @@ final class NetworkReader: SystemReader {
     }
 
     /// The longest step in which a counter can wrap once and not twice:
-    /// the longest step that the history draws as a line (5 s). A second
-    /// wrap in it needs more than 1.7 GB/s, past the network of a Mac. A
-    /// longer step is a gap in the chart all the same.
+    /// the longest step that is no pause of the history (5 s). A second
+    /// wrap in it needs more than 1.7 GB/s, past the network of a Mac. After
+    /// a longer step the chart starts again all the same.
     static let wrapWindow: Duration = SystemSamplers.cadence * SampleHistory<Rate>.gapFactor
     private static let wrap = UInt64(1) << 32
 

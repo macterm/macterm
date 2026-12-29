@@ -276,12 +276,15 @@ struct SystemSamplerTests {
     }
 
     @Test
-    func a_placed_chart_card_keeps_its_sampler_running() {
+    func a_placed_chart_card_keeps_its_sampler_running() async throws {
         let samplers = SystemSamplers()
         samplers.keepSampling([CardOffer.cpu.id, CardOffer.disk.id])
         #expect(samplers.cpu.isRunning)
         #expect(!samplers.memory.isRunning && !samplers.network.isRunning)
         #expect(samplers.isKeptAwake)
+        // It reads with no window: its use has no gate.
+        try await waitFor { samplers.cpu.reads > 0 }
+        #expect(!samplers.cpu.isWaiting)
         samplers.keepSampling([CardOffer.memory.id, CardOffer.network.id])
         #expect(!samplers.cpu.isRunning)
         #expect(samplers.memory.isRunning && samplers.network.isRunning)

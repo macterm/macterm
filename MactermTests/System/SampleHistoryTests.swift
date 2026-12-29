@@ -41,6 +41,24 @@ struct SampleHistoryTests {
         #expect(history.latest(at: time(6))?.value == 1)
     }
 
+    /// Also with late ticks around it: the step between the two samples is
+    /// then longer than a pause, but no step between the reads is.
+    @Test
+    func one_read_with_no_value_is_no_pause_and_two_are() {
+        var history = SampleHistory<Int>(cadence: .seconds(2))
+        history.append(1, at: time(0))
+        history.noteRead(at: time(3))
+        history.noteMiss()
+        history.append(2, at: time(6))
+        #expect(history.unbroken(at: time(6)).map(\.value) == [1, 2])
+        for second in [8, 10] {
+            history.noteRead(at: time(second))
+            history.noteMiss()
+        }
+        history.append(3, at: time(12))
+        #expect(history.unbroken(at: time(12)).map(\.value) == [3])
+    }
+
     @Test
     func a_late_tick_is_no_pause() {
         var history = SampleHistory<Int>(cadence: .seconds(2))

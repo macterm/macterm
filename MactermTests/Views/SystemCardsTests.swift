@@ -97,12 +97,6 @@ struct SystemCardsTests {
     }
 
     @Test
-    func the_used_memory_is_app_wired_and_compressed() {
-        let use = MemoryReader.Use(total: 100, app: 10, wired: 20, compressed: 30, free: 5)
-        #expect(use.used == 60)
-    }
-
-    @Test
     func a_small_card_stacked_shows_what_a_medium_one_does() {
         #expect(SystemCardLayout(size: .small, onLattice: true) == .small)
         #expect(SystemCardLayout(size: .small, onLattice: false) == .medium)

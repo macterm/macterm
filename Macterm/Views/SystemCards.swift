@@ -24,7 +24,7 @@ enum SystemCardText {
     }
 
     static func cores(_ count: Int) -> String {
-        String(localized: "avg of \(count) cores", comment: "CPU card: under the load, which is the average of all CPU cores")
+        String(localized: "avg of \(count) cores", comment: "CPU card: under the CPU use, which is the average of all CPU cores")
     }
 
     static func bytes(_ count: UInt64) -> String {

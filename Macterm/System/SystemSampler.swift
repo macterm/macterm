@@ -200,9 +200,14 @@ final class SystemSampler<Reader: SystemReader> {
             }
             lastRead = now
             reads += 1
+            history.noteRead(at: now)
             let value = await reader.read(at: now)
             if Task.isCancelled { return }
-            if let value { history.append(value, at: now) }
+            if let value {
+                history.append(value, at: now)
+            } else {
+                history.noteMiss()
+            }
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }

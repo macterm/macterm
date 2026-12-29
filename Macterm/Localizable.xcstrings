@@ -15092,7 +15092,7 @@
       }
     },
     "avg of %lld cores" : {
-      "comment" : "CPU card: under the load, which is the average of all CPU cores",
+      "comment" : "CPU card: under the CPU use, which is the average of all CPU cores",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
