@@ -171,13 +171,28 @@ struct GitCardReasonView: View {
     let reason: GitCardReader.Unavailable
 
     var body: some View {
-        Text(verbatim: reason.line)
+        CardReasonView(line: reason.line, text: reason.text)
+    }
+}
+
+/// One short line with the reason why a card has nothing to show (the Git,
+/// Disk and Ports cards), and the whole reason as its help text.
+struct CardReasonView: View {
+    let line: String
+    let text: String
+
+    static var notAvailable: String {
+        String(localized: "Not available", comment: "Disk and Ports cards: the card has nothing to show here (keep it short)")
+    }
+
+    var body: some View {
+        Text(verbatim: line)
             .font(.callout)
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .truncationMode(.tail)
-            .appKitHelp(verbatim: reason.text)
-            .accessibilityLabel(Text(verbatim: reason.text))
+            .appKitHelp(verbatim: text)
+            .accessibilityLabel(Text(verbatim: text))
             .padding(ExtensionCardRow.insets)
     }
 }
@@ -207,13 +222,16 @@ final class GitCardReader {
         var line: String {
             switch self {
             case .noFolder:
-                String(localized: "No folder", comment: "Git card: a project with no folder, such as Scratch Tabs (keep it short)")
+                String(
+                    localized: "No folder",
+                    comment: "Git and Disk cards: a project with no folder, such as Scratch Tabs (keep it short)"
+                )
             case .noRepository:
                 String(localized: "No Git repository", comment: "Git card: the folder is not in a Git repository (keep it short)")
             case .noServer:
                 String(
                     localized: "No server",
-                    comment: "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)"
+                    comment: "Git and Disk cards: no Macterm server answers on the host (short; the help text names the host)"
                 )
             }
         }
@@ -221,7 +239,10 @@ final class GitCardReader {
         var text: String {
             switch self {
             case .noFolder:
-                String(localized: "This project has no folder.", comment: "Git card: a project with no folder, such as Scratch Tabs")
+                String(
+                    localized: "This project has no folder.",
+                    comment: "Git and Disk cards: a project with no folder, such as Scratch Tabs"
+                )
             case .noRepository(remote: false):
                 String(localized: "This folder is not in a Git repository, or Git is not installed.")
             case .noRepository(remote: true):
@@ -229,7 +250,7 @@ final class GitCardReader {
             case let .noServer(host):
                 String(
                     localized: "No connection to a Macterm server on \(host).",
-                    comment: "Git card: Macterm cannot read Git on the host of a remote project"
+                    comment: "Git and Disk cards: Macterm cannot read on the host of a remote project"
                 )
             }
         }

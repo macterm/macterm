@@ -59,6 +59,15 @@ struct PanePreview {
     /// The window draws the theme's background at the window opacity, but
     /// such a fill at full strength, so the hover card does too.
     var paneFill = false
+    /// The rows of the cursor's cell, as parts of the picture's height from
+    /// its top (0 to 1). A card keeps this row in view
+    /// (`PanePicturePlacement`). Nil for a document, for a terminal that the
+    /// user scrolled back, and for a terminal whose cursor libghostty did not
+    /// give.
+    var cursorRow: ClosedRange<CGFloat>?
+    /// The videos that play on the picture of a document (issue 1309). A
+    /// card plays them over their stills (`PanePreviewVideoLayer`).
+    var videos: [PanePreviewVideo] = []
 
     init(
         image: NSImage?,
@@ -161,13 +170,35 @@ enum PanePreviewCapture {
             )
         }
         let aspect = image.map { $0.size.width / max($0.size.height, 1) }
-        return PanePreview(
+        var preview = PanePreview(
             image: image,
             background: background,
             aspectRatio: aspect,
             frame: image == nil ? nil : shown,
             pixelsPerPoint: view.window?.backingScaleFactor ?? 1
         )
+        // Read once for each new frame: it takes the terminal's lock.
+        if image != nil { preview.cursorRow = cursorRow(of: view) }
+        return preview
+    }
+
+    /// The cursor's row in `view`, as parts of its height from the top. Nil
+    /// for a view that the user scrolled back: libghostty gives the cursor's
+    /// place on the screen, not in the scrolled view, and a card then shows
+    /// the top of what the user reads.
+    @MainActor
+    static func cursorRow(of view: GhosttyTerminalNSView) -> ClosedRange<CGFloat>? {
+        if let bar = view.scrollbarSnapshot, bar.offset < bar.maxScrollableRow { return nil }
+        guard let cell = view.cursorCellRect() else { return nil }
+        return cursorRow(cell: cell, height: view.bounds.height)
+    }
+
+    /// `cell` is in the view's coordinates, whose origin is at the bottom.
+    static func cursorRow(cell: NSRect, height: CGFloat) -> ClosedRange<CGFloat>? {
+        guard height > 0, cell.height > 0 else { return nil }
+        let top = max(0, 1 - cell.maxY / height)
+        let bottom = min(1, 1 - cell.minY / height)
+        return top <= bottom ? top ... bottom : nil
     }
 
     /// The background that a picture of `surface` gets now.
@@ -237,26 +268,6 @@ enum PanePreviewCapture {
         }
         guard let out = ctx.makeImage() else { return nil }
         return NSImage(cgImage: out, size: image.size)
-    }
-
-    /// Width over height of the region `tab`'s panes occupy on screen, or nil
-    /// while none of them is on screen.
-    ///
-    /// Taken as the union of the pane views' frames in window coordinates,
-    /// which is the container the split tree fills — so a card given this
-    /// aspect gives every leaf in the mosaic its pane's real proportions, and
-    /// the frames drop in without being cropped. Every tab
-    /// fills the same container, so one measurement shapes the whole strip.
-    @MainActor
-    static func containerAspect(of tab: TerminalTab) -> CGFloat? {
-        let frames = tab.splitRoot.allPanes()
-            .compactMap { SurfaceRegistry.shared.contentView(of: $0) }
-            .filter { $0.window != nil }
-            .map { $0.convert($0.bounds, to: nil) }
-        guard let first = frames.first else { return nil }
-        let union = frames.dropFirst().reduce(first) { $0.union($1) }
-        guard union.width > 0, union.height > 0 else { return nil }
-        return union.width / union.height
     }
 
     /// A preview of a bitmap that AppKit drew, such as a document

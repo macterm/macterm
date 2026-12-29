@@ -799,9 +799,9 @@ struct PaneSessionEndpointTests {
         session.stop()
     }
 
-    /// An OSC 9;4 report of work that goes on goes to the host. Its end
-    /// (`remove`, `error`, `pause`) and a channel that ends clear the
-    /// host's copy. A state that this build does not know changes nothing.
+    /// An OSC 9;4 report of work that goes on goes to the host. A
+    /// `remove` goes on as it is. `error`, `pause` and a channel that ends
+    /// clear the host's copy. A state that this build does not know changes nothing.
     @Test
     func a_progress_report_goes_to_the_host_and_clears() async throws {
         let link = FakeServerLink()
@@ -815,7 +815,7 @@ struct PaneSessionEndpointTests {
         try await host.waitFor { $0.progress.last == report }
         link.deliver(MactermProtocol.Progress(state: .remove), to: "s")
         try await host.waitFor { $0.progress.count == 2 }
-        #expect(host.snapshot().progress.last == .some(nil))
+        #expect(host.snapshot().progress.last == MactermProtocol.Progress(state: .remove))
 
         for end: MactermProtocol.ProgressState in [.error, .pause] {
             link.deliver(report, to: "s")

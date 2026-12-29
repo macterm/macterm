@@ -3770,6 +3770,80 @@
         }
       }
     },
+    "Disk" : {
+      "comment" : "Name of the card of the free disk space of the project's volume",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘"
+          }
+        }
+      }
+    },
+    "Disk space used" : {
+      "comment" : "Disk card: the accessibility label of the gauge",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용한 디스크 공간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已用磁盘空间"
+          }
+        }
+      }
+    },
+    "Disk, %@ free of %@" : {
+      "comment" : "Disk card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disk, %1$@ free of %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크, %2$@ 중 %1$@ 사용 가능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘，可用 %1$@（共 %2$@）"
+          }
+        }
+      }
+    },
+    "Disk, no value yet" : {
+      "comment" : "Disk card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘，尚无数值"
+          }
+        }
+      }
+    },
     "Don't Allow" : {
       "comment" : "Button of the Shortcuts permission alert",
       "localizations" : {
@@ -5901,6 +5975,39 @@
         }
       }
     },
+    "Macterm cannot read the disk of this project's folder on %@." : {
+      "comment" : "Disk card: the folder of a remote project, on the named host",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에 있는 이 프로젝트 폴더의 디스크를 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 上此项目文件夹所在的磁盘。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read the disk of this project's folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 이 프로젝트 폴더의 디스크를 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取此项目文件夹所在的磁盘。"
+          }
+        }
+      }
+    },
     "Macterm cannot type the path of that worktree." : {
       "localizations" : {
         "ko" : {
@@ -7626,7 +7733,7 @@
       }
     },
     "No connection to a Macterm server on %@." : {
-      "comment" : "Git card: Macterm cannot read Git on the host of a remote project",
+      "comment" : "Git and Disk cards: Macterm cannot read on the host of a remote project",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7707,7 +7814,7 @@
       }
     },
     "No folder" : {
-      "comment" : "Git card: a project with no folder, such as Scratch Tabs (keep it short)",
+      "comment" : "Git and Disk cards: a project with no folder, such as Scratch Tabs (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7835,6 +7942,23 @@
         }
       }
     },
+    "No open ports" : {
+      "comment" : "Ports card: nothing listens (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "열린 포트 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无开放端口"
+          }
+        }
+      }
+    },
     "No pane to run beside" : {
       "localizations" : {
         "ko" : {
@@ -7863,6 +7987,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未声明路径。"
+          }
+        }
+      }
+    },
+    "No process in the panes of this project listens on a port." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로젝트의 페인에서 포트를 수신 대기하는 프로세스가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项目的窗格中没有进程在监听端口。"
           }
         }
       }
@@ -7948,7 +8088,7 @@
       }
     },
     "No server" : {
-      "comment" : "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)",
+      "comment" : "Git and Disk cards: no Macterm server answers on the host (short; the help text names the host)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8142,6 +8282,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不是文件。"
+          }
+        }
+      }
+    },
+    "Not available" : {
+      "comment" : "Disk and Ports cards: the card has nothing to show here (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不可用"
+          }
+        }
+      }
+    },
+    "Not available for a remote project" : {
+      "comment" : "Ports card: the card shows no port of a remote project",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 프로젝트에서는 사용할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不适用于远程项目"
           }
         }
       }
@@ -9324,6 +9498,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "固定的标签页布局文件有问题"
+          }
+        }
+      }
+    },
+    "Ports" : {
+      "comment" : "Name of the card of the TCP ports that the project's processes listen on",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口"
+          }
+        }
+      }
+    },
+    "Ports: %@" : {
+      "comment" : "Ports card: the accessibility label, for example Ports: 3000 and 5173",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포트: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口：%@"
           }
         }
       }
@@ -13786,7 +13994,7 @@
       }
     },
     "This project has no folder." : {
-      "comment" : "Git card: a project with no folder, such as Scratch Tabs",
+      "comment" : "Git and Disk cards: a project with no folder, such as Scratch Tabs",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -15163,6 +15371,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "free of %@" : {
+      "comment" : "Disk card: under the free space, for example free of 500 GB (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 중 여유"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可用，共 %@"
           }
         }
       }

@@ -182,6 +182,9 @@ final class AppState {
         defer {
             // The adopted window is in `renderingWindows` from here on.
             settleWindowSelections()
+            // `restoreSelection` warmed the other tabs before the window
+            // said that it shows the project screen.
+            warmTabBehindProjectScreen()
             hasRestoredWindows = true
             runDeferredUntilRestored()
             scratchTabCloser.start()
@@ -527,6 +530,9 @@ final class AppState {
         // The tab mirror hands over the same way: the project's active tab
         // becomes the one THIS window shows.
         alignKeyWindowTab()
+        // A second restored window comes after `restoreWindows`, with its own
+        // project screen.
+        warmTabBehindProjectScreen()
         // The user now looks at the focused pane of this window's tab.
         markActiveTabSeenOnActivation()
         // What's New that the launch had no window for.
@@ -602,6 +608,9 @@ final class AppState {
         else { return }
         target.showsProjectScreen = true
         settleWindowSelections()
+        // `selectProject` warmed the other tabs while the window still had
+        // this one.
+        warmTabBehindProjectScreen()
         persistWindows()
     }
 
@@ -1109,9 +1118,14 @@ final class AppState {
     @ObservationIgnored
     lazy var paneAreas: PaneAreas = {
         let areas = PaneAreas()
-        areas.isResizing = { [weak self] id in
-            guard let self, let window = windows.first(where: { $0.id == id }) else { return false }
-            return nsWindow(for: window)?.inLiveResize ?? false
+        areas.isLayingOut = { [weak self] id in
+            // The scene's own window draws before it attaches. Its sidebar
+            // and its frame come after that.
+            if self?.windowAdoptedBeforeRegistration?.id == id { return true }
+            guard let self, let window = windows.first(where: { $0.id == id }),
+                  let nsWindow = nsWindow(for: window)
+            else { return false }
+            return nsWindow.inLiveResize || WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
         }
         areas.counts = { [weak self] id in
             guard let self, let window = windows.first(where: { $0.id == id }) else { return true }
@@ -1904,11 +1918,36 @@ final class AppState {
     /// Start the shells for every tab of the focused project, not just the
     /// active one — so a multi-tab project (e.g. from a declarative layout) has
     /// all its processes running on open. Other projects stay lazy. The active
-    /// tab is created by SwiftUI as usual; the rest are warmed off-screen via
-    /// `SurfaceIncubator`.
+    /// tab is created by SwiftUI as usual, unless the project screen hides it;
+    /// the rest are warmed off-screen via `SurfaceIncubator`.
     func warmFocusedProject() {
         guard let projectID = activeProjectID else { return }
-        warmStaggered(Self.panesToWarm(tabs: model.tabs(of: projectID), activeTabID: model.activeTabID(of: projectID)))
+        warmStaggered(Self.panesToWarm(
+            tabs: model.tabs(of: projectID),
+            activeTabID: tabBehindProjectScreen == nil ? model.activeTabID(of: projectID) : nil
+        ))
+    }
+
+    /// The active tab of the focused project, when a window shows the
+    /// project screen in its place and no window draws it. With no window at
+    /// all it is nil: the launch warms before the window comes, and that
+    /// window can draw the tab at its real size.
+    private var tabBehindProjectScreen: TerminalTab? {
+        guard let projectID = activeProjectID, let project = model.project(projectID),
+              let tab = model.activeTab(of: projectID),
+              renderingWindows.contains(where: { showsProjectScreen(project, in: $0) }),
+              !isShown(tab, in: projectID)
+        else { return nil }
+        return tab
+    }
+
+    /// Give the tab behind the project screen its view off-screen, as the
+    /// project's other tabs have (`warmFocusedProject`), so that its sidebar
+    /// row has a preview (issue 1296). Every change of the key window calls
+    /// it, so it takes only the panes with no view.
+    private func warmTabBehindProjectScreen() {
+        guard let tab = tabBehindProjectScreen else { return }
+        warmStaggered(tab.splitRoot.allPanes().filter { SurfaceRegistry.shared.contentView(of: $0) == nil })
     }
 
     /// Every incubated pane gets the rendered pane's exit classifier, whether
@@ -1932,7 +1971,13 @@ final class AppState {
     /// before its slot just spawns early via SwiftUI and the delayed warm
     /// no-ops. All paths use `warmPane` so never-viewed shells still close
     /// their panes (or unload pinned tabs) when they exit.
+    ///
+    /// At a launch they wait for the pane area (`holdWarmsUntilPaneArea`).
     func warmStaggered(_ panes: [Pane]) {
+        if let held = heldWarms {
+            heldWarms = held + panes.filter { pane in !held.contains { $0 === pane } }
+            return
+        }
         for (index, pane) in panes.enumerated() {
             if index == 0 {
                 warmPane(pane)
@@ -1943,6 +1988,49 @@ final class AppState {
                 self.warmPane(pane)
             }
         }
+    }
+
+    /// The panes of `warmStaggered` that wait for the pane areas of the
+    /// restored windows. Nil when none waits.
+    @ObservationIgnored
+    private var heldWarms: [Pane]?
+
+    /// The longest wait of `holdWarmsUntilPaneArea`.
+    static let paneAreaTimeout: TimeInterval = 5
+
+    /// The launch calls it before its restore: the panes that no window
+    /// draws start when each restored window settled its pane area, so they
+    /// attach to their sessions at the size that they keep.
+    ///
+    /// An attach at another size, and the change to the real size after it,
+    /// wrap the session's lines two times. Rows of the scrollback then come
+    /// into the screen: a screen that the program cleared starts with the end
+    /// of an old line (UI review 1314). A window has another width until its
+    /// sidebar has its saved one.
+    ///
+    /// After `timeout` the panes start with the areas that are there: a
+    /// window that draws nothing gives none.
+    func holdWarmsUntilPaneArea(timeout: TimeInterval = paneAreaTimeout) {
+        guard heldWarms == nil else { return }
+        heldWarms = []
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            self?.releaseHeldWarms()
+        }
+    }
+
+    /// A window settled its pane area: start the panes that wait, unless
+    /// another restored window did not settle yet.
+    func releaseHeldWarmsWhenSettled() {
+        guard showsRestoredWindows, windows.allSatisfy({ paneAreas.isSettled($0.id) }) else { return }
+        releaseHeldWarms()
+    }
+
+    /// Start the panes that waited, but not those that closed since.
+    private func releaseHeldWarms() {
+        guard let held = heldWarms else { return }
+        heldWarms = nil
+        let live = Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
+        warmStaggered(held.filter { live.contains($0.id) })
     }
 
     /// Every new pane comes here, with or without the focus (issue 1286): a
@@ -1959,6 +2047,23 @@ final class AppState {
         if hiddenByZoom || !isShown(tab, in: pane.projectID) {
             warmPane(pane)
         }
+    }
+
+    /// The new panes of a tab that exists already (a split, a grid, a
+    /// Markdown pane), each through `warmIfUnrendered`. When no window draws
+    /// the tab, its other panes that have no view start too (issue 1296): the
+    /// first tab of a project that was only added waits for a window
+    /// (`projectAdded`), but the user gave a command for it, and a tab with a
+    /// pane without a view has no preview.
+    func warmNewPanes(_ panes: [Pane], in tab: TerminalTab) {
+        for pane in panes {
+            warmIfUnrendered(pane, in: tab)
+        }
+        guard let projectID = model.projectID(ofTab: tab.id), !isShown(tab, in: projectID) else { return }
+        let new = Set(panes.map(\.id))
+        warmStaggered(tab.splitRoot.allPanes().filter {
+            !new.contains($0.id) && SurfaceRegistry.shared.contentView(of: $0) == nil
+        })
     }
 
     /// Whether a window draws `tab` now.
@@ -2305,6 +2410,7 @@ final class AppState {
     /// click, so the claim reaches the session ahead of the click.
     func claimSessionLeadership(_ surface: PaneSurface) {
         guard let session = surface.pane.sessionName, surface.lead != true, !surface.claimSent else { return }
+        if case let .window(windowID) = surface.host, holdsClaims(windowID) { return }
         // Set first: an answer that comes before `sendClaim` returns clears it.
         surface.claimSent = true
         let delivered = sendClaim(surface)
@@ -2312,6 +2418,31 @@ final class AppState {
         logger.debug(
             "claim \(session, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
         )
+    }
+
+    /// Whether the surfaces of window `windowID` hold their claims: until
+    /// the window's pane area settles for the first time, and while its
+    /// sidebar waits for its saved width (issue 1219). A new window first
+    /// lays out with the sidebar at the width of its content, and a hidden
+    /// sidebar closes with an animation, so its panes have another size for
+    /// a moment. A claim then would resize the pty two times. The window
+    /// claims when its area settles (`AppState.paneAreaChanged`). A seam for
+    /// tests.
+    @ObservationIgnored
+    lazy var holdsClaims: (UUID) -> Bool = { [weak self] windowID in
+        guard let self else { return false }
+        if paneAreas.current(in: windowID) != nil, !paneAreas.isSettled(windowID) { return true }
+        guard let window = windows.first(where: { $0.id == windowID }), let nsWindow = nsWindow(for: window)
+        else { return false }
+        return WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
+    }
+
+    /// Window `windowID` stopped holding its claims (`holdsClaims`). As the
+    /// key window, it claims the panes of its tab now, at the size that
+    /// settled.
+    func windowStoppedHoldingClaims(_ windowID: UUID) {
+        guard windowID == keyWindowID else { return }
+        claimLeadershipForKeyWindow()
     }
 
     /// `claimSessionLeadership` for the callers with no window in hand.
@@ -2460,6 +2591,30 @@ final class AppState {
     /// Every pane of project `projectID`. Empty for an unknown project.
     func panes(inProject projectID: UUID) -> [Pane] {
         model.tabs(of: projectID).flatMap { $0.splitRoot.allPanes() }
+    }
+
+    /// The shells of the local panes of a project, and those of every other
+    /// project, for the Ports card. A pane that no window drew since the
+    /// launch has no link, so its shell comes from the server's list of
+    /// sessions. Nil when that list did not come and no shell of the project
+    /// is known: its ports are then unknown, not none.
+    func paneShells(ofProject projectID: UUID) async -> PortReader.Shells? {
+        let panes = model.allTabs.flatMap { owner, tab in
+            tab.splitRoot.allPanes().filter { !$0.isRemote && $0.sessionName != nil }
+                .map { (isOwn: owner == projectID, session: $0.sessionName, shell: ProcessInspector.rootPID(forPane: $0)) }
+        }
+        var listed: [SessionInfo]? = []
+        if panes.contains(where: { $0.shell == nil }), sessionClient.runsSessions() {
+            listed = await sessionClient.listSessions()
+        }
+        var shells = PortReader.Shells()
+        for pane in panes {
+            let shell = pane.shell ?? listed?.first { $0.isRunning && $0.name == pane.session }?.shellPID
+            guard let shell else { continue }
+            if pane.isOwn { shells.own.append(shell) } else { shells.others.insert(shell) }
+        }
+        if listed == nil, shells.own.isEmpty, panes.contains(where: \.isOwn) { return nil }
+        return shells
     }
 
     /// The per-pane half of the verdict — `Pane.needsConfirmClose` in
@@ -2851,8 +3006,9 @@ final class AppState {
     /// A pane that no window draws gets its view off-screen, so its shell
     /// starts without a visit, with or without the focus (issue 1286).
     /// `warms: false` is only for the first tab of a new project: the shells
-    /// of a project start when a window selects it, and a remote project
-    /// connects to its host only then.
+    /// of a project start when a window selects it, or when a command makes a
+    /// pane in that tab (`warmNewPanes`), and a remote project connects to
+    /// its host only then.
     @discardableResult
     func createTab(
         projectID: UUID,
@@ -3294,7 +3450,11 @@ final class AppState {
             return
         }
         sidebarTabPreview.dismiss()
-        tabCycler.startIfNeeded(recency: model.recencyOrder(of: projectID), tabs: model.tabs(of: projectID)) { [model] in
+        tabCycler.startIfNeeded(
+            recency: model.recencyOrder(of: projectID),
+            tabs: model.tabs(of: projectID),
+            aspect: keyWindow.flatMap(paneAreaAspect(in:))
+        ) { [model] in
             Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
         }
         guard tabCycler.advance() else { return }
@@ -3478,8 +3638,8 @@ final class AppState {
     /// Split a SPECIFIC pane — found in whichever tab holds it, unlike the
     /// focused-pane overload above — optionally spawning `command` in the new
     /// pane. The control CLI's split path. Returns the new pane's ID.
-    /// `focus: false` preserves focus/history/zoom and warms the new pane,
-    /// including when its tab or project isn't being displayed.
+    /// `focus: false` preserves focus/history/zoom. The new pane is warmed,
+    /// also when its tab or project isn't being displayed (`warmNewPanes`).
     @discardableResult
     func splitPane(
         _ paneID: UUID,
@@ -3504,7 +3664,7 @@ final class AppState {
         // The focus does not show the tab: it can be a tab that no window
         // shows (issue 1286).
         if newID != nil {
-            warmIfUnrendered(pane, in: tab)
+            warmNewPanes([pane], in: tab)
         }
         persistState()
         return newID
@@ -3538,9 +3698,7 @@ final class AppState {
         }
         // One request: the server makes the whole grid or nothing.
         guard writer.paneGrid(tab: tab.id, target: paneID, rows: rows, columns: columns, new: panes) else { return [] }
-        for pane in panes {
-            warmIfUnrendered(pane, in: tab)
-        }
+        warmNewPanes(panes, in: tab)
         persistState()
         return panes.map(\.id)
     }

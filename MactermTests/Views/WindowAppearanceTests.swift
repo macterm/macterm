@@ -45,4 +45,19 @@ struct WindowAppearanceTests {
         WindowAppearance.syncPanel(panel)
         #expect(panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (look == .dark ? .darkAqua : .aqua))
     }
+
+    /// A window whose sidebar waits for its saved width lays out
+    /// (`PaneAreas.isLayingOut`, issue 1219), and stops when the restore is
+    /// forgotten. A window that never armed a restore does not.
+    @Test
+    func aWindowLaysOutWhileItsSidebarWaitsForItsWidth() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [], backing: .buffered, defer: true)
+        defer { WindowAppearance.forgetSidebarWidthRestore(for: window) }
+        #expect(!WindowAppearance.isRestoringSidebarWidth(for: window))
+        WindowAppearance.armSidebarWidthRestore(for: window) { .init(width: 240, visible: true) }
+        // The window has no split view, so the restore cannot land.
+        #expect(WindowAppearance.isRestoringSidebarWidth(for: window))
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(!WindowAppearance.isRestoringSidebarWidth(for: window))
+    }
 }

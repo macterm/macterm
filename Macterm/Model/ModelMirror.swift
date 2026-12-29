@@ -53,6 +53,12 @@ final class TerminalTab: Identifiable {
     /// the server.
     fileprivate(set) var zoomedPaneID: UUID?
 
+    /// The tree that a window draws: the zoomed pane alone, else the whole
+    /// tree. The cards and their pictures use the same tree (issue 1337).
+    var shownRoot: SplitNode {
+        splitRoot.shown(zoomedPaneID: zoomedPaneID)
+    }
+
     /// Bumped by every ratio change that should ANIMATE: the keyboard resize
     /// (`AppState.splitResize`, sent with `animated`). The batch of that
     /// request carries its `cause`, and the mirror bumps this in the same

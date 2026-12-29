@@ -1106,18 +1106,10 @@ private struct SidebarTabRow: View {
     @Environment(\.sidebarDragIcon)
     private var dragIcon
 
-    /// The effective icon symbol: the override (a pinned or scratch row) wins.
-    /// A tab whose focused pane shows a Markdown file has `doc.text` in place
-    /// of the tab icon (design/019 §2). With the icon "None", it has none.
-    private var iconSymbol: String {
-        if let iconSymbolOverride { return iconSymbolOverride }
-        if tabIconSymbol != Preferences.noIcon, tab.focusedPane?.markdownFile != nil {
-            return Self.markdownIconSymbol
-        }
-        return tabIconSymbol
+    /// The user chose no tab icon, and the row has none of its own.
+    private var hasNoIcon: Bool {
+        TabGlyph.symbol(for: tab, override: iconSymbolOverride, preference: tabIconSymbol) == Preferences.noIcon
     }
-
-    static let markdownIconSymbol = "doc.text"
 
     /// The project tag's color, or nil when the project is untagged — which
     /// is what leaves an untagged row exactly as it was, agent logos in their
@@ -1142,7 +1134,7 @@ private struct SidebarTabRow: View {
         Group {
             if let dragIcon {
                 SidebarDragIconLabel(icon: dragIcon, index: index) { titleContent }
-            } else if iconSymbol == Preferences.noIcon {
+            } else if hasNoIcon {
                 Label {
                     titleContent
                 } icon: {
@@ -1151,14 +1143,14 @@ private struct SidebarTabRow: View {
                     // invisible Image would still reserve the Label's icon
                     // column, nudging the title right of every other
                     // icon-less row.
-                    TabGlyph(tab: tab, index: index, symbolOverride: iconSymbol, tint: tagColor)
+                    TabGlyph(tab: tab, index: index, symbolOverride: iconSymbolOverride, tint: tagColor)
                 }
                 .labelStyle(.titleAndIcon)
             } else {
                 Label {
                     titleContent
                 } icon: {
-                    TabGlyph(tab: tab, index: index, symbolOverride: iconSymbol, tint: tagColor)
+                    TabGlyph(tab: tab, index: index, symbolOverride: iconSymbolOverride, tint: tagColor)
                 }
             }
         }
@@ -1259,11 +1251,12 @@ private struct TabRowTitle: View {
 
     var body: some View {
         if tab.customTitle == nil, (2 ... 3).contains(tab.splitRoot.allPanes().count) {
-            HStack(spacing: 10) {
+            // The width goes by need when a title does not fit an equal
+            // share (`TabSegmentLayout`, issue 1323).
+            TabSegmentLayout {
                 ForEach(Array(tab.splitRoot.allPanes().enumerated()), id: \.element.id) { i, pane in
-                    if i > 0 { Divider() }
+                    if i > 0 { TabSegmentDivider() }
                     FadingText(pane.sidebarSegmentTitle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else {

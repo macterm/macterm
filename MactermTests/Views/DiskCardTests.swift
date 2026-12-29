@@ -1,0 +1,106 @@
+import AppKit
+@testable import Macterm
+import SwiftUI
+import Testing
+
+@MainActor
+struct DiskCardTests {
+    typealias Place = DiskCardContent.Place
+
+    private static let space = DiskReader.Space(available: 120_000_000_000, total: 500_000_000_000, volumeName: "Macintosh HD")
+    private static let host = Place.host(destination: "me@box", host: "box", directory: "~/app")
+
+    // MARK: - The place
+
+    @Test
+    func a_project_shows_its_own_volume_and_a_remote_project_its_hosts() {
+        #expect(Place(path: "/tmp/app/", isPreview: false) == .local("/tmp/app"))
+        #expect(Place(path: "me@box:~/app", isPreview: false) == Self.host)
+        #expect(Place(path: "", isPreview: false) == .noFolder)
+    }
+
+    @Test
+    func a_preview_reads_this_mac() {
+        #expect(Place(path: "/tmp/app", isPreview: true) == .local("/tmp/app"))
+        #expect(Place(path: "me@box:~/app", isPreview: true) == .local(ProjectPath.currentHome))
+        #expect(Place(path: "", isPreview: true) == .local(ProjectPath.currentHome))
+    }
+
+    // MARK: - The state
+
+    @Test
+    func the_card_says_why_it_has_no_space() {
+        #expect(DiskCardContent.state(.noFolder, readings: []) == .unavailable(.noFolder))
+        #expect(DiskCardContent.state(.local("/x"), readings: []) == .reading)
+        #expect(DiskCardContent.state(.local("/x"), readings: [.unreadable]) == .unavailable(.unreadable(host: nil)))
+        #expect(DiskCardContent.state(Self.host, readings: []) == .reading)
+        #expect(DiskCardContent.state(Self.host, readings: [.unreadable]) == .unavailable(.unreadable(host: "box")))
+        #expect(DiskCardContent.state(Self.host, readings: [.unreachable]) == .unavailable(.noServer(host: "box")))
+    }
+
+    @Test
+    func a_host_that_does_not_answer_keeps_the_last_space() {
+        let old = DiskReader.Space(available: 1, total: 2, volumeName: "/")
+        #expect(DiskCardContent.state(Self.host, readings: [.space(old), .space(Self.space), .unreachable]) == .space(Self.space))
+        // A folder that went away is a fact, not a flaky link.
+        #expect(DiskCardContent.state(Self.host, readings: [.space(old), .unreadable, .unreachable])
+            == .unavailable(.unreadable(host: "box")))
+    }
+
+    // MARK: - The texts
+
+    @Test
+    func the_texts_have_the_values() {
+        #expect(DiskCardContent.accessibilityLabel(.space(Self.space)) == "Disk, 120 GB free of 500 GB")
+        #expect(DiskCardContent.accessibilityLabel(.reading) == "Disk, no value yet")
+        #expect(DiskCardContent.accessibilityLabel(.unavailable(.noFolder)) == "Disk")
+        #expect(DiskCardContent.freeOfTotal(500_000_000_000) == "free of 500 GB")
+        // 3 digits, so that a small card shows it at the full type size.
+        #expect(DiskCardContent.bytes(494_384_795_648) == "494 GB")
+        #expect(DiskCardContent.usedFraction(Self.space) == 0.76)
+        #expect(DiskCardContent.usedFraction(.init(available: 3, total: 2, volumeName: nil)) == 0)
+    }
+
+    // MARK: - The size
+
+    /// The inside of a small card: its inset and the 5 pt of the `GroupBox`
+    /// on each side.
+    private static let smallBody = ProjectScreenGrid.length(CardSize.small.span.columns) - 2 * (ExtensionCardMetrics.inset + 5)
+
+    @Test
+    func each_reason_fits_one_line_of_a_small_card() {
+        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: "box"), .noServer(host: "box")] {
+            let width = NSHostingView(rootView: CardReasonView(line: reason.line, text: reason.text).fixedSize()).fittingSize.width
+            #expect(width <= Self.smallBody, "\(reason.line): \(width) pt of \(Self.smallBody) pt")
+        }
+        #expect(DiskCardContent.Unavailable.unreadable(host: "box").text.contains("box"))
+    }
+
+    @Test
+    func a_long_size_fits_a_small_card() {
+        let number = NSHostingView(rootView: SystemCardNumber(text: "8.88 TB").fixedSize()).fittingSize.width
+        #expect(number <= Self.smallBody, "\(number) pt of \(Self.smallBody) pt")
+        // The line under it, in each language of the catalog.
+        for text in ["free of 8.88 TB", "8.88 TB 중 여유", "可用，共 8.88 TB"] {
+            let line = NSHostingView(rootView: Text(verbatim: text).font(.callout).fixedSize()).fittingSize.width
+            #expect(line <= Self.smallBody, "\(text): \(line) pt of \(Self.smallBody) pt")
+        }
+    }
+
+    @Test(arguments: [CardSize.small, .medium])
+    func the_card_fits_each_size(size: CardSize) {
+        let width = ProjectScreenGrid.length(size.span.columns)
+        let content = DiskCardContent(state: .space(Self.space), layout: SystemCardLayout(size: size, onLattice: true))
+        let box = SystemCardBox(
+            title: "Disk",
+            symbol: "internaldrive",
+            isRemote: true,
+            layout: SystemCardLayout(size: size, onLattice: true),
+            accessibilityLabel: ""
+        ) { content }
+        let needed = NSHostingView(rootView: box.frame(width: width)).fittingSize.height
+        let card = ProjectScreenGrid.height(size.span.rows)
+        // The room of the system cards: text can be taller on another Mac.
+        #expect(needed + 4 <= card, "\(size): \(needed) pt of \(card) pt")
+    }
+}
