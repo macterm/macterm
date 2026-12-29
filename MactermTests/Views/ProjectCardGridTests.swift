@@ -211,6 +211,8 @@ struct ProjectCardGridTests {
             "Issues are turned off",
             "GitHub rate limit reached. Try again later",
             "No access to this repository",
+            "The GitHub token lacks a permission",
+            "No git remote on your GH_HOST",
             "GitHub has a problem. Try again later",
             "Needs gh",
         ] {

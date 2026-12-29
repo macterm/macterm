@@ -592,6 +592,8 @@ struct ExtensionCardsTests {
         "no git remotes found",
         "none of the git remotes configured for this repository point to a known GitHub host",
         "error parsing \"owner\" value: no git remotes found",
+        "set the GH_HOST environment variable to specify which GitHub host to use",
+        "error parsing \"owner\" value: set the GH_HOST environment variable to specify which GitHub host to use",
         "error parsing \"owner\" value: none of the git remotes configured for this repository point to a known GitHub host",
     ])
     func a_github_card_with_no_repository_fails_with_one_line(message: String) throws {
@@ -664,8 +666,37 @@ struct ExtensionCardsTests {
         (
             message: "GraphQL: Resource not accessible by personal access token (repository.issues)",
             status: 1,
+            line: "The GitHub token lacks a permission"
+        ),
+        (
+            message: "GraphQL: The o organization has enabled OAuth App access restrictions. (repository)",
+            status: 1,
             line: "No access to this repository"
         ),
+        (
+            message: "GraphQL: o forbids access via a personal access token (classic). (repository)",
+            status: 1,
+            line: "No access to this repository"
+        ),
+        (message: "HTTP 403: Forbidden (https://api.github.com/graphql)", status: 1, line: "No access to this repository"),
+        (message: "HTTP 429: 429 Too Many Requests", status: 1, line: "GitHub rate limit reached. Try again later"),
+        (
+            message: "none of the git remotes configured for this repository correspond to the GH_HOST environment variable.",
+            status: 1,
+            line: "No git remote on your GH_HOST"
+        ),
+        (
+            message: "GraphQL: Something went wrong while executing your query.",
+            status: 1,
+            line: "GitHub has a problem. Try again later"
+        ),
+        (
+            message: "invalid character \"<\" looking for beginning of value",
+            status: 1,
+            line: "GitHub has a problem. Try again later"
+        ),
+        (message: "unexpected end of JSON input", status: 1, line: "GitHub has a problem. Try again later"),
+        (message: "A new release of gh is available", status: 0, line: "A new release of gh is available"),
         (message: "HTTP 502: Bad Gateway (https://api.github.com/graphql)", status: 1, line: "GitHub has a problem. Try again later"),
         (message: "unknown flag: --json", status: 1, line: "unknown flag: --json"),
     ])
@@ -724,7 +755,9 @@ struct ExtensionCardsTests {
         #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
         if field == "issues" {
             let off = "{\"data\":{\"repository\":{\"hasIssuesEnabled\":false,\"issues\":{\"totalCount\":0}}}}"
-            #expect(try Self.jq(filter, off).isEmpty, "no 0 when issues are turned off")
+            let failed = try Self.runJQ(filter, off)
+            #expect(failed.status != 0 && failed.stdout.isEmpty, "no 0 when issues are turned off")
+            #expect(failed.stderr.contains("repository has disabled issues"), "gh.sh knows this line")
         }
         // The label is the card's name, so the card does not draw it twice
         // (`ExtensionCardStats.label`, UI review 1073).
@@ -734,18 +767,24 @@ struct ExtensionCardsTests {
 
     /// The output of `jq -c` with `filter` on `input`, as `gh --jq` gives it.
     private static func jq(_ filter: String, _ input: String) throws -> String {
+        try runJQ(filter, input).stdout
+    }
+
+    private static func runJQ(_ filter: String, _ input: String) throws -> (status: Int32, stdout: String, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/jq")
         process.arguments = ["-c", filter]
-        let stdin = Pipe(), stdout = Pipe()
+        let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout
+        process.standardError = stderr
         try process.run()
         stdin.fileHandleForWriting.write(Data(input.utf8))
         try stdin.fileHandleForWriting.close()
-        let text = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let output = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let errors = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (process.terminationStatus, output.trimmingCharacters(in: .whitespacesAndNewlines), errors)
     }
 
     /// GitHub has one card for each list (issue 1365): the count at small,

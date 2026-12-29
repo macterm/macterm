@@ -14,8 +14,11 @@ fi
 # not know. gh pr list and gh issue list start a line of GitHub with
 # "GraphQL: ", and gh api with "gh: ".
 short() {
-  if has '^(error parsing "owner" value: )?(no git remotes found|none of the git remotes configured for this repository point to a known GitHub host)'; then
+  if has '^(error parsing "owner" value: )?(no git remotes found|none of the git remotes configured for this repository point to a known GitHub host|set the GH_HOST environment variable)'; then
+    # The last one is for a login from GH_TOKEN.
     echo "Not a GitHub repository"
+  elif has 'correspond to the GH_HOST environment variable'; then
+    echo "No git remote on your GH_HOST"
   elif has '^(error connecting to |(Get|Post) "https?://)'; then
     # A failed request is: Post "https://...": <reason>
     echo "Cannot connect to GitHub"
@@ -26,12 +29,16 @@ short() {
     echo "Repository not found"
   elif has 'repository has disabled issues'; then
     echo "Issues are turned off"
-  elif has '[Rr]ate limit'; then
+  elif has '[Rr]ate limit|HTTP 429'; then
     # Before HTTP 403, which GitHub can also give for it.
     echo "GitHub rate limit reached. Try again later"
-  elif has 'SAML enforcement|access restrictions|not accessible by|HTTP 403'; then
+  elif has 'not accessible by'; then
+    # Also a token that can read a part only, such as no checks.
+    echo "The GitHub token lacks a permission"
+  elif has 'SAML enforcement|access restrictions|forbids access|IP allow list|HTTP 403'; then
     echo "No access to this repository"
-  elif has 'HTTP 5[0-9][0-9]|Something went wrong while executing your query'; then
+  elif has 'HTTP 5[0-9][0-9]|Something went wrong while executing your query|^(invalid character .* looking for|unexpected end of JSON input)'; then
+    # gh api --jq reads the page of an HTTP 502 as JSON: the last two.
     echo "GitHub has a problem. Try again later"
   fi
 }

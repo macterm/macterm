@@ -70,10 +70,10 @@ nodes:
     enter: issue
     alt: { title: Open in Browser, open: .url }
   # The Issues card at small (extension.yaml, template: stats). GitHub's
-  # totalCount gives the exact number of open issues in one call. An
-  # answer with no count gives no row. GitHub counts 0 when issues are
-  # turned off, so the filter gives the error of gh issue list. A click on the number opens the list
-  # (open).
+  # totalCount gives the exact number of open issues in one call. An answer
+  # with no count gives no row. GitHub counts 0 when issues are turned off,
+  # so the filter then fails with the message of gh issue list. A click on
+  # the number opens the list (open).
   count:
     list: |
       query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { hasIssuesEnabled issues(states: OPEN) { totalCount } } }'
