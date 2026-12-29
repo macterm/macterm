@@ -226,7 +226,8 @@ final class TabCycler {
 
     /// Whether each pane that the card of `tab` draws has a picture on the
     /// background that the pane has now. A picture from before a change of
-    /// the theme does not count. A pane that a zoom hides does not count.
+    /// the theme does not count, unless the program in the pane has its own
+    /// background. A pane that a zoom hides does not count.
     func hasPictures(of tab: TerminalTab) -> Bool {
         tab.shownRoot.allPanes().allSatisfy { pane in
             guard let preview = panePreviews[pane.id], preview.image != nil else { return false }
