@@ -634,19 +634,33 @@ private struct ExtensionCardView: View {
 
 /// The error of a card with no rows to keep, in the center of the body,
 /// as the palette's notice (Ethan, UI review 0967). It wraps, so a small
-/// card shows "Not a git repository" whole (UI review 1073).
+/// card shows "Not a git repository" whole (UI review 1073). An error that
+/// does not fit in the body's font draws in the first smaller font that
+/// shows all of it (UI review 1380). Only an error that is too long for
+/// the smallest one is cut, and the help text has all of it.
 struct ExtensionCardProblem: View {
     let text: String
 
+    static let fonts: [Font] = [.body, .callout, .caption]
+
     var body: some View {
-        Text(verbatim: text)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .lineLimit(ExtensionCardMetrics.problemLines)
-            .truncationMode(.tail)
-            .appKitHelp(verbatim: text)
-            .padding(ExtensionCardRow.insets)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ViewThatFits(in: .vertical) {
+            ForEach(Self.fonts.indices, id: \.self) { index in
+                line(Self.fonts[index])
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            line(Self.fonts[Self.fonts.count - 1])
+                .truncationMode(.tail)
+        }
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .appKitHelp(verbatim: text)
+        .padding(ExtensionCardRow.insets)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    func line(_ font: Font) -> some View {
+        Text(verbatim: text).font(font)
     }
 }
 
@@ -715,10 +729,6 @@ enum ExtensionCardMetrics {
     static let titleIconWidth: CGFloat = 19
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
-    /// The most lines of the error in a card's body. The body of a small
-    /// card holds 3 (`ProjectCardGridTests`), so a longer error than
-    /// "Not a git repository" also shows whole.
-    static let problemLines = 3
 }
 
 extension View {

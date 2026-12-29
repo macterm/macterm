@@ -187,17 +187,36 @@ struct ProjectCardGridTests {
     }
 
     /// The error wraps, so a small card shows "Not a git repository" whole
-    /// (UI review 1073). A small card holds the most lines of an error.
+    /// (UI review 1073). The short errors of the GitHub cards (gh.sh) fit in
+    /// the body's font, and a longer one in a smaller font (UI review 1380).
     @Test
-    func a_small_card_holds_the_lines_of_an_error() {
+    func a_small_card_shows_all_of_an_error() {
         let body = Self.body(.small)
-        func height(_ text: String) -> CGFloat {
-            Self.height(ExtensionCardProblem(text: text).frame(width: body.width))
+        func height(_ text: String, _ font: Font) -> CGFloat {
+            Self.height(
+                ExtensionCardProblem(text: text).line(font)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(ExtensionCardRow.insets)
+                    .frame(width: body.width)
+            )
         }
-        let one = height("Not")
-        #expect(height("Not a git repository") > one, "it wraps to a second line")
-        #expect(height("Not a git repository") <= body.height)
-        #expect(height(String(repeating: "Not a git repository ", count: 6)) <= body.height)
+        #expect(height("Not a git repository", .body) > height("Not", .body), "it wraps to a second line")
+        for text in [
+            "Not a git repository",
+            "Not a GitHub repository",
+            "Not logged in to GitHub. Run gh auth login",
+            "Login not valid. Run gh auth login",
+            "Cannot connect to GitHub",
+            "Needs gh",
+        ] {
+            #expect(height(text, .body) <= body.height, "\(text): \(height(text, .body)) of \(body.height)")
+        }
+        for text in [
+            "The command did not finish within 15 seconds.",
+            "GraphQL: Could not resolve to a Repository with the name 'macterm/macterm'. (repository)",
+        ] {
+            #expect(height(text, .caption) <= body.height, "\(text): \(height(text, .caption)) of \(body.height)")
+        }
     }
 
     /// The names in the title lines of cards side by side start at one

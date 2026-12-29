@@ -609,6 +609,53 @@ struct ExtensionCardsTests {
         #expect(result.stderr == "Not a GitHub repository")
     }
 
+    /// The other usual errors of gh are one short line in a card, so that a
+    /// small card shows all of it (UI review 1380, `ProjectCardGridTests`
+    /// measures the lines). The palette keeps the longer line.
+    @Test(arguments: [
+        (
+            message: "To get started with GitHub CLI, please run:  gh auth login",
+            status: 4,
+            line: "Not logged in to GitHub. Run gh auth login"
+        ),
+        (
+            message: "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login",
+            status: 1,
+            line: "Login not valid. Run gh auth login"
+        ),
+        (
+            message: "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+            status: 1,
+            line: "Cannot connect to GitHub"
+        ),
+        (
+            message: "Post \"https://api.github.com/graphql\": dial tcp 127.0.0.1:9: connect: connection refused",
+            status: 1,
+            line: "Cannot connect to GitHub"
+        ),
+        (message: "HTTP 502: Bad Gateway", status: 1, line: "HTTP 502: Bad Gateway"),
+    ])
+    func a_github_card_gives_a_short_line_for_an_error(message: String, status: Int, line: String) throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions/github", isDirectory: true)
+        let bin = try Self.stubBin("gh", body: "echo '\(message)' >&2; exit \(status)")
+        defer { try? FileManager.default.removeItem(at: bin) }
+        func run(_ arguments: String) throws -> (status: Int32, stderr: String) {
+            let result = try Self.runListing(
+                "\"$MACTERM_EXTENSION_DIR/gh.sh\" \(arguments)",
+                bin: bin,
+                environment: ["MACTERM_EXTENSION_DIR": folder.path]
+            )
+            return (result.status, result.stderr)
+        }
+        let card = try run("--card pr list")
+        #expect(card.status == Int32(status))
+        #expect(card.stderr == line)
+        let palette = try run("pr list")
+        #expect(palette.stderr == (status == 4 ? "Not logged in to GitHub. Run gh auth login in a terminal." : message))
+    }
+
     /// Each GitHub card at small asks GitHub for the total count of the open
     /// items of the project's repository in one call, not for a list
     /// (issue 0928). Its filter gives the count as the row's detail, and
