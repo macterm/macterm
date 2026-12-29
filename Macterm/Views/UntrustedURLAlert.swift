@@ -130,8 +130,7 @@ enum UntrustedURLAlert {
 /// that is not a key view, and has the keys already, stays at the top. With
 /// keyboard navigation off, the keys scroll it (Page Down) and select it
 /// (Command-A) at once. With keyboard navigation on, the safe button has
-/// the first focus (`AlertKeys`), and Tab reaches the box after the other
-/// button, with no focus ring (seen in the VM in the paste alert).
+/// the first focus, and Tab moves only through the buttons (`AlertKeys`).
 final class AlertTextView: NSTextView {
     override var canBecomeKeyView: Bool { false }
 }

@@ -4,8 +4,11 @@ import AppKit
 ///
 /// - **The safe button has the first focus.** With keyboard navigation on,
 ///   AppKit gave the first focus to Allow, and one Space allowed a program.
-///   Tab still moves the focus through every button, in the native order,
-///   so the user can choose Allow with the keyboard.
+/// - **Tab and Shift-Tab move the focus through the buttons, in their
+///   order, and never into the text box.** AppKit's Tab went into the box,
+///   with no focus ring, and stayed there (UI review 1348). So Allow, Copy
+///   Link and the other buttons were out of reach with Tab. A click still
+///   gives the box the keys, and the next Tab goes to the safe button.
 /// - **Return presses the default button.** The text box had the keys and
 ///   took the first Return. A shown alert also clears the Return key of its
 ///   default button. A repeated Return, or a Return with a modifier,
@@ -24,6 +27,8 @@ final class AlertKeys {
     let safe: NSButton
     /// Presses a button. A test records the press.
     var press: (NSButton) -> Void = { $0.performClick(nil) }
+    /// Gives a button the focus. A test records it.
+    var focus: (NSButton) -> Void = { $0.window?.makeFirstResponder($0) }
     /// Whether a button can have the focus: keyboard navigation is on.
     var buttonsTakeFocus: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     private var monitor: Any?
@@ -89,14 +94,37 @@ final class AlertKeys {
         case .escape:
             press(escapeButton)
             return nil
+        case let .tab(backward):
+            // With keyboard navigation off, no button takes the focus.
+            guard buttonsTakeFocus(), let next = button(after: alert.window.firstResponder, backward: backward) else {
+                return event
+            }
+            focus(next)
+            return nil
         case .other:
             return event
         }
     }
 
-    enum Key {
+    /// The button that Tab (or Shift-Tab, `backward`) moves the focus to
+    /// from `responder`, in the order of `NSAlert.buttons`, round to the
+    /// start. From the text box, Tab goes to the safe button, and Shift-Tab
+    /// to the button before it.
+    func button(after responder: NSResponder?, backward: Bool) -> NSButton? {
+        let buttons = alert.buttons
+        guard let safeIndex = buttons.firstIndex(where: { $0 === safe }) else { return nil }
+        guard let index = buttons.firstIndex(where: { $0 === responder }) else {
+            return backward ? buttons[(safeIndex + buttons.count - 1) % buttons.count] : safe
+        }
+        return buttons[(index + (backward ? buttons.count - 1 : 1)) % buttons.count]
+    }
+
+    enum Key: Equatable {
         case `return`
         case escape
+        /// Tab, or Shift-Tab (`backward`). Tab with Command, Option or
+        /// Control stays AppKit's.
+        case tab(backward: Bool)
         case other
 
         init(_ event: NSEvent) {
@@ -104,6 +132,8 @@ final class AlertKeys {
             case 36,
                  76: self = .return
             case 53: self = .escape
+            case 48 where event.modifierFlags.isDisjoint(with: [.command, .option, .control]):
+                self = .tab(backward: event.modifierFlags.contains(.shift))
             default: self = .other
             }
         }

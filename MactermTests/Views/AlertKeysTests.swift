@@ -3,8 +3,8 @@ import AppKit
 import Testing
 
 /// The keys of the alerts with a text box (issue 1310). The test host has
-/// keyboard navigation off, so the focus rule is checked with
-/// `buttonsTakeFocus` set. Only the VM shows what AppKit does with real keys.
+/// keyboard navigation off, so the focus rules are checked with
+/// `buttonsTakeFocus` set, and `focus` records the moves of Tab. Only the VM shows what AppKit does with real keys.
 @MainActor
 struct AlertKeysTests {
     struct Case: CustomTestStringConvertible {
@@ -147,7 +147,7 @@ struct AlertKeysTests {
 
     /// The app gives each alert its safe button. With keyboard navigation
     /// on, the safe button is the first focus, and every button can still
-    /// take the focus, so Tab reaches Allow and Open Link.
+    /// take the focus.
     @Test(arguments: cases)
     func the_safe_button_has_the_first_focus(_ testCase: Case) {
         let (keys, _) = Self.keys(testCase)
@@ -158,6 +158,59 @@ struct AlertKeysTests {
         #expect(keys.safe.title == testCase.safe)
         #expect(alert.window.initialFirstResponder === keys.safe)
         #expect(alert.buttons.allSatisfy { !$0.refusesFirstResponder })
+    }
+
+    /// With keyboard navigation on, Tab and Shift-Tab move the focus from
+    /// one button to the other, round, and never into the text box. AppKit
+    /// does not get the key.
+    @Test(arguments: cases)
+    func tab_moves_the_focus_through_the_buttons_only(_ testCase: Case) throws {
+        let (keys, _) = Self.keys(testCase)
+        let alert = keys.alert
+        let titles = alert.buttons.map(\.title)
+        #expect(titles.count == 2)
+        let other = try #require(titles.first { $0 != testCase.safe })
+        for backward in [false, true] {
+            #expect(keys.button(after: keys.safe, backward: backward)?.title == other)
+            let otherButton = try #require(alert.buttons.first { $0.title == other })
+            #expect(keys.button(after: otherButton, backward: backward)?.title == testCase.safe)
+        }
+
+        // The text box has the keys before the alert shows (a click gives
+        // them to it again). Tab goes to the safe button, Shift-Tab to the
+        // other one.
+        keys.buttonsTakeFocus = { true }
+        var focused: [String] = []
+        keys.focus = { focused.append($0.title) }
+        Self.show(alert)
+        defer { alert.window.orderOut(nil) }
+        let box = try #require(alert.accessoryView as? NSScrollView)
+        #expect(alert.window.firstResponder === box.documentView)
+        #expect(try keys.filter(Self.key(48, "\t", in: alert.window)) == nil)
+        #expect(try keys.filter(Self.key(48, "\u{19}", in: alert.window, flags: .shift)) == nil)
+        #expect(focused == [testCase.safe, other])
+    }
+
+    /// With keyboard navigation off, Tab stays AppKit's, and so does Tab
+    /// with Control, Option or Command at any time.
+    @Test
+    func tab_with_navigation_off_or_a_modifier_passes() throws {
+        let (keys, _) = Self.keys(Self.cases[0])
+        let alert = keys.alert
+        var focused: [String] = []
+        keys.focus = { focused.append($0.title) }
+        Self.show(alert)
+        defer { alert.window.orderOut(nil) }
+
+        keys.buttonsTakeFocus = { false }
+        let tab = try Self.key(48, "\t", in: alert.window)
+        #expect(keys.filter(tab) === tab)
+        keys.buttonsTakeFocus = { true }
+        for flag: NSEvent.ModifierFlags in [.control, .option, .command] {
+            let event = try Self.key(48, "\t", in: alert.window, flags: flag)
+            #expect(keys.filter(event) === event)
+        }
+        #expect(focused.isEmpty)
     }
 
     /// With keyboard navigation off, no button takes the first focus, and
