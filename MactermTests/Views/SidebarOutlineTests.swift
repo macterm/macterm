@@ -395,4 +395,34 @@ struct SidebarOutlineTests {
         #expect(log.selections.last == [.tab(projectID: a, tabID: t1)])
         #expect(window.firstResponder === outline)
     }
+
+    /// The hover of a row covers its chevron, which AppKit draws outside the
+    /// cell, so a project row shows its new-tab action there too (issue
+    /// 1377). The cell learns the hover of the whole row.
+    @Test
+    func the_hover_of_a_row_covers_its_chevron_and_reaches_its_cell() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        let outline = coordinator.outline
+        outline.layoutSubtreeIfNeeded()
+        let rowView = try #require(outline.rowView(atRow: 0, makeIfNecessary: true) as? SidebarOutlineRowView)
+        rowView.layoutSubtreeIfNeeded()
+        let cell = try #require(rowView.view(atColumn: 0) as? SidebarHostingCell)
+        // The chevron is left of the cell, in the row.
+        let chevron = outline.frameOfOutlineCell(atRow: 0)
+        let chevronInRow = rowView.convert(chevron, from: outline)
+        #expect(chevron.width > 0)
+        #expect(chevronInRow.maxX <= cell.frame.minX + 0.5)
+        #expect(rowView.hoverTracker.frame.contains(chevronInRow))
+        #expect(rowView.hoverTracker.frame.contains(cell.frame))
+        // The tracker takes no click.
+        #expect(rowView.hoverTracker.hitTest(NSPoint(x: chevronInRow.midX, y: chevronInRow.midY)) == nil)
+
+        rowView.hoverChanged(true)
+        #expect(cell.state.isHovered)
+        rowView.hoverChanged(false)
+        #expect(!cell.state.isHovered)
+    }
 }

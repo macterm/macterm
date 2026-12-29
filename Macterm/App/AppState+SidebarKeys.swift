@@ -45,7 +45,11 @@ extension AppState {
                 }
             }
             if let shown = shownRow(in: window), !goes(shown, selected: selected, removed: removed) {
-                window.sidebar.selection = window.sidebar.selection.filter { !gone($0) }
+                // The row that the window shows has the highlight again when
+                // no selected row stays (issue 1377: the shown tab was
+                // Cmd-clicked out of the selection that goes).
+                let staying = window.sidebar.selection.filter { !gone($0) }
+                window.sidebar.selection = staying.isEmpty ? [shown] : staying
                 return
             }
             guard let next = SidebarTree.rowAfterRemoval(of: selected, in: window.sidebar.orderedItems, gone: gone) else { return }

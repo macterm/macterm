@@ -100,6 +100,10 @@ final class SidebarTabPreview {
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
+    /// Whether the palette shows in the window of a row (issue 1377): no
+    /// card opens over it. `AppState` closes an open card when the palette
+    /// opens. A seam for tests.
+    var paletteShows: (NSView) -> Bool
     /// Whether each pane that the card of `tab` draws has a picture. A seam
     /// for tests.
     var hasPictures: (TerminalTab) -> Bool
@@ -160,6 +164,10 @@ final class SidebarTabPreview {
         move = { popover.move($0, to: $1) }
         close = { popover.close() }
         hasPictures = { [unowned tabCycler] in tabCycler.hasPictures(of: $0) }
+        paletteShows = { anchor in
+            guard let nsWindow = anchor.window, let appState = appState() else { return false }
+            return appState.windowRegistry.state(for: nsWindow)?.isCommandPaletteVisible ?? false
+        }
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -175,7 +183,7 @@ final class SidebarTabPreview {
         // A late event must not end the hover of the row under the pointer.
         guard isUnderPointer(anchor) else { return }
         enterRow(anchor)
-        guard isEnabled(), NSEvent.pressedMouseButtons == 0 else {
+        guard isEnabled(), NSEvent.pressedMouseButtons == 0, !paletteShows(anchor) else {
             dismiss()
             return
         }
@@ -327,7 +335,7 @@ final class SidebarTabPreview {
     /// Give the hover its card when its tab has pictures, and make it live.
     /// `hasRested` is true when the pointer already waited `delay`.
     private func open(_ next: Hover, hasRested: Bool) {
-        guard isEnabled(), next.anchor.window != nil, !tabCycler.isCycling else {
+        guard isEnabled(), next.anchor.window != nil, !tabCycler.isCycling, !paletteShows(next.anchor) else {
             dismiss()
             return
         }

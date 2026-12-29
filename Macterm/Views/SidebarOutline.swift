@@ -764,6 +764,33 @@ final class SidebarOutlineRowView: NSTableRowView {
         didSet { updateCells() }
     }
 
+    /// Whether the pointer is on the row, also on its chevron, which AppKit
+    /// draws outside the cell (issue 1377). A project row shows its new-tab
+    /// action while it is true (`SidebarProjectHeader`).
+    private(set) var isHovered = false
+
+    /// The hover of the whole row. It takes no click (`RowHoverTracker`).
+    let hoverTracker = RowHoverTracker.TrackerView()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        hoverTracker.frame = bounds
+        hoverTracker.autoresizingMask = [.width, .height]
+        hoverTracker.onHoverChanged = { [weak self] inside in self?.hoverChanged(inside) }
+        addSubview(hoverTracker)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func hoverChanged(_ inside: Bool) {
+        guard inside != isHovered else { return }
+        isHovered = inside
+        updateCells()
+    }
+
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         updateCells()
@@ -771,7 +798,7 @@ final class SidebarOutlineRowView: NSTableRowView {
 
     private func updateCells() {
         for case let cell as SidebarHostingCell in subviews {
-            cell.setRowState(isSelected: isSelected, isEmphasized: isEmphasized)
+            cell.setRowState(isSelected: isSelected, isEmphasized: isEmphasized, isHovered: isHovered)
         }
     }
 }
@@ -781,6 +808,8 @@ final class SidebarOutlineRowView: NSTableRowView {
 final class SidebarCellState {
     var isSelected = false
     var isEmphasized = false
+    /// The pointer is on the row (`SidebarOutlineRowView.isHovered`).
+    var isHovered = false
 }
 
 /// The root view of a hosted row: the row's content, with the title bold on
@@ -803,6 +832,7 @@ struct SidebarCellRoot: View {
             .fontWeight(state.isSelected ? .semibold : nil)
             .environment(\.backgroundProminence, state.isSelected && state.isEmphasized ? .increased : .standard)
             .environment(\.isSidebarOutlineRow, true)
+            .environment(\.isSidebarRowHovered, state.isHovered)
     }
 }
 
@@ -819,6 +849,9 @@ extension EnvironmentValues {
     /// row there draws the styles that the `List` gives a sidebar row by
     /// itself (`SidebarProjectRow`).
     @Entry var isSidebarOutlineRow = false
+    /// True while the pointer is on the row of the outline view, its
+    /// chevron included (`SidebarOutlineRowView.isHovered`).
+    @Entry var isSidebarRowHovered = false
     /// True in the drag image of a sidebar row (`SidebarHostingCell.dragImage`).
     @Entry var isSidebarDragImage = false
     /// The icon that a tab row draws in a drag image in place of its own
@@ -983,9 +1016,10 @@ final class SidebarHostingCell: NSTableCellView {
         return (image, NSRect(x: frame.minX, y: frame.midY - size.height / 2, width: size.width, height: size.height))
     }
 
-    func setRowState(isSelected: Bool, isEmphasized: Bool) {
+    func setRowState(isSelected: Bool, isEmphasized: Bool, isHovered: Bool) {
         if state.isSelected != isSelected { state.isSelected = isSelected }
         if state.isEmphasized != isEmphasized { state.isEmphasized = isEmphasized }
+        if state.isHovered != isHovered { state.isHovered = isHovered }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

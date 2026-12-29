@@ -816,6 +816,10 @@ private struct SidebarProjectHeader: View {
     let onNewTab: () -> Void
     @State
     private var isHovered = false
+    /// The hover of the whole row of the outline view, its chevron included
+    /// (issue 1377). The row's own tracker covers only the cell.
+    @Environment(\.isSidebarRowHovered)
+    private var isRowHovered
     /// A press on the row outside the action: it can start a drag of the
     /// row, and the drag image must not show the action.
     @State
@@ -828,7 +832,7 @@ private struct SidebarProjectHeader: View {
     private var isRevealed: Bool {
         SidebarProjectAction.isRevealed(
             isInteractive: isInteractive,
-            isHovered: isHovered && !isPressed
+            isHovered: (isHovered || isRowHovered) && !isPressed
         )
     }
 
