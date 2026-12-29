@@ -770,7 +770,7 @@ struct ProjectCardMenuTests {
     /// moves keep the rows, so the grid stays in the middle of a window of
     /// 400 pt and nothing scrolls.
     private static let smallCards: [CardArrangement.Placed] = [
-        .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+        .init(card: CardOffer.ports.id, size: .small, cell: .init(column: 0, row: 0)),
         .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 2, row: 0)),
         // A small card spans two lattice rows.
         .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
@@ -795,17 +795,17 @@ struct ProjectCardMenuTests {
     func a_size_of_the_menu_that_moves_the_card_slides_it() async throws {
         let harness = makeHarness(height: 400, cards: Self.place([
             // Medium does not fit at the last column: the card goes left.
-            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 3, row: 0)),
+            .init(card: CardOffer.ports.id, size: .small, cell: .init(column: 3, row: 0)),
             .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
         ]))
         defer { harness.window.close() }
         let between = try await picturesBetween(in: harness) {
-            try await choose("Medium", of: CardOffer.git.id, in: harness)
+            try await choose("Medium", of: CardOffer.ports.id, in: harness)
         }
         let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
-        let git = try #require(screen.placed.first { $0.card == CardOffer.git.id })
-        #expect(git.size == .medium)
-        #expect(git.cell.column == 2)
+        let ports = try #require(screen.placed.first { $0.card == CardOffer.ports.id })
+        #expect(ports.size == .medium)
+        #expect(ports.cell.column == 2)
         #expect(between >= 3)
     }
 
@@ -816,8 +816,8 @@ struct ProjectCardMenuTests {
         let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
         defer { harness.window.close() }
         harness.state.beginEditingCards(in: harness.windowState)
-        // Git onto Disk: Disk goes to the place that Git leaves.
-        let from = try middle(of: CardOffer.git.id, in: harness)
+        // Ports onto Disk: Disk goes to the place that Ports leaves.
+        let from = try middle(of: CardOffer.ports.id, in: harness)
         let to = try middle(of: CardOffer.disk.id, in: harness)
         let between = try await picturesBetween(in: harness) {
             try send(.leftMouseDown, at: from, in: harness)
@@ -836,14 +836,14 @@ struct ProjectCardMenuTests {
     @Test
     func a_new_size_of_the_menu_draws_at_once() async throws {
         let harness = makeHarness(cards: Self.place([
-            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+            .init(card: CardOffer.ports.id, size: .small, cell: .init(column: 0, row: 0)),
         ]))
         defer { harness.window.close() }
         _ = try await settledPicture(of: harness)
-        try await choose("Medium", of: CardOffer.git.id, in: harness)
+        try await choose("Medium", of: CardOffer.ports.id, in: harness)
         let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
         #expect(screen.placed.first?.size == .medium)
-        let card = try middle(of: CardOffer.git.id, in: harness)
+        let card = try middle(of: CardOffer.ports.id, in: harness)
         let rect = CGRect(x: card.x - 140, y: card.y - 67, width: 280, height: 134).insetBy(dx: -4, dy: -4)
         // Within the time of a slide.
         try await Task.sleep(for: .milliseconds(50))
