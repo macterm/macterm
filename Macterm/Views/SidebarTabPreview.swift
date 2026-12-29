@@ -38,6 +38,8 @@ import SwiftUI
 ///   one opens until the pointer goes to another row. A
 ///   Recent Tab cycle, an inactive app, a closed window and a closed pane of
 ///   its tab also remove it.
+/// - No card opens while the palette shows in the row's window, and the
+///   palette removes a card when it opens (issue 1377).
 /// - The delay timers are in the default run-loop mode. They do not fire
 ///   during the tracking loop of a menu or a drag.
 /// - It is an `NSPopover` that ignores the mouse. It has the popover's own
@@ -100,6 +102,10 @@ final class SidebarTabPreview {
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
+    /// Whether the palette shows in the window of a row (issue 1377): no
+    /// card opens over it. `AppState` closes an open card when the palette
+    /// opens. A seam for tests.
+    var paletteShows: (NSView) -> Bool
     /// Whether each pane that the card of `tab` draws has a picture. A seam
     /// for tests.
     var hasPictures: (TerminalTab) -> Bool
@@ -160,6 +166,10 @@ final class SidebarTabPreview {
         move = { popover.move($0, to: $1) }
         close = { popover.close() }
         hasPictures = { [unowned tabCycler] in tabCycler.hasPictures(of: $0) }
+        paletteShows = { anchor in
+            guard let nsWindow = anchor.window, let appState = appState() else { return false }
+            return appState.windowRegistry.state(for: nsWindow)?.isCommandPaletteVisible ?? false
+        }
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -175,7 +185,7 @@ final class SidebarTabPreview {
         // A late event must not end the hover of the row under the pointer.
         guard isUnderPointer(anchor) else { return }
         enterRow(anchor)
-        guard isEnabled(), NSEvent.pressedMouseButtons == 0 else {
+        guard isEnabled(), NSEvent.pressedMouseButtons == 0, !paletteShows(anchor) else {
             dismiss()
             return
         }

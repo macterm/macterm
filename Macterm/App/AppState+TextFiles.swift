@@ -7,8 +7,9 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 /// `$EDITOR`; Settings → General → Opening Text Files picks a split or a tab) — a
 /// ⌘-click on a path in a pane, or a file opened WITH Macterm from Finder,
 /// the Dock or `open -a` (`FinderServiceProvider`). With
-/// `Preferences.previewMarkdownFiles` on, a Markdown file of either kind, or
-/// one picked in Files, shows in a Markdown pane (`openPreviewedMarkdown`).
+/// `Preferences.previewMarkdownFiles` on, a Markdown file of either kind,
+/// or one that Files or CLI `open` opens, shows in a Markdown pane
+/// (`openPreviewedMarkdown`).
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
@@ -159,15 +160,31 @@ extension AppState {
     }
 
     /// The one test of `Preferences.previewMarkdownFiles`, for a file opened
-    /// with Macterm, a Files pick and a ⌘-click (`beside` is the clicked pane):
-    /// with the setting on, a Markdown file shows in a Markdown pane of
-    /// `projectID` (`openMarkdown`). Returns nil when the setting is off, the
-    /// file is not Markdown or the server refused the pane; the caller then
-    /// opens it as any other text file, so the file still opens.
-    func openPreviewedMarkdown(_ path: String, inProject projectID: UUID, beside paneID: UUID? = nil) -> UUID? {
+    /// with Macterm, a Files pick, a ⌘-click (`beside` is the clicked pane) and
+    /// CLI `open` (which also gives `newTab`, `placement` and `focus`): with
+    /// the setting on, a Markdown file shows in a Markdown pane of `projectID`
+    /// (`openMarkdown`). Returns nil when the setting is off, the file is not
+    /// Markdown or the server refused the pane; the caller then opens it as
+    /// any other text file, so the file still opens.
+    func openPreviewedMarkdown(
+        _ path: String,
+        inProject projectID: UUID,
+        beside paneID: UUID? = nil,
+        newTab: Bool = false,
+        placement: (direction: SplitDirection, position: SplitPosition)? = nil,
+        focus: Bool = true
+    ) -> UUID? {
         guard previewsMarkdownFiles(), Self.isMarkdown(URL(fileURLWithPath: path)) else { return nil }
         logger.info("open: \(path, privacy: .public) in a Markdown pane")
-        guard let pane = openMarkdown(path, projectID: projectID, beside: paneID) else {
+        guard let pane = openMarkdown(
+            path,
+            projectID: projectID,
+            beside: paneID,
+            newTab: newTab,
+            placement: placement,
+            focus: focus
+        )
+        else {
             logger.info("open: no Markdown pane for \(path, privacy: .public), it opens as a text file")
             return nil
         }
