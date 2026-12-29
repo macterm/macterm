@@ -18,7 +18,8 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHosts")
 ///   backoff): such a try never asks the user anything. A key in the pane
 ///   connects at once, and may ask for the login. The attach replays the
 ///   session's screen. A pane on a roaming link that is quiet looks lost
-///   too (`Pane.isRemoteLinkQuiet`), but no try runs for it.
+///   too (`Pane.isRemoteLinkQuiet`). No automatic try runs for it, and a key
+///   asks as in a lost pane.
 /// - **Gone.** A pane whose session ran on the host
 ///   (`Pane.hostSessionDirectory`) and is gone there (a host restart) closes:
 ///   the pane exists only while its session exists. A server is never

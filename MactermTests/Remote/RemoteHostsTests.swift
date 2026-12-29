@@ -752,6 +752,13 @@ struct RemoteHostsTests {
             #expect(pane.isRemoteLinkLost && !pane.isRemoteReconnecting)
             #expect(host.askpassQuestions == questions)
         }
+        if needsLogin {
+            // The focus that comes back after a Cancel starts nothing.
+            routes[0].sendInput(Data("\u{1B}[I".utf8))
+            try await Task.sleep(for: .seconds(1))
+            #expect(pane.isRemoteLinkLost && !pane.isRemoteReconnecting)
+            #expect(host.askpassQuestions == questions)
+        }
         if byKey || needsLogin {
             // A key starts a try at once, and its bytes are dropped: they
             // were typed at a stale screen.

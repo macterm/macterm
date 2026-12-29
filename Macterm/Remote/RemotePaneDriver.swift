@@ -568,7 +568,6 @@ final class RemotePaneDriver {
     /// itself: focus and mouse reports, replies to queries, and the release
     /// of a key. The end of a login sheet gives the pane the focus, so a
     /// focus report that asked to connect would ask again after a Cancel.
-    /// The server has the same rule for its lead (`isUserInput`).
     nonisolated static func isTyped(_ data: Data) -> Bool {
         !data.isEmpty && String(decoding: data.prefix(64), as: UTF8.self).prefixMatch(of: report) == nil
     }

@@ -125,8 +125,9 @@ final class Pane: Identifiable {
     }
 
     /// A try runs now for a lost pane, or a slow first connect runs for a
-    /// pane that came back after a restart (`RemoteHost.firstConnectIsSlow`):
-    /// its badge says `Reconnecting`. Never persisted.
+    /// pane that came back after a restart (`RemoteHost.firstConnectIsSlow`),
+    /// or a request or a login runs for the quiet link of the pane
+    /// (`RemoteHost.isReconnecting`): its badge says `Reconnecting`. Never persisted.
     var isRemoteReconnecting: Bool {
         guard let linkHost else { return false }
         return sessionName.map(linkHost.isReconnecting) ?? linkHost.isReconnectingFiles

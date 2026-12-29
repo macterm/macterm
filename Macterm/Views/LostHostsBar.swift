@@ -43,15 +43,20 @@ struct LostHostRow: View {
         ViewThatFits(in: .horizontal) {
             HStack {
                 state.fixedSize()
-                host
+                host(least: Self.nameWidth)
                 button
             }
             VStack(alignment: .leading) {
                 state.fixedSize()
                 HStack {
-                    host
+                    host(least: Self.nameWidth)
                     button
                 }
+            }
+            VStack(alignment: .leading) {
+                state.fixedSize()
+                host(least: 0)
+                button
             }
             // No room for the symbol: the title says the state. The title
             // gets smaller before a word breaks.
@@ -59,7 +64,7 @@ struct LostHostRow: View {
                 titles
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                host
+                host(least: 0)
                 button
             }
         }
@@ -93,12 +98,12 @@ struct LostHostRow: View {
         }
     }
 
-    private var host: some View {
+    private func host(least width: CGFloat) -> some View {
         Text(verbatim: name)
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .truncationMode(.middle)
-            .frame(idealWidth: Self.nameWidth, maxWidth: .infinity, alignment: .leading)
+            .frame(idealWidth: width, maxWidth: .infinity, alignment: .leading)
     }
 
     private var button: some View {

@@ -41,7 +41,7 @@ struct LostHostRowTests {
         return box
     }
 
-    @Test(arguments: [600, 190, 100, 80])
+    @Test(arguments: [600, 190, 140, 100, 80])
     func the_name_of_the_host_does_not_move_with_the_state(width: CGFloat) throws {
         let places = try Pane.RemoteLinkBadge.allCases
             .map { try difference(picture("box", $0, width: width), picture(" ", $0, width: width)) }
@@ -62,6 +62,25 @@ struct LostHostRowTests {
                         y: wide.pixelsHigh - y
                     )
                     try #require(same, "width \(width), \(x) from the right, \(y) from the bottom")
+                }
+            }
+        }
+    }
+
+    /// Connect starts its own line there.
+    @Test(arguments: Pane.RemoteLinkBadge.allCases)
+    func connect_keeps_its_whole_title_in_the_narrowest_window(badge: Pane.RemoteLinkBadge) throws {
+        let wide = try picture(Self.longName, badge, width: 600)
+        let button = Int(NSHostingView(rootView: Button("Connect") {}.fixedSize()).fittingSize.width)
+        for width: CGFloat in [140, 100, 80] {
+            let narrow = try picture(Self.longName, badge, width: width)
+            for x in 0 ..< button {
+                for y in 1 ... wide.pixelsHigh {
+                    let same = narrow.colorAt(x: x, y: narrow.pixelsHigh - y) == wide.colorAt(
+                        x: 600 - button + x,
+                        y: wide.pixelsHigh - y
+                    )
+                    try #require(same, "width \(width), \(x) from the left, \(y) from the bottom")
                 }
             }
         }
