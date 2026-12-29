@@ -1024,6 +1024,105 @@ struct PinnedTabsTests {
         #expect(fx.state.isPinnedTabLoaded(fx.state.pinnedRecords[0].id) == false)
     }
 
+    /// What happens to `gui-state.json` before the relaunches.
+    enum LostGUIState: CaseIterable {
+        case deletedOnce
+        case deletedBeforeEachLaunch
+        /// A file that does not read is never written over, so no launch
+        /// has the records.
+        case damaged
+    }
+
+    /// Two pinned tabs, one with a name, quit as the app quits.
+    private func quitWithTwoPinnedTabs(_ fx: Fixture) throws -> [UUID] {
+        // The GUI state is written only after the launch restore.
+        fx.state.restoreSelection(projects: [])
+        let p = seedProject(fx.state)
+        let named = try addTab(fx.state, in: p)
+        fx.state.writer.tabSet(named.id, title: "server")
+        let plain = try addTab(fx.state, in: p)
+        fx.state.pinTab(named.id, fromProject: p.id)
+        fx.state.pinTab(plain.id, fromProject: p.id)
+        // The run of a tab is only in `pinned.yaml`: at a launch, before the
+        // pane has its session, the model cannot give it.
+        let index = try #require(fx.state.pinnedRecords.firstIndex { $0.id == plain.id })
+        fx.state.pinnedRecords[index].declaration.layout = .pane(LayoutPane(cwd: "/tmp", run: "btop"))
+        fx.state.persistForTermination()
+        #expect(fx.state.pinnedRecords.map(\.id) == [named.id, plain.id])
+        return [named.id, plain.id]
+    }
+
+    @Test(arguments: LostGUIState.allCases)
+    func launches_without_the_gui_state_keep_the_pinned_tabs(_ lost: LostGUIState) async throws {
+        let fx = makeFixture()
+        let ids = try quitWithTwoPinnedTabs(fx)
+
+        if lost == .damaged {
+            try Data("{ not json".utf8).write(to: fx.storeURL)
+        } else {
+            try FileManager.default.removeItem(at: fx.storeURL)
+        }
+        for launch in 1 ... 3 {
+            if lost == .deletedBeforeEachLaunch { try? FileManager.default.removeItem(at: fx.storeURL) }
+            let state = fx.relaunch()
+            // A listing that fails keeps every session.
+            state.sessionClient.isBundled = { true }
+            state.sessionClient.listSessions = { nil }
+            state.restoreSelection(projects: [])
+            await state.materializeRestoredPinnedTabs()
+            state.persistForTermination()
+
+            #expect(state.pinnedTabs.map(\.id) == ids, "launch \(launch)")
+            #expect(state.pinnedRecords.map(\.id) == ids, "launch \(launch)")
+            // The entry's `run:` stays the recipe of the tab.
+            #expect(state.pinnedRecords.last?.declaration.layout == .pane(LayoutPane(cwd: "/tmp", run: "btop")))
+            guard case let .file(tabs, _) = state.pinnedLayoutStore.read() else {
+                Issue.record("pinned.yaml does not read")
+                return
+            }
+            #expect(tabs.count == 2, "launch \(launch)")
+        }
+    }
+
+    /// A pinned tab that was unloaded at the quit is an entry with no live
+    /// tab. It must not take the live tab of the entry after it.
+    @Test
+    func an_unloaded_entry_does_not_take_the_tab_of_another_entry() throws {
+        let fx = makeFixture()
+        let p = seedProject(fx.state, path: "/usr")
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        fx.state.pinTab(tab.id, fromProject: p.id)
+        try fx.state.pinnedLayoutStore.write(tabs: [
+            LayoutTab(layout: .pane(LayoutPane(cwd: "/tmp", run: "btop"))),
+            LayoutTab(layout: .pane(LayoutPane(cwd: "/usr", run: "make"))),
+        ])
+
+        let state = fx.relaunch()
+        state.reconcilePinnedLayoutAtLaunch(projects: [])
+
+        #expect(state.pinnedRecords.count == 2)
+        #expect(state.pinnedRecords.last?.id == tab.id)
+        #expect(state.pinnedRecords.last?.declaration.layout == .pane(LayoutPane(cwd: "/usr", run: "make")))
+    }
+
+    /// A tab that the CLI made in the pinned project while the app was
+    /// closed has no record and no entry.
+    @Test
+    func a_live_pinned_tab_with_no_entry_stays_pinned() throws {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        fx.state.pinTab(tab.id, fromProject: p.id)
+        try fx.state.pinnedLayoutStore.write(tabs: [])
+
+        let state = fx.relaunch()
+        state.restoreSelection(projects: [p])
+        state.persistState()
+
+        #expect(state.pinnedTabs.map(\.id) == [tab.id])
+        #expect(state.pinnedRecords.map(\.id) == [tab.id])
+    }
+
     @Test
     func launch_reconcile_drops_unloaded_records_removed_from_file() throws {
         let fx = makeFixture()

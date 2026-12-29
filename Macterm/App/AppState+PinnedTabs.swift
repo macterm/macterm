@@ -405,8 +405,10 @@ extension AppState {
     // MARK: - pinned.yaml
 
     /// Launch reconcile: the file is authoritative for MEMBERSHIP.
-    /// - entries matched by id keep their record, adopting the file's
+    /// - entries matched to a record keep it, adopting the file's
     ///   declaration (hand-edits take effect at the next restore);
+    /// - entries matched to a live pinned tab with no record get a record
+    ///   for that tab (`recordsForUnmatchedEntries`), never a second tab;
     /// - unmatched entries become new UNLOADED records (a hand-added tab —
     ///   it spawns when selected, or shows as a dimmed row until then);
     /// - records missing from the file are unpinned: an unloaded one is
@@ -436,14 +438,15 @@ extension AppState {
         // matched back to records by name → exact layout → position
         // (`PinnedLayoutMatcher`). A matched record keeps its internal
         // identity — and thus its live-session snapshot — while adopting the
-        // entry's declaration; an unmatched entry is a genuine addition.
+        // entry's declaration.
         let matching = PinnedLayoutMatcher.match(entries: fileTabs, records: pinnedRecords)
+        var added = recordsForUnmatchedEntries(matching.pairs.filter { $0.record == nil }.map(\.entry))
         let result: [PinnedTabRecord] = matching.pairs.map { entry, record in
             if var record {
                 record.declaration = entry
                 return record
             }
-            return PinnedTabRecord(id: UUID(), declaration: entry, originProjectID: nil)
+            return added.removeFirst()
         }
         let removed = matching.removed
         pinnedRecords = result
@@ -460,6 +463,32 @@ extension AppState {
             }
             logger.info("pinned.yaml unpinned \(record.id, privacy: .public) → \(dest, privacy: .public)")
             writer.tabMove(record.id, to: dest)
+        }
+    }
+
+    /// One record for each entry that matched no record: of the live pinned
+    /// tab that the entry declares, else a new unloaded one. Only a tab with
+    /// no record can match. `gui-state.json` has the records, so a launch
+    /// without it (lost, or a file that does not read) has none, while the
+    /// model still has the tabs. An entry that made a new tab there doubled
+    /// the pinned tabs (issue 1383).
+    ///
+    /// The commands do not count in the match: before its session attaches,
+    /// a pane does not say what it runs. A live tab that no entry declares
+    /// (made by the CLI while the app was closed) stays pinned:
+    /// `syncPinnedRecordsWithModel` gives it a record.
+    private func recordsForUnmatchedEntries(_ entries: [LayoutTab]) -> [PinnedTabRecord] {
+        let known = Set(pinnedRecords.map(\.id))
+        let live = pinnedTabs.filter { !known.contains($0.id) }.map { tab in
+            PinnedTabRecord(
+                id: tab.id,
+                declaration: LayoutSerializer.pinnedDeclaration(for: tab, liveCommand: { _ in nil }, liveShell: { _ in nil }),
+                originProjectID: nil
+            )
+        }
+        let plain = entries.map { LayoutTab(name: $0.name, layout: $0.layout.withoutCommands) }
+        return zip(entries, PinnedLayoutMatcher.match(entries: plain, records: live).pairs).map { entry, pair in
+            PinnedTabRecord(id: pair.record?.id ?? UUID(), declaration: entry, originProjectID: nil)
         }
     }
 

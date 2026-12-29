@@ -96,6 +96,20 @@ enum PinnedLayoutMatcher {
 }
 
 extension LayoutNode {
+    /// The same tree with no `run:` and no `shell:`.
+    var withoutCommands: LayoutNode {
+        switch self {
+        case var .pane(pane):
+            pane.run = nil
+            pane.shell = nil
+            return .pane(pane)
+        case var .split(branch):
+            branch.first = branch.first.withoutCommands
+            branch.second = branch.second.withoutCommands
+            return .split(branch)
+        }
+    }
+
     /// Merge a freshly captured pinned declaration with the previous one so
     /// an established `run:` is never ERASED by a capture that observed the
     /// pane idle. The live capture reads what's running NOW, which is nil at
