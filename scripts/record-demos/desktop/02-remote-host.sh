@@ -129,6 +129,8 @@ host_up
 desk_window "$FX" "$FY" "$FW" "$FH"
 sleep 2 # the window settles
 desk_preflight
+# The take uses keys only: the pointer waits at the right of the frame.
+osascript -l JavaScript "$DESK_LIB_DIR/../mouse.js" move $((FX + FW + 40)) $((FY + FH / 2)) 0.3 >/dev/null
 
 # Off camera: the palette on its first screen.
 if [ -n "${TRIAL:-}" ]; then

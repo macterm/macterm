@@ -43,6 +43,8 @@ mkdir -p "$FIXTURE"
 desk_app "$APP"
 desk_window "$FX" "$FY" "$FW" "$FH"
 desk_preflight
+# The take uses keys only: the pointer waits at the right of the frame.
+osascript -l JavaScript "$DESK_LIB_DIR/../mouse.js" move $((FX + FW + 40)) $((FY + FH / 2)) 0.3 >/dev/null
 
 # Off camera: a plain shell with a short prompt, no Claude variable of this
 # session, Claude Code in the manual permission mode with only the project's
@@ -52,6 +54,8 @@ sleep 1
 desk_line "export HOME=$HOME PROMPT='%1~ %# '"
 # shellcheck disable=SC2016
 desk_line 'for v in $(env | grep -o "^\(CLAUDE\|ANTHROPIC\)[A-Z_0-9]*"); do unset $v; done'
+# No promo line of Claude Code on its welcome screen.
+desk_line "export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
 desk_line "alias claude='claude --setting-sources project --model haiku --permission-mode default'"
 desk_line "cd $FIXTURE && clear"
 desk_wait_prompt
