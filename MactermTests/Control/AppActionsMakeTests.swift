@@ -663,6 +663,10 @@ struct AppActionsMakeTests {
         #expect(homeTab.splitRoot.findPane(id: newID) != nil)
         #expect(homeTab.splitRoot.allPanes().count == 2)
 
+        // An empty project selector names no project (`--project ""`).
+        _ = try actions.splitPane(.init(project: "", session: pane.sessionName))
+        #expect(homeTab.splitRoot.allPanes().count == 3)
+
         // A project selector still limits the search to that project.
         let scoped = await failure {
             try actions.splitPane(.init(project: "elsewhere", session: pane.sessionName))

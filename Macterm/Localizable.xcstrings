@@ -1652,7 +1652,7 @@
         }
       }
     },
-    "Applies to a Markdown file that you Command-click, open with Macterm or `macterm open`, or select in Files." : {
+    "Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {

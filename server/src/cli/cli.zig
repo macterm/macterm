@@ -3523,6 +3523,7 @@ test "--project alone is the active tab of that project, from inside a pane as f
         try testing.expectEqualStrings("Wb", (try decodedArgs(a, m.PaneZoom, zoom)).pane.?.text);
         const ratio = try runStub(a, try withState(a, try okStub(a, m.SplitRatio, .{}), data, &.{}), &.{ "pane", "resize-split", "--project", "web", "--axis", "horizontal", "--ratio", "0.3" }, env);
         try testing.expectEqualStrings("SW", (try decodedArgs(a, m.SplitRatio, ratio)).id.text);
+        try testing.expect(std.mem.indexOf(u8, ratio.out, "macterm-wb") != null);
         const focus = try runStub(a, try withState(a, try okStub(a, m.PaneReveal, .{ .id = "Wb" }), data, &.{}), &.{ "pane", "focus", "--project", "web" }, env);
         try testing.expectEqualStrings("Wb", (try decodedArgs(a, m.PaneReveal, focus)).id);
 
@@ -3536,6 +3537,11 @@ test "--project alone is the active tab of that project, from inside a pane as f
         const open = try decodedArgs(a, m.FileOpen, try runStub(a, try withState(a, try okStub(a, m.FileOpen, .{ .id = "Wb" }), data, &.{}), &.{ "open", "--project", "web", "/tmp/a.txt" }, env));
         try testing.expectEqualStrings("web", open.project.?);
         try testing.expect(open.session == null);
+
+        // `pane close` names its pane: a project alone closes nothing.
+        const close = try runOffline(a, &.{ "pane", "close", "--project", "web" }, env);
+        try testing.expectEqual(1, close.exit);
+        try testing.expectEqualStrings("macterm: pane.close requires a pane or session selector\n", close.err);
 
         // A pane that is not in the named project stays an error.
         const other = try runStub(a, try withState(a, try okStub(a, m.SessionSend, .{}), data, &.{}), &.{ "pane", "run", "--project", "web", "--session", "macterm-x", "ls" }, env);

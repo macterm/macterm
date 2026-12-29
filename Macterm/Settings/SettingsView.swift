@@ -844,7 +844,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $previewMarkdownFiles) {
                     Text("Open Markdown files in a Markdown pane")
-                    Text("Applies to a Markdown file that you Command-click, open with Macterm or `macterm open`, or select in Files.")
+                    Text("Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen.")
                         .settingsDescription()
                 }
                 .onChange(of: previewMarkdownFiles) { _, v in
