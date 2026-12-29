@@ -4,10 +4,10 @@ import SwiftUI
 // The CPU, Memory and Network cards of the project screen (design 021 §1
 // and §4, issue 1075). They show this Mac, also in a remote project, where
 // the title says "This Mac". Each card reads a shared sampler of
-// `SystemSamplers` while its window's gate is open (`CardRunGate`), so a
-// card that nobody can see reads nothing. A chart draws the sampler's
-// 2-minute history (`SampleHistory`): a pause is a gap in the line, and a
-// reading with no value yet draws nothing, never 0.
+// `SystemSamplers`, which also runs for a placed card that nobody sees
+// (`SystemSamplers.follow`). A chart draws the sampler's 2-minute history
+// (`SampleHistory.unbroken`): after a pause it starts again, and a reading
+// with no value yet draws nothing, never 0.
 
 /// The texts of the system cards. Pure, so that tests check them.
 enum SystemCardText {
@@ -24,17 +24,7 @@ enum SystemCardText {
     }
 
     static func cores(_ count: Int) -> String {
-        String(localized: "Cores: \(count)", comment: "CPU card: the number of CPU cores of this Mac")
-    }
-
-    /// The load average of 1, 5 and 15 minutes, or nil without the three.
-    static func loadAverage(_ values: [Double]) -> String? {
-        guard values.count == 3 else { return nil }
-        let text = values.map { $0.formatted(.number.precision(.fractionLength(2))) }
-        return String(
-            localized: "Load \(text[0]) \(text[1]) \(text[2])",
-            comment: "CPU card: the load average of the last 1, 5 and 15 minutes"
-        )
+        String(localized: "avg of \(count) cores", comment: "CPU card: under the load, which is the average of all CPU cores")
     }
 
     static func bytes(_ count: UInt64) -> String {
@@ -58,29 +48,15 @@ enum SystemCardText {
         String(localized: "of \(bytes(total))", comment: "Memory card: under the used memory, for example of 32 GB")
     }
 
-    static func pressureName(_ pressure: MemoryReader.Pressure?) -> String {
-        switch pressure {
-        case .normal: String(localized: "Normal", comment: "Memory card: the memory pressure is normal")
-        case .warning: String(
-                localized: "memoryCard.pressure.warning",
-                defaultValue: "Warning",
-                comment: "Memory card: the memory pressure is at the warning level"
-            )
-        case .critical: String(localized: "Critical", comment: "Memory card: the memory pressure is critical")
-        case nil: String(localized: "Unknown", comment: "Memory card: the memory pressure is not known")
-        }
-    }
-
-    static func pressure(_ pressure: MemoryReader.Pressure?) -> String {
-        String(localized: "Pressure: \(pressureName(pressure))", comment: "Memory card: the memory pressure")
-    }
-
     static func cpuLabel(_ load: CPUReader.Load?) -> String {
         guard let load else { return String(
             localized: "CPU, no value yet",
             comment: "CPU card: the accessibility label before the first value"
         ) }
-        return String(localized: "CPU, \(percent(load.usage))", comment: "CPU card: the accessibility label, for example CPU, 23%")
+        return String(
+            localized: "CPU, \(percent(load.usage)), average of \(load.cores) cores",
+            comment: "CPU card: the accessibility label, for example CPU, 23%, average of 10 cores"
+        )
     }
 
     static func memoryLabel(_ use: MemoryReader.Use?) -> String {
@@ -88,7 +64,7 @@ enum SystemCardText {
             return String(localized: "Memory, no value yet", comment: "Memory card: the accessibility label before the first value")
         }
         return String(
-            localized: "Memory, \(bytes(use.used)) used of \(bytes(use.total)), pressure \(pressureName(use.pressure))",
+            localized: "Memory, \(bytes(use.used)) used of \(bytes(use.total))",
             comment: "Memory card: the accessibility label"
         )
     }
@@ -126,18 +102,14 @@ enum SystemCardText {
 
 /// The 2-minute line of a system card.
 enum SystemChart {
-    /// One point: its age in seconds (0 is now, -120 two minutes ago), its
-    /// value, and its run. A gap starts a new run, so that the chart draws
-    /// one line for each run and never a line across the gap.
+    /// One point: its age in seconds (0 is now, -120 two minutes ago) and
+    /// its value.
     struct Point: Identifiable, Equatable {
         let id: Int
         let age: Double
         let value: Double
-        let run: Int
         /// The line of the point, when a chart has two (Network: down, up).
         var line = 0
-
-        var series: String { "\(line)-\(run)" }
     }
 
     static let span: ClosedRange<Double> = -120 ... 0
@@ -147,15 +119,14 @@ enum SystemChart {
     enum Plot {
         static let time = "Time"
         static let value = "Value"
-        static let run = "Run"
-        static let kind = "Kind"
+        static let line = "Line"
     }
 
     /// The space between the text of a medium card and its chart (Ethan,
     /// UI review 1176: the 12 pt before was too small).
     static let textGap: CGFloat = 20
-    /// The width of the text of a medium card: the widest text that a card
-    /// shows, "Pressure: Unknown" in English. With a fixed column the three
+    /// The width of the text of a medium card: more than the widest text
+    /// that a card shows ("avg of 32 cores" in English). With a fixed column the three
     /// charts have one width, and a chart does not move when its number
     /// gets longer (UI review 1182).
     static let textColumn: CGFloat = 110
@@ -196,45 +167,36 @@ enum SystemChart {
     }
 
     /// The points of `history` at `now`. `value` gives nil for a sample
-    /// that has no value for this line, and that is a gap too.
+    /// that has no value for this line, and it has no point.
     static func points<Value>(
         _ history: SampleHistory<Value>,
         at now: ContinuousClock.Instant,
         line: Int = 0,
         value: (Value) -> Double?
     ) -> [Point] {
-        var points: [Point] = []
-        var run = 0
-        for segment in history.segments {
-            for sample in segment {
-                guard let number = value(sample.value) else {
-                    run += 1
-                    continue
-                }
-                let age = -Double((now - sample.time).components.seconds)
-                    - Double((now - sample.time).components.attoseconds) / 1e18
-                points.append(Point(id: points.count + line * 1000, age: age, value: number, run: run, line: line))
-            }
-            run += 1
+        history.unbroken(at: now).enumerated().compactMap { index, sample in
+            guard let number = value(sample.value) else { return nil }
+            let age = -Double((now - sample.time).components.seconds)
+                - Double((now - sample.time).components.attoseconds) / 1e18
+            return Point(id: index + line * 1000, age: age, value: number, line: line)
         }
-        return points
     }
 }
 
 /// A 2-minute line in the accent color, with a light area under it. A
-/// second line (`Point.line` 1) is in the secondary color, or in its color
-/// of `lineColors`, and has no area: the two light areas mixed where they
-/// overlap, and the area under the orange up line of the Network card was
-/// gray (Ethan, UI review 1265).
+/// second line (`Point.line` 1, the upload of the Network card) is thin,
+/// dashed and in the secondary color, with no area. It differs by shape, not
+/// by hue only: the Graphite accent is gray, as the secondary color is
+/// (issue 1366). Two areas mixed where they overlap (UI review 1265).
 struct SystemLineChart: View {
     let points: [SystemChart.Point]
     var yDomain: ClosedRange<Double>?
     var showsAxis = false
-    /// The color of each line, when a chart has more than one and they need
-    /// a key (Network). Nil: the accent color for one line.
-    var lineColors: [Color]?
     let accessibilityLabel: String
     let accessibilityValue: String
+
+    static let lineStyle = StrokeStyle(lineWidth: 1.5)
+    static let secondLineStyle = StrokeStyle(lineWidth: 1, dash: [3, 3])
 
     var body: some View {
         Chart(points) { point in
@@ -242,18 +204,18 @@ struct SystemLineChart: View {
                 AreaMark(
                     x: .value(SystemChart.Plot.time, point.age),
                     y: .value(SystemChart.Plot.value, point.value),
-                    series: .value(SystemChart.Plot.run, point.series),
+                    series: .value(SystemChart.Plot.line, point.line),
                     stacking: .unstacked
                 )
-                .foregroundStyle(style(point).opacity(0.2))
+                .foregroundStyle(Color.accentColor.opacity(0.2))
             }
             LineMark(
                 x: .value(SystemChart.Plot.time, point.age),
                 y: .value(SystemChart.Plot.value, point.value),
-                series: .value(SystemChart.Plot.run, point.series)
+                series: .value(SystemChart.Plot.line, point.line)
             )
-            .foregroundStyle(style(point))
-            .lineStyle(StrokeStyle(lineWidth: 1.5))
+            .foregroundStyle(point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .secondaryLabelColor)))
+            .lineStyle(point.line == 0 ? Self.lineStyle : Self.secondLineStyle)
         }
         .chartXScale(domain: SystemChart.span)
         .chartYScale(domain: yDomain ?? 0 ... max(points.map(\.value).max() ?? 1, 1))
@@ -264,11 +226,6 @@ struct SystemLineChart: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
         .accessibilityValue(Text(verbatim: accessibilityValue))
-    }
-
-    private func style(_ point: SystemChart.Point) -> AnyShapeStyle {
-        if let lineColors, lineColors.indices.contains(point.line) { return AnyShapeStyle(lineColors[point.line]) }
-        return point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .secondaryLabelColor))
     }
 }
 
@@ -377,19 +334,18 @@ struct SystemCardNumber: View {
     }
 }
 
-/// The text over the chart of a large CPU or Memory card: the number, one
-/// line under it, and an optional text at the trailing edge. It has a fixed
-/// height, from the metrics of its two fonts, so that the charts of the two
-/// cards side by side start at one height (UI review 1291: the Memory chart
-/// was 1.5 pt lower, because its header was a different stack with a
-/// different gap). A line in another script does not move the chart.
-struct SystemLargeHeader<Trailing: View>: View {
+/// The text over the chart of a large CPU or Memory card: the number and one
+/// line under it. It has a fixed height, from the metrics of its two fonts,
+/// so that the charts of the two cards side by side start at one height (UI
+/// review 1291: the Memory chart was 1.5 pt lower, because its header was a
+/// different stack with a different gap). A line in another script does not
+/// move the chart.
+struct SystemLargeHeader: View {
     let number: String?
     let line: String?
-    @ViewBuilder let trailing: Trailing
 
     /// The space between the header and the chart.
-    static var gap: CGFloat { 6 }
+    static let gap: CGFloat = 6
 
     /// The height of the number, a gap of 2 pt and one line of callout.
     static var height: CGFloat {
@@ -400,18 +356,14 @@ struct SystemLargeHeader<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                SystemCardNumber(text: number)
-                if let line {
-                    Text(verbatim: line)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            SystemCardNumber(text: number)
+            if let line {
+                Text(verbatim: line)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            trailing
         }
         .frame(height: Self.height, alignment: .top)
     }
@@ -436,11 +388,10 @@ enum SystemCardLayout: Equatable {
 
 // MARK: - CPU
 
-/// The CPU card: the load of all cores. Small: the load and the cores.
-/// Medium: the load, the load average of 1 minute and a 2-minute line.
-/// Large: the three load averages and the line with an axis, which fills
-/// the rest of the card. It has no list of processes (Ethan, UI review
-/// 1124), so no card reads the processes of the Mac.
+/// The CPU card: the load of all cores, with "avg of <n> cores" under it at
+/// each size. Small and medium have a 2-minute line. Large: the line with an
+/// axis, which fills the rest of the card. It has no list of processes
+/// (Ethan, UI review 1124), so no card reads the processes of the Mac.
 struct CPUCard: View {
     let project: Project
     let size: CardSize
@@ -486,23 +437,18 @@ struct CPUCardContent: View {
             HStack(alignment: .center, spacing: SystemChart.textGap) {
                 VStack(alignment: .leading, spacing: 2) {
                     number
-                    if let average = load?.loadAverage.first {
-                        secondary(String(
-                            localized: "Load \(average.formatted(.number.precision(.fractionLength(2))))",
-                            comment: "CPU card: the load average of the last minute"
-                        ))
-                    }
+                    if let load { secondary(SystemCardText.cores(load.cores)) }
                 }
                 .mediumTextColumn()
                 chart(axis: false)
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
-            VStack(alignment: .leading, spacing: SystemLargeHeader<EmptyView>.gap) {
+            VStack(alignment: .leading, spacing: SystemLargeHeader.gap) {
                 SystemLargeHeader(
                     number: load.map { SystemCardText.percent($0.usage) },
-                    line: load.flatMap { SystemCardText.loadAverage($0.loadAverage) }
-                ) { EmptyView() }
+                    line: load.map { SystemCardText.cores($0.cores) }
+                )
                 chart(axis: true)
                     .frame(minHeight: SystemChart.largeMinHeight, idealHeight: SystemChart.largeMinHeight, maxHeight: .infinity)
             }
@@ -533,14 +479,10 @@ struct CPUCardContent: View {
 
 // MARK: - Memory
 
-/// The Memory card. Small: the used memory over a plain 2-minute chart of
-/// the used memory, as the CPU card has. Medium: the used memory, the total
-/// and the pressure beside that chart (Ethan, UI reviews 1182 and 1199: no
-/// stacked chart in these sizes). Large: the used memory, the total and the
-/// pressure over one stacked area chart of app, wired and compressed memory
-/// in percent of the total, so that its top edge is the used memory (Ethan,
-/// UI review 1124), with its legend and an axis, which fills the rest of
-/// the card.
+/// The Memory card: the used memory and the total, over a 2-minute chart of
+/// the used memory in percent, as the CPU card has (Ethan, UI reviews 1182
+/// and 1199, and issue 1366: one chart, no stack of the parts). The large
+/// chart has an axis and fills the rest of the card.
 struct MemoryCard: View {
     let project: Project
     let size: CardSize
@@ -559,8 +501,7 @@ struct MemoryCard: View {
         ) {
             MemoryCardContent(
                 use: use,
-                parts: MemoryCardContent.partPoints(sampler.history, at: .now),
-                usedPercent: SystemChart.points(sampler.history, at: .now) { MemoryCardContent.usedPercent($0) },
+                points: SystemChart.points(sampler.history, at: .now) { MemoryCardContent.usedPercent($0) },
                 layout: layout
             )
         }
@@ -570,52 +511,14 @@ struct MemoryCard: View {
 
 struct MemoryCardContent: View {
     let use: MemoryReader.Use?
-    /// The points of the chart: one line for each part (`Point.line` is the
-    /// index in `parts`), which the chart stacks.
-    let parts: [SystemChart.Point]
-    /// The used memory in percent, for the chart's text value.
-    let usedPercent: [SystemChart.Point]
+    /// The used memory in percent of the total.
+    let points: [SystemChart.Point]
     let layout: SystemCardLayout
 
-    /// The used memory in percent of the total, on a scale of 0 to 100: the
-    /// top edge of the stacked chart.
+    /// The used memory in percent of the total, on a scale of 0 to 100.
     static func usedPercent(_ use: MemoryReader.Use) -> Double? {
         guard use.total > 0 else { return nil }
         return min(Double(use.used) / Double(use.total), 1) * 100
-    }
-
-    /// The part at `index` (`partBytes`) in percent of the total. The three
-    /// parts of a sample have one sum, the used memory, which is at most 100.
-    static func partPercent(_ use: MemoryReader.Use, at index: Int) -> Double? {
-        guard use.total > 0 else { return nil }
-        let parts = partBytes(use)
-        let scale = 100 / Double(max(use.total, use.used))
-        return Double(parts[index]) * scale
-    }
-
-    /// The bytes of the parts, in the order of the stack: app at the bottom,
-    /// then wired, then compressed.
-    static func partBytes(_ use: MemoryReader.Use) -> [UInt64] {
-        [use.app, use.wired, use.compressed]
-    }
-
-    /// The names of the parts, as Activity Monitor names them, in the order
-    /// of `partBytes`.
-    static var partNames: [String] {
-        [
-            String(localized: "App", comment: "Memory card: the memory of apps, as in Activity Monitor"),
-            String(localized: "Wired", comment: "Memory card: the wired memory, as in Activity Monitor"),
-            String(localized: "Compressed", comment: "Memory card: the compressed memory, as in Activity Monitor"),
-        ]
-    }
-
-    /// The points of the stacked chart: each part of each sample of
-    /// `history`, with the part's index as its line. A sample with no value
-    /// is a gap in each part, and a pause is a gap in each part too.
-    static func partPoints(_ history: SampleHistory<MemoryReader.Use>, at now: ContinuousClock.Instant) -> [SystemChart.Point] {
-        (0 ..< 3).flatMap { index in
-            SystemChart.points(history, at: now, line: index) { partPercent($0, at: index) }
-        }
     }
 
     var body: some View {
@@ -626,94 +529,55 @@ struct MemoryCardContent: View {
             // was between it and the chart (UI reviews 1265 and 1281).
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                    if let use { secondary(SystemCardText.ofTotal(use.total)) }
+                    number
+                    if let use { total(use) }
                 }
-                usedChart.smallChart()
+                chart(axis: false).smallChart()
             }
         case .medium:
             HStack(alignment: .center, spacing: SystemChart.textGap) {
                 VStack(alignment: .leading, spacing: 2) {
-                    SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                    if let use {
-                        secondary(SystemCardText.ofTotal(use.total))
-                        secondary(SystemCardText.pressure(use.pressure))
-                    }
+                    number
+                    if let use { total(use) }
                 }
                 .mediumTextColumn()
-                usedChart
+                chart(axis: false)
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
-            VStack(alignment: .leading, spacing: SystemLargeHeader<EmptyView>.gap) {
+            VStack(alignment: .leading, spacing: SystemLargeHeader.gap) {
                 SystemLargeHeader(
                     number: use.map { SystemCardText.bytes($0.used) },
                     line: use.map { SystemCardText.ofTotal($0.total) }
-                ) {
-                    if let use { secondary(SystemCardText.pressure(use.pressure)) }
-                }
-                MemoryStackChart(parts: parts, usedPercent: usedPercent)
+                )
+                chart(axis: true)
                     .frame(minHeight: SystemChart.largeMinHeight, idealHeight: SystemChart.largeMinHeight, maxHeight: .infinity)
             }
         }
     }
 
-    private func secondary(_ text: String) -> some View {
-        Text(verbatim: text)
+    private var number: some View {
+        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
+    }
+
+    private func total(_ use: MemoryReader.Use) -> some View {
+        Text(verbatim: SystemCardText.ofTotal(use.total))
             .font(.callout)
             .foregroundStyle(.secondary)
             .lineLimit(1)
     }
 
-    /// The plain chart of the used memory of a small and a medium card, as
-    /// the CPU card has (Ethan, UI reviews 1182 and 1199).
-    private var usedChart: some View {
+    private func chart(axis: Bool) -> some View {
         SystemLineChart(
-            points: usedPercent,
+            points: points,
             yDomain: 0 ... 100,
+            showsAxis: axis,
             accessibilityLabel: String(
                 localized: "Memory used",
                 comment: "Memory card: the accessibility label of the chart of the used memory"
             ),
-            accessibilityValue: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }
+            accessibilityValue: SystemCardText.chartValue(points) { SystemCardText.percent($0 / 100) }
         )
-    }
-}
-
-/// The stacked area chart of the Large Memory card, with its axis and
-/// legend: Swift Charts' own stacking of
-/// one `AreaMark` for each part, on a scale of 0 to 100. Each part of each
-/// run is its own series, so no area crosses a gap. The colors are fixed
-/// system colors, the identity of each part (root `AGENTS.md`).
-struct MemoryStackChart: View {
-    let parts: [SystemChart.Point]
-    let usedPercent: [SystemChart.Point]
-
-    static let colors = [Color(nsColor: .systemBlue), Color(nsColor: .systemGreen), Color(nsColor: .systemOrange)]
-
-    var body: some View {
-        let names = MemoryCardContent.partNames
-        Chart(parts) { point in
-            AreaMark(
-                x: .value(SystemChart.Plot.time, point.age),
-                y: .value(SystemChart.Plot.value, point.value),
-                series: .value(SystemChart.Plot.run, point.series),
-                stacking: .standard
-            )
-            .foregroundStyle(by: .value(SystemChart.Plot.kind, names[point.line]))
-        }
-        .chartForegroundStyleScale(domain: names, range: Self.colors)
-        .chartXScale(domain: SystemChart.span)
-        .chartYScale(domain: 0 ... 100)
-        .chartXAxis(.hidden)
-        .chartYAxis { SystemChart.percentAxis }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: String(
-            localized: "Memory used",
-            comment: "Memory card: the accessibility label of the chart of the used memory"
-        )))
-        .accessibilityValue(Text(verbatim: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }))
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 4)
     }
 }
 
@@ -750,18 +614,9 @@ struct NetworkCard: View {
 }
 
 struct NetworkCardContent: View {
-    /// The colors of the down and the up line, which the arrows beside the
-    /// rates also have, so that the arrows are the key of the chart (UI
-    /// review 1229). They are fixed system colors, the same in every theme:
-    /// with the accent color, the Graphite accent and the gray of a
-    /// secondary line could not be told apart.
-    static let downColor = Color(nsColor: .systemBlue)
-    static let upColor = Color(nsColor: .systemOrange)
-
     /// The font of both rates (Ethan, UI review 1235: the two lines had
     /// different sizes and styles). Down and up are equal values, so neither
-    /// is the main number, and only the color of the arrow tells the lines
-    /// apart. The text is regular and in the secondary color, as the second
+    /// is the main number, and only the arrow tells the lines apart. The text is regular and in the secondary color, as the second
     /// line of the CPU and Memory cards (Ethan, UI review 1265: "not bold
     /// and gray"). A long rate ("987.6 MB/s") fits the width of a small
     /// card (`SystemCardsTests`).
@@ -799,7 +654,6 @@ struct NetworkCardContent: View {
     private var chart: some View {
         SystemLineChart(
             points: points,
-            lineColors: [Self.downColor, Self.upColor],
             accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),
             accessibilityValue: SystemCardText.networkChartValue(
                 down: points.filter { $0.line == 0 },
@@ -814,17 +668,19 @@ struct NetworkCardContent: View {
                 Text(verbatim: rate.map { SystemCardText.rate($0.received) } ?? SystemCardText.noValue)
             } icon: {
                 Image(systemName: "arrow.down")
-                    .foregroundStyle(Self.downColor)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.accentColor)
             }
             Label {
                 Text(verbatim: rate.map { SystemCardText.rate($0.sent) } ?? SystemCardText.noValue)
             } icon: {
                 Image(systemName: "arrow.up")
-                    .foregroundStyle(Self.upColor)
+                    .fontWeight(.light)
             }
         }
         .font(Self.rateFont)
-        // The arrows have their own colors, which win over this one.
+        // The arrows have the style of their lines (Ethan, UI review 1265):
+        // down in the accent color, up lighter and in the secondary color.
         .foregroundStyle(.secondary)
         .monospacedDigit()
         .lineLimit(1)

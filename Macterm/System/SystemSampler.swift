@@ -31,8 +31,11 @@ protocol SamplerClock: AnyObject {
 
 final class SystemClock: SamplerClock {
     var now: ContinuousClock.Instant { .now }
+    /// With a tolerance, so that the system can put the wakeups of the
+    /// samplers together. It is far under a pause of the history
+    /// (`SampleHistory.gapFactor`).
     func sleep(for duration: Duration) async throws {
-        try await Task.sleep(for: duration)
+        try await Task.sleep(for: duration, tolerance: duration / 4)
     }
 }
 
@@ -85,12 +88,12 @@ final class SamplerWakeup {
 /// same reading, in one window or in two, share it, so the system is read
 /// once for both.
 ///
-/// It runs only while it has a user: a card on a visible screen, or an open
-/// preview of the gallery. Each user brings its gate (`CardRunGate`). The
-/// sampler reads each `cadence` while at least one gate is open. With every
-/// gate closed it waits with no timer, and with no user it has no task, so a
-/// card that nobody can see costs nothing. The history (`SampleHistory`)
-/// keeps what it measured, and a pause leaves a gap there.
+/// It runs only while it has a user: a card on a visible screen, an open
+/// preview of the gallery, or the app itself for a card that is placed on
+/// the project screen (`SystemSamplers.follow`). Each user brings its gate
+/// (`CardRunGate`). The sampler reads each `cadence` while at least one gate
+/// is open. With every gate closed it waits with no timer, and with no user
+/// it has no task. The history (`SampleHistory`) keeps what it measured.
 @MainActor
 @Observable
 final class SystemSampler<Reader: SystemReader> {
@@ -179,37 +182,27 @@ final class SystemSampler<Reader: SystemReader> {
     }
 
     private func run() async {
-        // Whether the last step read: a read after a pause starts a new
-        // difference.
-        var sampling = false
-        // Whether the next sample starts a new run of the chart: after a
-        // pause, and after a read with no value.
-        var startsRun = true
+        // The time of the last read. Nil after a closed gate.
+        var lastRead: ContinuousClock.Instant?
         while !Task.isCancelled, !users.isEmpty {
             guard users.values.contains(where: { $0() }) else {
-                sampling = false
+                lastRead = nil
                 await wakeup.wait()
                 continue
             }
             let now = timeSource.now
-            if !sampling {
-                // After a pause: a new difference, and no sample that is
-                // older than the history's span, also when this read gives
-                // no value.
+            if lastRead.map({ history.isPause(from: $0, to: now) }) ?? true {
+                // After a pause (also a sleep of the Mac): a new difference,
+                // and no sample that is older than the history's span, also
+                // when this read gives no value.
                 reader.reset()
                 history.prune(at: now)
-                startsRun = true
             }
-            sampling = true
+            lastRead = now
             reads += 1
             let value = await reader.read(at: now)
             if Task.isCancelled { return }
-            if let value {
-                history.append(value, at: now, startsRun: startsRun)
-                startsRun = false
-            } else {
-                startsRun = true
-            }
+            if let value { history.append(value, at: now) }
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }
