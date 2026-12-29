@@ -1515,14 +1515,8 @@ fn paneSize(cols: u16, rows: u16, xpixel: u16, ypixel: u16) ?Resize {
     return .{ .cols = @min(cols, max_cells), .rows = @min(rows, max_cells), .xpixel = xpixel, .ypixel = ypixel };
 }
 
-/// Resizes the terminal with the prompt redraw off: the shell's redraw goes
-/// to the pty, not to this terminal.
 fn resizeTerm(gpa: std.mem.Allocator, term: *ghostty_vt.Terminal, size: Resize) !void {
-    if (size.cols == 0 or size.rows == 0) return;
-    const saved = term.flags.shell_redraws_prompt;
-    term.flags.shell_redraws_prompt = .false;
-    defer term.flags.shell_redraws_prompt = saved;
-    try term.resize(gpa, .{ .cols = size.cols, .rows = size.rows });
+    try terminal.resizeSessionTerminal(gpa, term, size.cols, size.rows);
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
