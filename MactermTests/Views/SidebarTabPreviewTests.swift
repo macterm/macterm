@@ -827,19 +827,25 @@ struct SidebarTabPreviewTests {
         preview.isEnabled = { true }
         preview.isUnderPointer = { _ in true }
         preview.hasPictures = { _ in true }
-        preview.paletteShows = { _ in false }
         let host = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 200),
             styleMask: [.titled], backing: .buffered, defer: false
         )
         host.isReleasedWhenClosed = false
         defer { host.close() }
+        _ = state.windowRegistry.adopt(window, for: host)
+        let anchor = row(in: host)
         let shown = tab()
-        preview.pointerEntered(shown, anchor: row(in: host), aspect: nil)
+        preview.pointerEntered(shown, anchor: anchor, aspect: nil)
         #expect(preview.shownTabID == shown.id)
 
         state.isCommandPaletteVisible = true
         #expect(preview.shownTabID == nil)
         #expect(closes == 1)
+
+        // The real check of the palette: the row's window shows it, so a
+        // hover opens no card.
+        preview.pointerEntered(tab(), anchor: row(in: host), aspect: nil)
+        #expect(preview.shownTabID == nil)
     }
 }

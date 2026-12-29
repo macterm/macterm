@@ -420,9 +420,9 @@ struct SidebarOutlineTests {
         // The tracker takes no click.
         #expect(rowView.hoverTracker.hitTest(NSPoint(x: chevronInRow.midX, y: chevronInRow.midY)) == nil)
 
-        rowView.hoverChanged(true)
+        rowView.hoverTracker.onHoverChanged?(true)
         #expect(cell.state.isHovered)
-        rowView.hoverChanged(false)
+        rowView.hoverTracker.onHoverChanged?(false)
         #expect(!cell.state.isHovered)
     }
 }

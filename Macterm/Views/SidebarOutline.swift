@@ -785,7 +785,7 @@ final class SidebarOutlineRowView: NSTableRowView {
         fatalError("init(coder:) is not supported")
     }
 
-    func hoverChanged(_ inside: Bool) {
+    private func hoverChanged(_ inside: Bool) {
         guard inside != isHovered else { return }
         isHovered = inside
         updateCells()

@@ -38,6 +38,8 @@ import SwiftUI
 ///   one opens until the pointer goes to another row. A
 ///   Recent Tab cycle, an inactive app, a closed window and a closed pane of
 ///   its tab also remove it.
+/// - No card opens while the palette shows in the row's window, and the
+///   palette removes a card when it opens (issue 1377).
 /// - The delay timers are in the default run-loop mode. They do not fire
 ///   during the tracking loop of a menu or a drag.
 /// - It is an `NSPopover` that ignores the mouse. It has the popover's own
@@ -335,7 +337,7 @@ final class SidebarTabPreview {
     /// Give the hover its card when its tab has pictures, and make it live.
     /// `hasRested` is true when the pointer already waited `delay`.
     private func open(_ next: Hover, hasRested: Bool) {
-        guard isEnabled(), next.anchor.window != nil, !tabCycler.isCycling, !paletteShows(next.anchor) else {
+        guard isEnabled(), next.anchor.window != nil, !tabCycler.isCycling else {
             dismiss()
             return
         }

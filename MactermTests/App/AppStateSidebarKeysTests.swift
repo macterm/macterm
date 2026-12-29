@@ -153,4 +153,15 @@ struct AppStateSidebarKeysTests {
         #expect(f.shownTab == f.aTabs[0])
         #expect(f.window.sidebar.selection == [.tab(projectID: f.a.id, tabID: f.aTabs[0])])
     }
+
+    /// A pinned tab of the remove leaves the selection though its row
+    /// stays, so the shown tab has the highlight again (issue 1377).
+    @Test
+    func closing_a_pinned_tab_and_another_row_selects_the_shown_tab_again() throws {
+        let f = try Fixture()
+        f.window.sidebar.selection = [.tab(projectID: f.pinned, tabID: f.pinnedTab), .tab(projectID: f.b.id, tabID: f.bTab)]
+        f.state.requestRemove(f.window.sidebar.selection, in: f.window, store: f.store)
+        #expect(f.shownTab == f.aTabs[0])
+        #expect(f.window.sidebar.selection == [.tab(projectID: f.a.id, tabID: f.aTabs[0])])
+    }
 }
