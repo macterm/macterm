@@ -193,15 +193,17 @@ struct SystemCardsTests {
     }
 
     /// A chart that ends a card ends as far from the bottom edge of the box
-    /// as the content is from its leading edge: the Large CPU card (UI
-    /// review 1169: 10 pt and 15 pt), and the Medium CPU and Network cards
-    /// (UI review 1176: 22 pt and 15 pt). The leading ink is a glyph or the
-    /// chart, with its own side bearing, so the test allows 2 pt. The gaps
-    /// are facts of the drawn box, so the test draws it in a window and
-    /// measures the pixels.
+    /// as from the side: the Large CPU card (UI review 1169: 10 pt and
+    /// 15 pt), and the Medium CPU and Network cards (UI review 1176: 22 pt
+    /// and 15 pt). Both gaps are measured at the chart, not at a glyph,
+    /// whose side bearing differs between systems: the side of a Medium
+    /// card is the right one, and the side of a Large card, whose axis
+    /// labels are on the right, is the left one. The gaps are
+    /// facts of the drawn box, so the test draws it in a window and measures
+    /// the pixels, at 1x as on a CI runner.
     @Test(arguments: ["CPU large", "CPU medium", "Network medium"])
     func a_chart_has_the_same_inset_at_the_bottom_as_at_the_side(card: String) async throws {
-        let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20)) }
+        let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 118), value: 40 + Double($0 % 20)) }
         let size: CardSize = card.hasSuffix("large") ? .large : .medium
         let layout = SystemCardLayout(size: size, onLattice: true)
         let content: AnyView = card.hasPrefix("CPU")
@@ -218,7 +220,7 @@ struct SystemCardsTests {
             .frame(width: width, height: height)
             .padding(margin)
             .background(Color.white)
-        let window = NSWindow(
+        let window = OneTimesWindow(
             contentRect: NSRect(x: 0, y: 0, width: width + 2 * margin, height: height + 2 * margin),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
@@ -249,16 +251,17 @@ struct SystemCardsTests {
         let left = try #require(columns.first), right = try #require(columns.last)
         // The ink in the box: the text, the chart and its gridlines.
         let fill = color(rep.pixelsWide / 2, top + 6)
-        var inkLeft = Int.max, inkBottom = 0
+        var inkLeft = Int.max, inkRight = 0, inkBottom = 0
         for y in (top + 8) ... (bottom - 8) {
             for x in (left + 8) ... (right - 8) where differs(color(x, y), fill, by: 0.12) {
                 inkLeft = min(inkLeft, x)
+                inkRight = max(inkRight, x)
                 inkBottom = max(inkBottom, y)
             }
         }
-        let leading = CGFloat(inkLeft - left) / scale
-        let trailing = CGFloat(bottom - inkBottom) / scale
-        #expect(abs(leading - trailing) <= 2, "\(card): leading \(leading) pt, bottom \(trailing) pt")
+        let side = CGFloat(size == .large ? inkLeft - left : right - inkRight) / scale
+        let under = CGFloat(bottom - inkBottom) / scale
+        #expect(abs(side - under) <= 2, "\(card): side \(side) pt, bottom \(under) pt")
     }
 
     /// The text of a medium card has a fixed column, so the chart starts at
@@ -488,4 +491,9 @@ struct SystemCardsTests {
         }
         return tops
     }
+}
+
+/// A window of a 1x screen, as a CI runner has.
+private final class OneTimesWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { 1 }
 }
