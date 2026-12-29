@@ -79,27 +79,67 @@ struct MarkdownTableTests {
         for name in names {
             #expect(try lines(of: name, in: view) == [name])
         }
-        #expect(try rect(of: "Column14x", in: view).maxX < view.frame.width)
+        let table = try #require(view.tables.tables.first?.table)
+        view.scroll(table, to: 10000)
+        #expect(try rect(of: "Column14x", in: view).maxX < table.area.x + table.area.width)
     }
 
-    /// A table that does not fit makes the page wider. The other text still
-    /// wraps in the pane.
+    /// Only a table that does not fit scrolls, in the text column.
     @Test
     func onlyAWideTableScrollsToTheSide() throws {
         let view = try show(Self.settings, width: 300)
         let scrollView = try #require(view.enclosingScrollView)
-        #expect(view.frame.width > 300 && scrollView.hasHorizontalScroller)
+        let table = try #require(view.tables.tables.first?.table)
+        #expect(view.frame.width == 300 && !scrollView.hasHorizontalScroller && table.overflow > 0)
         for start in ["Before the table", "After the table"] {
             let paragraph = (view.string as NSString).paragraphRange(for: (view.string as NSString).range(of: start))
             #expect(try rect(of: (view.string as NSString).substring(with: paragraph), in: view).maxX <= 300 - 2 * MarkdownTextView.margin)
         }
         // A larger pane has room for the table, and then a smaller one not.
         scrollView.setFrameSize(NSSize(width: 820, height: 600))
-        #expect(view.frame.width == 820 && !scrollView.hasHorizontalScroller)
+        try layOut(view)
+        #expect(view.frame.width == 820 && table.overflow == 0)
         scrollView.setFrameSize(NSSize(width: 250, height: 600))
         try layOut(view)
-        #expect(view.frame.width > 250 && scrollView.hasHorizontalScroller)
+        #expect(view.frame.width == 250 && table.overflow > 0)
         #expect(try lines(of: "transparency", in: view) == ["transparency"])
+    }
+
+    /// A move has the same result as a new layout, and moves only the table.
+    @Test
+    func aTableMovesToTheSideAsANewLayoutPutsIt() throws {
+        let view = try show("> " + Self.settings.replacingOccurrences(of: "\n", with: "\n> ") + "\n\nend", width: 300)
+        let table = try #require(view.tables.tables.first?.table)
+        let words = ["Before the", "Setting", "scrollback", "configuration.yaml", "~/.config/", "After the", "end"]
+        let old = try words.map { try rect(of: $0, in: view) }
+        view.scroll(table, to: 90)
+        let moved = try words.map { try rect(of: $0, in: view) }
+        for (index, word) in words.enumerated() {
+            let isInTable = (1 ... 4).contains(index)
+            #expect(abs(old[index].minX - moved[index].minX - (isInTable ? 90 : 0)) < 0.01, "\(word)")
+            #expect(old[index].minY == moved[index].minY)
+        }
+        let layoutManager = try #require(view.layoutManager)
+        let all = NSRange(location: 0, length: (view.string as NSString).length)
+        layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+        try layOut(view)
+        #expect(try words.map { try rect(of: $0, in: view) } == moved)
+        // The end of the table is the limit, at the right edge of its room.
+        view.scroll(table, to: 10000)
+        #expect(table.offset == table.overflow)
+        #expect(try rect(of: "~/.config/", in: view).maxX <= table.area.x + table.area.width)
+    }
+
+    /// A path in a table that scrolls takes no more lines than its share of the
+    /// pane gives it.
+    @Test
+    func aTableThatScrollsKeepsTheShareOfEachColumn() throws {
+        let path = "/Users/" + (0 ..< 12).map { "folder\($0)" }.joined(separator: "/")
+        let long = String(repeating: "Internationalization", count: 3)
+        let view = try show("| a | b |\n| --- | --- |\n| \(path) | \(long) |", width: 420)
+        let table = try #require(view.tables.tables.first?.table)
+        #expect(table.overflow > 0)
+        #expect(try lines(of: path, in: view).count <= 6)
     }
 
     /// A line can break after each letter of these languages, so a column
@@ -109,7 +149,7 @@ struct MarkdownTableTests {
         let korean = "터미널이각창에보관하는줄의수입니다"
         let chinese = "终端为每个窗格保留的行数和其他内容"
         let view = try show("| 설정 | 说明 |\n| --- | --- |\n| \(korean) | \(chinese) |", width: 240)
-        #expect(view.frame.width == 240)
+        #expect(view.tables.tables.first?.table.overflow == 0)
         for text in [korean, chinese] {
             let lines = try lines(of: text, in: view)
             #expect(lines.count > 1 && lines.dropLast().allSatisfy { $0.count >= 3 })
@@ -119,7 +159,7 @@ struct MarkdownTableTests {
     @Test
     func aWordLongerThanEachPageCanBreak() throws {
         let view = try show("| a | b |\n| --- | --- |\n| \(String(repeating: "x", count: 2000)) | word |", width: 300)
-        #expect(view.frame.width < 1000)
+        #expect(try #require(view.tables.tables.first?.table).overflow < 1000)
         #expect(try lines(of: "word", in: view) == ["word"])
     }
 
@@ -137,7 +177,12 @@ struct MarkdownTableTests {
         """, width: 200)
         for word in ["Internationalization", "Configuration", "Transparency", "Implementation", "Documentation", "Internationalized"] {
             #expect(try lines(of: word, in: view) == [word])
-            #expect(try rect(of: word, in: view).maxX < view.frame.width)
+        }
+        for (table, _) in view.tables.tables {
+            view.scroll(table, to: 10000)
+        }
+        for word in ["Transparency", "Internationalized"] {
+            #expect(try rect(of: word, in: view).maxX < 200 - 2 * MarkdownTextView.margin)
         }
     }
 
@@ -146,7 +191,7 @@ struct MarkdownTableTests {
     func aWideTableKeepsTheLazyLayout() throws {
         let long = (0 ..< 3000).map { "Paragraph \($0)." }.joined(separator: "\n\n")
         let view = try show(Self.settings + "\n\n" + long, width: 300, isLaidOut: false)
-        #expect(view.frame.width > 300)
+        #expect(view.tables.widest > 300)
         let layoutManager = try #require(view.layoutManager)
         try layoutManager.ensureLayout(forBoundingRect: NSRect(x: 0, y: 20000, width: 300, height: 600), in: #require(view.textContainer))
         #expect(layoutManager.hasNonContiguousLayout)
@@ -165,7 +210,7 @@ struct MarkdownTableTests {
     func shortWordsNeedLittleRoom() throws {
         let row = "|" + String(repeating: " a b c d e f |", count: 10)
         let view = try show(row + "\n|" + String(repeating: " --- |", count: 10) + "\n" + row, width: 450)
-        #expect(view.frame.width == 450)
+        #expect(view.tables.tables.first?.table.overflow == 0)
     }
 
     /// The columns share the width by their longest cell while the words fit.
@@ -173,7 +218,7 @@ struct MarkdownTableTests {
     func onlyANarrowColumnGetsItsSmallestWidth() {
         #expect(MarkdownTable.widths(room: 400, shares: [1, 3], minimums: [50, 50]) == [100, 300])
         #expect(MarkdownTable.widths(room: 400, shares: [1, 3, 4], minimums: [90, 50, 50]).map { $0.rounded() } == [90, 133, 177])
-        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50]) == [90, 50])
+        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50]) == [90, 75])
         #expect(MarkdownTable.widths(room: 400, shares: [], minimums: []).isEmpty)
     }
 }

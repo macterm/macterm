@@ -88,7 +88,8 @@ final class MarkdownView: NSView {
     private enum Position {
         /// A nil `side` is the left edge of the text column
         /// (`MarkdownTextView.columnEdge`).
-        case character(Int, offset: CGFloat, side: CGFloat? = nil)
+        /// `tables` is the scroll of each table (`MarkdownTextView.tableScrolls`).
+        case character(Int, offset: CGFloat, side: CGFloat? = nil, tables: [String: CGFloat] = [:])
         case anchor(String)
 
         static let top = Position.character(0, offset: 0)
@@ -383,7 +384,7 @@ final class MarkdownView: NSView {
     /// has a black box there. Each video draws its still in that place, in
     /// the part of the text on screen (issue 1273).
     private func drawVideoStills(in rep: NSBitmapImageRep) {
-        let videos = textView.subviews.compactMap { $0 as? MarkdownPlayerView }
+        let videos = textView.shownVideos
         guard !videos.isEmpty, let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return }
         // The bitmap has the points of the view, with y up, as the view. The
         // text shows between the insets of the clip view: the find bar is its
@@ -429,7 +430,7 @@ final class MarkdownView: NSView {
                 height: rect.height / bounds.height
             )
         }
-        return textView.subviews.compactMap { $0 as? MarkdownPlayerView }.compactMap { view in
+        return textView.shownVideos.compactMap { view in
             let box = convert(view.bounds, from: view)
             guard view.video.playsInCard, !view.isHidden, box.intersects(screen) else { return nil }
             return PanePreviewVideo(
@@ -444,7 +445,7 @@ final class MarkdownView: NSView {
     /// A new still of each video, also of a video that plays: once, when a
     /// preview starts (`DocumentContent.rendersForPreview`).
     func takeVideoStills() {
-        for video in textView.subviews.compactMap({ $0 as? MarkdownPlayerView }) {
+        for video in textView.shownVideos {
             video.video.makeStill()
         }
     }
@@ -782,6 +783,11 @@ final class MarkdownView: NSView {
         // The place of the old text has no meaning in the new one.
         readingPlace = nil
         let old = textView.string
+        let tableScrolls: [String: CGFloat] = switch position {
+        case nil: textView.tableScrolls
+        case let .character(_, _, _, tables): tables
+        case .anchor: [:]
+        }
         let oldBlocks = codeBlocks
         // A new text of the same file keeps its images and videos.
         let cells = textView.string.isEmpty || builder == nil ? [] : textView.mediaCells
@@ -795,6 +801,7 @@ final class MarkdownView: NSView {
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
         textView.measureTables()
+        textView.tableScrolls = tableScrolls
         colorCode(known: oldBlocks)
         // The pan is from the column, whose edge a new text size moves.
         let inset = textView.textContainerInset.width
@@ -810,7 +817,7 @@ final class MarkdownView: NSView {
             textView.scroll(toCharacter: index, offset: place.offset, side: place.side.map { inset + $0 })
             let side = place.side ?? scrollView.contentView.bounds.minX - inset
             target = ReadingPlace(index: index, offset: readOffset(index, place.offset), side: side)
-        case let .character(index, offset, side):
+        case let .character(index, offset, side, _):
             textView.scroll(toCharacter: index, offset: offset, side: side.map { inset + $0 } ?? textView.columnEdge)
             target = ReadingPlace(index: index, offset: readOffset(index, offset), side: side ?? textView.columnEdge - inset)
         case let .anchor(name): scroll(toAnchor: name)
@@ -1217,7 +1224,7 @@ final class MarkdownView: NSView {
             ?? (index: textView.firstVisible.index, offset: textView.firstVisible.offset, side: clip.bounds.minX - inset)
         return Visit(
             url: url,
-            position: .character(place.index, offset: place.offset, side: place.side),
+            position: .character(place.index, offset: place.offset, side: place.side, tables: textView.tableScrolls),
             openSections: builder?.openSections ?? [:]
         )
     }

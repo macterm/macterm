@@ -83,9 +83,14 @@ final class MarkdownBlock: NSTextBlock {
     override func drawBackground(
         withFrame frame: NSRect,
         in _: NSView?,
-        characterRange _: NSRange,
-        layoutManager _: NSLayoutManager
+        characterRange: NSRange,
+        layoutManager: NSLayoutManager
     ) {
+        guard let layoutManager = layoutManager as? MarkdownLayoutManager else { return drawBackdrop(frame) }
+        layoutManager.clip(self, at: characterRange.location) { drawBackdrop(frame) }
+    }
+
+    private func drawBackdrop(_ frame: NSRect) {
         // The margins are in the frame.
         let left = width(for: .margin, edge: .minX)
         let top = width(for: .margin, edge: .minY)
@@ -181,12 +186,144 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         return range.length
     }
 
+    // MARK: Tables that scroll
+
+    /// Moves the text and the cells of a table with a layout to the left, with
+    /// no new layout. AppKit then has the right place of each character, for a
+    /// press, the selection, Find and VoiceOver.
+    func move(_ table: MarkdownTable, in range: NSRange, by distance: CGFloat) {
+        guard let textStorage else { return }
+        isMoving = true
+        defer { isMoving = false }
+        let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        var index = glyphs.location
+        while index < NSMaxRange(glyphs) {
+            var line = NSRange()
+            let rect = lineFragmentRect(forGlyphAt: index, effectiveRange: &line, withoutAdditionalLayout: true)
+            // A line with no layout gets its place in its layout.
+            guard rect.width > 0, line.length > 0 else {
+                index = max(NSMaxRange(line), index + 1)
+                continue
+            }
+            let used = lineFragmentUsedRect(forGlyphAt: index, effectiveRange: nil, withoutAdditionalLayout: true)
+            setLineFragmentRect(
+                rect.offsetBy(dx: -distance, dy: 0), forGlyphRange: line, usedRect: used.offsetBy(dx: -distance, dy: 0)
+            )
+            let style = textStorage.attribute(.paragraphStyle, at: characterIndexForGlyph(at: index), effectiveRange: nil)
+            for block in Self.movedBlocks(style) {
+                var cell = NSRange()
+                let bounds = boundsRect(for: block, at: index, effectiveRange: &cell)
+                // A block has more than one line, and moves with the first.
+                if cell.location == line.location { setBoundsRect(bounds.offsetBy(dx: -distance, dy: 0), for: block, glyphRange: cell) }
+            }
+            index = NSMaxRange(line)
+        }
+    }
+
+    private var isMoving = false
+
+    /// The blocks of a paragraph that move with the table that scrolls: its
+    /// cell, and the blocks in it.
+    private static func movedBlocks(_ style: Any?) -> ArraySlice<NSTextBlock> {
+        let blocks = (style as? NSParagraphStyle)?.textBlocks ?? []
+        return blocks[(blocks.firstIndex { $0 is NSTextTableBlock } ?? blocks.endIndex)...]
+    }
+
+    /// How far a new layout moves a line to the left.
+    private func offset(at glyphs: NSRange, of block: NSTextBlock? = nil) -> CGFloat {
+        guard !isMoving, glyphs.length > 0, let textStorage else { return 0 }
+        let style = textStorage.attribute(.paragraphStyle, at: characterIndexForGlyph(at: glyphs.location), effectiveRange: nil)
+        guard let table = MarkdownTable.outermost(in: style) else { return 0 }
+        if let block, !Self.movedBlocks(style).contains(where: { $0 === block }) { return 0 }
+        return table.offset
+    }
+
+    // The typesetter needs each cell in the container, so a cell moves when the
+    // typesetter gives its place. The layout rectangle of the cell does not
+    // move, because the next lines and rows come from it.
+
+    override func setLineFragmentRect(_ rect: NSRect, forGlyphRange glyphs: NSRange, usedRect: NSRect) {
+        let offset = offset(at: glyphs)
+        super.setLineFragmentRect(rect.offsetBy(dx: -offset, dy: 0), forGlyphRange: glyphs, usedRect: usedRect.offsetBy(dx: -offset, dy: 0))
+    }
+
+    override func setBoundsRect(_ rect: NSRect, for block: NSTextBlock, glyphRange glyphs: NSRange) {
+        super.setBoundsRect(rect.offsetBy(dx: -offset(at: glyphs, of: block), dy: 0), for: block, glyphRange: glyphs)
+    }
+
+    /// Where the text container draws now.
+    private var drawingOrigin = NSPoint.zero
+
+    /// Draws the part of a table in its room.
+    func clip(to table: MarkdownTable, _ draw: () -> Void) {
+        guard table.overflow > 0 else { return draw() }
+        clip(x: table.area.x, width: table.area.width, draw)
+    }
+
+    /// Draws a block in the room of the table that it moves with, if any.
+    func clip(_ block: NSTextBlock, at index: Int, _ draw: () -> Void) {
+        let style = textStorage?.attribute(.paragraphStyle, at: index, effectiveRange: nil)
+        guard let table = MarkdownTable.outermost(in: style), Self.movedBlocks(style).contains(where: { $0 === block }) else {
+            return draw()
+        }
+        clip(to: table, draw)
+    }
+
+    private func clip(x: CGFloat, width: CGFloat, _ draw: () -> Void) {
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: NSRect(x: drawingOrigin.x + x, y: -1e7, width: width, height: 2e7)).addClip()
+        draw()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        drawingOrigin = origin
+        super.drawBackground(forGlyphRange: glyphs, at: origin)
+    }
+
+    override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+        drawingOrigin = origin
+        guard let textStorage, glyphs.length > 0 else { return super.drawGlyphs(forGlyphRange: glyphs, at: origin) }
+        var parts: [(table: MarkdownTable?, characters: NSRange)] = []
+        let characters = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        textStorage.enumerateAttribute(.paragraphStyle, in: characters) { style, range, _ in
+            let table = MarkdownTable.outermost(in: style).flatMap { $0.overflow > 0 ? $0 : nil }
+            if let last = parts.last, last.table === table {
+                parts[parts.count - 1].characters = NSUnionRange(last.characters, range)
+            } else {
+                parts.append((table, range))
+            }
+        }
+        for part in parts {
+            let own = NSIntersectionRange(glyphRange(forCharacterRange: part.characters, actualCharacterRange: nil), glyphs)
+            let draw = { super.drawGlyphs(forGlyphRange: own, at: origin) }
+            if let table = part.table { clip(to: table, draw) } else { draw() }
+        }
+    }
+
     override func fillBackgroundRectArray(
         _ rects: UnsafePointer<NSRect>,
         count: Int,
         forCharacterRange range: NSRange,
         color: NSColor
     ) {
+        let fill = { self.fillBackground(rects, count: count, forCharacterRange: range, color: color) }
+        // The container is wider than the text column for a wide table, and a
+        // selected line goes to its edge.
+        guard let container = textContainers.first as? MarkdownTextContainer, container.size.width > container.columnWidth,
+              let textStorage, range.location < textStorage.length
+        else { return fill() }
+        var own = NSRange()
+        let style = textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: &own)
+        if let table = MarkdownTable.outermost(in: style), NSMaxRange(range) <= NSMaxRange(own) {
+            clip(to: table, fill)
+        } else {
+            // The background of inline code goes 2 points over its text.
+            clip(x: -2, width: container.columnWidth + 4, fill)
+        }
+    }
+
+    private func fillBackground(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
         // AppKit also fills the selection and the matches of a search here.
         // Those have their own colors and keep their own shape.
         guard let textStorage, range.location < textStorage.length,
