@@ -35,10 +35,10 @@ nodes:
       - { title: Diff against HEAD, action: { run: git diff HEAD..."$BRANCH", in: split } }
   # The Status card (extension.yaml): the branch, ahead and behind of its
   # upstream, and the count of changed files, one JSON object per line. The
-  # lines are short, so that a small card cuts only a long branch name, in the middle. A
-  # detached HEAD shows its commit. An upstream branch
-  # that is gone gives no counts, and reads as no upstream. The options keep
-  # git from taking the index lock and from starting a file system monitor.
+  # lines are short, so that a small card cuts only a long branch name. A
+  # detached HEAD shows its commit. An upstream branch that is gone gives no
+  # counts, and reads as no upstream. The options keep git from taking the
+  # index lock and from starting a file system monitor.
   status:
     list: |
       status=$(git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 --branch)

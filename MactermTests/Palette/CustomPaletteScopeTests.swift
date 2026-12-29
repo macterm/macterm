@@ -573,7 +573,10 @@ struct CustomPaletteScopeTests {
         let window = WindowState(activeProjectID: project.id)
         state.registerWindow(window)
         state.noteKeyWindow(window)
-        let before = try #require(state.selectedTab(for: project.id, in: window)).splitRoot.allPanes().count
+        let panes = try #require(state.selectedTab(for: project.id, in: window)).splitRoot.allPanes().count
+        let tabs = state.model.tabs(of: project.id).count
+        guard case let .run(command, place, _) = action else { return }
+        var seen = Set(state.model.tabs(of: project.id).flatMap { $0.splitRoot.allPanes().map(\.id) })
         for click in 1 ... 2 {
             state.showProjectScreen(project, in: window)
             #expect(state.selectedTab(for: project.id, in: window) == nil)
@@ -582,10 +585,11 @@ struct CustomPaletteScopeTests {
             )
             #expect(!window.showsProjectScreen)
             let shown = try #require(state.selectedTab(for: project.id, in: window))
-            #expect(shown.focusedPane?.id == state.focusedPane(for: project.id)?.id)
-            if case .run(_, .split, _) = action {
-                #expect(shown.splitRoot.allPanes().count == before + click)
-            }
+            let pane = try #require(shown.focusedPane)
+            #expect(seen.insert(pane.id).inserted, "the pane of this click has the focus")
+            #expect(pane.start == command.map(PaneStartCommand.wrapped))
+            #expect(shown.splitRoot.allPanes().count == (place == .split ? panes + click : 1))
+            #expect(state.model.tabs(of: project.id).count == (place == .split ? tabs : tabs + click))
         }
     }
 

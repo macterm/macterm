@@ -186,8 +186,9 @@ struct ProjectCardGridTests {
         #expect(ExtensionCardStats.label(of: row, cardName: "Counts") == row.title)
     }
 
-    /// The error wraps, so a small card shows all of it (UI review 1073). The short errors of the GitHub cards (gh.sh) fit in
-    /// the body's font, and a longer one in a smaller font (UI review 1380).
+    /// The error wraps, so a small card shows all of it (UI review 1073). The
+    /// short errors of the GitHub cards (gh.sh) fit in the body's font, and a
+    /// longer one in a smaller font (UI review 1380).
     @Test
     func a_small_card_shows_all_of_an_error() {
         let body = Self.body(.small)
@@ -264,6 +265,24 @@ struct ProjectCardGridTests {
     func a_long_title_with_no_space_is_cut_in_the_middle() {
         #expect(ExtensionCardRow.truncation(of: "feature/seasonal-menu-design") == .middle)
         #expect(ExtensionCardRow.truncation(of: "#12 Fix the login of a remote host") == .tail)
+        #expect(ExtensionCardRow.truncation(of: "修复远程主机的登录问题") == .tail)
+    }
+
+    /// Two long names with the same start draw differently on a small card.
+    @Test
+    func a_small_card_draws_the_end_of_a_long_name() throws {
+        func picture(_ title: String) throws -> Data {
+            let row = ExtensionCardRow(item: PaletteItem(id: title, title: title, action: {}), style: .titleOnly, run: { _ in })
+            let host = NSHostingView(rootView: row.frame(width: Self.body(.small).width).background(Color.white)
+                .environment(\.colorScheme, .light))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return try #require(rep.tiffRepresentation)
+        }
+        #expect(try picture("feature/seasonal-menu-design") != picture("feature/seasonal-menu-colors"))
+        #expect(try picture("Fix the seasonal menu design") == picture("Fix the seasonal menu colors"), "words lose their end")
     }
 
     /// The lines of the Git extension's Status card show whole on a small

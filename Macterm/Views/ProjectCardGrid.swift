@@ -940,12 +940,13 @@ struct ExtensionCardRow: View {
     let style: Style
     let run: (PaletteItem) -> Void
 
-    /// Where a title that is too long is cut. A title with no space is a
-    /// name, such as a branch or a container: it keeps its end, which tells
-    /// two names apart (`feature/…design`, UI review 1403). A title of words
-    /// keeps its start.
+    /// Where a title that is too long is cut. A title of ASCII characters
+    /// with no space is a name, such as a branch or a container: it keeps its
+    /// end, which tells two names apart (`feature/…design`, UI review 1403).
+    /// A title of words keeps its start, also in a language that writes words
+    /// with no space.
     static func truncation(of title: String) -> Text.TruncationMode {
-        title.contains(where: \.isWhitespace) ? .tail : .middle
+        title.allSatisfy { $0.isASCII && !$0.isWhitespace } ? .middle : .tail
     }
 
     var body: some View {

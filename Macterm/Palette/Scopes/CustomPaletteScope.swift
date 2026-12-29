@@ -789,10 +789,10 @@ enum CustomPaletteActions {
         }
     }
 
-    /// Shows the pane that a split made. A split shows no tab
-    /// (`AppState.splitPane`), so a command that a card or the palette ran on
-    /// the project screen went to a pane that the window did not show, and
-    /// nothing seemed to happen (UI review 1403). A new tab shows by itself.
+    /// Shows the pane that a split made while the window shows the project
+    /// screen. A split shows no tab (`AppState.splitPane`), so without this
+    /// a click on a card seemed to do nothing (UI review 1403). A new tab
+    /// shows by itself.
     private static func show(_ pane: UUID?, appState: AppState) {
         guard let pane, appState.keyWindowShowsProjectScreen, let place = appState.model.locate(pane: pane) else { return }
         appState.selectTab(place.tab.id, projectID: place.projectID)
