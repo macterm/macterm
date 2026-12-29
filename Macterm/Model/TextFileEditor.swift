@@ -34,10 +34,18 @@ enum TextFileEditor {
     /// Tells the pane that the editor starts now, so that a later title is
     /// the editor's and not the shell's title of this line
     /// (`Pane.ownScript`): an empty title (OSC 2), then the end of a progress
-    /// report (OSC 9;4;0), which starts and ends no run. awk makes the ESC
-    /// and the BEL, because the line can have no backslash. With no awk, the
-    /// editor starts as usual and the pane keeps the editor's name.
-    static let startSignal = #"awk -v "f=%c]2;%c%c]9;4;0%c" "BEGIN{printf f,27,7,27,7}" 2>/dev/null; "#
+    /// report (OSC 9;4;0), which starts and ends no run, then the name of the
+    /// editor as a title. The name is there because the session can read the
+    /// editor in front half a second late. awk makes the ESC and the BEL, because the
+    /// line can have no backslash. With no awk, the editor starts as usual
+    /// and the pane takes the editor's name from the session's report.
+    static let startSignal = #"n=${e%% *}; awk -v "f=%c]2;%c%c]9;4;0%c%c]2;%s%c" -v "n=${n##*/}" "BEGIN{printf f,27,7,27,7,27,n,7}" 2>/dev/null; "#
+
+    /// Whether a command line that the session reported is the `sh` of the
+    /// typed line, which waits to become the editor.
+    static func isScript(commandLine: String) -> Bool {
+        commandLine.contains("sh -c e=${VISUAL:-${EDITOR:-vi}}; ")
+    }
 
     static let typedCommand = #" exec sh -c 'e=${VISUAL:-${EDITOR:-vi}}; "#
         + #"command -v ${e%% *} >/dev/null || { echo "macterm: editor not found: $e"; read -r _; exit 1; }; "#

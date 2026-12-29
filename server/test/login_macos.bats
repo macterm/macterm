@@ -177,7 +177,9 @@ order = now()
 end = next(i for i, m in enumerate(order) if m["t"] == "progress")
 assert order[end]["a"]["state"] == "remove", order
 assert any(b"exec" in t for t in titles(order[:end])), "%s set no title of its own: %r" % (shell, order)
-assert [t for t in titles(order[end:]) if t] == [b"the editor"], order
+# The signal ends with the name of the editor as a title. The session can
+# drop it for the newer one.
+assert [t for t in titles(order[end:]) if t != b"editor"] == [b"the editor"], order
 PY
 }
 

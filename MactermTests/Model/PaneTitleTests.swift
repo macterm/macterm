@@ -510,7 +510,12 @@ struct PaneTitleTests {
 
     // MARK: - The title that the editor sets (issue 1336)
 
-    private let execSh = SessionForeground(comm: "/bin/sh", isIdle: true, isShell: true, command: "sh -c …")
+    private let execSh = SessionForeground(
+        comm: "/bin/sh",
+        isIdle: true,
+        isShell: true,
+        command: String(TextFileEditor.typedCommand.dropFirst(6)).replacingOccurrences(of: "'", with: "")
+    )
 
     /// An editor pane whose script sent `TextFileEditor.startSignal`.
     private func startedEditorPane(remotePath: String? = nil) -> Pane {
@@ -528,8 +533,6 @@ struct PaneTitleTests {
         let pane = startedEditorPane(remotePath: remotePath)
         #expect(pane.programTitle == nil)
         pane.applyForeground(execHx)
-        // The empty title of the signal: the session can hold it.
-        pane.receiveReportedTitle("")
         #expect(pane.displayTitle == "hx")
         // The session ends the shell's run at the `exec`.
         pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
@@ -554,6 +557,64 @@ struct PaneTitleTests {
         #expect(pane.displayTitle == "notes.md (~) - VIM")
         pane.applyForeground(execHx)
         if !runEndsFirst { pane.receiveSessionStatus(MactermProtocol.Status(state: .done)) }
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+    }
+
+    /// The session can read the `sh` of the script in front, and the editor
+    /// half a second later. The title at the end of the signal names the pane before that.
+    @Test(arguments: [nil, "dev@box.example:/srv"])
+    func the_sh_of_the_script_never_names_the_pane(remotePath: String?) {
+        let pane = startedEditorPane(remotePath: remotePath)
+        pane.applyForeground(execSh)
+        #expect(pane.displayTitle == "nu")
+        pane.receiveReportedTitle("hx")
+        #expect(pane.displayTitle == "hx")
+        pane.applyForeground(execHx)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
+        #expect(pane.displayTitle == "hx")
+        #expect(pane.processTitle == "hx")
+    }
+
+    /// `:sh` in vim with nushell: Ctrl-D sends an end mark, before or after
+    /// the report that vim is in front again. The pane must read vim and
+    /// take its titles again.
+    @Test(arguments: [true, false], [true, false])
+    func the_end_mark_of_a_shell_in_the_editor_does_not_end_the_titles(markFirst: Bool, ranCommand: Bool) {
+        let pane = startedEditorPane()
+        pane.applyForeground(execHx)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
+        pane.applyForeground(SessionForeground(comm: "/opt/homebrew/bin/nu", isIdle: false, isShell: true, command: "nu"))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .prompt))
+        if ranCommand {
+            pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+            pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+            pane.receiveSessionMark(MactermProtocol.Mark(kind: .prompt))
+            // A prompt hook of that shell still does not name the pane.
+            pane.applyForeground(SessionForeground(comm: "/opt/homebrew/bin/starship", isIdle: false, isShell: false, command: "starship"))
+            #expect(pane.displayTitle == "nu")
+        }
+        if markFirst { pane.receiveSessionMark(MactermProtocol.Mark(kind: .end)) }
+        pane.applyForeground(execHx)
+        if !markFirst { pane.receiveSessionMark(MactermProtocol.Mark(kind: .end)) }
+        #expect(pane.displayTitle == "hx")
+        #expect(pane.processTitle == "hx")
+        pane.receiveReportedTitle("other.md (~) - VIM")
+        #expect(pane.displayTitle == "other.md (~) - VIM")
+    }
+
+    /// The first shell sends no marks (zsh with no integration), and the
+    /// one in the editor does.
+    @Test
+    func the_prompt_of_a_shell_in_the_editor_does_not_stop_the_titles() {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(TextFileEditor.typedCommand))
+        pane.applyForeground(nu)
+        pane.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .remove)))
+        pane.applyForeground(execHx)
+        pane.applyForeground(SessionForeground(comm: "/opt/homebrew/bin/nu", isIdle: false, isShell: true, command: "nu"))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .prompt))
+        pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        pane.applyForeground(execHx)
+        pane.receiveReportedTitle("notes.md (~) - VIM")
         #expect(pane.displayTitle == "notes.md (~) - VIM")
     }
 

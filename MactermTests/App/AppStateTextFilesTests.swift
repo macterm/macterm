@@ -213,7 +213,7 @@ struct AppStateTextFilesTests {
                 try process.run()
                 let data = output.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                #expect(String(decoding: data, as: UTF8.self) == TextFileEditorTests.signal + path)
+                #expect(String(decoding: data, as: UTF8.self) == TextFileEditorTests.signal("printf") + path)
             }
         }
         #expect(TextFileEditor.typedCommand(hostPath: "/tmp/it's $x.md") == nil)

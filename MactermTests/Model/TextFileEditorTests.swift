@@ -5,7 +5,21 @@ import Testing
 struct TextFileEditorTests {
     /// What `TextFileEditor.startSignal` prints before the editor starts
     /// (`Pane.ownScript`).
-    static let signal = "\u{1b}]2;\u{7}\u{1b}]9;4;0\u{7}"
+    static func signal(_ editor: String) -> String {
+        "\u{1b}]2;\u{7}\u{1b}]9;4;0\u{7}\u{1b}]2;\(editor)\u{7}"
+    }
+
+    /// The session reports the arguments with spaces and no quotes.
+    @Test
+    func the_command_line_of_the_scripts_sh_is_known() throws {
+        let host = try #require(TextFileEditor.typedCommand(hostPath: "/x.md"))
+        for line in [TextFileEditor.typedCommand, host] {
+            let reported = line.replacingOccurrences(of: " exec ", with: "", options: .anchored).replacingOccurrences(of: "'", with: "")
+            #expect(TextFileEditor.isScript(commandLine: reported))
+        }
+        #expect(!TextFileEditor.isScript(commandLine: "/bin/sh /usr/local/bin/edit /x.md"))
+        #expect(!TextFileEditor.isScript(commandLine: "-bash"))
+    }
 
     @Test
     func the_typed_line_is_one_single_quoted_sh_script() {
@@ -75,12 +89,12 @@ struct TextFileEditorTests {
         // $EDITOR with arguments, a line, and a path no shell grammar likes.
         var withLine = TextFileEditor.environment(path: "/a b/it's $x.rs", line: 7)
         withLine["EDITOR"] = editor.path + " --wait"
-        #expect(try run(withLine) == Self.signal + "[--wait][+7][/a b/it's $x.rs]")
+        #expect(try run(withLine) == Self.signal("fake-editor") + "[--wait][+7][/a b/it's $x.rs]")
 
         // $VISUAL wins over $EDITOR.
         var visual = TextFileEditor.environment(path: "/x.md", line: nil)
         visual["VISUAL"] = editor.path
         visual["EDITOR"] = "/nonexistent/editor"
-        #expect(try run(visual) == Self.signal + "[/x.md]")
+        #expect(try run(visual) == Self.signal("fake-editor") + "[/x.md]")
     }
 }
