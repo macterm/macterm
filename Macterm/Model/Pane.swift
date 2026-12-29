@@ -493,8 +493,9 @@ final class Pane: Identifiable {
         /// no title.
         case starting
         /// The program of the script runs, in the shell's own process group
-        /// (`exec`). The title is the program's. With no title, the program
-        /// names the pane (`processTitle`).
+        /// (`exec`). The title is the program's. With no title, the name in
+        /// the signal names the pane (`startedEditor`), then the report of
+        /// the program does (`processTitle`).
         case program
     }
 
@@ -502,7 +503,7 @@ final class Pane: Identifiable {
     ///
     /// The script sends `TextFileEditor.startSignal` right before the
     /// program: an empty title, then the end of a progress report
-    /// (`remove`), then the program's name as a title. The session can hold a
+    /// (`remove`), then a title with the program's name. The session can hold a
     /// title for a moment (16 ms), but it sends only the newest one, and it
     /// sends the progress report after it parsed the empty title. So a title
     /// that comes after the report is never the shell's title of the script.
@@ -517,13 +518,22 @@ final class Pane: Identifiable {
     @ObservationIgnored
     private(set) var ownScript: OwnScript?
 
+    /// The editor's name from the script's signal
+    /// (`TextFileEditor.namePrefix`), until the first report after it: the
+    /// report has the name of the program that runs (`vim` for `vi`).
+    private var startedEditor: String?
+
+    /// Whether the name in the signal came.
+    @ObservationIgnored
+    private var startedEditorCame = false
+
     /// Whether the shell started a run (133;C) while `ownScript` is set.
     @ObservationIgnored
     private var ownScriptStarted = false
 
     /// The program's OSC 9;4 report. `remove` is its end, and for
     /// `ownScript` the script's signal that the program starts. nil is
-    /// another end (the channel ended), and no signal.
+    /// another end (`PaneSessionHost.paneProgress`), and no signal.
     private func receiveProgressReport(_ report: MactermProtocol.Progress?) {
         let isRemoved = report?.state == .remove
         progressReport = isRemoved ? nil : report
@@ -600,6 +610,18 @@ final class Pane: Identifiable {
     func receiveReportedTitle(_ title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // The end of the script's signal, and so a signal too. The session
+        // sends it again at an attach, when the editor sets no title: then
+        // the report already names the pane.
+        if trimmed.hasPrefix(TextFileEditor.namePrefix) {
+            guard ownScript != nil else { return }
+            ownScript = .program
+            if !startedEditorCame {
+                startedEditorCame = true
+                startedEditor = String(trimmed.dropFirst(TextFileEditor.namePrefix.count))
+            }
+            return
+        }
         // The shell's title for Macterm's own line: see `ownScript`.
         guard ownScript != .starting else { return }
         // A bare version number is not a title: Claude Code sets its version
@@ -672,6 +694,7 @@ final class Pane: Identifiable {
         // until it runs the editor. The pane keeps its name until then.
         if ownScript != nil, isIdleShell, TextFileEditor.isScript(commandLine: foreground.command ?? "") { return }
         if ownScript == .program, isIdleShell { isShellAtPrompt = false }
+        if startedEditor != nil { startedEditor = nil }
         foregroundReportIsShell = isShell
         let nameChanged = name != foregroundProcessName
         // The program of Macterm's own script can set its title before the
@@ -806,6 +829,7 @@ final class Pane: Identifiable {
         // falls back to the surface's reading.
         foregroundSample = nil
         programTitle = nil
+        startedEditor = nil
         remoteForegroundCommand = nil
         foregroundReportIsShell = false
         lastAppliedForeground = nil
@@ -826,6 +850,7 @@ final class Pane: Identifiable {
         // names, and `displayTitle` falls back here. Before a remote pane's
         // first report (or when the host has no server) the host name is the
         // fallback: the local login shell never runs in a remote pane.
+        if let startedEditor, !startedEditor.isEmpty { return startedEditor }
         if let proc = foregroundProcessName, !proc.isEmpty { return proc }
         if let remoteHost { return remoteHost }
         return Self.defaultShellName

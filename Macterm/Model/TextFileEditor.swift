@@ -34,13 +34,18 @@ enum TextFileEditor {
     /// Tells the pane that the editor starts now, so that a later title is
     /// the editor's and not the shell's title of this line
     /// (`Pane.ownScript`): an empty title (OSC 2), then the end of a progress
-    /// report (OSC 9;4;0), which starts and ends no run, then the name of the
-    /// editor as a title. The name is there because the session can read the
-    /// editor in front half a second late. awk makes the ESC and the BEL, because the
-    /// line can have no backslash. With no awk, the editor starts as usual
-    /// and the pane takes the editor's name from the session's report.
+    /// report (OSC 9;4;0), which starts and ends no run, then a title
+    /// with the first word of the user's editor (`namePrefix`). The name is
+    /// there because the session can read the editor in front half a second
+    /// late. awk makes the ESC and the BEL, because the line can have no
+    /// backslash. With no awk, the editor starts as usual and the pane takes
+    /// the editor's name from the session's report.
     static let startSignal = #"n=${e%% *}; "#
-        + #"awk -v "f=%c]2;%c%c]9;4;0%c%c]2;%s%c" -v "n=${n##*/}" "BEGIN{printf f,27,7,27,7,27,n,7}" 2>/dev/null; "#
+        + #"awk -v "f=%c]2;%c%c]9;4;0%c%c]2;macterm-editor:%s%c" -v "n=${n##*/}" "BEGIN{printf f,27,7,27,7,27,n,7}" 2>/dev/null; "#
+
+    /// The start of the signal's last title. A title with it is never a
+    /// program's: it is a name until the first report of the editor.
+    static let namePrefix = "macterm-editor:"
 
     /// Whether a command line that the session reported is the `sh` of the
     /// typed line, which waits to become the editor.

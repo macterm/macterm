@@ -567,12 +567,41 @@ struct PaneTitleTests {
         let pane = startedEditorPane(remotePath: remotePath)
         pane.applyForeground(execSh)
         #expect(pane.displayTitle == "nu")
-        pane.receiveReportedTitle("hx")
-        #expect(pane.displayTitle == "hx")
+        pane.receiveReportedTitle("macterm-editor:helix")
+        #expect(pane.displayTitle == "helix")
+        #expect(pane.programTitle == nil)
+        // The report has the name of the program that runs.
         pane.applyForeground(execHx)
         pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
         #expect(pane.displayTitle == "hx")
-        #expect(pane.processTitle == "hx")
+        // The session sends its title again at an attach.
+        pane.receiveReportedTitle("macterm-editor:helix")
+        #expect(pane.displayTitle == "hx")
+        pane.receiveReportedTitle("notes.md (~) - VIM")
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
+    }
+
+    /// After a restart of Macterm the pane has no start script, and the
+    /// session sends the signal's title again.
+    @Test
+    func the_name_in_the_signal_is_never_a_title() {
+        let pane = Pane(projectPath: "/", projectID: UUID())
+        pane.applyForeground(execHx)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        pane.receiveReportedTitle("macterm-editor:helix")
+        #expect(pane.programTitle == nil)
+        #expect(pane.displayTitle == "hx")
+    }
+
+    /// A signal whose progress report was lost.
+    @Test
+    func the_name_in_the_signal_is_a_signal_too() {
+        let line = TextFileEditor.typedCommand
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(line))
+        runStartScript(pane, title: line)
+        pane.receiveReportedTitle("macterm-editor:helix")
+        pane.receiveReportedTitle("notes.md (~) - VIM")
+        #expect(pane.displayTitle == "notes.md (~) - VIM")
     }
 
     /// `:sh` in vim with nushell: Ctrl-D sends an end mark, before or after

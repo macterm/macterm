@@ -6,7 +6,7 @@ struct TextFileEditorTests {
     /// What `TextFileEditor.startSignal` prints before the editor starts
     /// (`Pane.ownScript`).
     static func signal(_ editor: String) -> String {
-        "\u{1b}]2;\u{7}\u{1b}]9;4;0\u{7}\u{1b}]2;\(editor)\u{7}"
+        "\u{1b}]2;\u{7}\u{1b}]9;4;0\u{7}\u{1b}]2;macterm-editor:\(editor)\u{7}"
     }
 
     /// The session reports the arguments with spaces and no quotes.
