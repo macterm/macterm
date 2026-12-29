@@ -11,6 +11,28 @@ private final class KeyWindow: NSWindow {
     override var isKeyWindow: Bool { saysKey || super.isKeyWindow }
 }
 
+/// Records what moves the scroller of a wide table, with the calls.
+@MainActor
+private final class TableMoves: NSObject {
+    var trace: [String] = []
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: nil
+        )
+    }
+
+    @objc
+    private func moved(_ note: Notification) {
+        guard let clip = note.object as? NSClipView, let scroller = clip.superview as? MarkdownTableScroller else { return }
+        let calls = Thread.callStackSymbols.dropFirst(7).prefix(30).map {
+            $0.split(separator: " ").dropFirst(3).joined(separator: " ").prefix(90)
+        }.prefix { !$0.contains("Testing") }
+        trace.append("moved to \(clip.bounds), table \(scroller.table.offset): " + calls.joined(separator: " < "))
+    }
+}
+
 /// The view in a window that the test does not show, next to another view
 /// that can take the keys.
 @MainActor
@@ -218,22 +240,38 @@ struct MarkdownViewTests {
         showOffScreen()
         let table = try table(view)
         view.textView.scroll(table, to: 200)
+        let moves = TableMoves()
+        func step(_ name: String) {
+            let scrollers = view.textView.tableScrollers.map { "\($0.frame) \($0.contentView.bounds)" }
+            moves.trace.append("\(name): \(table.offset) of \(table.overflow), \(table.area), \(view.textView.frame.size), \(scrollers)")
+        }
+        step("scrolled")
         func picture() throws -> Data {
             try #require(view.picture()?.tiffRepresentation)
         }
         let before = try picture()
+        step("picture")
         #expect(try inkColumns(view).allSatisfy { try (MarkdownTextView.margin - 1 ... columnEnd(view) + 1).contains($0) })
         // The view leaves the window, gets no size and another size, and is back.
         let parent = try #require(view.superview)
         let size = view.frame.size
         view.removeFromSuperview()
+        step("removed")
         view.setFrameSize(.zero)
+        step("no size")
         view.setFrameSize(NSSize(width: 1500, height: 500))
+        step("wide")
         view.layoutSubtreeIfNeeded()
+        step("layout")
         _ = view.picture()
+        step("wide picture")
         parent.addSubview(view)
+        step("added")
         view.setFrameSize(size)
+        step("size")
         window.displayIfNeeded()
+        step("displayed")
+        if table.offset != 200 { Issue.record("TRACE \(moves.trace.joined(separator: " || "))") }
         #expect(table.offset == 200)
         #expect(try picture() == before)
     }
