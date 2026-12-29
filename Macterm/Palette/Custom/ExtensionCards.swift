@@ -20,6 +20,8 @@ struct ExtensionCard: Identifiable, Equatable {
     let interval: Duration
     let places: Set<CardPlace>
     let size: CardSize
+    /// The sizes that the user can pick (`sizes:`).
+    var sizes: [CardSize] = CardSize.extensionSizes
     private(set) var template: CardTemplate
     /// What it draws at each size that its `at:` names. `node` and
     /// `template` are for the other sizes, and for Project Insights, where
@@ -33,7 +35,7 @@ struct ExtensionCard: Identifiable, Equatable {
         let template: CardTemplate
     }
 
-    var offer: CardOffer { CardOffer(id: id, places: places, size: size, replaces: replaces) }
+    var offer: CardOffer { CardOffer(id: id, places: places, size: size, sizes: sizes, replaces: replaces) }
 
     /// The card as it is at `size`: with the node and the template of its
     /// `at:`. Everything that draws or runs a card on the project screen or
@@ -152,6 +154,7 @@ struct ExtensionCard: Identifiable, Equatable {
                         interval: .seconds(card.interval),
                         places: card.places,
                         size: card.cardSize,
+                        sizes: card.cardSizes,
                         template: card.cardTemplate,
                         views: Dictionary(uniqueKeysWithValues: CardSize.extensionSizes.compactMap { size in
                             guard card.at?[size.rawValue] != nil else { return nil }

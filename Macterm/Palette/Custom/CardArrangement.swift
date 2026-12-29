@@ -69,7 +69,7 @@ struct CardOffer: Equatable {
     let stackedRows: Int?
     /// Whether Macterm puts it on the project screen by itself, when it is
     /// new (`CardArrangement.resolve`). Macterm's cards for the screen that
-    /// are off by default (design 021: the Git, CPU, Memory, Network,
+    /// are off by default (design 021: the CPU, Memory, Network,
     /// Disk and Ports cards) do not go there: the user adds them from the gallery. A new
     /// card is in no file's `seen`, so without this rule every file would
     /// get it at once.
@@ -103,10 +103,10 @@ struct CardOffer: Equatable {
     static let shortcuts = CardOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide], stackedRows: 2)
     static let summary = CardOffer(id: "macterm/summary", places: [.insights], size: .medium)
     static let suggested = CardOffer(id: "macterm/suggested", places: [.insights], size: .medium)
-    /// The Git state of the project (`GitCard`). It is off by default on
-    /// the screen. It has no list of files (UI review 1167), so it has no
-    /// large size. A medium card gives a long branch name more width.
-    static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .small, sizes: [.small, .medium], joinsScreen: false)
+    /// The Git card of Project Insights. The card of the project screen is
+    /// the Status card of the Git extension, which takes the place of this
+    /// one in a file that has it on the screen (`replaces:`, issue 1368).
+    static let git = CardOffer(id: "macterm/git", places: [.insights], size: .medium)
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
     /// The CPU, memory and network of this Mac, with a 2-minute chart
     /// (`SystemCards`, design 021 §1). Off by default: the user adds them
@@ -201,8 +201,8 @@ struct CardArrangement: Equatable {
     /// - A card that is not in `seen` goes to the first free cell in
     ///   reading order (screen) or to the end (Insights), at its size, and
     ///   joins `seen`. A card that is off on the screen by default
-    ///   (`CardOffer.joinsScreen`) goes to Insights only. A card in `seen` and in no list was removed by the
-    ///   user and stays removed. `seen` names a card, not a place: a card
+    ///   (`CardOffer.joinsScreen`) does not go to the screen. A card in
+    ///   `seen` and in no list was removed by the user and stays removed. `seen` names a card, not a place: a card
     ///   that gets a second place later is not added to it.
     /// - A card that is twice in one list is kept once, at its first place.
     /// - A screen entry with a size that its card does not have gets the

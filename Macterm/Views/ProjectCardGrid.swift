@@ -440,7 +440,7 @@ struct CardButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-/// One card in the card's frame. An extension card and the Git and Ports cards are a
+/// One card in the card's frame. An extension card and the Ports card are a
 /// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
 /// box, no fill and no border: only their content shows (Ethan, UI review
 /// 0935), from edge to edge of the card, with no inner space (Ethan, UI
@@ -491,8 +491,6 @@ struct ProjectCardView: View {
             ProjectNameCard(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
         case CardOffer.shortcuts.id:
             ShortcutsCard()
-        case CardOffer.git.id:
-            GitCard(project: project)
         case CardOffer.cpu.id:
             CPUCard(project: project, size: size, onLattice: onLattice)
         case CardOffer.memory.id:
@@ -713,7 +711,7 @@ private struct ExtensionCardView: View {
 
 /// The error of a card with no rows to keep, in the center of the body,
 /// as the palette's notice (Ethan, UI review 0967). It wraps, so a small
-/// card shows "Not a git repository" whole (UI review 1073). An error that
+/// card shows "Not a GitHub repository" whole (UI review 1073). An error that
 /// does not fit in the body's font draws in the first smaller font that
 /// shows all of it (UI review 1380). Only an error that is too long for
 /// the smallest one is cut, and the help text has all of it.
@@ -744,9 +742,8 @@ struct ExtensionCardProblem: View {
 
 /// The box of a card in the style of an extension card (Ethan, UI review
 /// 0935): a native `GroupBox`, its title line, then the content under it,
-/// with the insets of `ExtensionCardMetrics`. An extension card, the
-/// Git card and the Ports card use it (Ethan, UI review 1204: the Git card had another
-/// style). The content's lines are rows with `ExtensionCardRow.insets`, so
+/// with the insets of `ExtensionCardMetrics`. An extension card and the
+/// Ports card use it (Ethan, UI review 1204: one style for both). The content's lines are rows with `ExtensionCardRow.insets`, so
 /// the last row has its own half gap under it.
 struct CardBox<Title: View, Content: View>: View {
     let accessibilityLabel: String
@@ -1022,12 +1019,24 @@ struct ExtensionCardRow: View {
     let style: Style
     let run: (PaletteItem) -> Void
 
+    /// Where a title that is too long is cut. A title of ASCII characters
+    /// with no space is a name, such as a branch or a container: it keeps its
+    /// end, which tells two names apart (`feature/…design`, UI review 1403).
+    /// A title of words keeps its start, also in a language that writes words
+    /// with no space.
+    static func truncation(of title: String) -> Text.TruncationMode {
+        title.allSatisfy { $0.isASCII && !$0.isWhitespace } ? .middle : .tail
+    }
+
     var body: some View {
         Button { run(item) } label: {
-            HStack(spacing: 8) {
+            // A small card has nothing after the title, so the title has the
+            // whole width: `feature/checkout` fits (UI review 1204).
+            HStack(spacing: style == .full ? 8 : 0) {
                 VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
                     Text(verbatim: item.title)
                         .lineLimit(1)
+                        .truncationMode(Self.truncation(of: item.title))
                     if style == .full, let subtitle = item.subtitle {
                         Text(verbatim: subtitle)
                             .font(.caption)
@@ -1036,7 +1045,7 @@ struct ExtensionCardRow: View {
                     }
                 }
                 .layoutPriority(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: style == .full ? 4 : 0)
                 if style == .full {
                     if let detail = item.detail {
                         // Laid out before the title, as in the palette row.

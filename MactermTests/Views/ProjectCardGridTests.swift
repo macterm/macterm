@@ -186,9 +186,9 @@ struct ProjectCardGridTests {
         #expect(ExtensionCardStats.label(of: row, cardName: "Counts") == row.title)
     }
 
-    /// The error wraps, so a small card shows "Not a git repository" whole
-    /// (UI review 1073). The short errors of the GitHub cards (gh.sh) fit in
-    /// the body's font, and a longer one in a smaller font (UI review 1380).
+    /// The error wraps, so a small card shows all of it (UI review 1073). The
+    /// short errors of the GitHub cards (gh.sh) fit in the body's font, and a
+    /// longer one in a smaller font (UI review 1380).
     @Test
     func a_small_card_shows_all_of_an_error() {
         let body = Self.body(.small)
@@ -200,9 +200,10 @@ struct ProjectCardGridTests {
                     .frame(width: body.width)
             )
         }
-        #expect(height("Not a git repository", .body) > height("Not", .body), "it wraps to a second line")
+        #expect(height("Not a GitHub repository", .body) > height("Not", .body), "it wraps to a second line")
+        #expect(height("No git repository", .body) == height("No", .body), "it has one line (UI review 1403)")
         for text in [
-            "Not a git repository",
+            "No git repository",
             "Not a GitHub repository",
             "Not logged in to GitHub. Run gh auth login",
             "GitHub refused the login. Run gh auth login",
@@ -250,12 +251,56 @@ struct ProjectCardGridTests {
                 .padding(ExtensionCardRow.insets)
                 .frame(width: body.width, height: body.height)
         }
-        let short = "Not a git repository"
+        let short = "No git repository"
         #expect(try pixels(problem(short)) == pixels(line(short, .body)))
         #expect(try pixels(problem(Self.longError)) == pixels(line(Self.longError, .caption)))
         let tooLong = String(repeating: Self.longError + " ", count: 4)
         #expect(try pixels(problem(tooLong)) == pixels(problem(tooLong).clipped()), "nothing draws outside the body")
         #expect(try pixels(problem(tooLong)) != pixels(line(tooLong, .caption).clipped()), "it is cut")
+    }
+
+    /// A name that is too long keeps its end, and a title of words keeps its
+    /// start (UI review 1403).
+    @Test
+    func a_long_title_with_no_space_is_cut_in_the_middle() {
+        #expect(ExtensionCardRow.truncation(of: "feature/seasonal-menu-design") == .middle)
+        #expect(ExtensionCardRow.truncation(of: "#12 Fix the login of a remote host") == .tail)
+        #expect(ExtensionCardRow.truncation(of: "修复远程主机的登录问题") == .tail)
+    }
+
+    /// Two long names with the same start draw differently on a small card.
+    @Test
+    func a_small_card_draws_the_end_of_a_long_name() throws {
+        func picture(_ title: String) throws -> Data {
+            let row = ExtensionCardRow(item: PaletteItem(id: title, title: title, action: {}), style: .titleOnly, run: { _ in })
+            let host = NSHostingView(rootView: row.frame(width: Self.body(.small).width).background(Color.white)
+                .environment(\.colorScheme, .light))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return try #require(rep.tiffRepresentation)
+        }
+        #expect(try picture("feature/seasonal-menu-design") != picture("feature/seasonal-menu-colors"))
+        #expect(try picture("Fix the seasonal menu design") == picture("Fix the seasonal menu colors"), "words lose their end")
+    }
+
+    /// The lines of the Git extension's Status card show whole on a small
+    /// card (UI reviews 1167 and 1204): its three rows, each in one line,
+    /// also with 3-digit counts and a short branch name with a folder.
+    @Test
+    func a_small_card_holds_the_three_lines_of_the_status_card() {
+        let body = Self.body(.small)
+        let lines = ["feature/checkout", "HEAD abc1234", "No upstream", "↑999   ↓999", "No changes", "5000 changed"]
+        for line in lines {
+            let row = ExtensionCardRow(item: PaletteItem(id: line, title: line, action: {}), style: .titleOnly, run: { _ in })
+            let width = NSHostingView(rootView: row.fixedSize()).fittingSize.width
+            #expect(width <= body.width, "\(line) needs \(width) pt of \(body.width)")
+        }
+        let items = lines.prefix(3).map { PaletteItem(id: $0, title: $0, action: {}) }
+        let rows = ExtensionCardRows(items: items, style: .titleOnly, run: { _ in })
+        let height = NSHostingView(rootView: rows.list(3).frame(width: body.width)).fittingSize.height
+        #expect(height <= body.height, "needs \(height) pt of \(body.height)")
     }
 
     /// The names in the title lines of cards side by side start at one
@@ -266,7 +311,7 @@ struct ProjectCardGridTests {
             NSHostingView(rootView: view.fixedSize()).fittingSize.width
         }
         let symbols = [
-            "cpu", "memorychip", "network", "internaldrive", GitCardContent.symbol, "cable.connector", "shippingbox", "person.3",
+            "cpu", "memorychip", "network", "internaldrive", "arrow.triangle.branch", "cable.connector", "shippingbox", "person.3",
         ]
         for symbol in symbols {
             #expect(width(Image(systemName: symbol).cardTitleIcon()) == ExtensionCardMetrics.titleIconWidth, "\(symbol)")
@@ -725,7 +770,7 @@ struct ProjectCardMenuTests {
     /// moves keep the rows, so the grid stays in the middle of a window of
     /// 400 pt and nothing scrolls.
     private static let smallCards: [CardArrangement.Placed] = [
-        .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+        .init(card: CardOffer.ports.id, size: .small, cell: .init(column: 0, row: 0)),
         .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 2, row: 0)),
         // A small card spans two lattice rows.
         .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
@@ -750,17 +795,17 @@ struct ProjectCardMenuTests {
     func a_size_of_the_menu_that_moves_the_card_slides_it() async throws {
         let harness = makeHarness(height: 400, cards: Self.place([
             // Medium does not fit at the last column: the card goes left.
-            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 3, row: 0)),
+            .init(card: CardOffer.ports.id, size: .small, cell: .init(column: 3, row: 0)),
             .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 2)),
         ]))
         defer { harness.window.close() }
         let between = try await picturesBetween(in: harness) {
-            try await choose("Medium", of: CardOffer.git.id, in: harness)
+            try await choose("Medium", of: CardOffer.ports.id, in: harness)
         }
         let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
-        let git = try #require(screen.placed.first { $0.card == CardOffer.git.id })
-        #expect(git.size == .medium)
-        #expect(git.cell.column == 2)
+        let ports = try #require(screen.placed.first { $0.card == CardOffer.ports.id })
+        #expect(ports.size == .medium)
+        #expect(ports.cell.column == 2)
         #expect(between >= 3)
     }
 
@@ -771,8 +816,8 @@ struct ProjectCardMenuTests {
         let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
         defer { harness.window.close() }
         harness.state.beginEditingCards(in: harness.windowState)
-        // Git onto Disk: Disk goes to the place that Git leaves.
-        let from = try middle(of: CardOffer.git.id, in: harness)
+        // Ports onto Disk: Disk goes to the place that Ports leaves.
+        let from = try middle(of: CardOffer.ports.id, in: harness)
         let to = try middle(of: CardOffer.disk.id, in: harness)
         let between = try await picturesBetween(in: harness) {
             try send(.leftMouseDown, at: from, in: harness)
@@ -791,14 +836,14 @@ struct ProjectCardMenuTests {
     @Test
     func a_new_size_of_the_menu_draws_at_once() async throws {
         let harness = makeHarness(cards: Self.place([
-            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+            .init(card: CardOffer.ports.id, size: .small, cell: .init(column: 0, row: 0)),
         ]))
         defer { harness.window.close() }
         _ = try await settledPicture(of: harness)
-        try await choose("Medium", of: CardOffer.git.id, in: harness)
+        try await choose("Medium", of: CardOffer.ports.id, in: harness)
         let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
         #expect(screen.placed.first?.size == .medium)
-        let card = try middle(of: CardOffer.git.id, in: harness)
+        let card = try middle(of: CardOffer.ports.id, in: harness)
         let rect = CGRect(x: card.x - 140, y: card.y - 67, width: 280, height: 134).insetBy(dx: -4, dy: -4)
         // Within the time of a slide.
         try await Task.sleep(for: .milliseconds(50))
