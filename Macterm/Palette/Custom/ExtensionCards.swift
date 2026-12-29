@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// One `cards:` entry of an installed extension, resolved against its
 /// palettes (design 017): the palette listing node that a card draws.
@@ -276,6 +277,8 @@ final class ExtensionCardRuns {
 
     private(set) var cards: [Key: ExtensionCardState] = [:]
     @ObservationIgnored private var running: Set<Key> = []
+    /// The runs whose rows show with animations off.
+    @ObservationIgnored private var still: Set<Key> = []
     @ObservationIgnored private let runner: CustomPaletteCommandRunner
     @ObservationIgnored private let conditionRunner: CustomPaletteCommandRunner
 
@@ -298,9 +301,16 @@ final class ExtensionCardRuns {
     /// size change of one card starts the loops of all cards again, and a
     /// stopped command would read as a failed one: the card would show a
     /// wrong error until its next `every:`.
-    func refresh(_ card: ExtensionCard, in project: Project, store: CustomPaletteStore) async {
+    ///
+    /// `isFirst` is a run at the start of a time when the card shows. The
+    /// user did not see its change, so the numbers do not roll
+    /// (`View.rollingNumber`). This is also true for a run that is under way
+    /// from before.
+    func refresh(_ card: ExtensionCard, in project: Project, store: CustomPaletteStore, isFirst: Bool) async {
         let key = Key(projectID: project.id, cardID: card.runID)
-        guard !running.contains(key), let palette = store.palette(id: card.paletteID) else { return }
+        guard let palette = store.palette(id: card.paletteID) else { return }
+        if isFirst { still.insert(key) }
+        guard !running.contains(key) else { return }
         running.insert(key)
         defer { running.remove(key) }
         var exports: [String: String] = [:]
@@ -315,7 +325,9 @@ final class ExtensionCardRuns {
         let outcome = await Task {
             await Self.run(card, palette: palette, in: place, runner: runner, conditionRunner: conditionRunner)
         }.value
-        cards[key, default: ExtensionCardState()].apply(outcome)
+        var transaction = Transaction()
+        transaction.disablesAnimations = still.remove(key) != nil
+        withTransaction(transaction) { cards[key, default: ExtensionCardState()].apply(outcome) }
     }
 
     /// One run of a card: the palette's `when:`, then the node's listing
@@ -349,7 +361,8 @@ final class ExtensionCardRuns {
 /// after each `interval`. It runs again at once when it may run again after
 /// a time when it could not: Macterm became active, the window came back.
 /// The loop checks each `tick`, so that one loop owns all three triggers.
-/// It lives as long as the project screen's task.
+/// It lives as long as the project screen's task. `refresh` gets true for a
+/// run at once, and false for a run after an `interval`.
 enum ExtensionCardSchedule {
     static let tick: Duration = .seconds(1)
 
@@ -358,7 +371,7 @@ enum ExtensionCardSchedule {
         every interval: Duration,
         isActive: @MainActor () -> Bool,
         sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        refresh: @MainActor () async -> Void
+        refresh: @MainActor (_ isFirst: Bool) async -> Void
     ) async {
         // The time since the last run ended; nil before the first run and
         // while the card may not run.
@@ -366,7 +379,7 @@ enum ExtensionCardSchedule {
         while !Task.isCancelled {
             if isActive() {
                 if sinceRun.map({ $0 >= interval }) ?? true {
-                    await refresh()
+                    await refresh(sinceRun == nil)
                     sinceRun = .zero
                 }
             } else {
@@ -384,11 +397,11 @@ enum ExtensionCardSchedule {
     static func run(
         _ cards: [ExtensionCard],
         isActive: @escaping @MainActor () -> Bool,
-        refresh: @escaping @MainActor (ExtensionCard) async -> Void
+        refresh: @escaping @MainActor (ExtensionCard, _ isFirst: Bool) async -> Void
     ) async {
         let loops = cards.map { card in
             Task { @MainActor in
-                await run(every: card.interval, isActive: isActive) { await refresh(card) }
+                await run(every: card.interval, isActive: isActive) { await refresh(card, $0) }
             }
         }
         await withTaskCancellationHandler {

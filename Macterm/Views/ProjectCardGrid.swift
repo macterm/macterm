@@ -309,8 +309,8 @@ private struct ExtensionCardRunsModifier: ViewModifier {
                 await ExtensionCardSchedule.run(
                     cards,
                     isActive: { CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState)) },
-                    refresh: { card in
-                        await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
+                    refresh: { card, isFirst in
+                        await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes, isFirst: isFirst)
                     }
                 )
             }

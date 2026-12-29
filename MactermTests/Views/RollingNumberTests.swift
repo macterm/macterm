@@ -41,10 +41,9 @@ struct RollingNumberTests {
     /// The time of a roll in these tests.
     private static let roll = 1.0
 
-    /// The count of different pictures of `content` after `change` that are
-    /// not the last one. A roll gives many, a switch gives none, or one when
-    /// a picture comes before the view updates.
-    private static func picturesBetween(_ content: some View, after change: () -> Void) async throws -> Int {
+    /// A window with `content` that nobody sees, and a function that takes
+    /// its picture.
+    private static func host(_ content: some View, roll: Double) -> (window: NSWindow, picture: () throws -> Data) {
         let window = NSWindow(
             contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false
@@ -58,23 +57,30 @@ struct RollingNumberTests {
         window.contentView = view
         window.alphaValue = 0
         window.orderFrontRegardless()
-        defer { window.close() }
-        func picture() throws -> Data {
+        return (window, {
             let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: rep)
             return try #require(rep.tiffRepresentation)
-        }
+        })
+    }
+
+    /// The count of different pictures of `content` after `change` that are
+    /// not the last one. A roll gives many, a switch gives none, or one when
+    /// a picture comes before the view updates.
+    static func picturesBetween(_ content: some View, after change: () -> Void) async throws -> Int {
+        let (window, picture) = host(content, roll: roll)
+        defer { window.close() }
         try await Task.sleep(for: .milliseconds(200))
         let before = try picture()
         change()
         var seen: [Data] = []
-        let end = ContinuousClock.now + .milliseconds(600)
+        let end = ContinuousClock.now + .seconds(roll)
         while ContinuousClock.now < end {
             let now = try picture()
             if !seen.contains(now) { seen.append(now) }
             try await Task.sleep(for: .milliseconds(10))
         }
-        try await Task.sleep(for: .seconds(roll))
+        try await Task.sleep(for: .milliseconds(400))
         let after = try picture()
         #expect(after != before)
         return seen.count(where: { $0 != before && $0 != after })
@@ -86,6 +92,23 @@ struct RollingNumberTests {
         #expect(try await Self.picturesBetween(SystemNumber(model: model)) { model.number = new } >= 3)
     }
 
+    /// SwiftUI ignores the duration of an animation here and rolls for
+    /// 0.93 s. A short roll must be at its end long before that.
+    @Test
+    func a_roll_ends_at_its_time() async throws {
+        let model = Model(number: 0.12)
+        let (window, picture) = Self.host(SystemNumber(model: model), roll: 0.1)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        let before = try picture()
+        model.number = 0.47
+        try await Task.sleep(for: .milliseconds(500))
+        let atEnd = try picture()
+        #expect(atEnd != before)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(try picture() == atEnd)
+    }
+
     @Test
     func a_first_value_and_a_lost_value_do_not_roll() async throws {
         let model = Model()
@@ -93,8 +116,78 @@ struct RollingNumberTests {
         #expect(try await Self.picturesBetween(SystemNumber(model: model)) { model.number = nil } <= 1)
     }
 
-    /// `SystemSampler` shows the values of a time with no visible card this
-    /// way.
+    private final class Readings: SystemReader {
+        var values: [Double?]
+        init(_ values: [Double?]) {
+            self.values = values
+        }
+
+        func reset() {}
+        func read(at _: ContinuousClock.Instant) async -> Double? {
+            values.count > 1 ? values.removeFirst() : values[0]
+        }
+    }
+
+    private struct SampledNumber: View {
+        let sampler: SystemSampler<Readings>
+        var body: some View {
+            let value = sampler.history.samples.last?.value
+            SystemCardNumber(text: value.map { SystemCardText.percent($0) }, value: value)
+        }
+    }
+
+    /// The pictures of a sampled number between its first reading and the
+    /// last of `values`, with or without a time when the card did not show.
+    private static func picturesOfSamples(_ values: [Double?], afterReturn: Bool) async throws -> Int {
+        let clock = SystemSamplerTests.FakeClock()
+        let sampler = SystemSampler(reader: Readings(values), cadence: .seconds(2), clock: clock, observesSystem: false)
+        let open = LockedBox(true)
+        let id = sampler.acquire { open.value }
+        defer { sampler.release(id) }
+        func wait(_ condition: () -> Bool) async throws {
+            let deadline = Date().addingTimeInterval(5)
+            while !condition(), Date() < deadline {
+                try await Task.sleep(for: .milliseconds(2))
+            }
+            #expect(condition(), "timed out")
+        }
+        try await wait { sampler.reads == 1 && clock.sleeping == 1 }
+        if afterReturn {
+            open.mutate { $0 = false }
+            clock.advance(by: .seconds(2))
+            try await wait { sampler.isWaiting }
+        }
+        var steps: Task<Void, any Error>?
+        let between = try await picturesBetween(SampledNumber(sampler: sampler)) {
+            if afterReturn {
+                open.mutate { $0 = true }
+                sampler.gateMayHaveOpened()
+            }
+            steps = Task {
+                while sampler.reads < values.count {
+                    let reads = sampler.reads
+                    try await wait { clock.sleeping == 1 || sampler.reads > reads }
+                    if sampler.reads == reads { clock.advance(by: .seconds(2)) }
+                    try await wait { sampler.reads > reads }
+                }
+            }
+        }
+        try await steps?.value
+        return between
+    }
+
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    func a_new_sample_rolls() async throws {
+        #expect(try await Self.picturesOfSamples([0.12, 0.47], afterReturn: false) >= 3)
+    }
+
+    /// The free space of the disk has a value at the first read after a
+    /// return, and the CPU, a difference, at the second one.
+    @Test(arguments: [[0.12, 0.47], [0.12, nil, 0.47]] as [[Double?]])
+    func the_first_sample_after_a_return_does_not_roll(values: [Double?]) async throws {
+        #expect(try await Self.picturesOfSamples(values, afterReturn: true) <= 1)
+    }
+
     @Test
     func a_change_with_animations_off_does_not_roll() async throws {
         let model = Model(number: 0.12)
@@ -142,7 +235,7 @@ struct RollingNumberTests {
 
     @Test(arguments: [
         ("7", 7.0), ("1,284", 1284), ("99 %", 99), ("-3", -3), ("3.5", 3.5), ("1.2k", 1200),
-        ("512 MB", 512e6), ("1.2 GB", 1.2e9), ("12/30", 12), ("v2.", 2), ("none", nil), ("", nil),
+        ("512 MB", 512e6), ("1.2 GB", 1.2e9), ("12/30", 12), ("v2.", 2), ("build-9", 9), ("none", nil), ("不一致", nil), ("", nil),
     ] as [(String, Double?)])
     func the_number_of_a_stat_gives_the_direction(text: String, value: Double?) {
         #expect(StatNumber.value(in: text) == value)

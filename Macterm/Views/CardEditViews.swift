@@ -323,7 +323,7 @@ struct CardGalleryItem: View {
         }
         .task(id: extensionCard?.runID) {
             guard let extensionCard else { return }
-            await appState.cardRuns.refresh(extensionCard, in: project, store: appState.customPalettes)
+            await appState.cardRuns.refresh(extensionCard, in: project, store: appState.customPalettes, isFirst: true)
         }
     }
 }

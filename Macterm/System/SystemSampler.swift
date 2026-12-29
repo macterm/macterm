@@ -192,8 +192,9 @@ final class SystemSampler<Reader: SystemReader> {
         shownAt = timeSource.now
     }
 
-    /// Shows the samples of the time when no card showed. They are not a
-    /// change that the user sees, so the numbers do not roll
+    /// Shows the samples with animations off. Used for the samples of the
+    /// time when no card showed, and for the first value after a pause: they
+    /// are not a change that the user sees, so the numbers do not roll
     /// (`View.rollingNumber`).
     private func catchUp() {
         var transaction = Transaction()
@@ -213,6 +214,9 @@ final class SystemSampler<Reader: SystemReader> {
     private func run() async {
         // The time of the last read. Nil after a closed gate.
         var lastRead: ContinuousClock.Instant?
+        // No value came since the last pause. The first read of a
+        // difference has none.
+        var isFirstValue = true
         while !Task.isCancelled, !users.isEmpty {
             guard users.values.contains(where: { $0?() ?? true }) else {
                 lastRead = nil
@@ -225,6 +229,7 @@ final class SystemSampler<Reader: SystemReader> {
                 // and no sample that is older than the history's span, also
                 // when this read gives no value.
                 reader.reset()
+                isFirstValue = true
                 recorded.prune(at: now)
             }
             lastRead = now
@@ -237,7 +242,10 @@ final class SystemSampler<Reader: SystemReader> {
             } else {
                 recorded.noteMiss()
             }
-            if isWatched { show() }
+            if isWatched {
+                if isFirstValue { catchUp() } else { show() }
+            }
+            if value != nil { isFirstValue = false }
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }
