@@ -110,7 +110,7 @@ nodes:
     list: |
       query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN) { totalCount } } }'
       "$MACTERM_EXTENSION_DIR/gh.sh" --card api graphql -f query="$query" -F owner='{owner}' -F name='{repo}' \
-        --jq '.data.repository.pullRequests.totalCount | numbers | {title: "Open", count: tostring}'
+        --jq '.data.repository.pullRequests.totalCount | numbers | {title: "Pull Requests", count: tostring}'
     title: .title
     detail: .count
     enter: open

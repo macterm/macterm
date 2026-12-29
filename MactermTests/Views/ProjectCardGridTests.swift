@@ -277,10 +277,13 @@ struct ProjectCardGridTests {
         func width(_ view: some View) -> CGFloat {
             NSHostingView(rootView: view.fixedSize()).fittingSize.width
         }
-        let title = ExtensionCardTitle(name: "Pull Requests", icon: .symbol("number"), problem: nil, open: {})
         let name = width(Text(verbatim: "Pull Requests"))
-        let rest = width(title.line(glyphFirst: false)) - name
-        #expect(name * ExtensionCardTitle.nameScale <= Self.body(.small).width - rest)
+        // With the icon, and with the warning in the place of the icon.
+        for problem in [nil, "gh failed"] {
+            let title = ExtensionCardTitle(name: "Pull Requests", icon: .symbol("number"), problem: problem, open: {})
+            let rest = width(title.line(glyphFirst: problem != nil)) - name
+            #expect(name * ExtensionCardTitle.nameScale <= Self.body(.small).width - rest)
+        }
     }
 
     /// A stats card whose rows have no number shows what an empty result

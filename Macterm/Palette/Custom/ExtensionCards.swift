@@ -290,6 +290,11 @@ final class ExtensionCardRuns {
 
     /// Runs `card` once in `project`, unless a run of it is under way
     /// there: a tick that comes during a run is skipped, never queued.
+    ///
+    /// The end of the caller's task does not stop a run that started. A
+    /// size change of one card starts the loops of all cards again, and a
+    /// stopped command would read as a failed one: the card would show a
+    /// wrong error until its next `every:`.
     func refresh(_ card: ExtensionCard, in project: Project, store: CustomPaletteStore) async {
         let key = Key(projectID: project.id, cardID: card.runID)
         guard !running.contains(key), let palette = store.palette(id: card.paletteID) else { return }
@@ -299,16 +304,14 @@ final class ExtensionCardRuns {
         if let folder = store.entry(id: card.paletteID)?.extensionDirectory {
             exports[MactermExtension.directoryVariable] = folder.path(percentEncoded: false)
         }
-        let outcome = await Self.run(
-            card,
-            palette: palette,
-            in: (
-                environment: CustomPaletteEnvironment.make(projectName: project.name, projectDirectory: project.path, exports: exports),
-                directory: project.path
-            ),
-            runner: runner,
-            conditionRunner: conditionRunner
+        let place = (
+            environment: CustomPaletteEnvironment.make(projectName: project.name, projectDirectory: project.path, exports: exports),
+            directory: project.path
         )
+        let (runner, conditionRunner) = (runner, conditionRunner)
+        let outcome = await Task {
+            await Self.run(card, palette: palette, in: place, runner: runner, conditionRunner: conditionRunner)
+        }.value
         cards[key, default: ExtensionCardState()].apply(outcome)
     }
 

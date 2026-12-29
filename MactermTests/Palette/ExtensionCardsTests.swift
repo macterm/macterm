@@ -586,7 +586,7 @@ struct ExtensionCardsTests {
 
     /// A GitHub card in a folder with no GitHub repository fails with one
     /// short line, so the card shows it (gh.sh).
-    /// The count cards ask `gh api`, which puts the field that needs the
+    /// The small cards ask `gh api`, which puts the field that needs the
     /// repository before the line.
     @Test(arguments: [
         "no git remotes found",
@@ -614,10 +614,10 @@ struct ExtensionCardsTests {
     /// (issue 0928). Its filter gives the count as the row's detail, and
     /// no row when the answer has no count.
     @Test(arguments: [
-        (palette: "github/pull-requests", field: "pullRequests"),
-        (palette: "github/issues", field: "issues"),
+        (palette: "github/pull-requests", field: "pullRequests", label: "Pull Requests"),
+        (palette: "github/issues", field: "issues", label: "Issues"),
     ])
-    func a_small_github_card_asks_for_the_total_count(palette id: String, field: String) throws {
+    func a_small_github_card_asks_for_the_total_count(palette id: String, field: String, label: String) throws {
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("extensions/github", isDirectory: true)
@@ -639,8 +639,12 @@ struct ExtensionCardsTests {
         let jqIndex = try #require(asked.firstIndex(of: "--jq"))
         let filter = asked[jqIndex + 1]
         let count = "{\"data\":{\"repository\":{\"\(field)\":{\"totalCount\":1104}}}}"
-        #expect(try Self.jq(filter, count) == "{\"title\":\"Open\",\"count\":\"1104\"}")
+        #expect(try Self.jq(filter, count) == "{\"title\":\"\(label)\",\"count\":\"1104\"}")
         #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
+        // The label is the card's name, so the card does not draw it twice
+        // (`ExtensionCardStats.label`, UI review 1073).
+        let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id })
+        #expect(card.at(.small).node == "count" && card.name == label)
     }
 
     /// The output of `jq -c` with `filter` on `input`, as `gh --jq` gives it.
@@ -754,6 +758,37 @@ struct ExtensionCardsTests {
     }
 
     // MARK: - One run at a time
+
+    /// A size change restarts the loops of the screen, which cancels their
+    /// tasks (issue 1365). The run goes on and gives its rows, and never the
+    /// error of a stopped command.
+    @Test
+    func a_run_ends_with_its_rows_when_its_loop_is_cancelled() async throws {
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker])
+        let card = try #require(ExtensionCard.all(in: store).first)
+        let project = Project(name: "api", path: "/tmp", sortOrder: 0)
+        let fake = FakeRunner()
+        fake.outputs = ["containers": Self.ok("api\n")]
+        fake.hold()
+        let runner: CustomPaletteCommandRunner = { [run = fake.runner] arguments, environment, directory in
+            let result = try await run(arguments, environment, directory)
+            try Task.checkCancellation()
+            return result
+        }
+        let runs = ExtensionCardRuns(runner: runner, conditionRunner: runner)
+        let loop = Task { await runs.refresh(card, in: project, store: store) }
+        while fake.commands.isEmpty {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        loop.cancel()
+        fake.release()
+        await loop.value
+        guard case let .rows(rows, 0, nil) = runs.card(card, in: project).display else {
+            Issue.record("no rows: \(runs.card(card, in: project).display)")
+            return
+        }
+        #expect(rows.map(\.title) == ["api"])
+    }
 
     @Test
     func a_refresh_during_a_run_is_skipped() async throws {
