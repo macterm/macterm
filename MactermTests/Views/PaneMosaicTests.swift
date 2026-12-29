@@ -155,6 +155,8 @@ struct PaneMosaicTests {
             blue: 1,
             alpha: 1
         )
+        // Not the tint, so that a card that reads the tint fails here too.
+        let green = NSColor(srgbRed: 0, green: 0.5, blue: 0, alpha: 1)
         let window = NSWindow()
         window.isReleasedWhenClosed = false
         let saved = Preferences.shared.adaptiveTerminalChromeEnabled
@@ -174,10 +176,10 @@ struct PaneMosaicTests {
         // no opaque fill: only its detected color.
         for pane in [plain, program] {
             let terminal = try #require(SurfaceRegistry.shared.surface(for: pane, in: .incubator).terminal)
-            terminal.ensureNSView().sampledDominantBackgroundColor = pane === program ? tint.withAlphaComponent(0.5) : nil
+            terminal.ensureNSView().sampledDominantBackgroundColor = pane === program ? green.withAlphaComponent(0.5) : nil
         }
 
-        for (pane, expected) in [(plain, theme), (program, tint)] {
+        for (pane, expected) in [(plain, theme), (program, green)] {
             let state = TestModel.appState()
             let preview = PanePreviewCapture.capture(pane, fillsBackground: false)
             #expect(preview.background.isVisuallyEqual(to: expected))
@@ -199,7 +201,7 @@ struct PaneMosaicTests {
         // With the setting off, a color that is left gives nothing.
         Preferences.shared.adaptiveTerminalChromeEnabled = false
         let surface = SurfaceRegistry.shared.surface(for: program, in: .incubator)
-        surface.terminal?.nsView?.sampledDominantBackgroundColor = tint
+        surface.terminal?.nsView?.sampledDominantBackgroundColor = green
         #expect(PanePreviewCapture.background(of: surface).isVisuallyEqual(to: theme))
     }
 
