@@ -20,7 +20,8 @@ final class MarkdownVideoPlayer {
     /// The bytes of a video on a host. The asset does not keep it.
     private let remote: MarkdownRemoteVideo?
     private var reduceMotion: Bool
-    private var isOnScreen = false
+    /// The pane shows the video. Only such a video plays.
+    private(set) var isOnScreen = false
     /// The video plays while it is on screen.
     private var playsOnScreen: Bool
 
@@ -123,6 +124,21 @@ final class MarkdownVideoPlayer {
     }
 
     var isPlaying: Bool { player.rate != 0 }
+
+    /// A card plays the video over its still (issue 1309): while the pane
+    /// shows it, and after a pause until the still has the frame where the
+    /// video stopped. A paused player shows that frame, so the card does not
+    /// go back to an older still while the new one is made.
+    var playsInCard: Bool {
+        isOnScreen || (still != nil && !isPlaying && !stillIsCurrent)
+    }
+
+    /// The still is of the frame where the video is.
+    private var stillIsCurrent: Bool {
+        guard pendingTime == nil, let stillTime else { return false }
+        let current = player.currentTime()
+        return CMTimeCompare(stillTime, current.isValid ? current : .zero) == 0
+    }
 
     func setOnScreen(_ value: Bool) {
         guard value != isOnScreen else { return }
