@@ -30,8 +30,8 @@ private let logger = Logger(subsystem: appBundleID, category: "PanePreview")
 ///
 /// Under `background-default-transparent`, unpainted cells arrive at alpha 0.
 /// The live previews keep the frame so, and the view that shows one draws
-/// `background` under it: opaque in the tab switcher, at the window opacity
-/// in the sidebar's hover card (`PanePreviewCapture.translucentImage`).
+/// `background` under it at the window opacity
+/// (`PanePreviewCapture.translucentImage`).
 struct PanePreview {
     /// Downsampled copy of the pane's last rendered frame, over `background`
     /// only when the capture filled it (`fillsBackground`). nil when nothing
@@ -57,7 +57,7 @@ struct PanePreview {
     /// Whether `background` is the opaque fill that the window draws under
     /// the pane (an adaptive background, `AdaptiveTerminalChrome.paneFill`).
     /// The window draws the theme's background at the window opacity, but
-    /// such a fill at full strength, so the hover card does too.
+    /// such a fill at full strength, so a card does too.
     var paneFill = false
     /// The rows of the cursor's cell, as parts of the picture's height from
     /// its top (0 to 1). A card keeps this row in view
@@ -207,7 +207,8 @@ enum PanePreviewCapture {
         surface.adaptiveBackgroundColor.flatMap { NSColor(cgColor: $0) } ?? MactermTheme.nsBg
     }
 
-    /// The picture of `preview` for the sidebar's hover card: `preview.image`,
+    /// The picture of `preview` for a card (the tab switcher's, the sidebar's
+    /// hover card): `preview.image`,
     /// taken with no fill, over the pane's background at the window
     /// `opacity`, as the window shows the pane over what is behind it.
     ///
@@ -222,8 +223,8 @@ enum PanePreviewCapture {
     /// little stronger than in the card.
     ///
     /// Nil at full opacity, for an opaque pane fill (`PanePreview.paneFill`)
-    /// and with no image: the card then draws the background and the image
-    /// as the tab switcher does.
+    /// and with no image: the card then draws the image on the opaque
+    /// background.
     static func translucentImage(of preview: PanePreview, opacity: CGFloat) -> NSImage? {
         guard opacity < 0.999, !preview.paneFill, let image = preview.image,
               let frame = image.cgImage(forProposedRect: nil, context: nil, hints: nil)

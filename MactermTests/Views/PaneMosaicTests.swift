@@ -4,8 +4,8 @@ import SwiftUI
 import Testing
 
 /// The pictures of a tab in the sidebar's hover card and in the tab switcher
-/// (`PaneMosaic`, issue 1136): the card draws each pane's background at the
-/// window opacity, one time, and the switcher stays opaque.
+/// (`PaneMosaic`, issues 1136 and 1360): each card draws the background of a
+/// pane at the window opacity, one time.
 @MainActor
 struct PaneMosaicTests {
     /// A pane's background in the tests: white.
@@ -38,9 +38,9 @@ struct PaneMosaicTests {
             preview.paneFill = paneFill
             state.tabCycler.store(preview, for: pane.id)
         }
-        // The tab switcher's card: no padding, no divider, full opacity.
+        // The tab switcher's card: no padding and no divider.
         let mosaic = asSwitcher
-            ? PaneMosaic(node: node)
+            ? PaneMosaic(node: node, backgroundOpacity: opacity)
             : PaneMosaic(node: node, fillsSafeArea: true, backgroundOpacity: opacity, dividerColor: .black)
         let view = mosaic
             .frame(width: 80, height: 40)
@@ -95,7 +95,7 @@ struct PaneMosaicTests {
     }
 
     @Test
-    func at_full_opacity_and_for_the_switcher_the_card_is_opaque() throws {
+    func at_full_opacity_the_card_is_opaque() throws {
         let rep = try render(frame: Self.frame(painted: 1), opacity: 1)
         for (x, y) in [(28.0, 28.0), (68.0, 28.0), (3.0, 28.0)] {
             #expect(try color(rep, x, y).alphaComponent > 0.99)
@@ -103,7 +103,7 @@ struct PaneMosaicTests {
     }
 
     @Test
-    func the_switcher_draws_the_background_opaque_under_a_frame_with_no_fill() throws {
+    func at_full_opacity_the_switcher_is_opaque_under_a_frame_with_no_fill() throws {
         let tree = build(H(pane("a"), pane("b"))).tree
         let rep = try render(frame: Self.frame(painted: 0.5), opacity: 1, node: tree, asSwitcher: true)
         // Unpainted and painted cells of each pane, and the part of a pane
@@ -111,6 +111,52 @@ struct PaneMosaicTests {
         for (x, y) in [(12.0, 14.0), (32.0, 14.0), (60.0, 14.0), (80.0, 14.0), (12.0, 40.0)] {
             #expect(try color(rep, x, y).alphaComponent > 0.99, "switcher at \(x), \(y)")
         }
+    }
+
+    @Test
+    func the_switcher_draws_the_background_at_the_opacity_one_time() throws {
+        let tree = build(H(pane("a"), pane("b"))).tree
+        let rep = try render(frame: Self.frame(painted: 0.5), opacity: 0.5, node: tree, asSwitcher: true)
+        // Unpainted and painted cells of each pane, and the part of a pane
+        // under its picture.
+        for (x, y) in [(12.0, 14.0), (32.0, 14.0), (60.0, 14.0), (80.0, 14.0), (12.0, 40.0)] {
+            #expect(try abs(color(rep, x, y).alphaComponent - 0.5) < 0.03, "switcher at \(x), \(y)")
+        }
+        // The gap has no color: the card's backdrop shows through it.
+        #expect(try color(rep, 48, 40).alphaComponent < 0.03)
+    }
+
+    /// The card of the switcher takes the opacity from the setting.
+    @Test
+    func a_card_of_the_switcher_follows_the_window_opacity() throws {
+        let saved = Preferences.shared.windowOpacity
+        defer { Preferences.shared.windowOpacity = saved }
+        let state = TestModel.appState()
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let preview = PanePreview(image: Self.frame(painted: 0.5), background: Self.paneColor, aspectRatio: 2, frame: 1)
+        state.tabCycler.store(preview, for: pane.id)
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        for opacity in [1, 0.5] {
+            Preferences.shared.windowOpacity = opacity
+            let card = TabSwitcherCard(tab: tab, number: 1, isSelected: false, paneAspect: 2).environment(state)
+            let host = NSHostingView(rootView: card)
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            // An unpainted cell, in the left half of the preview.
+            let expected = PaneMosaic.opacity(
+                window: opacity, reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            )
+            #expect(try abs(color(rep, 60, 70).alphaComponent - expected) < 0.03, "opacity \(opacity)")
+        }
+    }
+
+    @Test
+    func reduce_transparency_makes_the_cards_opaque() {
+        #expect(PaneMosaic.opacity(window: 0.5, reduceTransparency: true) == 1)
+        #expect(PaneMosaic.opacity(window: 0.5, reduceTransparency: false) == 0.5)
+        #expect(PaneMosaic.opacity(window: 1, reduceTransparency: false) == 1)
     }
 
     @Test

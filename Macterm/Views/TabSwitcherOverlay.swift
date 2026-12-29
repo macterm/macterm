@@ -247,7 +247,7 @@ private struct CenteredRows: Layout {
 
 /// One tab: a miniature of its split layout with each pane's own preview and
 /// name, over the tab's title row.
-private struct TabSwitcherCard: View {
+struct TabSwitcherCard: View {
     let tab: TerminalTab
     /// The tab's 1-based number in the project, for the numbered tab icons.
     let number: Int
@@ -269,9 +269,9 @@ private struct TabSwitcherCard: View {
     private static let widthTarget: CGFloat = 116
     static let fallbackAspect = PaneMosaic.fallbackAspect
     private static let cornerRadius: CGFloat = 8
-    /// Halo left around the preview for the selection fill to show in. Zero
-    /// would hide it: the thumbnail is opaque, so a highlight exactly the
-    /// preview's size sits entirely behind it.
+    /// Halo left around the preview for the selection fill to show in at
+    /// full strength. Behind the panes the fill is weak (a window opacity
+    /// below 100%) or hidden (100%), so the halo is what marks the card.
     private static let selectionHalo: CGFloat = 4
 
     /// Aspect to lay out at, floored so a degenerate measurement can't divide
@@ -376,14 +376,28 @@ struct PaneMosaic: View {
     /// Whether the background of a pane at the edge of the mosaic goes on
     /// into the safe area (the sidebar's preview card).
     var fillsSafeArea = false
-    /// The opacity of each pane's background: 1 in the tab switcher, the
-    /// window opacity in the sidebar's hover card.
-    var backgroundOpacity: CGFloat = 1
+    /// The opacity of each pane's background. The tab switcher and the
+    /// sidebar's hover card both keep the default, the window's.
+    var backgroundOpacity: CGFloat = Self.windowOpacity
     /// The fill of the gaps between panes, or nil for none (the tab switcher:
     /// the card's backdrop shows through them). The hover card fills only the
     /// gaps, and not the area under the panes, because the panes can be
-    /// translucent there.
+    /// translucent.
     var dividerColor: Color?
+
+    /// The window's opacity (Settings → Appearance → Background opacity), so
+    /// that what is behind a card shows through it as through the window
+    /// (Ethan, issues 1136 and 1360). Opaque under Reduce Transparency.
+    static var windowOpacity: CGFloat {
+        opacity(
+            window: Preferences.shared.windowOpacity,
+            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        )
+    }
+
+    static func opacity(window: Double, reduceTransparency: Bool) -> CGFloat {
+        reduceTransparency ? 1 : CGFloat(window)
+    }
 
     /// Aspect assumed before anything has been measured. Only reachable for a
     /// tab whose panes have never been on screen this run.
@@ -433,7 +447,7 @@ struct PaneMosaic: View {
 
 /// One pane of a mosaic: its stored picture over its background.
 ///
-/// Below full opacity (the hover card) the picture has its background in it
+/// Below full opacity the picture has its background in it
 /// (`PanePreviewCapture.translucentImage`), so the backdrop of the leaf leaves
 /// a hole where the picture is: two layers of a translucent color are darker
 /// than the window.
