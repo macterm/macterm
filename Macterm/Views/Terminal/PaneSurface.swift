@@ -280,6 +280,14 @@ final class SurfaceRegistry {
         return preferredSurface(of: pane).terminal?.nsView
     }
 
+    /// The content of the preferred surface when its picture is zoomed, of
+    /// either kind. Makes nothing.
+    func zoomedContent(of pane: Pane) -> PaneContent? {
+        guard entries[pane.id] != nil else { return nil }
+        let content = preferredSurface(of: pane).content
+        return content.isZoomed ? content : nil
+    }
+
     /// The preferred surface's view of either kind (a terminal or a Markdown
     /// file). It makes no surface, as `view(of:)`.
     func contentView(of pane: Pane) -> NSView? {

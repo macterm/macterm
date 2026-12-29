@@ -1063,6 +1063,8 @@ struct EmptyProjectView: View {
                 )
             }
         }
+        // Under the buttons, at the bottom edge.
+        .safeAreaInset(edge: .bottom, spacing: 0) { LostHostsBar(project: project) }
         .sheet(isPresented: $showsGallery) {
             CardGallery(
                 project: project,
