@@ -143,6 +143,68 @@ struct PaneMosaicTests {
         }
     }
 
+    /// A dark program in the shown tab tints its window. The card of another
+    /// tab keeps the theme's background, and the program's own card has the
+    /// program's color, also while no window shows it (issue 1378).
+    @Test(arguments: [1, 0.5] as [CGFloat], [false, true])
+    func each_pane_is_on_its_own_background_and_not_on_the_window_tint(opacity: CGFloat, asSwitcher: Bool) throws {
+        let theme = try #require(MactermTheme.nsConfiguredBg.usingColorSpace(.sRGB))
+        let tint = theme.brightnessComponent > 0.5 ? NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1) : NSColor(
+            srgbRed: 1,
+            green: 1,
+            blue: 1,
+            alpha: 1
+        )
+        // Not the tint, so that a card that reads the tint fails here too.
+        let green = NSColor(srgbRed: 0, green: 0.5, blue: 0, alpha: 1)
+        let window = NSWindow()
+        window.isReleasedWhenClosed = false
+        let saved = Preferences.shared.adaptiveTerminalChromeEnabled
+        Preferences.shared.adaptiveTerminalChromeEnabled = true
+        GhosttyApp.shared.adoptAdaptiveBackgroundColor(tint, for: window)
+        let plain = Pane(projectPath: "/tmp", projectID: UUID())
+        let program = Pane(projectPath: "/tmp", projectID: UUID())
+        defer {
+            GhosttyApp.shared.forgetAdaptiveBackgroundColor(for: window)
+            for pane in [plain, program] {
+                SurfaceRegistry.shared.destroySurfaces(of: pane)
+            }
+            Preferences.shared.adaptiveTerminalChromeEnabled = saved
+        }
+        #expect(MactermTheme.nsBg.isVisuallyEqual(to: tint))
+        // The program paints its cells at the window opacity, so its pane has
+        // no opaque fill: only its detected color.
+        for pane in [plain, program] {
+            let terminal = try #require(SurfaceRegistry.shared.surface(for: pane, in: .incubator).terminal)
+            terminal.ensureNSView().sampledDominantBackgroundColor = pane === program ? green.withAlphaComponent(0.5) : nil
+        }
+
+        for (pane, expected) in [(plain, theme), (program, green)] {
+            let state = TestModel.appState()
+            let preview = PanePreviewCapture.capture(pane, fillsBackground: false)
+            #expect(preview.background.isVisuallyEqual(to: expected))
+            #expect(!preview.paneFill)
+            state.tabCycler.store(preview, for: pane.id)
+            let mosaic = PaneMosaic(node: .pane(pane), fillsSafeArea: !asSwitcher, backgroundOpacity: opacity)
+                .frame(width: 80, height: 40)
+                .environment(state)
+            let host = NSHostingView(rootView: mosaic)
+            host.frame = NSRect(x: 0, y: 0, width: 80, height: 40)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let drawn = try color(rep, 40, 20)
+            #expect(abs(drawn.brightnessComponent - expected.brightnessComponent) < 0.05)
+            #expect(abs(drawn.alphaComponent - opacity) < 0.03)
+        }
+
+        // With the setting off, a color that is left gives nothing.
+        Preferences.shared.adaptiveTerminalChromeEnabled = false
+        let surface = SurfaceRegistry.shared.surface(for: program, in: .incubator)
+        surface.terminal?.nsView?.sampledDominantBackgroundColor = green
+        #expect(PanePreviewCapture.background(of: surface).isVisuallyEqual(to: theme))
+    }
+
     /// The card of the switcher takes the opacity from the setting. The
     /// selection is a ring around the picture and does not tint it (UI
     /// review 1363).

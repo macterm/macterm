@@ -48,6 +48,25 @@ struct WindowAttachmentViewTests {
         #expect(attached.first === window)
     }
 
+    /// `onFirstWindow` runs in the move itself, before AppKit can show the
+    /// window, and `onAttach` a turn later. Each runs one time.
+    @Test
+    func the_first_window_is_reported_at_once_and_the_attach_a_turn_later() async {
+        let view = WindowAttachmentView()
+        var events: [String] = []
+        view.onFirstWindow = { _ in events.append("first window") }
+        view.onAttach = { _ in events.append("attach") }
+        let window = makeWindow()
+        window.contentView?.addSubview(view)
+        #expect(events == ["first window"])
+        await waitUntil { events.count == 2 }
+        #expect(events == ["first window", "attach"])
+        view.removeFromSuperview()
+        makeWindow().contentView?.addSubview(view)
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(events.count == 2)
+    }
+
     @Test
     func a_view_reports_only_its_first_window() async {
         let view = WindowAttachmentView()

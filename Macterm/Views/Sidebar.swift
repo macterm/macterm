@@ -131,9 +131,9 @@ struct SidebarContent: View {
     private var projectStore
     /// True while the footer is in the bottom accessory of the sidebar's
     /// split view item (`SidebarFooterAccessory`), in place of the
-    /// SwiftUI bar.
+    /// SwiftUI bar. Nil until the accessory answers.
     @State
-    private var footerInAccessory = false
+    private var footerInAccessory: Bool?
     @Bindable
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
@@ -162,7 +162,7 @@ struct SidebarContent: View {
                 Color.clear.frame(height: SidebarLayoutMetrics.topStripHeight)
             }
             .sidebarSafeAreaBar(
-                isPresented: !footerInAccessory,
+                isPresented: footerInBar,
                 paintsFallbackBackground: !isOverlay
             ) {
                 SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(from:))
@@ -211,6 +211,14 @@ struct SidebarContent: View {
                     openDroppedFolders(paths)
                 }
             }
+    }
+
+    /// The SwiftUI bar draws the footer before macOS 26, in the overlay,
+    /// and where the accessory did not take it. Not before the accessory
+    /// answers, so that no frame has two buttons (issue 1325).
+    private var footerInBar: Bool {
+        guard #available(macOS 26.0, *), !isOverlay else { return true }
+        return footerInAccessory == false
     }
 
     /// True in the overlay sidebar: the rows end at the footer, so none

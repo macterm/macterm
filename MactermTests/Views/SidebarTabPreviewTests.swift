@@ -679,7 +679,7 @@ struct SidebarTabPreviewTests {
             }
         }
         #expect(!cycler.hasPictures(of: tab))
-        store(MactermTheme.nsBg)
+        store(MactermTheme.nsConfiguredBg)
         #expect(cycler.hasPictures(of: tab))
         store(.systemPink)
         #expect(!cycler.hasPictures(of: tab))

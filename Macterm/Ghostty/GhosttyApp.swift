@@ -77,7 +77,8 @@ final class GhosttyApp {
     }
 
     /// The tint of whichever window is currently key, for the few consumers
-    /// that are not painting a specific window (a pane preview, a drag proxy).
+    /// that are not painting a specific window (a drag proxy, the split lines).
+    /// Never for a pane preview (`PanePreviewCapture.background(of:)`).
     private(set) var adaptiveBackgroundColor: NSColor?
     /// The sides that `splitSides` read, until a reload clears them: they
     /// build three whole configs, and `MactermTheme` fans one SwiftUI render
@@ -1116,10 +1117,11 @@ final class GhosttyApp {
             adaptiveBackgrounds.removeAll { $0.window === window }
             if let color { adaptiveBackgrounds.append(WindowTint(window: window, color: color)) }
         }
-        // Mirror for the window-agnostic consumers — a pane preview, a drag
-        // proxy, the tab switcher: transient UI shown over the window the user
-        // is in. The key window's tint when there is one, else the most
-        // recently sampled, since that is the window the sampler was following.
+        // Mirror for the window-agnostic consumers — a drag proxy, the split
+        // lines. Not a pane preview: each pane has its own background there
+        // (`PanePreviewCapture.background(of:)`). The key window's tint when
+        // there is one, else the most recently sampled, since that is the
+        // window the sampler was following.
         adaptiveBackgroundColor = effectiveKeyWindowTint() ?? adaptiveBackgrounds.last?.color
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
     }

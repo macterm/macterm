@@ -51,6 +51,13 @@ struct SidebarProjectActionTests {
         window.alphaValue = 0
         window.orderFrontRegardless()
 
+        // The button comes a turn after the window, when the accessory
+        // answers (`SidebarFooterAccessory`). The bar that it comes in makes
+        // the rows' views again, so the rows are read after it.
+        for _ in 0 ..< 100 where Self.views(SidebarAddButton.PressButton.self, in: window.contentView).isEmpty {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+
         func projectCell() -> SidebarHostingCell? {
             window.contentView?.layoutSubtreeIfNeeded()
             return Self.views(SidebarHostingCell.self, in: window.contentView).first {

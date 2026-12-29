@@ -13,13 +13,23 @@ import AppKit
 ///
 /// `onAttach` runs one time, asynchronously, because AppKit can attach the
 /// view inside a SwiftUI update pass, where window and state changes are not
-/// allowed. A view that is never attached never calls it.
+/// allowed. A view that is never attached never calls it. AppKit can show
+/// the window before that turn.
+///
+/// `onFirstWindow` runs one time, at once, before AppKit shows the window.
+/// It must change no SwiftUI state, for the same reason.
 final class WindowAttachmentView: NSView {
+    var onFirstWindow: ((NSWindow) -> Void)?
     var onAttach: ((NSWindow) -> Void)?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard let window, let onAttach else { return }
+        guard let window else { return }
+        if let onFirstWindow {
+            self.onFirstWindow = nil
+            onFirstWindow(window)
+        }
+        guard let onAttach else { return }
         self.onAttach = nil
         DispatchQueue.main.async { onAttach(window) }
     }
