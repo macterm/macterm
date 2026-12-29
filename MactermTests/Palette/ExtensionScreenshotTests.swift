@@ -86,7 +86,7 @@ struct ExtensionScreenshotTests {
             .init(path: "screenshots/kubernetes.png", size: 10, executable: false, sha: "bbb"),
         ]
         let entry = PaletteRegistry.Entry(
-            id: "kubernetes", files: files,
+            id: "kubernetes", commit: "main", files: files,
             texts: ["README.md": Self.readme, "extension.yaml": Self.manifest, "palettes/pods.yaml": Self.pods]
         )
         let available = ExtensionGalleryItem.available(entry).screenshots(ref: "main")

@@ -208,6 +208,42 @@ struct ExtensionSource: Codable, Equatable {
         try encoder.encode(self).write(to: folder.appendingPathComponent(MactermExtension.sourceName))
     }
 
+    /// Whether the user changed the copy in `folder`, whose files are now
+    /// `current`. An extension with no record has nothing to differ from.
+    ///
+    /// A file can differ from the record with no change of the user: a
+    /// Macterm before the SHA check could write an old file and record the
+    /// new SHA. Install writes the record after every file. So Macterm wrote
+    /// a differing file when neither its modification time nor its status
+    /// change time is after those of the record. An edit moves the first. A
+    /// file that is moved or copied in can keep its modification time, but
+    /// not its status change time. A file that is added or removed is a
+    /// change of the user. When in doubt, the answer is yes.
+    func isModified(_ current: [String: String], in folder: URL) -> Bool {
+        if current == files { return false }
+        guard Set(current.keys) == Set(files.keys),
+              let record = FileTimes(folder.appendingPathComponent(MactermExtension.sourceName))
+        else { return true }
+        return current.contains { path, sha in
+            guard sha != files[path] else { return false }
+            guard let file = FileTimes(folder.appendingPathComponent(path)) else { return true }
+            return file.modified > record.modified || file.statusChanged > record.statusChanged
+        }
+    }
+
+    /// The two times of a file that `stat` gives.
+    private struct FileTimes {
+        let modified: (Int, Int)
+        let statusChanged: (Int, Int)
+
+        init?(_ url: URL) {
+            var info = stat()
+            guard stat(url.path, &info) == 0 else { return nil }
+            modified = (info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+            statusChanged = (info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
+        }
+    }
+
     /// The Git blob SHA of `data`, as the Git Trees API reports it for a file:
     /// SHA-1 of `blob <size>\0` and the bytes.
     static func blobSHA(_ data: Data) -> String {

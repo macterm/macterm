@@ -734,6 +734,22 @@
         }
       }
     },
+    "A file from GitHub does not match the repository. Try again later." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub에서 받은 파일이 저장소와 일치하지 않습니다. 나중에 다시 시도하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自 GitHub 的文件与仓库不一致。请稍后重试。"
+          }
+        }
+      }
+    },
     "A key combination such as ctrl+c, escape, or up, or a single printable key such as j." : {
       "localizations" : {
         "ko" : {
