@@ -10,7 +10,7 @@ enum FileStorage {
     /// same time do not change each other's config files.
     private static let testRunDirectory: URL = {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-data-\(Preferences.testRunSlot)", isDirectory: true)
+            .appendingPathComponent("macterm-tests-\(Preferences.testRunSlot)", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(
             at: dir,
