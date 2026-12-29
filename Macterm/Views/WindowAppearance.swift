@@ -776,7 +776,12 @@ enum WindowAppearance {
         slot == 0 ? sidebarAutosaveName : "\(sidebarAutosaveName).\(slot)"
     }
 
+    /// Give the sidebar's split view the stable autosave name of its slot.
+    /// AppKit then applies the frames that it saved for that name. Skipped
+    /// under a test run: the test host's own saved frames would open a
+    /// sidebar that a test hides (`MainWindowTests`).
     private static func pinSidebarAutosaveName(split: NSSplitView, window: NSWindow) {
+        guard !Preferences.isTestRun else { return }
         let name = autosaveName(forSlot: sidebarAutosaveSlot(for: window))
         guard split.autosaveName != name else { return }
         split.autosaveName = name

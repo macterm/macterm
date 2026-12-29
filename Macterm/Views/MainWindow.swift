@@ -29,6 +29,24 @@ struct MainWindow: View {
     @State
     private var initialSidebarVisibilityBeingApplied: Bool?
     private var sidebarPresentation: SidebarPresentationState { windowState.sidebar }
+
+    /// `sidebarVisible` is the window's sidebar at the quit
+    /// (`AppState.sidebarVisibleOfNextWindow`). Nil for a new window, which
+    /// shows the sidebar. The window state and the column start with it, so
+    /// a sidebar that was hidden never shows in the first frames, and the
+    /// panes never get the narrower size next to it (issue 1325).
+    init(sidebarVisible: Bool? = nil) {
+        let state = WindowState()
+        if let sidebarVisible { state.sidebarVisible = sidebarVisible }
+        _windowState = State(initialValue: state)
+        _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
+    }
+
+    /// The column of a window whose sidebar is `sidebarVisible`.
+    static func column(sidebarVisible: Bool) -> NavigationSplitViewVisibility {
+        sidebarVisible ? .automatic : .detailOnly
+    }
+
     /// The sidebar is temporarily out because the pointer is at the leading
     /// edge while the user's toggle state still says hidden. Resize peeks use
     /// `columnVisibility`; overlay peeks leave that column hidden and mount a

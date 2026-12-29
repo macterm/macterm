@@ -50,7 +50,7 @@ struct DesktopWidgetState: Codable {
 /// `loadFailed` rule of v1).
 final class GUIStateStore {
     static let currentVersion = 1
-    private let fileURL: URL
+    let fileURL: URL
     private(set) var loadFailed = false
     /// Whether a file was there to load.
     private(set) var existed = false
