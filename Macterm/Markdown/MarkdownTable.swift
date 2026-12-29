@@ -120,7 +120,8 @@ final class MarkdownTable: NSTextTable {
             for: cell, contentRect: contentRect, in: room, textContainer: textContainer, characterRange: characterRange
         )
         (bounds.origin.x, bounds.size.width) = place(of: cell, in: room)
-        if overflow > 0, cell.startingRow + cell.rowSpan == rows { bounds.size.height += MarkdownTableScroller.room }
+        if overflow > 0,
+           cell.startingRow + cell.rowSpan == rows { bounds.size.height += MainActor.assumeIsolated { MarkdownTableScroller.room } }
         return bounds
     }
 

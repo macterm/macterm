@@ -276,8 +276,10 @@ final class MarkdownView: NSView {
     /// end of the outermost one.
     private func changeGeometry(_ change: () -> Void) {
         geometryDepth += 1
+        textView.isChangingGeometry = true
         change()
         geometryDepth -= 1
+        textView.isChangingGeometry = geometryDepth > 0
         if geometryDepth == 0 { keepPlace() }
     }
 
@@ -1267,7 +1269,7 @@ final class MarkdownView: NSView {
         guard outline != nil else { return false }
         let sender = NSMenuItem()
         sender.tag = action.rawValue
-        textView.performTextFinderAction(sender)
+        textView.byUser { textView.performTextFinderAction(sender) }
         return true
     }
 

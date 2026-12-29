@@ -143,7 +143,6 @@ struct MarkdownTableTests {
         layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
         try layOut(view)
         #expect(try words.map { try rect(of: $0, in: view) } == moved)
-        let newCells = try cells()
         #expect(try cells() == movedCells)
         // The end of the table is the limit, at the right edge of its room.
         view.scroll(table, to: 10000)

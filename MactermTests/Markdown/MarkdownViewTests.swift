@@ -238,6 +238,25 @@ struct MarkdownViewTests {
         #expect(try picture() == before)
     }
 
+    /// AppKit scrolls to the text that was on screen in a layout. That can be
+    /// one cell of a table, and the table stays, also with the find bar open.
+    @Test(arguments: [false, true])
+    func aScrollOfAppKitToOneCellMovesNoTable(hasFindBar: Bool) async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        let table = try table(view)
+        let text = view.textView
+        text.scroll(table, to: 200)
+        try #require(text.enclosingScrollView).isFindBarVisible = hasFindBar
+        for index in 1 ... 16 {
+            let cell = (text.string as NSString).range(of: "Value\(index)x")
+            if !hasFindBar { text.scrollRangeToVisible(cell) }
+            text.onGeometryChange { text.scrollRangeToVisible(cell) }
+            #expect(table.offset == 200)
+        }
+    }
+
     /// The x of each column of points with something drawn, from the text only.
     private func inkColumns(_ view: MarkdownView) throws -> [CGFloat] {
         view.outlineView.isHidden = true

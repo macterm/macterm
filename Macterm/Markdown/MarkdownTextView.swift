@@ -237,6 +237,9 @@ final class MarkdownTextView: NSTextView {
     /// back after it, and takes no scroll in it for a scroll of the user.
     var onGeometryChange: (() -> Void) -> Void = { $0() }
 
+    /// A change of the geometry runs now. `MarkdownView` sets it.
+    var isChangingGeometry = false
+
     /// The pan of a zoomed text at the left edge of its column, with the
     /// margin: a jump shows the start of the lines and as much of each line
     /// as the screen holds (UI review 1347).
@@ -301,11 +304,11 @@ final class MarkdownTextView: NSTextView {
         byUser { super.scrollRangeToVisible(range) }
     }
 
-    /// Whether a range can be a match of Find, which scrolls to it before it
-    /// selects it. In a layout, AppKit scrolls to all the text that was on
-    /// screen, and a table must not move then.
+    /// Whether a range can be a match of the find bar, which scrolls to it
+    /// before it selects it. In a layout, AppKit scrolls to the text that was
+    /// on screen, which can be one cell, and a table must not move then.
     private func isMatch(_ range: NSRange) -> Bool {
-        guard let layoutManager, let textContainer,
+        guard !isChangingGeometry, enclosingScrollView?.isFindBarVisible == true, let layoutManager, let textContainer,
               (string as NSString).rangeOfCharacter(from: .newlines, range: range).location == NSNotFound
         else { return false }
         let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
