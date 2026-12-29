@@ -745,8 +745,8 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
-    enum PreviewOpen: ProtocolMethod {
-        static let name = "preview.open"
+    enum FileOpen: ProtocolMethod {
+        static let name = "file.open"
         static let since: UInt32 = 4
         static let senders: [MactermProtocol.Trust] = [.local]
     }
@@ -8525,7 +8525,7 @@ extension MactermProtocol.PaneRestart.Result: ProtocolValue {
     }
 }
 
-extension MactermProtocol.PreviewOpen {
+extension MactermProtocol.FileOpen {
     struct Args: Equatable {
         var file: String
         var project: String?
@@ -8537,7 +8537,7 @@ extension MactermProtocol.PreviewOpen {
     }
 }
 
-extension MactermProtocol.PreviewOpen.Args: ProtocolValue {
+extension MactermProtocol.FileOpen.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var file: String?
         var project: String?
@@ -8603,13 +8603,13 @@ extension MactermProtocol.PreviewOpen.Args: ProtocolValue {
     }
 }
 
-extension MactermProtocol.PreviewOpen {
+extension MactermProtocol.FileOpen {
     struct Result: Equatable {
         var id: String
     }
 }
 
-extension MactermProtocol.PreviewOpen.Result: ProtocolValue {
+extension MactermProtocol.FileOpen.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var id: String?
         try reader.readMap { key, reader in

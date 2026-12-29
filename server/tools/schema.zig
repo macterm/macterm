@@ -100,6 +100,10 @@ const removals_before_release = [_][]const u8{
     "method model.replace was removed",
     "type ModelReplace.Args was removed",
     "type ModelReplace.Result was removed",
+    // Issue 1373: `file.open` replaces `preview.open`.
+    "method preview.open was removed",
+    "type PreviewOpen.Args was removed",
+    "type PreviewOpen.Result was removed",
 };
 
 fn removalPasses(against: Base, comptime fmt: []const u8, args: anytype) bool {

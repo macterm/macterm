@@ -123,9 +123,9 @@ final class AppActions {
         case Proto.PaneNew.name:
             let pane = try splitPane(decode(request, Proto.PaneNew.self))
             return reply(request, Proto.PaneNew.self, .init(id: pane.uuidString))
-        case Proto.PreviewOpen.name:
-            let pane = try openPreview(decode(request, Proto.PreviewOpen.self))
-            return reply(request, Proto.PreviewOpen.self, .init(id: pane.uuidString))
+        case Proto.FileOpen.name:
+            let pane = try openFile(decode(request, Proto.FileOpen.self))
+            return reply(request, Proto.FileOpen.self, .init(id: pane.uuidString))
         case Proto.Grid.name:
             let panes = try makeGrid(decode(request, Proto.Grid.self))
             return reply(request, Proto.Grid.self, .init(ids: panes.map(\.uuidString)))

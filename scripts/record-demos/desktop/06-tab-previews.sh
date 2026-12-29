@@ -44,7 +44,7 @@ desk_cli tab new --project garden --no-focus --run "clear; ls docs tools" >/dev/
 desk_cli tab new --project garden --no-focus --run "cat docs/beds.svg" >/dev/null
 sleep 3 # the shells of the new tabs start
 desk_cli pane split --project garden --tab 3 --no-focus --direction down --run "clear; ls docs" >/dev/null
-desk_cli preview open "$REPO/docs/guide.md" --project garden --tab 4 --no-focus --direction right >/dev/null
+desk_cli open "$REPO/docs/guide.md" --project garden --tab 4 --no-focus --direction right >/dev/null
 desk_cli tab rename 1 shell --project garden >/dev/null
 desk_cli tab rename 2 moisture --project garden >/dev/null
 desk_cli tab rename 3 files --project garden >/dev/null

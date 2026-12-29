@@ -27,9 +27,9 @@ extension AppState {
     /// The file is on this Mac. With `onHost`, it is on the host of the pane
     /// `paneID` (a ⌘-click in a remote pane).
     ///
-    /// `placement` replaces the longer side (CLI `preview open
-    /// --direction`). With `focus` false, nothing is selected, and a pane
-    /// that shows the file already keeps the focus where it is.
+    /// `placement` replaces the longer side (CLI `open --direction`). With
+    /// `focus` false, nothing is selected, and a pane that shows the file
+    /// already keeps the focus where it is.
     ///
     /// Returns the pane that shows the file, or nil when the server refused
     /// or the file is not Markdown.

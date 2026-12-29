@@ -52,7 +52,7 @@ sleep 3 # the shell of the new project starts
 desk_wait_prompt
 desk_window "$FX" "$FY" "$FW" "$FH"
 if [ -n "$MARKDOWN" ]; then
-  desk_cli preview open "$REPO/docs/guide.md" --project garden --no-focus --direction right >/dev/null
+  desk_cli open "$REPO/docs/guide.md" --project garden --no-focus --direction right >/dev/null
 fi
 desk_activate
 desk_line "clear; sh tools/map.sh"
