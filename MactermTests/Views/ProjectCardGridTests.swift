@@ -393,11 +393,15 @@ struct ProjectCardMenuTests {
         let size: CGSize
     }
 
-    private func makeHarness(cards: (AppState, Project, WindowState) -> Void = { _, _, _ in }) -> Harness {
+    /// `height`: lower than the cards by default, so the grid starts at
+    /// the top with its padding.
+    private func makeHarness(
+        height: CGFloat = 170,
+        cards: (AppState, Project, WindowState) -> Void = { _, _, _ in }
+    ) -> Harness {
         let state = TestModel.appState()
         let project = TestModel.project(state)
-        // Lower than the cards, so the grid starts at the top with its padding.
-        let size = CGSize(width: 900, height: 170)
+        let size = CGSize(width: 900, height: height)
         let window = NSWindow(
             contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false
@@ -551,6 +555,114 @@ struct ProjectCardMenuTests {
         }
         #expect(size == .small)
         #expect(harness.windowState.cardEdit == nil)
+    }
+
+    /// Puts `cards` alone on the screen.
+    private static func place(_ cards: [CardArrangement.Placed]) -> (AppState, Project, WindowState) -> Void {
+        { state, project, window in
+            state.changeCards(of: project, in: window, failure: "") { arrangement, _ in
+                arrangement.screen = cards
+                arrangement.seen = CardOffer.builtIn.map(\.id)
+            }
+        }
+    }
+
+    /// Runs the row `title` of the menu of `card`, as a click on it does.
+    private func choose(_ title: String, of card: String, in harness: Harness) async throws {
+        let point = try middle(of: card, in: harness)
+        _ = try await poll {
+            menu(at: point, in: harness)
+        } until: {
+            $0 != nil
+        }
+        let menu = try #require(menu(at: point, in: harness))
+        let index = try #require(menu.items.firstIndex { $0.title == title })
+        menu.performActionForItem(at: index)
+    }
+
+    /// The pixels of `rect` (from the view's top left) in a picture.
+    private func pixels(of rect: CGRect, in harness: Harness) throws -> Data {
+        let flipped = CGRect(x: rect.minX, y: harness.size.height - rect.maxY, width: rect.width, height: rect.height)
+        let rep = try #require(harness.view.bitmapImageRepForCachingDisplay(in: flipped))
+        harness.view.cacheDisplay(in: flipped, to: rep)
+        return try #require(rep.tiffRepresentation)
+    }
+
+    /// A new size applies at once: right after the change, the card draws
+    /// as it does when its cards stop moving. Only a place animates (UI
+    /// review 1387: the rows of a growing card drew over its title).
+    @Test
+    func a_new_size_of_the_menu_draws_at_once() async throws {
+        let harness = makeHarness(cards: Self.place([
+            .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
+        ]))
+        defer { harness.window.close() }
+        // The card's content settles: two pictures 300 ms apart agree.
+        let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
+        var settled = try pixels(of: full, in: harness)
+        for _ in 0 ..< 20 {
+            try await Task.sleep(for: .milliseconds(300))
+            let next = try pixels(of: full, in: harness)
+            if next == settled { break }
+            settled = next
+        }
+
+        try await choose("Medium", of: CardOffer.git.id, in: harness)
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        #expect(screen.placed.first?.size == .medium)
+        let card = try middle(of: CardOffer.git.id, in: harness)
+        let rect = CGRect(x: card.x - 140, y: card.y - 67, width: 280, height: 134).insetBy(dx: -4, dy: -4)
+        // Within the 0.2 s of a move.
+        try await Task.sleep(for: .milliseconds(50))
+        let early = try pixels(of: rect, in: harness)
+        try await Task.sleep(for: .milliseconds(600))
+        let late = try pixels(of: rect, in: harness)
+        #expect(early == late)
+    }
+
+    /// A size with no free place at the card's cell moves it to the nearest
+    /// free place, here below the visible cards: the screen scrolls to it.
+    @Test
+    func a_card_that_a_new_size_puts_below_the_view_scrolls_into_view() async throws {
+        // Lower than the cards after the change (490 pt), so the grid
+        // starts at the top, and higher than the large card.
+        let harness = makeHarness(height: 400, cards: Self.place([
+            .init(card: CardOffer.cpu.id, size: .medium, cell: .init(column: 0, row: 0)),
+            .init(card: CardOffer.memory.id, size: .medium, cell: .init(column: 2, row: 0)),
+            .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 0, row: 1)),
+            .init(card: CardOffer.network.id, size: .small, cell: .init(column: 1, row: 1)),
+        ]))
+        defer { harness.window.close() }
+        let scrollView = try #require(Self.scrollView(in: harness.view))
+        // The clip view is flipped: its bounds are the visible rows.
+        #expect(scrollView.contentView.bounds.minY == 0)
+
+        try await choose("Large", of: CardOffer.cpu.id, in: harness)
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
+        let cpu = try #require(screen.placed.first { $0.card == CardOffer.cpu.id })
+        #expect(cpu.size == .large)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: harness.size.width)
+        let frame = try #require(layout.frames.first { $0.card == CardOffer.cpu.id })
+        let bottom = ProjectScreenGrid.padding + frame.rect.maxY
+        // The card ends below the window: the screen must scroll.
+        #expect(bottom > harness.size.height)
+
+        let visible = try await poll {
+            scrollView.contentView.bounds
+        } until: {
+            $0.maxY >= bottom
+        }
+
+        #expect(visible.maxY >= bottom)
+        #expect(visible.minY <= ProjectScreenGrid.padding + frame.rect.minY)
+    }
+
+    private static func scrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for subview in view.subviews {
+            if let scroll = scrollView(in: subview) { return scroll }
+        }
+        return nil
     }
 
     @Test
