@@ -491,6 +491,9 @@ struct ProjectCardMenuTests {
                 .environment(state)
                 .environment(windowState)
                 .environment(TestModel.projectStore(state))
+                // A long slide, so that a busy runner still takes pictures
+                // of the cards part of the way.
+                .environment(\.cardSlideDuration, Self.slide)
         )
         window.contentView = view
         window.alphaValue = 0
@@ -672,6 +675,9 @@ struct ProjectCardMenuTests {
 
     /// A picture of the whole view when it stops changing: two pictures
     /// 300 ms apart agree.
+    /// The time of a slide in these tests.
+    private static let slide = 1.0
+
     private func settledPicture(of harness: Harness) async throws -> Data {
         let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
         var settled = try pixels(of: full, in: harness)
@@ -686,9 +692,8 @@ struct ProjectCardMenuTests {
 
     /// The count of different pictures of the view, after `act`, that are
     /// neither the picture before it nor the picture after its cards stop.
-    /// A slide of 0.2 s gives many such pictures. A jump gives none, or one
-    /// when two parts of the view change in two frames (UI review 1401: the
-    /// cards jumped, and the unit tests said nothing).
+    /// A slide (`slide`) gives many such pictures. A jump gives none, or one
+    /// when two parts of the view change in two frames (UI review 1401).
     private func picturesBetween(in harness: Harness, after act: () async throws -> Void) async throws -> Int {
         let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
         let before = try await settledPicture(of: harness)
@@ -759,8 +764,8 @@ struct ProjectCardMenuTests {
         #expect(between >= 3)
     }
 
-    /// A drag in edit mode slides the cards that it pushes aside, as on
-    /// `main` (UI review 1401).
+    /// A drag in edit mode slides the cards that it pushes aside (UI review
+    /// 1401).
     @Test
     func a_drag_slides_the_cards_that_it_pushes() async throws {
         let harness = makeHarness(height: 400, cards: Self.place(Self.smallCards))
@@ -789,25 +794,16 @@ struct ProjectCardMenuTests {
             .init(card: CardOffer.git.id, size: .small, cell: .init(column: 0, row: 0)),
         ]))
         defer { harness.window.close() }
-        // The card's content settles: two pictures 300 ms apart agree.
-        let full = CGRect(x: 0, y: 0, width: harness.size.width, height: harness.size.height)
-        var settled = try pixels(of: full, in: harness)
-        for _ in 0 ..< 20 {
-            try await Task.sleep(for: .milliseconds(300))
-            let next = try pixels(of: full, in: harness)
-            if next == settled { break }
-            settled = next
-        }
-
+        _ = try await settledPicture(of: harness)
         try await choose("Medium", of: CardOffer.git.id, in: harness)
         let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state)
         #expect(screen.placed.first?.size == .medium)
         let card = try middle(of: CardOffer.git.id, in: harness)
         let rect = CGRect(x: card.x - 140, y: card.y - 67, width: 280, height: 134).insetBy(dx: -4, dy: -4)
-        // Within the 0.2 s of a move.
+        // Within the time of a slide.
         try await Task.sleep(for: .milliseconds(50))
         let early = try pixels(of: rect, in: harness)
-        try await Task.sleep(for: .milliseconds(600))
+        try await Task.sleep(for: .seconds(Self.slide + 0.4))
         let late = try pixels(of: rect, in: harness)
         #expect(early == late)
     }

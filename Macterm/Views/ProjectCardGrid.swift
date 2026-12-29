@@ -24,6 +24,8 @@ struct ProjectCardGrid: View {
     private var windowState
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
+    @Environment(\.cardSlideDuration)
+    private var slideDuration
     /// The card that the user drags in edit mode, and how far. A gesture
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
@@ -56,7 +58,7 @@ struct ProjectCardGrid: View {
         let covered = layout.frames.map { moved[$0.card] ?? $0.rect }
         // Only a drag and a change of the menu of a card animate: a change
         // of the width moves no card with an animation.
-        let motion: Animation? = (drag != nil || menuChange != nil) && !reduceMotion ? .snappy(duration: 0.2) : nil
+        let motion: Animation? = (drag != nil || menuChange != nil) && !reduceMotion ? .snappy(duration: slideDuration) : nil
         ZStack(alignment: .topLeading) {
             if isEditing, layout.columns >= 2 {
                 // Down to the lowest card of a drag too. The frame keeps its
@@ -99,8 +101,10 @@ struct ProjectCardGrid: View {
                 // that it shows apply at once, so the content stays in its
                 // box under its title, and a card that changes its content
                 // with its size does not fade from one to the other (UI
-                // review 1387). Only for a change of the place: the card's
-                // own animations stay.
+                // review 1387). This applies only when the place or the
+                // size changes, so the card's own animations stay. Never
+                // animate the place with the scoped `.animation(_:body:)`:
+                // the cards then jump (UI review 1401).
                 .transaction(value: shown) { $0.animation = nil }
                 .modifier(CardSlide(origin: shown.origin))
                 .animation(motion, value: shown)
@@ -195,7 +199,7 @@ struct ProjectCardGrid: View {
         ) { arrangement, change in
             edit(&arrangement, change.drawn)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + slideDuration + 0.1) {
             if menuChange == card { menuChange = nil }
         }
     }
@@ -324,8 +328,8 @@ private struct ExtensionCardRunsModifier: ViewModifier {
 
 /// The place of a card in the grid: an offset that SwiftUI interpolates
 /// at each frame of a move. A picture of the view (`cacheDisplay`) then
-/// shows a card part of the way, so a test sees whether the cards slide
-/// (UI review 1401: they jumped, and no test saw it).
+/// shows a card part of the way, so a test sees whether the cards slide.
+/// It does not show the frames of an `.offset`.
 struct CardSlide: GeometryEffect {
     var origin: CGPoint
 
@@ -352,7 +356,7 @@ private struct CardLatticeLines: View {
     let covered: [CGRect]
     /// The animation of the cards: an outline fades in as a card leaves its
     /// cell, at the same time. It goes at once when a card comes, so it
-    /// never shows through the card's box (UI review 1401).
+    /// does not show through the box of a card that comes (UI review 1401).
     let motion: Animation?
 
     var body: some View {
@@ -408,6 +412,9 @@ struct StillCard: ViewModifier {
 extension EnvironmentValues {
     /// Whether the card around a view runs nothing (`StillCard`).
     @Entry var isStillCard = false
+    /// The time that a card takes to slide to a new place. A test makes it
+    /// longer, so that a busy runner still sees the card part of the way.
+    @Entry var cardSlideDuration: Double = 0.2
 }
 
 /// The style of every button in a card: the native plain button, or only its
@@ -1087,7 +1094,7 @@ struct CardReveal: NSViewRepresentable {
         // The rect with the grid's padding, so the card does not touch the
         // edge of the window.
         let rect = request.rect.insetBy(dx: 0, dy: -ProjectScreenGrid.padding)
-        Self.scroll(view, to: rect, motion: motion, tries: Self.tries)
+        Self.scroll(view, request: request.id, to: rect, motion: motion, tries: Self.tries)
     }
 
     /// The turns that a scroll waits for the document view to hold the card.
@@ -1096,12 +1103,13 @@ struct CardReveal: NSViewRepresentable {
     /// Scrolls when the document view holds the card's rect. The new layout
     /// can come a few frames after the change, and a scroll before it stops
     /// short (UI review 1401, with Reduce Motion).
-    private static func scroll(_ view: AnchorView, to rect: CGRect, motion: Bool, tries: Int) {
+    private static func scroll(_ view: AnchorView, request id: UUID, to rect: CGRect, motion: Bool, tries: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) {
-            guard let document = view.enclosingScrollView?.documentView else { return }
+            // A newer request owns the scroll.
+            guard view.shown == id, let document = view.enclosingScrollView?.documentView else { return }
             let held = document.bounds.contains(view.convert(rect, to: document))
             guard held || tries == 0 else {
-                scroll(view, to: rect, motion: motion, tries: tries - 1)
+                scroll(view, request: id, to: rect, motion: motion, tries: tries - 1)
                 return
             }
             NSAnimationContext.runAnimationGroup { context in
