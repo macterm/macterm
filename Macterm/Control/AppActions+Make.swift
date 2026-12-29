@@ -154,14 +154,13 @@ extension AppActions {
             throw Failure(
                 code: "invalid_args",
                 message: "a desktop widget has no place for a second pane",
-                hint: "use --project and --tab to name a tab"
+                hint: "use --project to name a project of the sidebar"
             )
         }
         let command = PaneStartCommand.script(TextFileEditor.typedCommand)
         let env = TextFileEditor.environment(path: path, line: nil)
-        // A session that names no pane here is the CLI's own pane in
-        // another project: an empty project still gets its first tab.
-        let names = [args.tab, args.pane].compactMap(\.self).filter { !$0.isEmpty }
+        // A selector that names a pane or a tab of an empty project is an error.
+        let names = [args.tab, args.pane, args.session].compactMap(\.self).filter { !$0.isEmpty }
         let opened: UUID?
         if projectTabs.tabs.isEmpty, names.isEmpty {
             try Self.checkDirection(args.direction)

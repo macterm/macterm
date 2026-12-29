@@ -1652,18 +1652,18 @@
         }
       }
     },
-    "Applies to a Markdown file that you Command-click, open with Macterm, or select in the Files screen." : {
+    "Applies to a Markdown file that you Command-click, open with Macterm or `macterm open`, or select in Files." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Command-클릭하거나 Macterm으로 열거나 파일 화면에서 선택한 Markdown 파일에 적용됩니다."
+            "value" : "Command-클릭하거나 Macterm으로 열거나 파일 화면에서 선택하거나 `macterm open`으로 연 Markdown 파일에 적용됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "适用于按住 Command 键点按、用 Macterm 打开或在“文件”屏幕中选择的 Markdown 文件。"
+            "value" : "适用于按住 Command 键点按、用 Macterm 打开、在“文件”屏幕中选择或用 `macterm open` 打开的 Markdown 文件。"
           }
         }
       }
