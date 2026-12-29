@@ -205,18 +205,50 @@ struct ProjectCardGridTests {
             "Not a git repository",
             "Not a GitHub repository",
             "Not logged in to GitHub. Run gh auth login",
-            "Login not valid. Run gh auth login",
+            "GitHub refused the login. Run gh auth login",
             "Cannot connect to GitHub",
             "Needs gh",
         ] {
             #expect(height(text, .body) <= body.height, "\(text): \(height(text, .body)) of \(body.height)")
         }
-        for text in [
-            "The command did not finish within 15 seconds.",
-            "GraphQL: Could not resolve to a Repository with the name 'macterm/macterm'. (repository)",
-        ] {
-            #expect(height(text, .caption) <= body.height, "\(text): \(height(text, .caption)) of \(body.height)")
+        #expect(height("The command did not finish within 15 seconds.", .body) <= body.height)
+        #expect(height(Self.longError, .body) > body.height, "it needs a smaller font")
+        #expect(height(Self.longError, .caption) <= body.height)
+    }
+
+    private static let longError = "GraphQL: Could not resolve to a Repository with the name 'macterm/macterm'. (repository)"
+
+    /// What a small card draws of an error: the body's font while all of it
+    /// fits, else a smaller one. An error that is too long for the smallest
+    /// font stays in the card (UI review 1380).
+    @Test
+    func an_error_draws_in_the_first_font_that_shows_all_of_it() throws {
+        let body = Self.body(.small)
+        func pixels(_ view: some View) throws -> Data {
+            let host = NSHostingView(rootView: view.padding(40).background(Color.white).environment(\.colorScheme, .light))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return try #require(rep.tiffRepresentation)
         }
+        func problem(_ text: String) -> some View {
+            ExtensionCardProblem(text: text).frame(width: body.width, height: body.height)
+        }
+        func line(_ text: String, _ font: Font) -> some View {
+            ExtensionCardProblem(text: text).line(font)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(ExtensionCardRow.insets)
+                .frame(width: body.width, height: body.height)
+        }
+        let short = "Not a git repository"
+        #expect(try pixels(problem(short)) == pixels(line(short, .body)))
+        #expect(try pixels(problem(Self.longError)) == pixels(line(Self.longError, .caption)))
+        let tooLong = String(repeating: Self.longError + " ", count: 4)
+        #expect(try pixels(problem(tooLong)) == pixels(problem(tooLong).clipped()), "nothing draws outside the body")
+        #expect(try pixels(problem(tooLong)) != pixels(line(tooLong, .caption).clipped()), "it is cut")
     }
 
     /// The names in the title lines of cards side by side start at one

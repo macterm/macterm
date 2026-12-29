@@ -621,8 +621,9 @@ struct ExtensionCardsTests {
         (
             message: "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login",
             status: 1,
-            line: "Login not valid. Run gh auth login"
+            line: "GitHub refused the login. Run gh auth login"
         ),
+        (message: "gh: Bad credentials (HTTP 401)", status: 1, line: "GitHub refused the login. Run gh auth login"),
         (
             message: "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
             status: 1,
@@ -630,6 +631,11 @@ struct ExtensionCardsTests {
         ),
         (
             message: "Post \"https://api.github.com/graphql\": dial tcp 127.0.0.1:9: connect: connection refused",
+            status: 1,
+            line: "Cannot connect to GitHub"
+        ),
+        (
+            message: "Post \"https://api.github.com/graphql\": net/http: TLS handshake timeout",
             status: 1,
             line: "Cannot connect to GitHub"
         ),

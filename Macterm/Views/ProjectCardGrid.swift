@@ -650,7 +650,6 @@ struct ExtensionCardProblem: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             line(Self.fonts[Self.fonts.count - 1])
-                .truncationMode(.tail)
         }
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)

@@ -5,7 +5,7 @@
 # With --card first, the usual errors give one short line, which a small card
 # shows whole:
 # - No login, and a login that GitHub refuses (HTTP 401).
-# - No connection.
+# - No connection. gh gives a failed request as Post "https://...": <reason>.
 # - A folder that has no GitHub repository. gh says so in one of two lines
 #   (no remote, or no remote on a GitHub host). gh api starts the line with
 #   error parsing "owner" value:.
@@ -23,8 +23,8 @@ elif [ "$status" -eq 4 ]; then
 elif [ "$card" = true ] && has '^(error parsing "owner" value: )?(no git remotes found|none of the git remotes configured for this repository point to a known GitHub host)'; then
   echo "Not a GitHub repository" >&2
 elif [ "$card" = true ] && has 'HTTP 401'; then
-  echo "Login not valid. Run gh auth login" >&2
-elif [ "$card" = true ] && has '^error connecting to |dial tcp'; then
+  echo "GitHub refused the login. Run gh auth login" >&2
+elif [ "$card" = true ] && has '^(error connecting to |(Get|Post) "https?://)'; then
   echo "Cannot connect to GitHub" >&2
 elif [ -n "$errors" ]; then
   printf '%s\n' "$errors" >&2
