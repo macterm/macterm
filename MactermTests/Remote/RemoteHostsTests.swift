@@ -353,6 +353,66 @@ struct RemoteHostsTests {
         case connect
     }
 
+    /// 1345: a pane whose channel is on the quiet link is not lost, so its
+    /// driver runs on. Its keys went only into the stream, which a host that
+    /// restarted never reads.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_key_in_a_pane_on_the_dead_roaming_link_asks_for_the_login() async throws {
+        try await withSSHDHost(passphrase: "open-sesame") { host in
+            let fixture = Fixture(host, roaming: true)
+            let link = try await fixture.roamingLink(for: fixture.pane())
+            let pane = fixture.pane()
+            fixture.hosts.pane = { _ in pane }
+            let view = RecordingPaneHost()
+            let driver = RemotePaneDriver(name: pane.session, hosts: fixture.hosts)
+            defer { driver.stop() }
+            let route = try #require(driver.start(showing: [view]).first)
+            try await view.waitFor { $0.resets > 0 }
+            route.sendInput(Data("printf 'before-%s\\n' restart\n".utf8))
+            try await view.waitFor { $0.screen.contains("before-restart") }
+
+            #expect(try kill(host.serverPID(), SIGKILL) == 0)
+            host.sshd.dropConnections()
+            #expect(try await Self.poll(for: .seconds(20)) { fixture.host.isOnQuietLink(pane.session) })
+            #expect(!pane.isRemoteLinkLost)
+            #expect(pane.remoteLinkBadge == .lost)
+
+            let logins = LockedBox<[Bool]>([])
+            fixture.hosts.configuration.open = { _, prompts, _ in
+                logins.mutate { $0.append(prompts) }
+                throw SSHConnections.Failure.cancelled
+            }
+            // What the terminal writes by itself asks nothing.
+            route.sendInput(Data("\u{1B}[I".utf8))
+            try await Task.sleep(for: .seconds(5))
+            #expect(logins.value.isEmpty)
+            #expect(pane.remoteLinkBadge == .lost)
+
+            route.sendInput(Data("l".utf8))
+            #expect(try await Self.poll(for: .seconds(2)) { pane.remoteLinkBadge == .reconnecting })
+            #expect(try await Self.poll(for: .seconds(8)) { logins.value == [true] && pane.remoteLinkBadge == .lost })
+            // The focus comes back after the Cancel: no second question.
+            route.sendInput(Data("\u{1B}[I".utf8))
+            try await Task.sleep(for: .seconds(5))
+            #expect(logins.value == [true])
+            #expect(fixture.host.link === link)
+
+            // The next key asks again, and the login brings the pane back.
+            fixture.hosts.configuration.open = nil
+            let questions = host.askpassQuestions
+            route.sendInput(Data("\r".utf8))
+            #expect(try await Self.poll(for: .seconds(30)) { fixture.host.link.map { $0 !== link } ?? false })
+            #expect(host.askpassQuestions == questions + 1)
+            #expect(!link.connection.isOpen)
+            // The pane left the dead link: it waits for the sweep, as each
+            // lost pane of a host that connects.
+            #expect(try await Self.poll(for: .seconds(10)) { pane.isRemoteLinkLost })
+            try await fixture.untilWaiting(pane)
+            fixture.hosts.reconnect(["box"], answered: true)
+            #expect(try await Self.poll(for: .seconds(20)) { pane.remoteLinkBadge == nil })
+        }
+    }
+
     /// A Cancel of the login past the roaming link keeps the link, and a pane
     /// that asked before the Cancel does not ask again after it.
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))

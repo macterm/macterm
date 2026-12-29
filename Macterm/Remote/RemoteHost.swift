@@ -210,8 +210,10 @@ final class RemoteHost {
         sessions[session]?.lost ?? false
     }
 
+    /// A try runs for the session, or, for a session on the quiet link, a
+    /// request asks the host over that link or a login runs past it.
     func isReconnecting(_ session: String) -> Bool {
-        sessions[session]?.reconnecting ?? false
+        (sessions[session]?.reconnecting ?? false) || (isOnQuietLink(session) && isReconnectingFiles)
     }
 
     /// The session's channel runs on the roaming link, and the link hears
@@ -290,10 +292,10 @@ final class RemoteHost {
     private static let quietAnswerLimit: Duration = .seconds(4)
 
     /// A quiet link stays, and only its next packet makes it live. A try of
-    /// a terminal pane, or an action of the user in a pane that shows a file
-    /// (Connect, Reload, Back), asks the host over it: the panes that show
-    /// files say `Reconnecting` until the answer or the time
-    /// limit. `prompts`: the user asked, so with no answer the login runs
+    /// a lost terminal pane, a key in a pane on the link, or an action of the
+    /// user in a pane that shows a file (Connect, Reload, Back), asks the
+    /// host over it: the panes that show files and the panes on the link say
+    /// `Reconnecting` until the answer or the time limit. `prompts`: the user asked, so with no answer the login runs
     /// (`openPast`), also when the link is not quiet yet.
     func checkQuietLink(prompts: Bool) {
         guard let link, isQuiet || (prompts && link.isRoaming) else { return }

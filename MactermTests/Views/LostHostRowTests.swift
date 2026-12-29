@@ -41,10 +41,10 @@ struct LostHostRowTests {
         return box
     }
 
-    @Test(arguments: [600, 190, 120])
+    @Test(arguments: [600, 190, 100, 80])
     func the_name_of_the_host_does_not_move_with_the_state(width: CGFloat) throws {
         let places = try Pane.RemoteLinkBadge.allCases
-            .map { try difference(picture("box", $0, width: width), picture("", $0, width: width)) }
+            .map { try difference(picture("box", $0, width: width), picture(" ", $0, width: width)) }
         #expect(!places[0].isNull)
         #expect(places[0] == places[1])
     }
@@ -53,7 +53,7 @@ struct LostHostRowTests {
     func connect_keeps_its_whole_title_in_a_narrow_window(badge: Pane.RemoteLinkBadge) throws {
         let wide = try picture(Self.longName, badge, width: 600)
         let button: CGFloat = 60
-        for width: CGFloat in [390, 190, 120] {
+        for width: CGFloat in [390, 190] {
             let narrow = try picture(Self.longName, badge, width: width)
             for x in 1 ... Int(button) {
                 for y in 1 ... wide.pixelsHigh {
@@ -68,11 +68,24 @@ struct LostHostRowTests {
     }
 
     @Test
-    func a_narrow_row_takes_two_lines_and_the_state_breaks_only_between_words() throws {
+    func a_narrow_row_takes_two_lines_then_three_and_no_line_breaks() throws {
         let one = try picture(Self.longName, .lost, width: 600).pixelsHigh
         #expect(try picture(Self.longName, .lost, width: 390).pixelsHigh == one)
-        #expect(try picture(Self.longName, .lost, width: 190).pixelsHigh > one)
-        // The state takes a second line between its words, never a third.
-        #expect(try picture(Self.longName, .lost, width: 120).pixelsHigh < 3 * one)
+        let two = try picture(Self.longName, .lost, width: 190).pixelsHigh
+        #expect(two > one)
+        // 100 pt is the row in a window of 360 pt with the sidebar open.
+        let three = try picture(Self.longName, .lost, width: 100).pixelsHigh
+        #expect(three > two)
+        // A title or a name that takes a second line makes the row higher.
+        #expect(try picture("box", .reconnecting, width: 100).pixelsHigh == three)
+        #expect(try picture(Self.longName, .reconnecting, width: 80).pixelsHigh <= three)
+    }
+
+    /// Two hosts with a long name differ in the picture at each width.
+    @Test(arguments: [390, 190, 100, 80])
+    func the_name_tells_two_hosts_apart_in_a_narrow_window(width: CGFloat) throws {
+        let other = Self.longName.replacingOccurrences(of: "build", with: "atlas")
+        let change = try difference(picture(Self.longName, .lost, width: width), picture(other, .lost, width: width))
+        #expect(!change.isNull)
     }
 }

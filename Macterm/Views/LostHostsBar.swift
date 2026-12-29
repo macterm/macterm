@@ -26,16 +26,18 @@ struct LostHostsBar: View {
     }
 }
 
-/// One host of the bar: one line, or two when the window is narrow. The name
-/// of the host gives way first. Connect keeps its whole title, and the state
-/// breaks only between words.
+/// One host of the bar: one line, two in a narrow window, three in the
+/// narrowest. The name of the host gives way first, but it keeps enough room
+/// to tell two hosts apart. Connect keeps its whole title, and the state
+/// never breaks.
 struct LostHostRow: View {
     let name: String
     let badge: Pane.RemoteLinkBadge
     let connect: () -> Void
 
-    /// The room that the name gets before the row takes two lines.
-    private static let nameWidth: CGFloat = 60
+    /// The least room that the name has beside another part of the row. With
+    /// less, it gets a line of its own.
+    private static let nameWidth: CGFloat = 100
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -45,11 +47,20 @@ struct LostHostRow: View {
                 button
             }
             VStack(alignment: .leading) {
-                state
+                state.fixedSize()
                 HStack {
                     host
                     button
                 }
+            }
+            // No room for the symbol: the title says the state. The title
+            // gets smaller before a word breaks.
+            VStack(alignment: .leading) {
+                titles
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                host
+                button
             }
         }
     }
@@ -67,13 +78,17 @@ struct LostHostRow: View {
                     }
                 }
                 .accessibilityHidden(true)
-            // Room for each title, so the name does not move either.
-            ZStack(alignment: .leading) {
-                ForEach(Pane.RemoteLinkBadge.allCases, id: \.self) { title in
-                    Text(verbatim: title.title)
-                        .opacity(title == badge ? 1 : 0)
-                        .accessibilityHidden(title != badge)
-                }
+            titles
+        }
+    }
+
+    /// Room for each title, so the name does not move either.
+    private var titles: some View {
+        ZStack(alignment: .leading) {
+            ForEach(Pane.RemoteLinkBadge.allCases, id: \.self) { title in
+                Text(verbatim: title.title)
+                    .opacity(title == badge ? 1 : 0)
+                    .accessibilityHidden(title != badge)
             }
         }
     }
