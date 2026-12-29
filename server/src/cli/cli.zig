@@ -3452,6 +3452,19 @@ test "open sends file.open with an absolute path and the options of pane split, 
     try testing.expectEqualStrings("macterm-x", sent.session.?);
     try testing.expect(sent.direction == null);
     try testing.expect(sent.focus);
+
+    // A pane with the editor has the row of a terminal pane.
+    const editor = try withState(a, try okStub(a, m.FileOpen, .{ .id = "A1" }), try markdownModel(a), &.{});
+    const text = try runStub(a, editor, &.{ "open", "--project", "api", "--pane", "1", "/tmp/api/notes.txt" }, &.{});
+    try testing.expectEqual(0, text.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", text.out);
+    const target = try decodedArgs(a, m.FileOpen, text);
+    try testing.expectEqualStrings("api", target.project.?);
+    try testing.expectEqualStrings("1", target.pane.?);
+    const named = try runStub(a, editor, &.{ "open", "--session", "macterm-y", "--json", "/tmp/api/notes.txt" }, &.{});
+    try testing.expectEqual(0, named.exit);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.FileOpen, named)).session.?);
+    try testing.expect(std.mem.indexOf(u8, named.out, "\"session\" : \"macterm-x\"") != null);
 }
 
 test "open prints the app's refusal and exits 1" {

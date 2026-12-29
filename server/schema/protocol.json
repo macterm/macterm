@@ -1138,7 +1138,7 @@
       ],
       "args": "FileOpen.Args",
       "result": "FileOpen.Result",
-      "doc": "Opens a text file of this Mac in a pane, beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "doc": "Opens a text file of this Mac in a new pane beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.",
       "debug_only": false
     }
   ],

@@ -148,6 +148,15 @@ extension AppActions {
                 hint: "use --project to name a local project"
             )
         }
+        // A desktop widget draws one pane, and it takes the end of any pane
+        // for the end of its shell (`DesktopWidgetWindows`).
+        guard project.isSelectable || project.alias == QuickTerminalService.alias else {
+            throw Failure(
+                code: "invalid_args",
+                message: "a desktop widget has no place for a second pane",
+                hint: "use --project and --tab to name a tab"
+            )
+        }
         let command = PaneStartCommand.script(TextFileEditor.typedCommand)
         let env = TextFileEditor.environment(path: path, line: nil)
         // A session that names no pane here is the CLI's own pane in
@@ -156,14 +165,25 @@ extension AppActions {
         let opened: UUID?
         if projectTabs.tabs.isEmpty, names.isEmpty {
             try Self.checkDirection(args.direction)
-            opened = appState.openPreviewedMarkdown(path, inProject: project.id, newTab: true, focus: args.focus)
-                ?? appState.createTab(
-                    projectID: project.id,
-                    projects: projectStore.projects,
-                    command: command,
-                    env: env,
-                    focus: args.focus
-                ).flatMap { appState.model.tab($0)?.splitRoot.allPanes().first?.id }
+            if let pane = appState.openPreviewedMarkdown(path, inProject: project.id, newTab: true, focus: args.focus) {
+                return pane
+            }
+            // A tab that is born pinned stays pinned: its row would stay after
+            // the editor quits, and each launch would open the file again.
+            guard !appState.showsPinnedRecords(project.id) else {
+                throw Failure(
+                    code: "invalid_args",
+                    message: "no pinned tab is open, and your editor does not open in a pinned tab of its own",
+                    hint: "use --project to name another project"
+                )
+            }
+            opened = appState.createTab(
+                projectID: project.id,
+                projects: projectStore.projects,
+                command: command,
+                env: env,
+                focus: args.focus
+            ).flatMap { appState.model.tab($0)?.splitRoot.allPanes().first?.id }
         } else {
             let target = try resolvePane(selectors, in: projectTabs)
             // The new pane takes the host of the pane beside it, and the file
@@ -239,8 +259,9 @@ extension AppActions {
         }
         defer { try? start.close() }
         // git's test of a binary file: a NUL in the first 8000 bytes. The name
-        // does not decide: `Makefile` and `page.html` are text too.
-        if let bytes = try? start.read(upToCount: 8000), bytes.contains(0) {
+        // does not decide: `Makefile` and `page.html` are text too. Some PDFs
+        // have no NUL there, so their first bytes are tested too.
+        if let bytes = try? start.read(upToCount: 8000), bytes.contains(0) || bytes.starts(with: Data("%PDF-".utf8)) {
             throw Failure(
                 code: "invalid_args",
                 message: "\(path) is not a text file",

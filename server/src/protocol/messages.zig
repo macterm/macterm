@@ -2935,7 +2935,7 @@ pub const PaneNew = struct {
 /// decides here as for each other way to open a file (Ethan, issue 1373).
 pub const FileOpen = struct {
     pub const name = "file.open";
-    pub const doc = "Opens a text file of this Mac in a pane, beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.";
+    pub const doc = "Opens a text file of this Mac in a new pane beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.";
     pub const since = 4;
     pub const senders: []const Trust = &.{.local};
 

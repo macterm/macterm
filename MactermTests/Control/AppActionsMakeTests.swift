@@ -923,6 +923,12 @@ struct AppActionsMakeTests {
             #expect(binary?.hint == "use the macOS command `open` to open it with its default app")
         }
 
+        // A PDF can start with no NUL.
+        let pdf = dir.appendingPathComponent("paper.pdf")
+        try Data("%PDF-1.7\n1 0 obj\n".utf8).write(to: pdf)
+        let paper = await failure { try actions.openFile(.init(file: pdf.path)) }
+        #expect(paper?.message == "\(pdf.path) is not a text file")
+
         let locked = dir.appendingPathComponent("locked.txt")
         try Data("secret\n".utf8).write(to: locked)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
@@ -940,6 +946,88 @@ struct AppActionsMakeTests {
         #expect(pipe?.message == "\(fifo) is not a regular file")
         #expect(pipe?.hint == nil)
         #expect(appState.model.tabs(of: project.id).flatMap { $0.splitRoot.allPanes() }.count == before)
+    }
+
+    @Test
+    func open_splits_beside_a_markdown_pane_with_the_editor() throws {
+        let (actions, appState, projectStore) = makeActions()
+        let project = seedProject(appState, projectStore)
+        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        let dir = try markdownFolder()
+        let document = try actions.openFile(.init(file: dir.appendingPathComponent("README.md").path))
+
+        let notes = dir.appendingPathComponent("notes.txt").path
+        let editor = try actions.openFile(.init(file: notes, pane: document.uuidString, direction: "right"))
+        #expect(tab.splitRoot.allPanes().map(\.id) == [terminal.id, document, editor])
+        #expect(tab.splitRoot.findPane(id: editor)?.sessionName != nil)
+    }
+
+    /// The end of any pane of a widget starts the widget's shell again, so
+    /// the end of an editor there would end the widget's own session.
+    @Test(arguments: ["README.md", "notes.txt"])
+    func open_refuses_a_desktop_widget(name: String) async throws {
+        let (actions, appState, _) = makeActions()
+        appState.desktopScreens = { [DesktopScreen(name: "Test", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))] }
+        appState.nativeDesktopWidgetFrames = { [] }
+        let widget = appState.createDesktopWidget()
+        let session = try #require(widget.pane?.sessionName)
+        let file = try markdownFolder().appendingPathComponent(name).path
+
+        let refused = await failure { try actions.openFile(.init(file: file, session: session)) }
+        #expect(refused?.code == "invalid_args")
+        #expect(refused?.message == "a desktop widget has no place for a second pane")
+        #expect(refused?.hint == "use --project and --tab to name a tab")
+        #expect(appState.model.tabs(of: widget.id).flatMap { $0.splitRoot.allPanes() }.count == 1)
+    }
+
+    @Test
+    func open_splits_the_quick_terminal() throws {
+        let (actions, appState, _) = makeActions()
+        let tab = try #require(appState.quickTerminal.ensureTab())
+        let file = try markdownFolder().appendingPathComponent("notes.txt").path
+
+        let id = try actions.openFile(.init(file: file, project: "quick"))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        #expect(tab.splitRoot.findPane(id: id)?.env == TextFileEditor.environment(path: file, line: nil))
+    }
+
+    /// An editor in a tab of its own there would leave a pinned row for good.
+    @Test
+    func open_makes_no_pinned_tab_for_the_editor() async throws {
+        let (actions, appState, projectStore) = makeActions()
+        let project = seedProject(appState, projectStore)
+        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
+        appState.pinTab(tab.id, fromProject: project.id)
+        let pinned = try #require(appState.pinnedProjectID)
+        let notes = try markdownFolder().appendingPathComponent("notes.txt").path
+
+        // Beside an open pinned tab, the editor is a split.
+        let split = try actions.openFile(.init(file: notes, project: "pinned", tab: "1"))
+        #expect(tab.splitRoot.findPane(id: split) != nil)
+
+        appState.unloadPinnedTab(tab.id)
+        #expect(appState.model.tabs(of: pinned).isEmpty)
+        let refused = await failure { try actions.openFile(.init(file: notes, project: "pinned")) }
+        #expect(refused?.code == "invalid_args")
+        #expect(refused?.message == "no pinned tab is open, and your editor does not open in a pinned tab of its own")
+        #expect(refused?.hint == "use --project to name another project")
+        #expect(appState.model.tabs(of: pinned).isEmpty)
+    }
+
+    @Test
+    func open_refuses_a_remote_pane_of_pinned() async throws {
+        let (actions, appState, projectStore) = makeActions()
+        let remote = seedProject(appState, projectStore, name: "box", path: "dev@box:/src", select: false)
+        let tab = try #require(appState.liveTabs[remote.id]?.tabs.first)
+        appState.pinTab(tab.id, fromProject: remote.id)
+        let file = try markdownFolder().appendingPathComponent("README.md").path
+
+        let refused = await failure { try actions.openFile(.init(file: file, project: "pinned", tab: "1")) }
+        #expect(refused?.code == "invalid_args")
+        #expect(refused?.message == "that pane is on a remote host, and macterm open opens files of this Mac")
+        #expect(refused?.hint == "use --pane to name a local pane")
+        #expect(tab.splitRoot.allPanes().count == 1)
     }
 
     @Test

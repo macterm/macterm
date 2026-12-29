@@ -7,8 +7,9 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 /// `$EDITOR`; Settings → General → Opening Text Files picks a split or a tab) — a
 /// ⌘-click on a path in a pane, or a file opened WITH Macterm from Finder,
 /// the Dock or `open -a` (`FinderServiceProvider`). With
-/// `Preferences.previewMarkdownFiles` on, a Markdown file of either kind, or
-/// one picked in Files, shows in a Markdown pane (`openPreviewedMarkdown`).
+/// `Preferences.previewMarkdownFiles` on, a Markdown file of either kind,
+/// or one that Files or CLI `open` opens, shows in a Markdown pane
+/// (`openPreviewedMarkdown`).
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
