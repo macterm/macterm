@@ -523,9 +523,10 @@ final class Pane: Identifiable {
     /// report has the name of the program that runs (`vim` for `vi`).
     private var startedEditor: String?
 
-    /// Whether the name in the signal came.
+    /// The name in the signal came, or a report already named the program
+    /// that took the place of the shell: a later name in a signal is old.
     @ObservationIgnored
-    private var startedEditorCame = false
+    private var startedEditorIsKnown = false
 
     /// Whether the shell started a run (133;C) while `ownScript` is set.
     @ObservationIgnored
@@ -611,13 +612,13 @@ final class Pane: Identifiable {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         // The end of the script's signal, and so a signal too. The session
-        // sends it again at an attach, when the editor sets no title: then
-        // the report already names the pane.
+        // sends it again at an attach, when the editor sets no title, and
+        // can send it after the report of the editor.
         if trimmed.hasPrefix(TextFileEditor.namePrefix) {
             guard ownScript != nil else { return }
             ownScript = .program
-            if !startedEditorCame {
-                startedEditorCame = true
+            if !startedEditorIsKnown {
+                startedEditorIsKnown = true
                 startedEditor = String(trimmed.dropFirst(TextFileEditor.namePrefix.count))
             }
             return
@@ -695,6 +696,7 @@ final class Pane: Identifiable {
         if ownScript != nil, isIdleShell, TextFileEditor.isScript(commandLine: foreground.command ?? "") { return }
         if ownScript == .program, isIdleShell { isShellAtPrompt = false }
         if startedEditor != nil { startedEditor = nil }
+        if ownScript != nil, isIdleShell, let shell = foregroundProcessName, shell != name { startedEditorIsKnown = true }
         foregroundReportIsShell = isShell
         let nameChanged = name != foregroundProcessName
         // The program of Macterm's own script can set its title before the
@@ -845,8 +847,9 @@ final class Pane: Identifiable {
 
     var processTitle: String {
         // The live foreground process name (`hx`, `btop`) when a program is
-        // running, else the shell name when idle. Always the session's report
-        // (never the OSC title): the quit confirmation lists real process
+        // running, else the shell name when idle. Always the session's report,
+        // or the name of the editor that Macterm starts until that report
+        // (never a program's OSC title): the quit confirmation lists real process
         // names, and `displayTitle` falls back here. Before a remote pane's
         // first report (or when the host has no server) the host name is the
         // fallback: the local login shell never runs in a remote pane.

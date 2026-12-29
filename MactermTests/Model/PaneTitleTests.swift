@@ -581,6 +581,19 @@ struct PaneTitleTests {
         #expect(pane.displayTitle == "notes.md (~) - VIM")
     }
 
+    /// The session can report the editor before the name in the signal, and
+    /// it sends no second report.
+    @Test(arguments: [true, false])
+    func a_name_after_the_report_of_the_editor_is_old(signalFirst: Bool) {
+        let pane = Pane(projectPath: "/", projectID: UUID(), start: .script(TextFileEditor.typedCommand))
+        pane.applyForeground(nu)
+        if !signalFirst { pane.applyForeground(execHx) }
+        pane.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .remove)))
+        if signalFirst { pane.applyForeground(execHx) }
+        pane.receiveReportedTitle("macterm-editor:helix")
+        #expect(pane.displayTitle == "hx")
+    }
+
     /// After a restart of Macterm the pane has no start script, and the
     /// session sends the signal's title again.
     @Test
