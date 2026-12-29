@@ -39,7 +39,8 @@ enum TextFileEditor {
     /// editor in front half a second late. awk makes the ESC and the BEL, because the
     /// line can have no backslash. With no awk, the editor starts as usual
     /// and the pane takes the editor's name from the session's report.
-    static let startSignal = #"n=${e%% *}; awk -v "f=%c]2;%c%c]9;4;0%c%c]2;%s%c" -v "n=${n##*/}" "BEGIN{printf f,27,7,27,7,27,n,7}" 2>/dev/null; "#
+    static let startSignal = #"n=${e%% *}; "#
+        + #"awk -v "f=%c]2;%c%c]9;4;0%c%c]2;%s%c" -v "n=${n##*/}" "BEGIN{printf f,27,7,27,7,27,n,7}" 2>/dev/null; "#
 
     /// Whether a command line that the session reported is the `sh` of the
     /// typed line, which waits to become the editor.

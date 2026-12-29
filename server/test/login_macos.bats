@@ -135,7 +135,7 @@ shell = os.path.basename(sys.argv[1])
 # The line as the app types it.
 source = open(sys.argv[3], encoding="utf-8").read()
 raw = lambda text: re.findall(r'#"(.*?)"#', text)
-signal = raw(re.search(r"static let startSignal = .*", source)[0])[0]
+signal = "".join(raw(re.search(r"static let startSignal = .*?\n\n", source, re.S)[0]))
 parts = raw(re.search(r"static let typedCommand = .*?\n\n", source, re.S)[0].replace("startSignal", '#"%s"#' % signal))
 line = "".join(parts)
 assert line.startswith(" exec sh -c '") and line.endswith("'") and signal in line, line
