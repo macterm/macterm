@@ -2,34 +2,16 @@ import Darwin
 import Foundation
 
 /// The memory of this Mac (design 021 §1): what is used, as Activity
-/// Monitor counts it (app, wired and compressed), what is free, and the
-/// pressure level of the kernel. One read gives a value.
+/// Monitor counts it (app, wired and compressed), and what is free. One read
+/// gives a value.
 @MainActor
 final class MemoryReader: SystemReader {
-    enum Pressure: Equatable {
-        case normal
-        case warning
-        case critical
-
-        /// The value of `kern.memorystatus_vm_pressure_level`. Another
-        /// value is unknown, and gives no level.
-        init?(kernelLevel: Int32) {
-            switch kernelLevel {
-            case 1: self = .normal
-            case 2: self = .warning
-            case 4: self = .critical
-            default: return nil
-            }
-        }
-    }
-
     struct Use: Equatable {
         let total: UInt64
         let app: UInt64
         let wired: UInt64
         let compressed: UInt64
         let free: UInt64
-        let pressure: Pressure?
 
         var used: UInt64 { app + wired + compressed }
     }
@@ -45,12 +27,10 @@ final class MemoryReader: SystemReader {
         var free: UInt64
     }
 
-    /// One read of the system: `hw.memsize`, the pages and the raw
-    /// pressure level.
+    /// One read of the system: `hw.memsize` and the pages.
     struct Snapshot: Equatable {
         var total: UInt64
         var pages: Pages
-        var pressure: Int32?
     }
 
     private let source: () -> Snapshot?
@@ -62,18 +42,17 @@ final class MemoryReader: SystemReader {
     func reset() {}
 
     func read(at _: ContinuousClock.Instant) async -> Use? {
-        source().map { Self.use(total: $0.total, pages: $0.pages, pressure: $0.pressure) }
+        source().map { Self.use(total: $0.total, pages: $0.pages) }
     }
 
-    static func use(total: UInt64, pages: Pages, pressure: Int32?) -> Use {
+    static func use(total: UInt64, pages: Pages) -> Use {
         let app = pages.internal > pages.purgeable ? pages.internal - pages.purgeable : 0
         return Use(
             total: total,
             app: app * pages.pageSize,
             wired: pages.wired * pages.pageSize,
             compressed: pages.compressed * pages.pageSize,
-            free: pages.free * pages.pageSize,
-            pressure: pressure.flatMap(Pressure.init(kernelLevel:))
+            free: pages.free * pages.pageSize
         )
     }
 
@@ -93,10 +72,6 @@ final class MemoryReader: SystemReader {
         var pageSize: vm_size_t = 0
         guard host_page_size(SystemHost.port, &pageSize) == KERN_SUCCESS else { return nil }
 
-        var level: Int32 = 0
-        size = MemoryLayout<Int32>.size
-        let pressure = sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 ? level : nil
-
         let pages = Pages(
             pageSize: UInt64(pageSize),
             internal: UInt64(stats.internal_page_count),
@@ -105,6 +80,6 @@ final class MemoryReader: SystemReader {
             compressed: UInt64(stats.compressor_page_count),
             free: UInt64(stats.free_count > stats.speculative_count ? stats.free_count - stats.speculative_count : 0)
         )
-        return Snapshot(total: total, pages: pages, pressure: pressure)
+        return Snapshot(total: total, pages: pages)
     }
 }
