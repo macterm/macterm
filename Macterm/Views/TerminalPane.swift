@@ -278,7 +278,7 @@ struct RemoteLinkPill: View {
     let badge: Pane.RemoteLinkBadge
 
     var body: some View {
-        StatusPill(title: title(of: badge)) {
+        StatusPill(title: badge.title) {
             switch badge {
             case .reconnecting:
                 ProgressView().controlSize(.mini)
@@ -287,9 +287,11 @@ struct RemoteLinkPill: View {
             }
         }
     }
+}
 
-    private func title(of badge: Pane.RemoteLinkBadge) -> String {
-        switch badge {
+extension Pane.RemoteLinkBadge {
+    var title: String {
+        switch self {
         case .reconnecting:
             String(
                 localized: "Reconnecting",

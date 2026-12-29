@@ -213,7 +213,7 @@ struct PanePillTests {
         host.layoutSubtreeIfNeeded()
         // The margin of the text goes away from the pill.
         text.setFrameSize(NSSize(width: text.frame.width, height: 1000))
-        text.scroll(NSPoint(x: 0, y: 100))
+        text.scroll(toY: 100, side: 0)
 
         let arrow = try #require(Self.arrowViews(in: host).first)
         let pill = arrow.convert(arrow.bounds, to: nil)

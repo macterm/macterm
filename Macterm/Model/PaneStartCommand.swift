@@ -17,6 +17,13 @@ struct PaneStartCommand: Equatable {
         /// and it goes into the shell's history. No shell-syntax handling:
         /// the working directory is set on the surface, not with a `cd`.
         case typed
+        /// A script of Macterm's own, typed as `typed` is: the editor of a
+        /// text file (`TextFileEditor`). The shell sets the pane's title to
+        /// each line that it runs, and here that is Macterm's script, so the
+        /// pane takes no title until the script starts its program
+        /// (`Pane.ownScript`). Then the program names the pane, with its own
+        /// title when it sets one.
+        case script
         /// A palette `run:` action. It is not typed, so it is not in the
         /// shell's history. It runs before the pane's shell, as the shell's
         /// parent, then gives way to it (`CustomPaletteLaunch`). The command
@@ -34,6 +41,10 @@ struct PaneStartCommand: Equatable {
 
     static func typed(_ text: String) -> PaneStartCommand {
         PaneStartCommand(text: text, mode: .typed)
+    }
+
+    static func script(_ text: String) -> PaneStartCommand {
+        PaneStartCommand(text: text, mode: .script)
     }
 
     static func wrapped(_ text: String) -> PaneStartCommand {
@@ -56,7 +67,8 @@ struct PaneStartCommand: Equatable {
     static func launch(_ command: PaneStartCommand?, remote: Bool, cli: String?, shell: String) -> Launch {
         guard let command, !command.text.isEmpty else { return Launch() }
         switch command.mode {
-        case .typed:
+        case .typed,
+             .script:
             return Launch(input: command.text + "\n")
         case .wrapped where remote:
             return Launch()

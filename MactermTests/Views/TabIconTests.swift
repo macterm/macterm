@@ -56,4 +56,28 @@ struct TabIconTests {
             }
         }
     }
+
+    /// The sidebar row and the switcher's card take the symbol from here. The
+    /// card has no override.
+    @Test
+    func a_tab_on_a_markdown_file_has_the_document_icon() {
+        let document = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/a.md")
+        let shell = Pane(projectPath: "/tmp", projectID: UUID())
+        let tree = SplitNode.split(SplitBranch(
+            id: UUID(),
+            direction: .horizontal,
+            ratio: 0.5,
+            first: .pane(document),
+            second: .pane(shell)
+        ))
+        func symbol(focused: Pane, override: String? = nil, preference: String = "terminal") -> String {
+            TabGlyph.symbol(
+                for: TerminalTab(id: UUID(), splitRoot: tree, focusedPaneID: focused.id), override: override, preference: preference
+            )
+        }
+        #expect(symbol(focused: document) == "doc.text")
+        #expect(symbol(focused: shell) == "terminal")
+        #expect(symbol(focused: document, override: PinnedTabs.iconSymbol) == PinnedTabs.iconSymbol)
+        #expect(symbol(focused: document, preference: Preferences.noIcon) == Preferences.noIcon)
+    }
 }

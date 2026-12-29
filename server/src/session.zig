@@ -819,6 +819,18 @@ const Session = struct {
         return true;
     }
 
+    /// The process that names the foreground group `pgrp`: its leader, but
+    /// for login(1)'s own group, after the shell took a group of its own.
+    /// zsh and bash move back into login's group before an `exec`, so the
+    /// program that the shell starts with `exec` runs there, as login's only
+    /// child. That child names the group, not login. With no only child
+    /// (login before its shell, or at its end), login names it.
+    fn programOf(s: *const Session, pgrp: lib_posix.pid_t) lib_posix.pid_t {
+        if (pgrp != s.shell_pid or s.shell_pgid == s.shell_pid) return pgrp;
+        const processes: foreground.LiveProcesses = .{};
+        return processes.onlyChild(s.shell_pid) orelse pgrp;
+    }
+
     /// The shell's group runs `comm`. Another program in the same group is
     /// an `exec` of the shell (`exec sh` from zsh, `isShellExec`): the watch
     /// must not wait for the old shell's marks (`Watch.shellReplaced`).
@@ -1295,12 +1307,15 @@ const Session = struct {
         var comm_buf: [std.fs.max_path_bytes]u8 = undefined;
         var args_buf: [foreground.args_max]u8 = undefined;
         var scratch: [8192]u8 = undefined;
-        const process = foreground.readProcess(s.gpa, pgrp, &comm_buf, &args_buf, &scratch, 0) orelse {
+        const program = s.programOf(pgrp);
+        const process = foreground.readProcess(s.gpa, program, &comm_buf, &args_buf, &scratch, 0) orelse {
             std.log.info("session {s}: foreground pgid={d} has no readable leader", .{ s.name, pgrp });
             return;
         };
         const idle = s.isShellGroup(pgrp);
-        if (idle) s.noteShellProgram(pgrp, process.comm);
+        // login's child is not the leader of login's group: the leader runs
+        // login still, so no exec of the shell is seen there.
+        if (idle and program == pgrp) s.noteShellProgram(pgrp, process.comm);
         var command: ?foreground.Process = null;
         var command_comm_buf: [std.fs.max_path_bytes]u8 = undefined;
         var command_args_buf: [foreground.args_max]u8 = undefined;

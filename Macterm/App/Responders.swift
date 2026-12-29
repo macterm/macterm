@@ -181,7 +181,7 @@ final class QuickTerminalResponder: KeyResponder {
             return .handled
         }
         if HotkeyRegistry.matches(event, action: .resetZoom) {
-            state.tab?.focusedPane.flatMap { SurfaceRegistry.shared.view(of: $0) }?.pictureZoom.reset()
+            state.tab?.focusedPane.flatMap { SurfaceRegistry.shared.zoomedContent(of: $0) }?.resetZoom()
             return .handled
         }
         if let (_, dir) = Self.focusActions.first(where: { HotkeyRegistry.matches(event, action: $0.0) }) {

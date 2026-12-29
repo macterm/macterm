@@ -40,6 +40,24 @@ assert (st["cols"], st["rows"]) == (90, 30), st
 PY
 }
 
+@test "session: a request right after the hello is answered after the state, the flags and the exit status" {
+  # The server finds the end of a session's greeting with it.
+  "$ZMX" _internal create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from v2client import CONTROL, Client
+a = Client("s1")
+a.attach()
+a.type("printf '\\007'; exit 7\r")
+a.wait_msg("exit")
+c = Client("s1")
+c.send_msg(CONTROL, {"id": 5, "m": "greeting.end"})
+c.wait(lambda: len(c.control()) >= 2, what="the answer")
+assert c.control()[1]["re"] == 5 and c.control()[1]["err"]["code"] == "unknown_method", c.control()
+seen = [v["t"] if "t" in v else v.get("re") for _, _, v in c.frames if isinstance(v, dict)]
+assert seen.index("state") < seen.index("attention") < seen.index("exit") < seen.index(5), seen
+PY
+}
+
 @test "session: attach and type" {
   "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'

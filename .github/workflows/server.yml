@@ -121,12 +121,13 @@ jobs:
         run: ../scripts/server-zig.sh fetch
 
       # host_install.bats runs its own sshd as the runner's user. macOS has
-      # one at /usr/sbin/sshd.
-      - name: Install Bats and sshd
+      # one at /usr/sbin/sshd. login_macos.bats starts fish and nushell under
+      # login(1), next to zsh and bash.
+      - name: Install Bats, sshd, fish and nushell
         if: env.SERVER == 'true'
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
-            brew install bats-core
+            brew install bats-core fish nushell
           else
             sudo apt-get update -q
             sudo apt-get install -y -q bats openssh-server

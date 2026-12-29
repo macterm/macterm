@@ -358,11 +358,11 @@ struct CardButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-/// One card in the card's frame. An extension card and the Git card are a
+/// One card in the card's frame. An extension card and the Git and Ports cards are a
 /// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
 /// box, no fill and no border: only their content shows (Ethan, UI review
 /// 0935), from edge to edge of the card, with no inner space (Ethan, UI
-/// review 1189). The CPU, Memory and Network cards have the box of an
+/// review 1189). The CPU, Memory, Network and Disk cards have the box of an
 /// extension card (`SystemCardBox`, design 021). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
@@ -378,6 +378,8 @@ struct ProjectCardView: View {
     let size: CardSize
     let project: Project
     let onLattice: Bool
+    /// A preview of the gallery. The Disk card then shows this Mac.
+    var isPreview = false
 
     @Environment(ProjectStore.self)
     private var projectStore
@@ -415,6 +417,10 @@ struct ProjectCardView: View {
             MemoryCard(project: project, size: size, onLattice: onLattice)
         case CardOffer.network.id:
             NetworkCard(project: project, size: size, onLattice: onLattice)
+        case CardOffer.disk.id:
+            DiskCard(project: project, size: size, onLattice: onLattice, isPreview: isPreview)
+        case CardOffer.ports.id:
+            PortsCard(project: project, size: size, onLattice: onLattice)
         default:
             EmptyView()
         }
@@ -643,8 +649,8 @@ struct ExtensionCardProblem: View {
 
 /// The box of a card in the style of an extension card (Ethan, UI review
 /// 0935): a native `GroupBox`, its title line, then the content under it,
-/// with the insets of `ExtensionCardMetrics`. An extension card and the
-/// Git card use it (Ethan, UI review 1204: the Git card had another
+/// with the insets of `ExtensionCardMetrics`. An extension card, the
+/// Git card and the Ports card use it (Ethan, UI review 1204: the Git card had another
 /// style). The content's lines are rows with `ExtensionCardRow.insets`, so
 /// the last row has its own half gap under it.
 struct CardBox<Title: View, Content: View>: View {
@@ -676,6 +682,7 @@ struct CardBoxTitle: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
+                .cardTitleIcon()
             Text(verbatim: name)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -697,12 +704,27 @@ enum ExtensionCardMetrics {
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
+    /// The width of the icon in the title line of every card with a box:
+    /// that of the widest title symbol of Macterm's own cards
+    /// (`internaldrive`, Disk). The symbols are 9 to 19 pt wide, so without
+    /// it the names of cards side by side start at different places (UI
+    /// review 1319).
+    static let titleIconWidth: CGFloat = 19
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
     /// The most lines of the error in a card's body. The body of a small
     /// card holds 3 (`ProjectCardGridTests`), so a longer error than
     /// "Not a git repository" also shows whole.
     static let problemLines = 3
+}
+
+extension View {
+    /// The icon of a card's title line, in the center of a place of one
+    /// width (`ExtensionCardMetrics.titleIconWidth`). A wider symbol of an
+    /// extension goes past it on both sides, and the name keeps its place.
+    func cardTitleIcon() -> some View {
+        frame(width: ExtensionCardMetrics.titleIconWidth)
+    }
 }
 
 /// The title line of an extension card, inside its box: the extension's
@@ -729,10 +751,10 @@ struct ExtensionCardTitle: View {
     /// edge; or with the glyph in the place of the icon (`glyphFirst`).
     func line(glyphFirst: Bool) -> some View {
         HStack(spacing: 6) {
-            if glyphFirst { warning }
+            if glyphFirst { warning.cardTitleIcon() }
             Button(action: open) {
                 HStack(spacing: 6) {
-                    if !glyphFirst { PaletteIconImage(icon: icon) }
+                    if !glyphFirst { PaletteIconImage(icon: icon).cardTitleIcon() }
                     Text(verbatim: name)
                         .lineLimit(1)
                 }
@@ -741,7 +763,9 @@ struct ExtensionCardTitle: View {
             }
             .buttonStyle(CardButtonStyle())
             .accessibilityHint(Text("Opens the palette"))
-            Spacer(minLength: 0)
+            // Not a `Spacer`: it adds the spacing of the stack after the
+            // name, and a small card has no room for that.
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !glyphFirst { warning }
         }
     }

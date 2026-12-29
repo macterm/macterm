@@ -54,8 +54,10 @@ protocol PaneSessionHost: AnyObject, Sendable {
     /// ends.
     func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord])
     /// The OSC 9;4 report of work that goes on (`set`, `indeterminate`): at
-    /// an attach, and at each change. Nil when the report ends (`remove`,
-    /// `error`, `pause`) and when the channel ends.
+    /// an attach, and at each change. Its end is `remove` when the program
+    /// sent that, and nil for `error`, `pause` and the end of the channel:
+    /// a script of Macterm's own sends `remove` as a signal
+    /// (`Pane.ownScript`), so no other end may look like it.
     func paneProgress(_ progress: MactermProtocol.Progress?)
     /// The session says whether this client leads: its size is the pty's.
     /// Nil when the channel ended: the next attach tells again.
@@ -685,14 +687,15 @@ actor PaneSession: PaneInputRoute {
                 deliver { $0.paneProgramStatus(records) }
             case let .progress(progress):
                 // Only `set` and `indeterminate` report work that goes on.
+                // `remove` goes on as it is (`PaneSessionHost.paneProgress`).
                 // `error` and `pause` end the report's run (the session's
                 // status and flags tell the result). A state that this
                 // build does not know changes nothing.
                 switch progress.state {
                 case .set,
-                     .indeterminate: deliver { $0.paneProgress(progress) }
-                case .remove,
-                     .error,
+                     .indeterminate,
+                     .remove: deliver { $0.paneProgress(progress) }
+                case .error,
                      .pause: deliver { $0.paneProgress(nil) }
                 case .unknown: break
                 }

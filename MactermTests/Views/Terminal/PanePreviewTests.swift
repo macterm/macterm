@@ -169,5 +169,20 @@ struct PanePreviewTests {
         try #require(again.image != nil)
         #expect(again.image !== first.image)
     }
+
+    /// A picture of a terminal has the cursor's row (issue 1219). The pane
+    /// has 300 lines, so the cursor is on the last row of the screen.
+    @Test
+    func a_picture_has_the_cursor_row() throws {
+        let window = window()
+        defer { window.close() }
+        let (pane, surface, view) = try pane(in: window, size: CGSize(width: 1024, height: 768))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        try resizeAsleep(view)
+        try wake(view)
+        let row = try #require(PanePreviewCapture.capture(surface).cursorRow)
+        #expect(row.upperBound > 0.9)
+        #expect(row.upperBound - row.lowerBound < 0.1)
+    }
 }
 #endif

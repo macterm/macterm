@@ -134,14 +134,14 @@ extension AppState {
                 direction: SplitDirection.auto(for: displayedSize(of: pane)),
                 projectID: projectID,
                 projectDirectory: projectDirectory,
-                command: .typed(TextFileEditor.typedCommand),
+                command: .script(TextFileEditor.typedCommand),
                 env: env
             )
         }
         guard let tabID = createTab(
             projectID: projectID,
             projects: projects,
-            command: .typed(TextFileEditor.typedCommand),
+            command: .script(TextFileEditor.typedCommand),
             env: env
         )
         else { return nil }
@@ -176,8 +176,10 @@ extension AppState {
 
     /// Open in Editor of a pane that shows a Markdown file (design/019 §2):
     /// the terminal editor, where a ⌘-click on another text file puts it.
-    /// A file on a host opens in the editor of the host.
+    /// A file on a host opens in the editor of the host. What's New does not
+    /// open: it is a file in the bundle, and a save would change the signed app.
     func openInEditor(_ path: String, from pane: Pane, projects: [Project]) {
+        guard !pane.showsWhatsNew else { return }
         if pane.isRemote {
             if !openInHostEditor(path, from: pane, projects: projects) { NSSound.beep() }
             return
@@ -191,7 +193,7 @@ extension AppState {
     /// would start on another machine.
     private func openInHostEditor(_ path: String, from pane: Pane, projects: [Project]) -> Bool {
         guard let line = TextFileEditor.typedCommand(hostPath: path), let anchor = editorAnchor(for: pane) else { return false }
-        let command = PaneStartCommand.typed(line)
+        let command = PaneStartCommand.script(line)
         switch anchor {
         case let .projectTab(projectID, pane):
             var isOnHost = false
@@ -247,7 +249,7 @@ extension AppState {
     ) -> Bool {
         let placement = textFilePlacement()
         let env = TextFileEditor.environment(path: path, line: line)
-        let command = PaneStartCommand.typed(TextFileEditor.typedCommand)
+        let command = PaneStartCommand.script(TextFileEditor.typedCommand)
         // The size of the pane's view picks the axis of the split.
         let direction = SplitDirection.auto(for: displayedSize(of: clicked))
         switch anchor {

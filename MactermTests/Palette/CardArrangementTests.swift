@@ -226,7 +226,7 @@ struct CardArrangementTests {
 
     // MARK: - The system cards (issue 1075)
 
-    static let systemCards = ["macterm/cpu", "macterm/memory", "macterm/network"]
+    static let systemCards = ["macterm/cpu", "macterm/memory", "macterm/network", "macterm/disk", "macterm/ports"]
 
     @Test
     func the_system_cards_are_for_the_screen_and_off_by_default() {
@@ -236,6 +236,22 @@ struct CardArrangementTests {
         #expect(CardOffer.memory.sizes == [.small, .medium, .large])
         #expect(CardOffer.network.sizes == [.small, .medium])
         #expect(Self.systemCards.allSatisfy { id in CardOffer.builtIn.contains { $0.id == id } })
+    }
+
+    @Test
+    func the_disk_card_is_for_the_screen_small_and_off_by_default() {
+        #expect(CardOffer.disk.places == [.screen])
+        #expect(CardOffer.disk.size == .small)
+        #expect(CardOffer.disk.sizes == [.small, .medium])
+        #expect(!CardOffer.disk.joinsScreen)
+    }
+
+    @Test
+    func the_ports_card_is_for_the_screen_small_and_off_by_default() {
+        #expect(CardOffer.ports.places == [.screen])
+        #expect(CardOffer.ports.size == .small)
+        #expect(CardOffer.ports.sizes == [.small, .medium, .large])
+        #expect(!CardOffer.ports.joinsScreen)
     }
 
     @Test

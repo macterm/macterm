@@ -247,12 +247,24 @@ struct RemoteHostsTests {
             #expect(!first.isRemoteLinkQuiet)
             #expect(!fixture.host.isOnQuietLink("no-such-session"))
             // A pane that shows a file looks lost too. Connect asks the
-            // host over the quiet link, which stays.
+            // host over the quiet link, then over ssh. The link stays.
             #expect(file.remoteLinkBadge == .lost && !file.isDisconnected)
             await fixture.host.connectForFiles()
             #expect(file.remoteLinkBadge == .reconnecting)
+            // The ssh login past the link gets no answer either.
+            deadline = Date().addingTimeInterval(60)
+            while file.remoteLinkBadge != .lost, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            #expect(file.remoteLinkBadge == .lost)
+            // Connect on the project screen does the same for a terminal pane.
+            let bar = try #require(LostHost.hosts(of: [pane]).first)
+            #expect(bar.badge == .lost)
+            bar.connect()
+            #expect(bar.badge == .reconnecting)
             // Reload does the same, and its text stays (UI review 1173).
-            deadline = Date().addingTimeInterval(30)
+            // The ssh login past the link gets no answer either.
+            deadline = Date().addingTimeInterval(60)
             while file.remoteLinkBadge != .lost, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
             }
@@ -282,6 +294,163 @@ struct RemoteHostsTests {
             // No pane became lost, so no try ran.
             #expect(fixture.lostHosts.isEmpty)
             #expect(!pane.isRemoteLinkLost)
+        }
+    }
+
+    /// 1335: the server of a host that restarted never answers on the roaming
+    /// link, which stays open for `LinkTransport.deadAfter` (5 minutes). A
+    /// key or Connect asked only over it, so the login never asked. Now ssh
+    /// logs in past it.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)), arguments: Ask.allCases)
+    func the_user_logs_in_past_the_dead_roaming_link_of_a_host_that_restarted(ask: Ask) async throws {
+        try await withSSHDHost(passphrase: "open-sesame") { host in
+            let fixture = Fixture(host, roaming: true)
+            let first = try await fixture.start(fixture.pane())
+            defer { first.stop() }
+            let pane = fixture.pane()
+            let link = try await fixture.roamingLink(for: pane)
+            let running = try await fixture.start(pane)
+            defer { running.stop() }
+            let questions = host.askpassQuestions
+
+            // The host restarts: its server and each ssh connection end.
+            #expect(try kill(host.serverPID(), SIGKILL) == 0)
+            host.sshd.dropConnections()
+            #expect(try await Self.poll(for: .seconds(20)) { fixture.host.isQuiet })
+
+            // A try that may not ask changes nothing.
+            await #expect(throws: RemoteHost.Failure.self) { try await fixture.attach(pane, prompts: false) }
+            #expect(host.askpassQuestions == questions)
+            #expect(fixture.host.link === link)
+
+            switch ask {
+            case .connect:
+                fixture.host.setLinkState(of: pane.session, lost: false, reconnecting: false)
+                let bar = try #require(LostHost.hosts(of: [pane]).first)
+                bar.connect()
+                #expect(bar.badge == .reconnecting)
+                #expect(try await Self.poll(for: .seconds(30)) { fixture.host.link.map { $0 !== link } ?? false })
+            case .key:
+                #expect(try await fixture.attach(pane).link !== link)
+            case .keyDuringAnAutomaticTry:
+                let attachment = Task { try await fixture.attach(pane, prompts: false).link }
+                try await Task.sleep(for: .milliseconds(500))
+                fixture.host.retry(pane.session)
+                #expect(try await attachment.value !== link)
+            }
+            #expect(host.askpassQuestions == questions + 1)
+            #expect(!link.connection.isOpen)
+            #expect(!fixture.host.isQuiet)
+        }
+    }
+
+    enum Ask: CaseIterable {
+        case key
+        /// The driver waits for its automatic try, not for a key.
+        case keyDuringAnAutomaticTry
+        /// Connect on the project screen, for a pane whose channel is on the
+        /// quiet link and that is not lost.
+        case connect
+    }
+
+    /// 1345: a pane whose channel is on the quiet link is not lost, so its
+    /// driver runs on. Its keys went only into the stream, which a host that
+    /// restarted never reads.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_key_in_a_pane_on_the_dead_roaming_link_asks_for_the_login() async throws {
+        try await withSSHDHost(passphrase: "open-sesame") { host in
+            let fixture = Fixture(host, roaming: true)
+            let link = try await fixture.roamingLink(for: fixture.pane())
+            let pane = fixture.pane()
+            fixture.hosts.pane = { _ in pane }
+            let view = RecordingPaneHost()
+            let driver = RemotePaneDriver(name: pane.session, hosts: fixture.hosts)
+            defer { driver.stop() }
+            let route = try #require(driver.start(showing: [view]).first)
+            try await view.waitFor { $0.resets > 0 }
+            route.sendInput(Data("printf 'before-%s\\n' restart\n".utf8))
+            try await view.waitFor { $0.screen.contains("before-restart") }
+
+            #expect(try kill(host.serverPID(), SIGKILL) == 0)
+            host.sshd.dropConnections()
+            #expect(try await Self.poll(for: .seconds(20)) { fixture.host.isOnQuietLink(pane.session) })
+            #expect(!pane.isRemoteLinkLost)
+            #expect(pane.remoteLinkBadge == .lost)
+
+            let logins = LockedBox<[Bool]>([])
+            fixture.hosts.configuration.open = { _, prompts, _ in
+                logins.mutate { $0.append(prompts) }
+                throw SSHConnections.Failure.cancelled
+            }
+            // What the terminal writes by itself asks nothing.
+            route.sendInput(Data("\u{1B}[I".utf8))
+            try await Task.sleep(for: .seconds(5))
+            #expect(logins.value.isEmpty)
+            #expect(pane.remoteLinkBadge == .lost)
+
+            route.sendInput(Data("l".utf8))
+            #expect(try await Self.poll(for: .seconds(2)) { pane.remoteLinkBadge == .reconnecting })
+            #expect(try await Self.poll(for: .seconds(8)) { logins.value == [true] && pane.remoteLinkBadge == .lost })
+            // The focus comes back after the Cancel: no second question.
+            route.sendInput(Data("\u{1B}[I".utf8))
+            try await Task.sleep(for: .seconds(5))
+            #expect(logins.value == [true])
+            #expect(fixture.host.link === link)
+
+            // The next key asks again, and the login brings the pane back.
+            fixture.hosts.configuration.open = nil
+            let questions = host.askpassQuestions
+            route.sendInput(Data("\r".utf8))
+            #expect(try await Self.poll(for: .seconds(30)) { fixture.host.link.map { $0 !== link } ?? false })
+            #expect(host.askpassQuestions == questions + 1)
+            #expect(!link.connection.isOpen)
+            // The pane left the dead link: it waits for the sweep, as each
+            // lost pane of a host that connects.
+            #expect(try await Self.poll(for: .seconds(10)) { pane.isRemoteLinkLost })
+            try await fixture.untilWaiting(pane)
+            fixture.hosts.reconnect(["box"], answered: true)
+            #expect(try await Self.poll(for: .seconds(20)) { pane.remoteLinkBadge == nil })
+        }
+    }
+
+    /// A Cancel of the login past the roaming link keeps the link, and a pane
+    /// that asked before the Cancel does not ask again after it.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_cancel_of_the_login_past_the_roaming_link_is_the_answer_for_every_pane() async throws {
+        try await withSSHDHost { host in
+            let fixture = Fixture(host, roaming: true)
+            let pane = fixture.pane()
+            let first = try await fixture.start(pane)
+            defer { first.stop() }
+            let link = try await fixture.roamingLink(for: pane)
+            let server = try host.serverPID()
+            #expect(kill(server, SIGSTOP) == 0)
+            defer { kill(server, SIGCONT) }
+            #expect(try await Self.poll(for: .seconds(20)) { fixture.host.isQuiet })
+
+            let logins = LockedBox<[Bool]>([])
+            fixture.hosts.configuration.open = { _, prompts, _ in
+                logins.mutate { $0.append(prompts) }
+                throw SSHConnections.Failure.cancelled
+            }
+            let other = fixture.pane()
+            let one = Task { try await fixture.attach(pane).link }
+            // Its request over the link ends after the Cancel.
+            try await Task.sleep(for: .seconds(1))
+            let two = Task { try await fixture.attach(other).link }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await one.value }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await two.value }
+            #expect(logins.value == [true])
+            #expect(pane.isRemoteLinkLost && other.isRemoteLinkLost)
+
+            // The next key asks again.
+            await #expect(throws: RemoteHost.Failure.self) { try await fixture.attach(pane) }
+            #expect(logins.value == [true, true])
+
+            #expect(fixture.host.link === link)
+            #expect(kill(server, SIGCONT) == 0)
+            #expect(try await Self.poll(for: .seconds(20)) { !fixture.host.isQuiet })
+            #expect(try await fixture.attach(pane, prompts: false).link === link)
         }
     }
 
@@ -580,6 +749,13 @@ struct RemoteHostsTests {
             while pane.isRemoteReconnecting, Date() < deadline.addingTimeInterval(20) {
                 try await Task.sleep(for: .milliseconds(100))
             }
+            #expect(pane.isRemoteLinkLost && !pane.isRemoteReconnecting)
+            #expect(host.askpassQuestions == questions)
+        }
+        if needsLogin {
+            // The focus that comes back after a Cancel starts nothing.
+            routes[0].sendInput(Data("\u{1B}[I".utf8))
+            try await Task.sleep(for: .seconds(1))
             #expect(pane.isRemoteLinkLost && !pane.isRemoteReconnecting)
             #expect(host.askpassQuestions == questions)
         }
@@ -888,6 +1064,14 @@ struct RemoteHostsTests {
         let home = try #require(RemoteHosts.parseCreateProbe("home\n/home/a\nTERM=x\n", directory: "~/gone"))
         #expect(home.note == "macterm: cannot cd to ~/gone")
         #expect(RemoteHosts.parseCreateProbe("ok\nrelative\nTERM=x\n", directory: "~") == nil)
+    }
+
+    private static func poll(for limit: Duration, _ condition: () -> Bool) async throws -> Bool {
+        let deadline = ContinuousClock.now + limit
+        while !condition(), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return condition()
     }
 
     // MARK: - Fixture

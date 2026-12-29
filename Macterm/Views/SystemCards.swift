@@ -280,17 +280,15 @@ struct SystemCardBox<Content: View>: View {
     let title: String
     let symbol: String
     let isRemote: Bool
+    let layout: SystemCardLayout
     let accessibilityLabel: String
     @ViewBuilder let content: Content
 
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
-                ViewThatFits(in: .horizontal) {
-                    titleLine(thisMac: true)
-                    titleLine(thisMac: false)
-                }
-                .foregroundStyle(.secondary)
+                titleLine
+                    .foregroundStyle(.secondary)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -303,15 +301,33 @@ struct SystemCardBox<Content: View>: View {
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
     }
 
-    /// The title. "This Mac" goes after the name where the card is wide
-    /// enough, else the symbol of a Mac stands for it (a small card).
-    private func titleLine(thisMac: Bool) -> some View {
+    /// The title. In a small card, the symbol of a Mac always stands for
+    /// "This Mac". The words fit beside a short name in some languages, and
+    /// then one card of a row had the words and the others the symbol (UI
+    /// review 1338).
+    @ViewBuilder
+    var titleLine: some View {
+        if layout == .small {
+            titleLine(thisMac: false)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                titleLine(thisMac: true)
+                titleLine(thisMac: false)
+            }
+        }
+    }
+
+    /// The title line with the words or the symbol for "This Mac".
+    func titleLine(thisMac: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol)
+                .cardTitleIcon()
             Text(verbatim: title)
                 .lineLimit(1)
                 .fixedSize()
-            Spacer(minLength: 4)
+                // Not a `Spacer`: it adds the spacing of the stack one more
+                // time, and a small card has no room for that.
+                .frame(maxWidth: .infinity, alignment: .leading)
             if isRemote {
                 if thisMac {
                     Text(verbatim: SystemCardText.thisMac)
@@ -329,7 +345,7 @@ struct SystemCardBox<Content: View>: View {
 }
 
 /// The large number of a system card.
-private struct SystemCardNumber: View {
+struct SystemCardNumber: View {
     let text: String?
 
     static let size: CGFloat = 26
@@ -438,6 +454,7 @@ struct CPUCard: View {
             title: CardNames.title(of: CardOffer.cpu.id, extensionCard: nil),
             symbol: "cpu",
             isRemote: project.isRemote,
+            layout: layout,
             accessibilityLabel: SystemCardText.cpuLabel(load)
         ) {
             CPUCardContent(
@@ -532,17 +549,19 @@ struct MemoryCard: View {
     var body: some View {
         let sampler = SystemSamplers.shared.memory
         let use = sampler.latest
+        let layout = SystemCardLayout(size: size, onLattice: onLattice)
         SystemCardBox(
             title: CardNames.title(of: CardOffer.memory.id, extensionCard: nil),
             symbol: "memorychip",
             isRemote: project.isRemote,
+            layout: layout,
             accessibilityLabel: SystemCardText.memoryLabel(use)
         ) {
             MemoryCardContent(
                 use: use,
                 parts: MemoryCardContent.partPoints(sampler.history, at: .now),
                 usedPercent: SystemChart.points(sampler.history, at: .now) { MemoryCardContent.usedPercent($0) },
-                layout: SystemCardLayout(size: size, onLattice: onLattice)
+                layout: layout
             )
         }
         .sampling(sampler)
@@ -700,8 +719,8 @@ struct MemoryStackChart: View {
 
 // MARK: - Network
 
-/// The Network card: the rate down and up of the interfaces that are up and
-/// not loopback. Small: the two rates. Medium: the two rates and a 2-minute
+/// The Network card: the rate down and up of the hardware interfaces, each
+/// byte one time (`NetworkReader`). Small: the two rates. Medium: the two rates and a 2-minute
 /// line of each.
 struct NetworkCard: View {
     let project: Project
@@ -711,17 +730,19 @@ struct NetworkCard: View {
     var body: some View {
         let sampler = SystemSamplers.shared.network
         let rate = sampler.latest
+        let layout = SystemCardLayout(size: size, onLattice: onLattice)
         SystemCardBox(
             title: CardNames.title(of: CardOffer.network.id, extensionCard: nil),
             symbol: "network",
             isRemote: project.isRemote,
+            layout: layout,
             accessibilityLabel: SystemCardText.networkLabel(rate)
         ) {
             NetworkCardContent(
                 rate: rate,
                 points: SystemChart.points(sampler.history, at: .now) { $0.received }
                     + SystemChart.points(sampler.history, at: .now, line: 1) { $0.sent },
-                layout: SystemCardLayout(size: size, onLattice: onLattice)
+                layout: layout
             )
         }
         .sampling(sampler)
@@ -843,6 +864,17 @@ extension View {
     }
 }
 
+extension SystemSampler {
+    /// Makes a card a user while its task runs, with its window's gate. A
+    /// card with no window (the gallery's sheet) has the app's state only.
+    func use(appState: AppState, windowState: WindowState?) async {
+        await use {
+            guard let windowState else { return NSApp.isActive }
+            return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
+        }
+    }
+}
+
 private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
     let sampler: SystemSampler<Reader>
 
@@ -853,11 +885,7 @@ private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.task {
-            let (appState, windowState) = (appState, windowState)
-            await sampler.use {
-                guard let windowState else { return NSApp.isActive }
-                return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
-            }
+            await sampler.use(appState: appState, windowState: windowState)
         }
     }
 }

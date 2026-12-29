@@ -88,10 +88,9 @@ final class SidebarTabPreview {
     ///   older window size.
     /// - A picture of another shape keeps its proportions in the card. Its
     ///   pane's background fills the rest, until the live picture comes.
-    /// - The aspect comes from the tab that the hovered window shows. On the
-    ///   project screen there is no such tab, and the last measured aspect
-    ///   stays. With no measured aspect, the card has
-    ///   `PaneMosaic.fallbackAspect`.
+    /// - The aspect is the one of the hovered window's pane area, also on the
+    ///   project screen (`AppState.paneAreaAspect(in:)`). With no aspect, the
+    ///   card has `PaneMosaic.fallbackAspect`.
     static func mosaicSize(paneAspect: CGFloat?) -> CGSize {
         let aspect = max(paneAspect ?? PaneMosaic.fallbackAspect, 0.2)
         let width = min(maxPreviewWidth, maxPreviewHeight * aspect)
@@ -101,7 +100,8 @@ final class SidebarTabPreview {
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
-    /// Whether each pane of `tab` has a picture. A seam for tests.
+    /// Whether each pane that the card of `tab` draws has a picture. A seam
+    /// for tests.
     var hasPictures: (TerminalTab) -> Bool
     /// Whether the pointer is on the row of a tracking view now, whatever
     /// the last hover event said. A seam for tests.
@@ -441,12 +441,11 @@ struct SidebarTabPreviewTracker: View {
             preview.pointerExited(anchor)
             return
         }
-        let shown = shownTab
-        guard shown?.id != tab.id, !presentation.isRenaming(.tab(tab.id)) else {
+        guard shownTab?.id != tab.id, !presentation.isRenaming(.tab(tab.id)) else {
             preview.pointerEnteredRowWithoutPreview(anchor)
             return
         }
-        preview.pointerEntered(tab, anchor: anchor, aspect: shown.flatMap(PanePreviewCapture.containerAspect(of:)))
+        preview.pointerEntered(tab, anchor: anchor, aspect: appState.paneAreaAspect(in: windowState))
     }
 }
 
@@ -570,7 +569,7 @@ private struct SidebarTabPreviewContent: View {
         if let tab = model.tab {
             let size = SidebarTabPreview.mosaicSize(paneAspect: appState.paneContainerAspect)
             PaneMosaic(
-                node: tab.splitRoot,
+                node: tab.shownRoot,
                 fillsSafeArea: true,
                 backgroundOpacity: Self.backgroundOpacity,
                 dividerColor: Color(nsColor: .separatorColor)

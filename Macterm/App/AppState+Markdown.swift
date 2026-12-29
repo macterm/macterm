@@ -81,7 +81,7 @@ extension AppState {
                 logger.info("open: \(path, privacy: .public) beside pane \(target.id, privacy: .public)")
                 // As `splitPane` does: a tab that no window shows gets the
                 // document's view off-screen, so its previews have a picture.
-                if id != nil { warmIfUnrendered(pane, in: tab) }
+                if id != nil { warmNewPanes([pane], in: tab) }
                 persistState()
                 return id
             }

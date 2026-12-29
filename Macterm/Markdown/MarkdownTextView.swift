@@ -81,6 +81,12 @@ final class MarkdownTextView: NSTextView {
 
     // MARK: Pointer
 
+    /// The hit test of NSTextView ends at the right edge of the text column,
+    /// so the margin after it took no press (issue 1288). The left margin does.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) ?? (!isHiddenOrHasHiddenAncestor && frame.contains(point) ? self : nil)
+    }
+
     /// Where the pointer is, in the window, or nil when this view must not
     /// set the cursor: the window is not key, or a button is down (a drag
     /// keeps its cursor). A test sets it.
@@ -110,9 +116,7 @@ final class MarkdownTextView: NSTextView {
     /// NSTextView does not set its cursor on each move, so this sets it too.
     /// Over empty space NSTextView gets no event, or its I-beam would flash.
     private func setCursor(for event: NSEvent, _ textView: () -> Void) {
-        // The hit test of NSTextView ends at the right edge of the text column.
-        // The clip view gets the pointer in the margin after it.
-        guard (enclosingScrollView?.contentView ?? self).ownsPointer(at: event.locationInWindow) else { return }
+        guard ownsPointer(at: event.locationInWindow) else { return }
         // A drag keeps its cursor. No mouse-moved event comes during a drag,
         // but the pointer can enter an area.
         guard event.type == .mouseMoved || !isButtonDown() else { return }
@@ -183,26 +187,96 @@ final class MarkdownTextView: NSTextView {
         return isEmpty ? .arrow : .iBeam
     }
 
+    /// The text is as wide as the scroll view's frame, also at a zoom
+    /// (`MarkdownView.zoom`, issue 1090). The clip view gives its document the
+    /// width of its bounds, which a zoom makes narrower, and the text would
+    /// then wrap again. A zoom only scales the text.
+    ///
+    /// A frame change is a change of the geometry (`onGeometryChange`):
+    /// AppKit moves the text in it (a new width wraps the text, and
+    /// NSTextView keeps its own place roughly), and the document puts its
+    /// reading place back after it.
     override func setFrameSize(_ size: NSSize) {
-        let clip = enclosingScrollView?.contentView
-        let top = clip?.bounds.minY ?? 0
-        let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
-        if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
-        super.setFrameSize(size)
-        // AppKit moves the text here, for example while a new pane slides in.
-        if top <= 0, let clip, clip.bounds.minY > top { scroll(NSPoint(x: 0, y: top)) }
+        var size = size
+        if let scrollView = enclosingScrollView { size.width = scrollView.contentSize.width }
+        onGeometryChange {
+            let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
+            if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
+            super.setFrameSize(size)
+        }
     }
+
+    /// Runs a change of the geometry. `MarkdownView` puts its reading place
+    /// back after it, and takes no scroll in it for a scroll of the user.
+    var onGeometryChange: (() -> Void) -> Void = { $0() }
+
+    /// The pan of a zoomed text at the left edge of its column, with the
+    /// margin: a jump shows the start of the lines and as much of each line
+    /// as the screen holds (UI review 1347).
+    var columnEdge: CGFloat { max(0, textContainerInset.width - Self.margin) }
 
     /// Escape goes to the document view, which closes the find bar.
     /// Space is Page Down, as in a web page. A text view that nobody can edit
     /// makes no command from these keys.
     override func keyDown(with event: NSEvent) {
-        switch (event.keyCode, event.modifierFlags.intersection(HotkeyRegistry.comparableModifierMask)) {
-        case (53, []): nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: nil)
-        case (49, []): pageDown(nil)
-        case (49, .shift): pageUp(nil)
-        default: super.keyDown(with: event)
+        byUser {
+            switch (event.keyCode, event.modifierFlags.intersection(HotkeyRegistry.comparableModifierMask)) {
+            case (53, []): nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: nil)
+            case (49, []): pageDown(nil)
+            case (49, .shift): pageUp(nil)
+            default: super.keyDown(with: event)
+            }
         }
+    }
+
+    // MARK: Scrolls of the user and of AppKit
+
+    /// How many scrolls of the user or of the view run now (`byUser`).
+    private var userScrollDepth = 0
+
+    /// Runs a scroll of the user or of the view itself: a key, a jump, find
+    /// and the scroll of a drag.
+    func byUser(_ scroll: () -> Void) {
+        userScrollDepth += 1
+        defer { userScrollDepth -= 1 }
+        scroll()
+    }
+
+    /// A scroll that the text view asks of itself outside a scroll of the
+    /// user is AppKit's: at each layout that changes the height of the text,
+    /// NSTextView scrolls its old visible text back into view, roughly, and
+    /// a zoomed text then goes to the left edge of its lines. It is a change
+    /// of the geometry, so the document puts its reading place back after
+    /// it (UI review 1347).
+    private var isAppKitScroll: Bool { userScrollDepth == 0 && !(isSelecting && isButtonDown()) }
+
+    /// A drag selects in this text now. Its scroll at the edge is the
+    /// user's. A drag of a split divider or of the window's edge is not: it
+    /// changes the size.
+    private var isSelecting = false
+
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        guard isAppKitScroll else { return super.scrollToVisible(rect) }
+        var scrolled = false
+        onGeometryChange { scrolled = super.scrollToVisible(rect) }
+        return scrolled
+    }
+
+    override func scroll(_ point: NSPoint) {
+        guard isAppKitScroll else { return super.scroll(point) }
+        onGeometryChange { super.scroll(point) }
+    }
+
+    /// Find and a selection of the user scroll here, and AppKit's own
+    /// scroll of a layout does not.
+    override func scrollRangeToVisible(_ range: NSRange) {
+        byUser { super.scrollRangeToVisible(range) }
+    }
+
+    override func autoscroll(with event: NSEvent) -> Bool {
+        var scrolled = false
+        byUser { scrolled = super.autoscroll(with: event) }
+        return scrolled
     }
 
     // MARK: Images and videos
@@ -317,17 +391,36 @@ final class MarkdownTextView: NSTextView {
         return line.minY + textContainerOrigin.y
     }
 
+    /// The part of the text in the bounds of the clip view, with the part
+    /// under the find bar, as `visibleRect`. `visibleRect` is also clipped
+    /// by the views above, so in a size change, while the view is larger
+    /// than its parent, it starts below the top of the clip view.
+    private var screen: NSRect {
+        guard let clip = enclosingScrollView?.contentView else { return visibleRect }
+        return convert(clip.bounds, from: clip).intersection(bounds)
+    }
+
     /// The first character on screen, and how far its line is from the top of
     /// the visible part.
     var firstVisible: (index: Int, offset: CGFloat) {
-        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0, visibleRect.minY > 0 else { return (0, 0) }
-        let point = NSPoint(x: 0, y: visibleRect.minY - textContainerOrigin.y)
+        let screen = screen
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0, screen.minY > 0 else { return (0, 0) }
+        let point = NSPoint(x: 0, y: screen.minY - textContainerOrigin.y)
         let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
         let index = layoutManager.characterIndexForGlyph(at: glyph)
         // The line as it is on screen. `top(ofCharacterAt:)` would make the
         // layout above it, which can move it.
         let line = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
         return (index, point.y - line.minY)
+    }
+
+    /// Gives the text on screen its layout, as a draw does.
+    func layOutScreen() {
+        guard let layoutManager, let textContainer else { return }
+        layoutManager.ensureLayout(
+            forBoundingRect: screen.offsetBy(dx: -textContainerOrigin.x, dy: -textContainerOrigin.y),
+            in: textContainer
+        )
     }
 
     /// The character at a height in the view. Only the text there gets a
@@ -338,8 +431,16 @@ final class MarkdownTextView: NSTextView {
         return layoutManager.characterIndexForGlyph(at: glyph)
     }
 
-    func scroll(toCharacter index: Int, offset: CGFloat = -12) {
-        let y = index == 0 && offset <= 0 ? 0 : max(0, top(ofCharacterAt: index) + offset)
+    /// `side` is the pan of a zoomed document (`MarkdownView.zoom`). Nil
+    /// keeps the pan, for a reload or a new text size.
+    func scroll(toCharacter index: Int, offset: CGFloat = -12, side: CGFloat? = nil) {
+        scroll(toY: index == 0 && offset <= 0 ? 0 : max(0, top(ofCharacterAt: index) + offset), side: side)
+    }
+
+    /// Puts a height of the text at the top of the clip view. The clip view
+    /// keeps it in its range: a height less than 0 shows the space above the
+    /// text, under the find bar.
+    func scroll(toY y: CGFloat, side: CGFloat? = nil) {
         if let layoutManager, let textContainer {
             // The view is only as high as the text with a layout, so the text
             // under the new place needs one too.
@@ -347,7 +448,18 @@ final class MarkdownTextView: NSTextView {
             layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
             sizeToFit()
         }
-        scroll(NSPoint(x: 0, y: y))
+        byUser { scroll(NSPoint(x: side ?? enclosingScrollView?.contentView.bounds.minX ?? 0, y: y)) }
+    }
+
+    /// The character at a height of the view, and how far the height is
+    /// below the top of its line as the line is now: a read gives no layout
+    /// to the text above. Above the first line the offset is less than 0.
+    func place(atY y: CGFloat) -> (index: Int, offset: CGFloat) {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return (0, 0) }
+        let point = NSPoint(x: 0, y: y - textContainerOrigin.y)
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: max(0, point.y)), in: textContainer)
+        let line = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        return (layoutManager.characterIndexForGlyph(at: glyph), point.y - line.minY)
     }
 
     // MARK: Copy
@@ -440,6 +552,7 @@ final class MarkdownTextView: NSTextView {
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        isSelecting = stillSelecting
         let whole = ranges.map { NSValue(range: withMedia($0.rangeValue)) }
         super.setSelectedRanges(whole, affinity: affinity, stillSelecting: stillSelecting)
         // A drag can end over empty space. AppKit is done with it in the next
