@@ -14,10 +14,13 @@ final class MarkdownTableScroller: NSScrollView {
     /// How far a scroller goes under its table: into the space after it.
     static let depth: CGFloat = 8
 
+    /// The scroll bars of the system. A test sets it.
+    static var style: () -> NSScroller.Style = { NSScroller.preferredScrollerStyle }
+
     /// The space under the last row for a scroll bar that always shows. An
     /// overlay scroll bar needs none.
     static var room: CGFloat {
-        guard NSScroller.preferredScrollerStyle == .legacy else { return 0 }
+        guard style() == .legacy else { return 0 }
         return max(0, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) - depth)
     }
 
@@ -65,6 +68,17 @@ final class MarkdownTableScroller: NSScrollView {
         guard !isAtOffset else { return }
         contentView.scroll(to: NSPoint(x: table.offset, y: 0))
         reflectScrolledClipView(contentView)
+    }
+
+    /// AppKit asks this of a view with its own `scrollWheel`.
+    override static var isCompatibleWithResponsiveScrolling: Bool { true }
+
+    /// An event over the scroll bar comes here first. The text decides what
+    /// scrolls, as for an event over the table: an up or down scroll is the
+    /// page's.
+    override func scrollWheel(with event: NSEvent) {
+        guard let text = superview as? MarkdownTextView, text.tableWheelEvent !== event else { return super.scrollWheel(with: event) }
+        text.scrollWheel(with: event)
     }
 
     /// The scroller, or a video of the table. All else is the text's.
@@ -150,6 +164,20 @@ extension MarkdownTextView {
             needsDisplay = true
         }
         updatePointer()
+        moveFindMarks()
+    }
+
+    /// Find draws its marks in a window of its own over the text, and finds
+    /// their places again only when the clip view moves. It moves by one point
+    /// and back, with no draw between.
+    private func moveFindMarks() {
+        guard let scrollView = enclosingScrollView, scrollView.isFindBarVisible else { return }
+        let clip = scrollView.contentView
+        let origin = clip.bounds.origin
+        onGeometryChange {
+            clip.setBoundsOrigin(NSPoint(x: origin.x, y: origin.y + 1))
+            clip.setBoundsOrigin(origin)
+        }
     }
 
     /// Moves the table around `range` until its room has the text: a match of

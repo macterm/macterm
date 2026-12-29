@@ -254,6 +254,23 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         return table.offset
     }
 
+    // A wide table has cells beside the text on screen. AppKit then finds only a
+    // part of a row in a strip of the text, and a redraw of the strip leaves
+    // out a line. The glyphs of a strip are those of its whole width.
+
+    override func glyphRange(forBoundingRect rect: NSRect, in container: NSTextContainer) -> NSRange {
+        super.glyphRange(forBoundingRect: wholeWidth(rect, in: container), in: container)
+    }
+
+    override func glyphRange(forBoundingRectWithoutAdditionalLayout rect: NSRect, in container: NSTextContainer) -> NSRange {
+        super.glyphRange(forBoundingRectWithoutAdditionalLayout: wholeWidth(rect, in: container), in: container)
+    }
+
+    private func wholeWidth(_ rect: NSRect, in container: NSTextContainer) -> NSRect {
+        guard let column = (container as? MarkdownTextContainer)?.columnWidth, container.size.width > column else { return rect }
+        return NSRect(x: -container.size.width, y: rect.minY, width: 2 * container.size.width, height: rect.height)
+    }
+
     // The typesetter needs each cell in the container, so a cell moves when the
     // typesetter gives its place. The layout rectangle of the cell does not
     // move, because the next lines and rows come from it.

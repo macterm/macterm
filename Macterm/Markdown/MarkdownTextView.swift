@@ -229,7 +229,11 @@ final class MarkdownTextView: NSTextView {
             let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
             if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
             super.setFrameSize(size)
-            (textContainer as? MarkdownTextContainer)?.setWidth(column: max(0, size.width - 2 * side), table: tables.widest)
+            (textContainer as? MarkdownTextContainer)?.setWidth(
+                column: max(0, size.width - 2 * side),
+                table: tables.widest,
+                comfort: tables.comfort
+            )
         }
     }
 

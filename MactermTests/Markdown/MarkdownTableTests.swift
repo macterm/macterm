@@ -266,9 +266,51 @@ struct MarkdownTableTests {
     /// The columns share the width by their longest cell while the words fit.
     @Test
     func onlyANarrowColumnGetsItsSmallestWidth() {
-        #expect(MarkdownTable.widths(room: 400, shares: [1, 3], minimums: [50, 50]) == [100, 300])
-        #expect(MarkdownTable.widths(room: 400, shares: [1, 3, 4], minimums: [90, 50, 50]).map { $0.rounded() } == [90, 133, 177])
-        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50]) == [90, 75])
-        #expect(MarkdownTable.widths(room: 400, shares: [], minimums: []).isEmpty)
+        #expect(MarkdownTable.widths(room: 400, shares: [1, 3], minimums: [50, 50], comforts: [150, 50]) == [100, 300])
+        #expect(MarkdownTable.widths(room: 400, shares: [1, 3, 4], minimums: [90, 50, 50], comforts: [90, 50, 50]).map { $0.rounded() } == [
+            90,
+            133,
+            177,
+        ])
+        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50], comforts: [90, 50]) == [90, 75])
+        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50], comforts: [95, 80]) == [95, 80])
+        #expect(MarkdownTable.widths(room: 400, shares: [], minimums: [], comforts: []).isEmpty)
+    }
+
+    static let manyColumns: String = {
+        let long = "세션 서버는 창을 닫아도 셸을 계속 실행하고 다음 실행에서 다시 연결합니다. 그래서 긴 작업이 끝까지 남아 있습니다."
+        let rows = (1 ... 8)
+            .map { "| 항목\($0) | \($0.isMultiple(of: 2) ? long : "짧은 설명") | \($0.isMultiple(of: 3) ? long : "값") | 33 kg | \(long) |" }
+        return (["| 이름 | 설명 | 기본값 | 무게 | 비고 |", "| --- | --- | --- | --- | --- |"] + rows).joined(separator: "\n")
+    }()
+
+    /// A table that scrolls anyway keeps a short value on one line, and still
+    /// wraps a long text (UI review 1384).
+    @Test
+    func aTableThatScrollsBreaksNoShortValue() throws {
+        let view = try show(Self.manyColumns, width: 240)
+        #expect(try #require(view.tables.tables.first?.table).overflow > 0)
+        #expect(try lines(of: "33 kg", in: view) == ["33 kg"])
+        #expect(try lines(of: "짧은 설명", in: view) == ["짧은 설명"])
+        #expect(try lines(of: "세션 서버는 창을 닫아도 셸을 계속 실행하고", in: view).count > 1)
+    }
+
+    /// The space of a scroll bar that always shows is in the last row one time,
+    /// and not one time for each column (UI review 1384).
+    @Test
+    func aScrollBarThatAlwaysShowsHasItsSpaceOneTime() throws {
+        let style = MarkdownTableScroller.style
+        defer { MarkdownTableScroller.style = style }
+        func heights() throws -> [CGFloat] {
+            let view = try show(Self.manyColumns + "\n\nafter", width: 240)
+            return try [rect(of: "항목8", in: view).minY, rect(of: "after", in: view).minY]
+        }
+        MarkdownTableScroller.style = { .overlay }
+        let overlay = try heights()
+        #expect(MarkdownTableScroller.room == 0)
+        MarkdownTableScroller.style = { .legacy }
+        let legacy = try heights()
+        #expect(MarkdownTableScroller.room > 0)
+        #expect(legacy == [overlay[0], overlay[1] + MarkdownTableScroller.room])
     }
 }

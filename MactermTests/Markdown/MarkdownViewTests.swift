@@ -169,8 +169,8 @@ struct MarkdownViewTests {
         #expect(selected(text).hasPrefix("Value1x"))
     }
 
-    /// A wheel event at a place of the text view.
-    private func wheel(_ text: MarkdownTextView, at point: NSPoint, dx: Int32 = 0, dy: Int32 = 0) throws {
+    /// A wheel event at a place of the text view, which goes to `target`.
+    private func wheel(_ text: MarkdownTextView, at point: NSPoint, dx: Int32 = 0, dy: Int32 = 0, to target: NSView? = nil) throws {
         let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
         // With no window, the event gives its place on the screen, with y up,
         // as its place in the window.
@@ -178,7 +178,94 @@ struct MarkdownViewTests {
         event.location = try CGPoint(x: place.x, y: #require(NSScreen.screens.first).frame.maxY - place.y)
         let wheel = try #require(NSEvent(cgEvent: event))
         try #require(abs(wheel.locationInWindow.x - place.x) < 2 && abs(wheel.locationInWindow.y - place.y) < 2)
-        text.scrollWheel(with: wheel)
+        (target ?? text).scrollWheel(with: wheel)
+    }
+
+    /// The scroll bar of a table takes the events over it first (UI review 1384).
+    @Test(arguments: [false, true])
+    func aWheelOverTheScrollBarOfATableScrollsAsOverTheTable(sideways: Bool) async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        text.placeMedia()
+        let scroller = try #require(text.tableScrollers.first)
+        let bar = NSPoint(x: scroller.frame.midX, y: scroller.frame.maxY - 4)
+        // For a moment after a scroll, also one of another view, AppKit takes
+        // an event for a part of it.
+        for _ in 0 ..< 60 where clip.bounds.minY == 0 && scroller.table.offset == 0 {
+            try wheel(text, at: bar, dx: sideways ? -40 : 0, dy: sideways ? 0 : -40, to: #require(scroller.horizontalScroller))
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect((clip.bounds.minY > 0) == !sideways)
+        #expect((scroller.table.offset > 0) == sideways)
+    }
+
+    /// A part of the pane that draws again has all its lines, also in a row
+    /// with cells beside the pane (UI review 1384).
+    @Test
+    func aStripOfAWideTableDrawsAllItsLines() async throws {
+        window.setContentSize(NSSize(width: 300, height: 600))
+        let view = try await view("# One\n\n" + MarkdownTableTests.manyColumns + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        #expect(try table(view).overflow > 0)
+        let clip = try #require(text.enclosingScrollView).contentView
+        clip.scroll(to: NSPoint(x: 0, y: 422))
+        window.displayIfNeeded()
+        /// The ink of each row of pixels.
+        func ink(_ rect: NSRect) throws -> [Int] {
+            let rep = try #require(text.bitmapImageRepForCachingDisplay(in: rect))
+            text.cacheDisplay(in: rect, to: rep)
+            return (0 ..< rep.pixelsHigh).map { y in
+                (0 ..< rep.pixelsWide).count { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+            }
+        }
+        let strip = NSRect(x: 0, y: 422, width: text.bounds.width, height: 20)
+        let whole = try ink(NSRect(x: 0, y: 422, width: text.bounds.width, height: 400))
+        let strips = try (0 ..< 20).flatMap { try ink(strip.offsetBy(dx: 0, dy: CGFloat($0) * 20)) }
+        #expect(whole.contains { $0 > 0 } && whole.count == strips.count)
+        // A line at the edge of a strip can have another antialiasing.
+        #expect(zip(whole, strips).count { abs($0 - $1) > 3 } == 0)
+    }
+
+    /// Find draws its marks in windows over the text. They move with the
+    /// table, and the page stays (UI review 1384).
+    @Test
+    func theMarksOfFindMoveWithTheTable() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let scrollView = try #require(text.enclosingScrollView)
+        #expect(view.perform(.find))
+        await wait { scrollView.isFindBarVisible }
+        func field(in view: NSView?) -> NSSearchField? {
+            guard let view else { return nil }
+            return view as? NSSearchField ?? view.subviews.lazy.compactMap(field(in:)).first
+        }
+        let search = try #require(field(in: scrollView.findBarView))
+        #expect(window.makeFirstResponder(search))
+        let editor = try #require(search.currentEditor() as? NSTextView)
+        editor.insertText("Value2x", replacementRange: editor.selectedRange())
+        func marks() -> [CGFloat] {
+            NSApp.windows.filter { $0 !== window && $0.isVisible && $0.frame.minX < -5000 && $0.frame.width < 200 }.map(\.frame.minX)
+        }
+        await wait { marks().count == 1 }
+        let old = try #require(marks().first)
+        let page = scrollView.contentView.bounds
+        let place = view.readingPlace
+        let table = try table(view)
+        let offset = table.offset
+        text.scroll(table, to: offset + 9)
+        #expect(table.offset == offset + 9)
+        await wait { marks() == [old - 9] }
+        #expect(marks() == [old - 9])
+        #expect(scrollView.contentView.bounds == page && view.readingPlace == place)
     }
 
     @Test
