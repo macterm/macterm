@@ -228,8 +228,8 @@ struct MarkdownViewTests {
         let area = NSRect(x: 0, y: top, width: text.bounds.width, height: 400)
         let whole = try ink(area)
         #expect(whole.contains { $0 > 0 })
-        // The strips overlap, so that one has the end of a high cell and the
-        // start of the next row.
+        // The strips overlap, so that one has the end of a row and the start
+        // of the next row.
         for y in stride(from: 0, through: area.height - 60, by: 10) {
             let strip = try ink(NSRect(x: 0, y: top + y, width: area.width, height: 60))
             let first = Int(y) * whole.count / Int(area.height)
