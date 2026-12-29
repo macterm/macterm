@@ -1291,9 +1291,54 @@ struct MarkdownViewTests {
         let heading = (text.string as NSString).range(of: "Day 30").location
         let below = text.top(ofCharacterAt: heading) - clip.bounds.minY
         #expect(below > 0 && below < 50, "the heading is \(below) pt below the top")
-        #expect(abs(clip.bounds.minX - text.columnEdge) < 1)
         // The column starts on screen, a margin in from its left edge.
         #expect(abs(text.textContainerInset.width - clip.bounds.minX - MarkdownTextView.margin) < 1)
+    }
+
+    /// A new text size at a zoom moves the edge of the text column, and the
+    /// pan stays at the same place of the column (review of PR 1287).
+    @Test
+    func aTextSizeAtAZoomKeepsThePanInTheColumn() async throws {
+        window.setContentSize(NSSize(width: 1400, height: 800))
+        let view = try await view(long)
+        defer { close() }
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        view.pinch(by: 0.5, at: NSPoint(x: 100, y: 100))
+        scroll(view, to: "Paragraph 200.")
+        text.scroll(toY: clip.bounds.minY, side: text.columnEdge + 10)
+        let side = clip.bounds.minX - text.textContainerInset.width
+        let inset = text.textContainerInset.width
+
+        #expect(view.perform(.zoomIn))
+        #expect(text.textContainerInset.width < inset - 10)
+        #expect(abs(clip.bounds.minX - text.textContainerInset.width - side) < 1)
+        #expect(screenText(view) == "Paragraph 200.\n")
+    }
+
+    /// Back after a size change at a zoom gives the page its pan in its text
+    /// column, not the old x, which a narrower pane puts inside the lines
+    /// (review of PR 1287).
+    @Test
+    func backAfterASizeChangeAtAZoomKeepsThePanInTheColumn() async throws {
+        window.setContentSize(NSSize(width: 1400, height: 800))
+        let other = try write("# Other\n\n" + long, "b.md")
+        let view = try await view("# Title\n\n" + long)
+        defer { close() }
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        view.pinch(by: 1, at: NSPoint(x: 100, y: 100))
+        scroll(view, to: "Paragraph 200.")
+        text.scroll(toY: clip.bounds.minY, side: text.columnEdge)
+        #expect(clip.bounds.minX > 100)
+
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        view.setFrameSize(NSSize(width: 700, height: view.frame.height))
+        view.goBack()
+        await view.waitForLoad()
+        #expect(screenText(view) == "Paragraph 200.\n")
+        #expect(abs(clip.bounds.minX - text.columnEdge) < 1)
     }
 
     /// A window with a sidebar and a toolbar, as a main window has, with the
@@ -1337,10 +1382,13 @@ struct MarkdownViewTests {
 
     /// The text at the top left of the visible text, below the find bar,
     /// and the pan.
+    /// The text at the top left of the visible text: a zoomed pan is from
+    /// the left edge of the text column, which moves with the width.
     private func readingPlace(_ view: MarkdownView) throws -> String {
         let clip = try #require(view.textView.enclosingScrollView?.contentView)
         let place = view.textView.place(atY: clip.bounds.minY + clip.contentInsets.top)
-        return "\(place.index) +\(Int(place.offset.rounded())) x \(Int(clip.bounds.minX.rounded()))"
+        let side = view.isZoomed ? clip.bounds.minX - view.textView.textContainerInset.width : clip.bounds.minX
+        return "\(place.index) +\(Int(place.offset.rounded())) x \(Int(side.rounded()))"
     }
 
     /// The sidebar hides and shows with its animation after a scroll of the
@@ -1365,23 +1413,29 @@ struct MarkdownViewTests {
             await wait { scrollView.isFindBarVisible }
         }
         if zoomed { view.pinch(by: 1, at: NSPoint(x: 400, y: 300)) }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
         for _ in 0 ..< 10 {
             try await wheel(view, dy: -300)
         }
+        #expect(clip.bounds.minY > 1000)
         if zoomed {
+            let pan = clip.bounds.minX
             for _ in 0 ..< 4 {
                 try await wheel(view, dx: -60)
             }
+            #expect(clip.bounds.minX > pan + 50)
         }
         try? await Task.sleep(for: .milliseconds(200))
         let start = try readingPlace(view)
+        let width = view.bounds.width
         for step in 0 ..< 4 {
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.25
                 sidebar.animator().isCollapsed = step.isMultiple(of: 2)
             }, completionHandler: nil)
             try? await Task.sleep(for: .milliseconds(450))
-            if !step.isMultiple(of: 2) { #expect(try readingPlace(view) == start, "toggle \(step)") }
+            #expect(step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width)
+            #expect(try readingPlace(view) == start, "toggle \(step)")
         }
     }
 
@@ -1399,9 +1453,11 @@ struct MarkdownViewTests {
             close()
         }
         if zoomed { view.pinch(by: 1, at: NSPoint(x: 400, y: 300)) }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
         for _ in 0 ..< 40 {
             try await wheel(view, dy: -400)
         }
+        #expect(clip.bounds.maxY >= view.textView.frame.height - 1)
         try? await Task.sleep(for: .milliseconds(200))
         let start = try readingPlace(view)
         for collapsed in [true, false, true, false] {

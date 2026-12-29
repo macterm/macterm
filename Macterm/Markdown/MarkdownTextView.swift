@@ -248,7 +248,12 @@ final class MarkdownTextView: NSTextView {
     /// a zoomed text then goes to the left edge of its lines. It is a change
     /// of the geometry, so the document puts its reading place back after
     /// it (UI review 1347).
-    private var isAppKitScroll: Bool { userScrollDepth == 0 && NSEvent.pressedMouseButtons == 0 }
+    private var isAppKitScroll: Bool { userScrollDepth == 0 && !(isSelecting && isButtonDown()) }
+
+    /// A drag selects in this text now. Its scroll at the edge is the
+    /// user's. A drag of a split divider or of the window's edge is not: it
+    /// changes the size.
+    private var isSelecting = false
 
     override func scrollToVisible(_ rect: NSRect) -> Bool {
         guard isAppKitScroll else { return super.scrollToVisible(rect) }
@@ -547,6 +552,7 @@ final class MarkdownTextView: NSTextView {
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        isSelecting = stillSelecting
         let whole = ranges.map { NSValue(range: withMedia($0.rangeValue)) }
         super.setSelectedRanges(whole, affinity: affinity, stillSelecting: stillSelecting)
         // A drag can end over empty space. AppKit is done with it in the next

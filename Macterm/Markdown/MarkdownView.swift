@@ -82,8 +82,9 @@ final class MarkdownView: NSView {
     }
 
     /// Where the view shows a document after its next load. `side` is the
-    /// pan of a zoomed document: a new page starts at its left edge, and
-    /// Back gives the old page its pan again.
+    /// pan of a zoomed document, from the left edge of the text column, as
+    /// in `ReadingPlace`: a new page starts at the column edge, and Back
+    /// gives the old page its pan again, also at another width.
     private enum Position {
         /// A nil `side` is the left edge of the text column
         /// (`MarkdownTextView.columnEdge`).
@@ -179,13 +180,13 @@ final class MarkdownView: NSView {
         outlineView.onLinesChange = { [weak self] in self?.pictureChanged() }
         scrollView.onFindBarChange = { [weak self] in self?.updateFindBarHeight() }
         scrollView.onMagnify = { [weak self] event in self?.pinchBegan(event) }
-        scrollView.onZoom = { [unowned self] change in zoomByUser(change) }
+        scrollView.onZoom = { [weak self] change in self?.zoomByUser(change) ?? change() }
         addSubview(outlineView)
         outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
         outlineView.onScrollWheel = { [weak self] event in self?.scrollView.scrollWheel(with: event) }
         scrollView.onTile = { [weak self] in self?.placeOutline() }
-        textView.onGeometryChange = { [unowned self] change in changeGeometry(change) }
-        scrollView.onGeometryChange = { [unowned self] change in changeGeometry(change) }
+        textView.onGeometryChange = { [weak self] change in self?.changeGeometry(change) ?? change() }
+        scrollView.onGeometryChange = { [weak self] change in self?.changeGeometry(change) ?? change() }
         scrollView.contentView.postsBoundsChangedNotifications = true
         let center = NotificationCenter.default
         center.addObserver(
@@ -243,14 +244,12 @@ final class MarkdownView: NSView {
     /// view, a tile of the scroll view (the find bar, the insets), and each
     /// frame change of the text view.
     ///
-    /// AppKit's own scrolls never change it. At each new width of the text,
-    /// NSTextView keeps its own place, roughly: the text then moved a little
-    /// at each toggle of the sidebar, and the moves added up. The text view
-    /// often gets its new width late, when the window lays out the scroll
-    /// view, so a place that only a size change of this view puts back is
-    /// lost. The layout of the text above the screen also moves the text on
-    /// screen, and changes the height of the text view, so a frame change of
-    /// the text view puts the place back too.
+    /// AppKit's own scrolls never change it: at each new width NSTextView
+    /// keeps its own place only roughly (UI review 1347). The text view
+    /// often gets its new width late, in the window's layout, and a layout
+    /// of the text above the screen changes its height, so each frame change
+    /// of the text view puts the place back, not only a size change of this
+    /// view.
     private(set) var readingPlace: ReadingPlace?
 
     struct ReadingPlace: Equatable {
@@ -405,11 +404,13 @@ final class MarkdownView: NSView {
     /// The part of the view where the text shows, between the insets of the
     /// clip view.
     private var textScreen: CGRect {
+        // The insets are in points of the clip view's bounds, which a zoom
+        // scales.
         let clip = scrollView.contentView
-        var screen = convert(clip.frame, from: scrollView)
-        screen.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
-        screen.origin.y += clip.contentInsets.bottom
-        return screen
+        var visible = clip.bounds
+        visible.origin.y += clip.contentInsets.top
+        visible.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
+        return convert(visible, from: clip)
     }
 
     /// The videos that a card plays over their stills, with their places in
@@ -775,8 +776,9 @@ final class MarkdownView: NSView {
     private func build(_ outline: MarkdownOutline, openSections: [String: Bool], at position: Position?) {
         // The reading place is below the find bar, and the scroll puts its height
         // at the top of the clip view.
-        let place = readingPlace.map { (index: $0.index, offset: $0.offset - scrollView.contentView.contentInsets.top) }
-            ?? textView.firstVisible
+        let insetTop = scrollView.contentView.contentInsets.top
+        let place = readingPlace.map { (index: $0.index, offset: $0.offset - insetTop, side: Optional($0.side)) }
+            ?? (index: textView.firstVisible.index, offset: textView.firstVisible.offset, side: nil)
         // The place of the old text has no meaning in the new one.
         readingPlace = nil
         let old = textView.string
@@ -793,15 +795,32 @@ final class MarkdownView: NSView {
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
         colorCode(known: oldBlocks)
+        // The pan is from the column, whose edge a new text size moves.
+        let inset = textView.textContainerInset.width
+        // As `scroll(toCharacter:offset:)`: the first character with no offset
+        // is the top of the text, above its first line.
+        let readOffset = { (index: Int, offset: CGFloat) in
+            (index == 0 && offset <= 0 ? -self.textView.textContainerOrigin.y : offset) + insetTop
+        }
+        var target: ReadingPlace?
         switch position {
-        case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
-        case let .character(index, offset, side): textView.scroll(toCharacter: index, offset: offset, side: side ?? textView.columnEdge)
+        case nil:
+            let index = Self.index(place.index, from: old, to: textView.string)
+            textView.scroll(toCharacter: index, offset: place.offset, side: place.side.map { inset + $0 })
+            let side = place.side ?? scrollView.contentView.bounds.minX - inset
+            target = ReadingPlace(index: index, offset: readOffset(index, place.offset), side: side)
+        case let .character(index, offset, side):
+            textView.scroll(toCharacter: index, offset: offset, side: side.map { inset + $0 } ?? textView.columnEdge)
+            target = ReadingPlace(index: index, offset: readOffset(index, offset), side: side ?? textView.columnEdge - inset)
         case let .anchor(name): scroll(toAnchor: name)
         }
         // A new text leaves the insertion point at its end, and AppKit
         // scrolls to that point on its own.
         textView.setSelectedRange(NSRange(location: textView.firstVisible.index, length: 0))
         readPlace()
+        // A view with no room reads no place, and its next size puts back
+        // the place of the new text.
+        if readingPlace == nil { readingPlace = target }
         findHeadings()
     }
 
@@ -980,14 +999,14 @@ final class MarkdownView: NSView {
     /// The largest zoom, the largest of a terminal pane.
     static let maxZoom = PaneZoom.maxScale
 
-    /// Scale the zoom by `magnification` (as `NSEvent.magnification`: 0.1
-    /// is 10% larger) about `point`, in points from the top left of the
-    /// view. The text under the point stays there. A trackpad pinch goes to
-    /// the scroll view itself; `pane pinch` comes here.
     /// The document shows its text, so a pinch can zoom it. A spinner and an
     /// empty state have no zoom.
     var canZoom: Bool { shownView === scrollView }
 
+    /// Scale the zoom by `magnification` (as `NSEvent.magnification`: 0.1
+    /// is 10% larger) about `point`, in points from the top left of the
+    /// view. The text under the point stays there. A trackpad pinch goes to
+    /// the scroll view itself; `pane pinch` comes here.
     func pinch(by magnification: CGFloat, at point: CGPoint) {
         guard canZoom, magnification.isFinite else { return }
         let next = min(max(zoom * (1 + magnification), 1), Self.maxZoom)
@@ -1190,10 +1209,13 @@ final class MarkdownView: NSView {
         guard content != nil else {
             return Visit(url: url, position: target.position ?? .top, openSections: target.openSections)
         }
-        let place = textView.firstVisible
+        let clip = scrollView.contentView
+        let inset = textView.textContainerInset.width
+        let place = readingPlace.map { (index: $0.index, offset: $0.offset - clip.contentInsets.top, side: $0.side) }
+            ?? (index: textView.firstVisible.index, offset: textView.firstVisible.offset, side: clip.bounds.minX - inset)
         return Visit(
             url: url,
-            position: .character(place.index, offset: place.offset, side: scrollView.contentView.bounds.minX),
+            position: .character(place.index, offset: place.offset, side: place.side),
             openSections: builder?.openSections ?? [:]
         )
     }
