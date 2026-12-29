@@ -244,8 +244,9 @@ struct AlertKeysTests {
 
     /// With keyboard navigation off, Tab and Shift-Tab do nothing, and the
     /// text box keeps the keys, so Command-A still selects the whole text
-    /// (issue 1353). A key that the handler passes goes to the window, as
-    /// AppKit sends it: AppKit's Tab gave the window the focus.
+    /// (issue 1353). So does Tab with Control or Option. A key that the
+    /// handler passes goes to the window, as AppKit sends it: AppKit's Tab
+    /// gave the window the focus.
     @Test(arguments: cases)
     func with_navigation_off_tab_keeps_the_keys_in_the_box(_ testCase: Case) throws {
         let (keys, _) = Self.keys(testCase)
@@ -256,7 +257,10 @@ struct AlertKeysTests {
         let box = try #require((alert.accessoryView as? NSScrollView)?.documentView as? NSTextView)
 
         for _ in 0 ..< 2 {
-            for (characters, flags) in [("\t", NSEvent.ModifierFlags()), ("\u{19}", .shift)] {
+            let tabs: [(String, NSEvent.ModifierFlags)] = [
+                ("\t", []), ("\u{19}", .shift), ("\t", .control), ("\u{19}", [.control, .shift]), ("\t", .option),
+            ]
+            for (characters, flags) in tabs {
                 let event = try Self.key(48, characters, in: alert.window, flags: flags)
                 if let passed = keys.filter(event) { alert.window.sendEvent(passed) }
             }

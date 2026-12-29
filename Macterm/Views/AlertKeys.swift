@@ -103,10 +103,10 @@ final class AlertKeys {
             press(escapeButton)
             return nil
         case let .tab(backward):
-            // With keyboard navigation off, no view of the alert takes the
-            // focus, and AppKit's Tab gives it to the window: the box then
-            // loses Command-A and Command-C (issue 1353). The key does
-            // nothing.
+            // With keyboard navigation off, no view of the alert is a key
+            // view, so AppKit's Tab gave the focus to the window, and the
+            // box lost Command-A and Command-C (issue 1353). Control-Tab
+            // left the box the keys (measured on macOS 27.3).
             guard buttonsTakeFocus() else { return nil }
             guard let next = button(after: focused(), backward: backward) else { return event }
             focus(next)
