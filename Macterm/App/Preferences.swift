@@ -491,22 +491,10 @@ final class Preferences {
         return visible
     }
 
-    /// Show the plus button at the foot of the sidebar (`SidebarFooter`,
-    /// issue 1057). It keeps the key of the New Project button that it
-    /// replaced, so a user who hid that button keeps it hidden.
-    var showNewProjectButton: Bool {
-        didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
-    }
-
     /// Show a preview of a tab while the pointer rests on its sidebar row
     /// (`SidebarTabPreview`, issue 0972). On by default.
     var showSidebarTabPreview: Bool {
         didSet { Keys.showSidebarTabPreview.write(showSidebarTabPreview, to: defaults) }
-    }
-
-    /// Show a New Tab button while the pointer rests on a project row.
-    var showProjectNewTabButton: Bool {
-        didSet { Keys.showProjectNewTabButton.write(showProjectNewTabButton, to: defaults) }
     }
 
     /// Reconnect a remote pane whose ssh connection died (#281): respawn the
@@ -1246,9 +1234,7 @@ final class Preferences {
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
-        showNewProjectButton = Keys.showNewProjectButton.read(defaults)
         showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
-        showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
         textFilePlacement = Keys.textFilePlacement.read(defaults)
         previewMarkdownFiles = Keys.previewMarkdownFiles.read(defaults)
@@ -1299,7 +1285,7 @@ final class Preferences {
     /// are dead. Drop them so `defaults read com.thdxg.macterm` is clean
     /// and there's no risk of resurrecting the old values if someone wires
     /// them back up later.
-    private static func runOneTimeMigrations(defaults: UserDefaults) {
+    static func runOneTimeMigrations(defaults: UserDefaults) {
         if !defaults.bool(forKey: Keys.migrationV2GhosttyConfigOwned) {
             defaults.removeObject(forKey: "macterm.appearance.theme")
             defaults.removeObject(forKey: "macterm.appearance.fontFamily")
@@ -1361,6 +1347,11 @@ final class Preferences {
         // connections switch is gone, so its key is dead. Removing it again
         // costs nothing, so no flag guards it.
         defaults.removeObject(forKey: "macterm.remote.backgroundSSHConnections")
+        // The sidebar always shows its plus button and the New Tab button of
+        // a project row (Ethan, issue 1361). The two toggles are gone, so
+        // their keys are dead, with no flag for the same reason.
+        defaults.removeObject(forKey: "macterm.sidebar.showNewProjectButton")
+        defaults.removeObject(forKey: "macterm.sidebar.showProjectNewTabButton")
     }
 
     /// Reads the two-layer config preference. The single-path key came from the
@@ -1480,9 +1471,7 @@ final class Preferences {
         static let autoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
-        static let showNewProjectButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
         static let showSidebarTabPreview = PreferenceStorageKey("macterm.sidebar.tabPreview", default: true)
-        static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)
         static let previewMarkdownFiles = PreferenceStorageKey("macterm.textFiles.previewMarkdown", default: true)
