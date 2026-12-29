@@ -814,8 +814,14 @@ private struct SidebarProjectHeader: View {
     let isInteractive: Bool
     let onRename: (String) -> Void
     let onNewTab: () -> Void
+    /// The hover of the cell. The action does not read it: the hover of the
+    /// row covers the cell.
     @State
     private var isHovered = false
+    /// The hover of the whole row of the outline view, its chevron included
+    /// (issue 1377). It is the one hover that shows the action.
+    @Environment(\.isSidebarRowHovered)
+    private var isRowHovered
     /// A press on the row outside the action: it can start a drag of the
     /// row, and the drag image must not show the action.
     @State
@@ -828,7 +834,7 @@ private struct SidebarProjectHeader: View {
     private var isRevealed: Bool {
         SidebarProjectAction.isRevealed(
             isInteractive: isInteractive,
-            isHovered: isHovered && !isPressed
+            isHovered: isRowHovered && !isPressed
         )
     }
 
