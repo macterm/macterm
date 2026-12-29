@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import CoreGraphics
 import IOSurface
@@ -30,8 +31,8 @@ private let logger = Logger(subsystem: appBundleID, category: "PanePreview")
 ///
 /// Under `background-default-transparent`, unpainted cells arrive at alpha 0.
 /// The live previews keep the frame so, and the view that shows one draws
-/// `background` under it: opaque in the tab switcher, at the window opacity
-/// in the sidebar's hover card (`PanePreviewCapture.translucentImage`).
+/// `background` under it at the window opacity
+/// (`PanePreviewCapture.translucentImage`).
 struct PanePreview {
     /// Downsampled copy of the pane's last rendered frame, over `background`
     /// only when the capture filled it (`fillsBackground`). nil when nothing
@@ -57,7 +58,7 @@ struct PanePreview {
     /// Whether `background` is the opaque fill that the window draws under
     /// the pane (an adaptive background, `AdaptiveTerminalChrome.paneFill`).
     /// The window draws the theme's background at the window opacity, but
-    /// such a fill at full strength, so the hover card does too.
+    /// such a fill at full strength, so a card does too.
     var paneFill = false
     /// The rows of the cursor's cell, as parts of the picture's height from
     /// its top (0 to 1). A card keeps this row in view
@@ -207,9 +208,9 @@ enum PanePreviewCapture {
         surface.adaptiveBackgroundColor.flatMap { NSColor(cgColor: $0) } ?? MactermTheme.nsBg
     }
 
-    /// The picture of `preview` for the sidebar's hover card: `preview.image`,
-    /// taken with no fill, over the pane's background at the window
-    /// `opacity`, as the window shows the pane over what is behind it.
+    /// The picture of `preview` for a card (the tab switcher's, the sidebar's
+    /// hover card): `preview.image`, taken with no fill, over the pane's
+    /// background at the window `opacity`, as the window shows the pane over what is behind it.
     ///
     /// A cell that a program painted already has the window opacity
     /// (`background-opacity-cells`, on in Macterm's defaults), and it must not
@@ -222,8 +223,8 @@ enum PanePreviewCapture {
     /// little stronger than in the card.
     ///
     /// Nil at full opacity, for an opaque pane fill (`PanePreview.paneFill`)
-    /// and with no image: the card then draws the background and the image
-    /// as the tab switcher does.
+    /// and with no image: the card then draws the image on the opaque
+    /// background.
     static func translucentImage(of preview: PanePreview, opacity: CGFloat) -> NSImage? {
         guard opacity < 0.999, !preview.paneFill, let image = preview.image,
               let frame = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
@@ -247,27 +248,52 @@ enum PanePreviewCapture {
         let color = NSColorSpace(cgColorSpace: space).flatMap { preview.background.usingColorSpace($0) } ?? preview.background
         // The background at the opacity, premultiplied, in 0...255.
         let strength = level * Double(color.alphaComponent) * 255
-        let fill = (
-            blue: Int((Double(color.blueComponent) * strength).rounded()),
-            green: Int((Double(color.greenComponent) * strength).rounded()),
-            red: Int((Double(color.redComponent) * strength).rounded()),
-            alpha: Int(strength.rounded())
-        )
+        let fill = [color.blueComponent, color.greenComponent, color.redComponent, 1].map {
+            UInt8(max(0, min(255, (Double($0) * strength).rounded())))
+        }
         // A painted cell has the opacity exactly; one step under it allows
         // for rounding.
         let painted = Int((level * 255).rounded()) - 1
-        let pixels = data.bindMemory(to: UInt8.self, capacity: width * height * 4)
-        for offset in stride(from: 0, to: width * height * 4, by: 4) {
-            let alpha = Int(pixels[offset + 3])
-            guard alpha < painted else { continue }
-            let rest = 255 - alpha
-            pixels[offset] = UInt8(min(255, Int(pixels[offset]) + (fill.blue * rest + 127) / 255))
-            pixels[offset + 1] = UInt8(min(255, Int(pixels[offset + 1]) + (fill.green * rest + 127) / 255))
-            pixels[offset + 2] = UInt8(min(255, Int(pixels[offset + 2]) + (fill.red * rest + 127) / 255))
-            pixels[offset + 3] = UInt8(min(255, alpha + (fill.alpha * rest + 127) / 255))
-        }
+        guard underlay(fill, below: painted, in: data, width: width, height: height) else { return nil }
         guard let out = ctx.makeImage() else { return nil }
         return NSImage(cgImage: out, size: image.size)
+    }
+
+    /// Put `fill` (premultiplied BGRA) under each pixel of `pixels` whose
+    /// alpha is less than `painted`. `pixels` is premultiplied BGRA with no
+    /// padding between the rows. False when vImage refuses the work.
+    ///
+    /// vImage does the work, not a loop over the pixels. A card needs this for
+    /// each new frame of its pane, and in a Debug build the loop took 34 ms
+    /// for one picture: the switcher used a core with 4 panes that print (UI
+    /// review 1363).
+    private static func underlay(
+        _ fill: [UInt8], below painted: Int, in pixels: UnsafeMutableRawPointer, width: Int, height: Int
+    ) -> Bool {
+        let count = width * height
+        let flags = vImage_Flags(kvImageNoFlags)
+        func buffer(_ data: UnsafeMutableRawPointer, bytesPerPixel: Int) -> vImage_Buffer {
+            vImage_Buffer(
+                data: data, height: vImagePixelCount(height), width: vImagePixelCount(width), rowBytes: width * bytesPerPixel
+            )
+        }
+        // The alpha, the 4 channels of the layer under the picture, then that
+        // layer in one buffer.
+        let scratch = UnsafeMutableRawPointer.allocate(byteCount: count * 9, alignment: 64)
+        defer { scratch.deallocate() }
+        var picture = buffer(pixels, bytesPerPixel: 4)
+        var alpha = buffer(scratch, bytesPerPixel: 1)
+        var channels = (1 ... 4).map { buffer(scratch + $0 * count, bytesPerPixel: 1) }
+        var under = buffer(scratch + 5 * count, bytesPerPixel: 4)
+
+        guard vImageExtractChannel_ARGB8888(&picture, &alpha, 3, flags) == kvImageNoError else { return false }
+        for index in channels.indices {
+            // The fill for an alpha below `painted`, and nothing for the rest.
+            let table = (0 ..< 256).map { $0 < painted ? fill[index] : 0 }
+            guard vImageTableLookUp_Planar8(&alpha, &channels[index], table, flags) == kvImageNoError else { return false }
+        }
+        return vImageConvert_Planar8toARGB8888(&channels[0], &channels[1], &channels[2], &channels[3], &under, flags) == kvImageNoError
+            && vImagePremultipliedAlphaBlend_BGRA8888(&picture, &under, &picture, flags) == kvImageNoError
     }
 
     /// A preview of a bitmap that AppKit drew, such as a document

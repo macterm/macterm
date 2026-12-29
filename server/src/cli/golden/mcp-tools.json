@@ -2029,14 +2029,14 @@
       }
     },
     {
-      "name": "preview_open",
-      "description": "Shows a file of this Mac in a Markdown pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "name": "file_open",
+      "description": "Opens a text file of this Mac in a new pane beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "file": {
             "type": "string",
-            "description": "The absolute path of the file. It must end in .md or .markdown."
+            "description": "The absolute path of the file."
           },
           "project": {
             "type": "string",
@@ -2074,7 +2074,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The id of the pane that shows the file: a new pane, or the pane that showed it already."
+            "description": "The id of the pane that shows the file: a new pane, or the Markdown pane that showed it already."
           }
         },
         "required": [

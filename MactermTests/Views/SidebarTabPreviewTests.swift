@@ -784,4 +784,68 @@ struct SidebarTabPreviewTests {
         #expect(card.opened.isEmpty)
         preview.dismiss()
     }
+
+    /// No card opens while the palette shows in the row's window (issue
+    /// 1377), and a hover then ends a card that shows.
+    @Test
+    func no_card_opens_while_the_palette_shows() {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        var paletteShows = true
+        preview.paletteShows = { _ in paletteShows }
+        let first = tab()
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        #expect(card.opened.isEmpty)
+        #expect(preview.shownTabID == nil)
+        #expect(cycler.previewedTabID == nil)
+        #expect(renders.woken.isEmpty)
+
+        paletteShows = false
+        let other = row(in: window)
+        preview.pointerEntered(first, anchor: other, aspect: nil)
+        #expect(preview.shownTabID == first.id)
+
+        paletteShows = true
+        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
+        #expect(preview.shownTabID == nil)
+        #expect(card.closes == 1)
+    }
+
+    /// The palette closes a card that shows when it opens (issue 1377).
+    @Test
+    func opening_the_palette_closes_the_card() {
+        let state = TestModel.appState()
+        let window = WindowState()
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        let preview = state.sidebarTabPreview
+        var closes = 0
+        preview.close = { closes += 1 }
+        preview.present = { _, _ in }
+        preview.delay = 0
+        preview.liveDelay = 0
+        preview.isEnabled = { true }
+        preview.isUnderPointer = { _ in true }
+        preview.hasPictures = { _ in true }
+        let host = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 200),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        _ = state.windowRegistry.adopt(window, for: host)
+        let anchor = row(in: host)
+        let shown = tab()
+        preview.pointerEntered(shown, anchor: anchor, aspect: nil)
+        #expect(preview.shownTabID == shown.id)
+
+        state.isCommandPaletteVisible = true
+        #expect(preview.shownTabID == nil)
+        #expect(closes == 1)
+
+        // The real check of the palette: the row's window shows it, so a
+        // hover opens no card.
+        preview.pointerEntered(tab(), anchor: row(in: host), aspect: nil)
+        #expect(preview.shownTabID == nil)
+    }
 }

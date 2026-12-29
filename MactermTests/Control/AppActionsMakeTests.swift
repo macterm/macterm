@@ -10,10 +10,13 @@ import Testing
 struct AppActionsMakeTests {
     private typealias Proto = MactermProtocol
 
+    /// `markdownPane` is the setting Open Markdown files in a Markdown pane.
     private func makeActions(
+        markdownPane: Bool = true,
         remoteFolder: @escaping @MainActor (String, String) async -> RemoteHosts.FolderCheck = { _, _ in .unreachable }
     ) -> (AppActions, AppState, ProjectStore) {
         let appState = TestModel.appState()
+        appState.previewsMarkdownFiles = { markdownPane }
         let projectStore = TestModel.projectStore(appState)
         // As `MactermApp` connects them: an added project gets its first tab.
         projectStore.onAdd = { [weak appState] in appState?.projectAdded($0) }
@@ -742,7 +745,7 @@ struct AppActionsMakeTests {
         #expect(tab.splitRoot.allPanes().count == 4)
     }
 
-    // MARK: - preview.open (design/019 §3)
+    // MARK: - file.open (issue 1373)
 
     /// A folder with `README.md`, `notes.txt` and a folder `docs.md`.
     private func markdownFolder() throws -> URL {
@@ -754,43 +757,43 @@ struct AppActionsMakeTests {
     }
 
     @Test
-    func preview_open_shows_the_file_beside_the_focused_pane_once() throws {
+    func open_shows_a_markdown_file_beside_the_focused_pane_once() throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let tab = try #require(appState.liveTabs[project.id]?.activeTab)
         let terminal = try #require(tab.splitRoot.allPanes().first)
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
-        let id = try actions.openPreview(.init(file: file))
+        let id = try actions.openFile(.init(file: file))
         #expect(tab.splitRoot.allPanes().map(\.id) == [terminal.id, id])
         #expect(tab.splitRoot.findPane(id: id)?.markdownFile == file)
         #expect(tab.focusedPaneID == id)
 
         // A second open of the file gives the same pane.
         appState.focusPane(terminal.id, projectID: project.id)
-        #expect(try actions.openPreview(.init(file: file)) == id)
+        #expect(try actions.openFile(.init(file: file)) == id)
         #expect(tab.splitRoot.allPanes().count == 2)
         #expect(tab.focusedPaneID == id)
     }
 
     @Test
-    func preview_open_takes_the_direction_and_no_focus_of_pane_split() throws {
+    func open_takes_the_direction_and_no_focus_of_pane_split() throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let tab = try #require(appState.liveTabs[project.id]?.activeTab)
         let terminal = try #require(tab.splitRoot.allPanes().first)
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
-        let id = try actions.openPreview(.init(file: file, direction: "left", focus: false))
+        let id = try actions.openFile(.init(file: file, direction: "left", focus: false))
         #expect(tab.splitRoot.allPanes().map(\.id) == [id, terminal.id])
         #expect(tab.focusedPaneID == terminal.id)
         // The pane that shows the file does not take the focus either.
-        #expect(try actions.openPreview(.init(file: file, focus: false)) == id)
+        #expect(try actions.openFile(.init(file: file, focus: false)) == id)
         #expect(tab.focusedPaneID == terminal.id)
     }
 
     @Test
-    func preview_open_gives_an_empty_project_a_tab() async throws {
+    func open_gives_an_empty_project_a_tab() async throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         for tab in appState.model.tabs(of: project.id) {
@@ -799,19 +802,19 @@ struct AppActionsMakeTests {
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
         // `--direction` has the words of `pane split` here too.
-        let sideways = await failure { try actions.openPreview(.init(file: file, project: project.name, direction: "sideways")) }
+        let sideways = await failure { try actions.openFile(.init(file: file, project: project.name, direction: "sideways")) }
         #expect(sideways?.message == "direction must be right, left, down, up, or auto")
         #expect(appState.model.tabs(of: project.id).isEmpty)
 
         // The CLI's own session, in another project, does not stop it.
-        let id = try actions.openPreview(.init(file: file, project: project.name, session: "macterm-elsewhere-000000000000"))
+        let id = try actions.openFile(.init(file: file, project: project.name, session: "macterm-elsewhere-000000000000"))
         let tabs = appState.model.tabs(of: project.id)
         #expect(tabs.count == 1)
         #expect(tabs.first?.splitRoot.allPanes().map(\.id) == [id])
     }
 
     @Test
-    func preview_open_opens_the_target_tab_and_each_markdown_name() throws {
+    func open_opens_the_target_tab_and_each_markdown_name() throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let first = try #require(appState.liveTabs[project.id]?.activeTab)
@@ -822,24 +825,76 @@ struct AppActionsMakeTests {
             try Data("# \(name)\n".utf8).write(to: dir.appendingPathComponent(name))
         }
         let readme = dir.appendingPathComponent("README.md").path
-        let shown = try actions.openPreview(.init(file: readme, tab: "1"))
+        let shown = try actions.openFile(.init(file: readme, tab: "1"))
 
         // The same file from another tab gets a pane there.
-        let there = try actions.openPreview(.init(file: readme, tab: "2"))
+        let there = try actions.openFile(.init(file: readme, tab: "2"))
         #expect(there != shown)
         #expect(second.splitRoot.findPane(id: there)?.markdownFile == readme)
         #expect(first.splitRoot.allPanes().count == 2)
 
         for name in ["PLAN.markdown", "NOTES.MD"] {
             let path = dir.appendingPathComponent(name).path
-            let id = try actions.openPreview(.init(file: path, tab: "2"))
+            let id = try actions.openFile(.init(file: path, tab: "2"))
             #expect(second.splitRoot.findPane(id: id)?.markdownFile == path)
         }
         #expect(second.splitRoot.allPanes().count == 4)
     }
 
+    /// The editor gets a file that is not Markdown, and a Markdown file with
+    /// the setting off. No option changes that, and each option acts as it
+    /// does for a Markdown pane.
+    @Test(arguments: [("notes.txt", true), ("notes.txt", false), ("README.md", false)])
+    func open_uses_the_editor_beside_the_target_pane(name: String, markdownPane: Bool) throws {
+        let (actions, appState, projectStore) = makeActions(markdownPane: markdownPane)
+        // The placement of a file that Finder opens has no effect here.
+        appState.textFilePlacement = { .tab }
+        let project = seedProject(appState, projectStore)
+        let first = try #require(appState.liveTabs[project.id]?.activeTab)
+        let terminal = try #require(first.splitRoot.allPanes().first)
+        let secondID = try #require(appState.createTab(projectID: project.id, projectPath: "/tmp", focus: false))
+        let second = try #require(appState.model.tab(secondID))
+        let file = try markdownFolder().appendingPathComponent(name).path
+
+        let left = try actions.openFile(.init(file: file, direction: "left", focus: false))
+        #expect(first.splitRoot.allPanes().map(\.id) == [left, terminal.id])
+        #expect(first.focusedPaneID == terminal.id)
+        let pane = try #require(first.splitRoot.findPane(id: left))
+        #expect(pane.markdownFile == nil)
+        #expect(pane.env == TextFileEditor.environment(path: file, line: nil))
+        #expect(pane.start == .script(TextFileEditor.typedCommand))
+
+        let right = try actions.openFile(.init(file: file, pane: terminal.id.uuidString, direction: "right"))
+        #expect(first.splitRoot.allPanes().map(\.id) == [left, terminal.id, right])
+        #expect(first.focusedPaneID == right)
+
+        let there = try actions.openFile(.init(file: file, project: project.name, tab: "2"))
+        #expect(second.splitRoot.findPane(id: there)?.env == pane.env)
+        let session = try #require(terminal.sessionName)
+        let beside = try actions.openFile(.init(file: file, session: session, focus: false))
+        #expect(first.splitRoot.findPane(id: beside)?.env == pane.env)
+        #expect(appState.model.tabs(of: project.id).count == 2)
+    }
+
     @Test
-    func preview_open_checks_the_file_and_makes_no_pane_for_a_bad_one() async throws {
+    func open_gives_an_empty_project_a_tab_with_the_editor() async throws {
+        let (actions, appState, projectStore) = makeActions(markdownPane: false)
+        let project = seedProject(appState, projectStore)
+        for tab in appState.model.tabs(of: project.id) {
+            #expect(appState.writer.tabClose(tab.id))
+        }
+        let file = try markdownFolder().appendingPathComponent("README.md").path
+        let sideways = await failure { try actions.openFile(.init(file: file, project: project.name, direction: "sideways")) }
+        #expect(sideways?.message == "direction must be right, left, down, up, or auto")
+
+        let id = try actions.openFile(.init(file: file, project: project.name))
+        let panes = appState.model.tabs(of: project.id).flatMap { $0.splitRoot.allPanes() }
+        #expect(panes.map(\.id) == [id])
+        #expect(panes.first?.env == TextFileEditor.environment(path: file, line: nil))
+    }
+
+    @Test
+    func open_checks_the_file_and_makes_no_pane_for_a_bad_one() async throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let dir = try markdownFolder()
@@ -847,30 +902,46 @@ struct AppActionsMakeTests {
         #expect(mkfifo(fifo, 0o600) == 0)
         let before = appState.model.tabs(of: project.id).flatMap { $0.splitRoot.allPanes() }.count
 
-        let relative = await failure { try actions.openPreview(.init(file: "README.md")) }
+        let relative = await failure { try actions.openFile(.init(file: "README.md")) }
         #expect(relative?.code == "invalid_args")
         #expect(relative?.message == "the file must be an absolute path")
         #expect(relative?.hint == "use a path that starts with /")
 
         let missing = dir.appendingPathComponent("GONE.md").path
-        let gone = await failure { try actions.openPreview(.init(file: missing)) }
+        let gone = await failure { try actions.openFile(.init(file: missing)) }
         #expect(gone?.code == "not_found")
         #expect(gone?.message == "no file at \(missing)")
+        #expect(gone?.hint == "check the path, or create the file first")
 
-        let notes = dir.appendingPathComponent("notes.txt").path
-        let text = await failure { try actions.openPreview(.init(file: notes)) }
-        #expect(text?.code == "invalid_args")
-        #expect(text?.message == "\(notes) is not a Markdown file")
-        #expect(text?.hint == "open a file that ends in .md or .markdown")
+        // The bytes decide, not the name.
+        for name in ["logo.png", "tool", "fake.md"] {
+            let file = dir.appendingPathComponent(name)
+            try Data([0x7F, 0x45, 0x00, 0x01]).write(to: file)
+            let binary = await failure { try actions.openFile(.init(file: file.path)) }
+            #expect(binary?.code == "invalid_args")
+            #expect(binary?.message == "\(file.path) is not a text file")
+            #expect(binary?.hint == "use the macOS command `open` to open it with its default app")
+        }
 
-        // A folder and a FIFO have a Markdown name, so the hint about the
-        // name does not apply to them.
+        // A PDF can start with no NUL.
+        let pdf = dir.appendingPathComponent("paper.pdf")
+        try Data("%PDF-1.7\n1 0 obj\n".utf8).write(to: pdf)
+        let paper = await failure { try actions.openFile(.init(file: pdf.path)) }
+        #expect(paper?.message == "\(pdf.path) is not a text file")
+
+        let locked = dir.appendingPathComponent("locked.txt")
+        try Data("secret\n".utf8).write(to: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        let unreadable = await failure { try actions.openFile(.init(file: locked.path)) }
+        #expect(unreadable?.code == "unavailable")
+        #expect(unreadable?.message == "cannot read \(locked.path): Permission denied")
+
         let docs = dir.appendingPathComponent("docs.md").path
-        let folder = await failure { try actions.openPreview(.init(file: docs)) }
+        let folder = await failure { try actions.openFile(.init(file: docs)) }
         #expect(folder?.code == "invalid_args")
         #expect(folder?.message == "\(docs) is a folder")
-        #expect(folder?.hint == "name a file in the folder")
-        let pipe = await failure { try actions.openPreview(.init(file: fifo)) }
+        #expect(folder?.hint == "run `macterm project create` to add a folder as a project")
+        let pipe = await failure { try actions.openFile(.init(file: fifo)) }
         #expect(pipe?.code == "invalid_args")
         #expect(pipe?.message == "\(fifo) is not a regular file")
         #expect(pipe?.hint == nil)
@@ -878,15 +949,97 @@ struct AppActionsMakeTests {
     }
 
     @Test
-    func preview_open_refuses_a_remote_project() async throws {
+    func open_splits_beside_a_markdown_pane_with_the_editor() throws {
+        let (actions, appState, projectStore) = makeActions()
+        let project = seedProject(appState, projectStore)
+        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        let dir = try markdownFolder()
+        let document = try actions.openFile(.init(file: dir.appendingPathComponent("README.md").path))
+
+        let notes = dir.appendingPathComponent("notes.txt").path
+        let editor = try actions.openFile(.init(file: notes, pane: document.uuidString, direction: "right"))
+        #expect(tab.splitRoot.allPanes().map(\.id) == [terminal.id, document, editor])
+        #expect(tab.splitRoot.findPane(id: editor)?.sessionName != nil)
+    }
+
+    /// The end of any pane of a widget starts the widget's shell again, so
+    /// the end of an editor there would end the widget's own session.
+    @Test(arguments: ["README.md", "notes.txt"])
+    func open_refuses_a_desktop_widget(name: String) async throws {
+        let (actions, appState, _) = makeActions()
+        appState.desktopScreens = { [DesktopScreen(name: "Test", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))] }
+        appState.nativeDesktopWidgetFrames = { [] }
+        let widget = appState.createDesktopWidget()
+        let session = try #require(widget.pane?.sessionName)
+        let file = try markdownFolder().appendingPathComponent(name).path
+
+        let refused = await failure { try actions.openFile(.init(file: file, session: session)) }
+        #expect(refused?.code == "invalid_args")
+        #expect(refused?.message == "a desktop widget has no place for a second pane")
+        #expect(refused?.hint == "use --project and --tab to name a tab")
+        #expect(appState.model.tabs(of: widget.id).flatMap { $0.splitRoot.allPanes() }.count == 1)
+    }
+
+    @Test
+    func open_splits_the_quick_terminal() throws {
+        let (actions, appState, _) = makeActions()
+        let tab = try #require(appState.quickTerminal.ensureTab())
+        let file = try markdownFolder().appendingPathComponent("notes.txt").path
+
+        let id = try actions.openFile(.init(file: file, project: "quick"))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        #expect(tab.splitRoot.findPane(id: id)?.env == TextFileEditor.environment(path: file, line: nil))
+    }
+
+    /// An editor in a tab of its own there would leave a pinned row for good.
+    @Test
+    func open_makes_no_pinned_tab_for_the_editor() async throws {
+        let (actions, appState, projectStore) = makeActions()
+        let project = seedProject(appState, projectStore)
+        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
+        appState.pinTab(tab.id, fromProject: project.id)
+        let pinned = try #require(appState.pinnedProjectID)
+        let notes = try markdownFolder().appendingPathComponent("notes.txt").path
+
+        // Beside an open pinned tab, the editor is a split.
+        let split = try actions.openFile(.init(file: notes, project: "pinned", tab: "1"))
+        #expect(tab.splitRoot.findPane(id: split) != nil)
+
+        appState.unloadPinnedTab(tab.id)
+        #expect(appState.model.tabs(of: pinned).isEmpty)
+        let refused = await failure { try actions.openFile(.init(file: notes, project: "pinned")) }
+        #expect(refused?.code == "invalid_args")
+        #expect(refused?.message == "no pinned tab is open, and your editor does not open in a pinned tab of its own")
+        #expect(refused?.hint == "use --project to name another project")
+        #expect(appState.model.tabs(of: pinned).isEmpty)
+    }
+
+    @Test
+    func open_refuses_a_remote_pane_of_pinned() async throws {
+        let (actions, appState, projectStore) = makeActions()
+        let remote = seedProject(appState, projectStore, name: "box", path: "dev@box:/src", select: false)
+        let tab = try #require(appState.liveTabs[remote.id]?.tabs.first)
+        appState.pinTab(tab.id, fromProject: remote.id)
+        let file = try markdownFolder().appendingPathComponent("README.md").path
+
+        let refused = await failure { try actions.openFile(.init(file: file, project: "pinned", tab: "1")) }
+        #expect(refused?.code == "invalid_args")
+        #expect(refused?.message == "that pane is on a remote host, and macterm open opens files of this Mac")
+        #expect(refused?.hint == "use --pane to name a local pane")
+        #expect(tab.splitRoot.allPanes().count == 1)
+    }
+
+    @Test
+    func open_refuses_a_remote_project() async throws {
         let (actions, appState, projectStore) = makeActions()
         let remote = seedProject(appState, projectStore, name: "box", path: "dev@box:/src", select: false)
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
         let before = appState.model.tabs(of: remote.id).count
-        let refused = await failure { try actions.openPreview(.init(file: file, project: remote.name)) }
+        let refused = await failure { try actions.openFile(.init(file: file, project: remote.name)) }
         #expect(refused?.code == "invalid_args")
-        #expect(refused?.message == "box is a remote project, and preview open shows files of this Mac")
+        #expect(refused?.message == "box is a remote project, and macterm open opens files of this Mac")
         #expect(refused?.hint == "use --project to name a local project")
         #expect(appState.model.tabs(of: remote.id).count == before)
     }

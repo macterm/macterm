@@ -33,7 +33,7 @@ struct PaletteRegistryTests {
     private static let readme = "# Kubernetes\n\nBrowse a cluster's pods.\n\nNeeds `kubectl`.\n"
 
     /// GitHub's tree of `extensions/`, as the API returns it.
-    private static func tree(_ files: [(path: String, mode: String)], shas: [String: String] = [:]) -> Data {
+    nonisolated private static func tree(_ files: [(path: String, mode: String)], shas: [String: String] = [:]) -> Data {
         var items: [[String: Any]] = []
         var folders = Set<String>()
         for file in files {
@@ -46,20 +46,47 @@ struct PaletteRegistryTests {
         return (try? JSONSerialization.data(withJSONObject: ["sha": "0", "tree": items, "truncated": false])) ?? Data()
     }
 
-    /// A fetch answering from `responses` by URL, counting the tree reads.
+    /// The commit that the fake repository resolves a ref to.
+    nonisolated private static let commit = String(repeating: "c", count: 40)
+
+    /// A fetch answering from `responses` by URL, counting the reads of the
+    /// repository.
     private final class Server: @unchecked Sendable {
         private let lock = NSLock()
         var responses: [String: (Data, Int)] = [:]
-        private var trees = 0
-        var treeReads: Int { lock.withLock { trees } }
+        private var commits = 0
+        private var listed: [String: [(path: String, mode: String)]] = [:]
+        private var listedSHAs: [String: String] = [:]
+        var reads: Int { lock.withLock { commits } }
 
         var fetch: PaletteRegistry.Fetch {
             { [self] url in
                 lock.withLock {
-                    if url.host == "api.github.com" { trees += 1 }
+                    if url.host == "api.github.com", url.path.hasSuffix("/commits") { commits += 1 }
+                    if let files = listed[url.absoluteString] { return (tree(files), 200) }
                     return responses[url.absoluteString] ?? (Data(), 404)
                 }
             }
+        }
+
+        /// The tree of `ref`, at its commit. Each file has the SHA in `shas`,
+        /// or else that of the bytes that the server has for it.
+        func serveTree(ref: String, _ files: [(path: String, mode: String)], shas: [String: String] = [:]) {
+            let head = Data(#"[{"sha": "\#(PaletteRegistryTests.commit)"}]"#.utf8)
+            responses[PaletteRegistry.commitURL(ref: ref).absoluteString] = (head, 200)
+            listed[PaletteRegistry.treeURL(ref: PaletteRegistryTests.commit).absoluteString] = files
+            listedSHAs = shas
+        }
+
+        private func tree(_ files: [(path: String, mode: String)]) -> Data {
+            var shas = listedSHAs
+            for file in files where shas[file.path] == nil {
+                let parts = file.path.split(separator: "/", maxSplits: 1).map(String.init)
+                guard parts.count == 2 else { continue }
+                let url = PaletteRegistry.fileURL(ref: PaletteRegistryTests.commit, id: parts[0], path: parts[1])
+                if let (data, _) = responses[url.absoluteString] { shas[file.path] = ExtensionSource.blobSHA(data) }
+            }
+            return PaletteRegistryTests.tree(files, shas: shas)
         }
 
         func serve(ref: String, id: String, _ path: String, _ text: String) {
@@ -67,7 +94,9 @@ struct PaletteRegistryTests {
         }
 
         func serve(ref: String, id: String, _ path: String, _ data: Data) {
-            responses[PaletteRegistry.fileURL(ref: ref, id: id, path: path).absoluteString] = (data, 200)
+            for ref in [ref, PaletteRegistryTests.commit] {
+                responses[PaletteRegistry.fileURL(ref: ref, id: id, path: path).absoluteString] = (data, 200)
+            }
         }
     }
 
@@ -108,7 +137,7 @@ struct PaletteRegistryTests {
                 sha: allTexts[file.path].map { ExtensionSource.blobSHA(Data($0.utf8)) } ?? file.sha
             )
         }
-        return PaletteRegistry.Entry(id: id, files: withSHAs, texts: allTexts)
+        return PaletteRegistry.Entry(id: id, commit: "main", files: withSHAs, texts: allTexts)
     }
 
     @Test
@@ -157,7 +186,7 @@ struct PaletteRegistryTests {
     func a_refresh_reads_every_extension_through_this_builds_validator_once_an_hour() async {
         let server = Server()
         let ref = "v1.32.0"
-        server.responses[PaletteRegistry.treeURL(ref: ref).absoluteString] = (Self.tree([
+        server.serveTree(ref: ref, [
             ("kubernetes/README.md", "100644"),
             ("kubernetes/extension.yaml", "100644"),
             ("kubernetes/palettes/pods.yaml", "100644"),
@@ -165,7 +194,7 @@ struct PaletteRegistryTests {
             ("kubernetes/shot.png", "100644"),
             ("future/extension.yaml", "100644"),
             ("future/palettes/future.yaml", "100644"),
-        ]), 200)
+        ])
         server.serve(ref: ref, id: "kubernetes", "README.md", Self.readme)
         server.serve(ref: ref, id: "kubernetes", "extension.yaml", Self.manifest)
         server.serve(ref: ref, id: "kubernetes", "palettes/pods.yaml", Self.pods)
@@ -195,7 +224,7 @@ struct PaletteRegistryTests {
 
         registry.refresh()
         await settle()
-        #expect(server.treeReads == 1, "read once an hour, however often the pane opens")
+        #expect(server.reads == 1, "read once an hour, however often the pane opens")
     }
 
     @Test
@@ -208,7 +237,7 @@ struct PaletteRegistryTests {
         #expect(registry.entries.isEmpty)
         registry.refresh()
         await settle()
-        #expect(server.treeReads == 2, "a failure isn't kept for the hour")
+        #expect(server.reads == 2, "a failure isn't kept for the hour")
     }
 
     @Test
@@ -223,7 +252,7 @@ struct PaletteRegistryTests {
             palettes: ["pods.yaml": Self.pods, "contexts.yaml": Self.contexts],
             extra: [
                 .init(path: "scripts/pods.sh", size: 10, executable: true),
-                .init(path: "shot.png", size: 4, executable: false),
+                .init(path: "shot.png", size: 4, executable: false, sha: ExtensionSource.blobSHA(png)),
             ],
             texts: ["scripts/pods.sh": "#!/bin/sh\nkubectl get pods\n"]
         )
@@ -565,7 +594,7 @@ struct PaletteRegistryTests {
         let icon = Self.png(side: MactermExtension.iconPixelSize)
         let manifest = "name: Kubernetes\ndescription: Browse a cluster\nicon: icon.png\nauthors: [thdxg]\n"
         let server = Server()
-        server.responses[PaletteRegistry.treeURL(ref: "main").absoluteString] = (Self.tree([
+        server.serveTree(ref: "main", [
             ("kubernetes/README.md", "100644"),
             ("kubernetes/extension.yaml", "100644"),
             ("kubernetes/icon.png", "100644"),
@@ -573,7 +602,7 @@ struct PaletteRegistryTests {
             ("missing/README.md", "100644"),
             ("missing/extension.yaml", "100644"),
             ("missing/palettes/pods.yaml", "100644"),
-        ]), 200)
+        ])
         for id in ["kubernetes", "missing"] {
             server.serve(ref: "main", id: id, "README.md", Self.readme)
             server.serve(ref: "main", id: id, "extension.yaml", manifest)
@@ -707,10 +736,7 @@ struct PaletteRegistryTests {
             let server = Server()
             var texts = entry.texts
             texts["README.md"] = readme
-            server.responses[PaletteRegistry.treeURL(ref: "main").absoluteString] = (Self.tree(
-                texts.keys.map { ("kubernetes/\($0)", "100644") },
-                shas: Dictionary(uniqueKeysWithValues: texts.map { ("kubernetes/\($0.key)", ExtensionSource.blobSHA(Data($0.value.utf8))) })
-            ), 200)
+            server.serveTree(ref: "main", texts.keys.map { ("kubernetes/\($0)", "100644") })
             for (path, text) in texts {
                 server.serve(ref: "main", id: "kubernetes", path, text)
             }
@@ -729,20 +755,175 @@ struct PaletteRegistryTests {
         #expect(!adopted.isModified)
     }
 
+    @Test
+    func the_tree_and_the_files_are_read_at_one_commit() async {
+        let server = Server()
+        let entry = Self.entry("kubernetes")
+        for (path, text) in entry.texts {
+            server.serve(ref: "main", id: "kubernetes", path, text)
+        }
+        // The branch path answers from a cache: an old README.
+        server.responses[PaletteRegistry.fileURL(ref: "main", id: "kubernetes", path: "README.md").absoluteString]
+            = (Data("# Old\n".utf8), 200)
+        server.serveTree(ref: "main", entry.texts.keys.map { ("kubernetes/\($0)", "100644") })
+        let registry = PaletteRegistry(ref: "main", fetch: server.fetch)
+        await registry.refreshAndWait()
+        #expect(registry.entries.first?.commit == Self.commit)
+        #expect(registry.entries.first?.readme == Self.readme)
+    }
+
+    @Test
+    func a_file_that_is_not_the_one_in_the_tree_fails_the_read_and_a_later_read_succeeds() async {
+        let server = Server()
+        let entry = Self.entry("kubernetes")
+        for (path, text) in entry.texts {
+            server.serve(ref: "main", id: "kubernetes", path, text)
+        }
+        server.serveTree(
+            ref: "main",
+            entry.texts.keys.map { ("kubernetes/\($0)", "100644") },
+            shas: ["kubernetes/README.md": ExtensionSource.blobSHA(Data("# Newer\n".utf8))]
+        )
+        let registry = PaletteRegistry(ref: "main", fetch: server.fetch)
+        await registry.refreshAndWait()
+        #expect(registry.state == .failed("A file from GitHub does not match the repository. Try again later."))
+        #expect(registry.entries.isEmpty)
+
+        server.serve(ref: "main", id: "kubernetes", "README.md", "# Newer\n")
+        await registry.refreshAndWait()
+        #expect(registry.entries.first?.readme == "# Newer\n")
+    }
+
+    @Test
+    func a_stale_file_installs_nothing_and_leaves_the_old_copy_whole() async throws {
+        let store = try makeStore()
+        let server = Server()
+        let registry = PaletteRegistry(ref: "main", fetch: server.fetch)
+        let new = Data("new".utf8)
+        let entry = Self.entry("kubernetes", extra: [
+            .init(path: "shot.png", size: 3, executable: false, sha: ExtensionSource.blobSHA(new)),
+        ])
+        server.serve(ref: "main", id: "kubernetes", "shot.png", Data("old".utf8))
+
+        await #expect(throws: PaletteRegistry.MismatchError.self) {
+            try await registry.install(entry, into: store)
+        }
+        #expect(!FileManager.default.fileExists(atPath: store.extensionsURL.appendingPathComponent("kubernetes").path))
+
+        let folder = try await registry.install(Self.entry("kubernetes"), into: store)
+        let before = ExtensionSource.files(in: folder)
+        let record = ExtensionSource.read(in: folder)
+        await #expect(throws: PaletteRegistry.MismatchError.self) {
+            try await registry.update(entry, into: store)
+        }
+        #expect(ExtensionSource.files(in: folder) == before)
+        #expect(ExtensionSource.read(in: folder) == record)
+
+        server.serve(ref: "main", id: "kubernetes", "shot.png", new)
+        try await registry.update(entry, into: store)
+        #expect(store.installedExtension(id: "kubernetes")?.files == entry.shas)
+    }
+
+    @Test
+    func install_reads_the_other_files_at_the_commit_of_the_entry() async throws {
+        let store = try makeStore()
+        let server = Server()
+        let png = Data("png".utf8)
+        let listed = Self.entry("kubernetes", extra: [
+            .init(path: "shot.png", size: 3, executable: false, sha: ExtensionSource.blobSHA(png)),
+        ])
+        let entry = PaletteRegistry.Entry(id: listed.id, commit: Self.commit, files: listed.files, texts: listed.texts)
+        // Only the commit has the file.
+        server.responses[PaletteRegistry.fileURL(ref: Self.commit, id: "kubernetes", path: "shot.png").absoluteString] = (png, 200)
+        let folder = try await PaletteRegistry(ref: "main", fetch: server.fetch).install(entry, into: store)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("shot.png")) == png)
+    }
+
+    @Test
+    func a_copy_that_was_edited_after_the_store_read_it_is_not_adopted() async throws {
+        let store = try makeStore()
+        let entry = Self.entry("kubernetes")
+        let folder = try await PaletteRegistry(ref: "main", fetch: Server().fetch).install(entry, into: store)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(MactermExtension.sourceName))
+        store.reload()
+        let registry = PaletteRegistry(ref: "main", fetch: Self.serving([entry]).fetch)
+        await registry.refreshAndWait()
+
+        try "# Mine\n".write(to: folder.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        registry.adoptUnrecordedInstalls(in: store)
+        #expect(ExtensionSource.read(in: folder) == nil)
+    }
+
+    @Test
+    func a_folder_that_the_user_moves_in_stays() async throws {
+        let store = try makeStore()
+        // Made before the install, so its file is older than the record.
+        let mine = store.extensionsURL.deletingLastPathComponent().appendingPathComponent("mine", isDirectory: true)
+        try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
+        try "mine".write(to: mine.appendingPathComponent("pods.yaml"), atomically: true, encoding: .utf8)
+        let (folder, _) = try await brokenCopy(in: store)
+        let palettes = folder.appendingPathComponent("palettes")
+        try FileManager.default.removeItem(at: palettes)
+        try FileManager.default.moveItem(at: mine, to: palettes)
+        store.reload()
+        #expect(store.installedExtension(id: "kubernetes")?.isModified == true)
+    }
+
+    /// The copy that the old read left: the old README, with the record of
+    /// the new one.
+    private func brokenCopy(in store: CustomPaletteStore) async throws -> (folder: URL, newer: PaletteRegistry.Entry) {
+        let registry = PaletteRegistry(ref: "main", fetch: Server().fetch)
+        let folder = try await registry.install(Self.entry("kubernetes"), into: store)
+        let newer = Self.entry("kubernetes", texts: ["README.md": "# Newer\n"])
+        try ExtensionSource(repository: PaletteRegistry.repository, ref: "main", files: newer.shas).write(in: folder)
+        store.reload()
+        return (folder, newer)
+    }
+
+    @Test
+    func a_copy_with_an_old_file_that_the_user_did_not_change_updates_by_itself() async throws {
+        let store = try makeStore()
+        let (_, newer) = try await brokenCopy(in: store)
+        let installed = try #require(store.installedExtension(id: "kubernetes"))
+        #expect(!installed.isModified)
+        #expect(ExtensionGalleryItem.installed(installed, registry: newer).update == .available(newer))
+        #expect(ExtensionAutoUpdater.pending(installed: store.extensions, registry: [newer]) == [newer])
+    }
+
+    @Test(arguments: ["edit", "edit with an old date", "add", "remove"])
+    func a_change_of_the_user_stays(_ change: String) async throws {
+        let store = try makeStore()
+        let (folder, newer) = try await brokenCopy(in: store)
+        let readme = folder.appendingPathComponent("README.md")
+        switch change {
+        case "add":
+            try "mine".write(to: folder.appendingPathComponent("notes.txt"), atomically: true, encoding: .utf8)
+        case "remove":
+            try FileManager.default.removeItem(at: readme)
+        default:
+            try "# Mine\n".write(to: readme, atomically: true, encoding: .utf8)
+            if change == "edit with an old date" {
+                try FileManager.default.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: readme.path)
+            }
+        }
+        store.reload()
+        let installed = try #require(store.installedExtension(id: "kubernetes"))
+        #expect(installed.isModified)
+        #expect(ExtensionGalleryItem.installed(installed, registry: newer).update == nil)
+    }
+
     /// A server whose tree at `main` holds `entries`, each file with its
     /// real Git blob SHA, and serves their text.
     private static func serving(_ entries: [PaletteRegistry.Entry]) -> Server {
         let server = Server()
         var files: [(path: String, mode: String)] = []
-        var shas: [String: String] = [:]
         for entry in entries {
             for (path, text) in entry.texts {
                 files.append(("\(entry.id)/\(path)", "100644"))
-                shas["\(entry.id)/\(path)"] = ExtensionSource.blobSHA(Data(text.utf8))
                 server.serve(ref: "main", id: entry.id, path, text)
             }
         }
-        server.responses[PaletteRegistry.treeURL(ref: "main").absoluteString] = (Self.tree(files, shas: shas), 200)
+        server.serveTree(ref: "main", files)
         return server
     }
 
