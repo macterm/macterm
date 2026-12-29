@@ -243,6 +243,13 @@ final class SurfaceRegistry {
         return surface
     }
 
+    /// True when `view` is the view of a pane, or is in it. Makes nothing.
+    func isInPane(_ view: NSView) -> Bool {
+        entries.values.contains { entry in
+            entry.surfaces.contains { surface in surface.contentView.map { view.isDescendant(of: $0) } ?? false }
+        }
+    }
+
     /// The surfaces of `pane` that exist now, the feed first. Makes nothing.
     func existingSurfaces(of pane: Pane) -> [PaneSurface] {
         entries[pane.id]?.surfaces ?? []

@@ -53,7 +53,7 @@ struct MactermApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainWindow()
+            MainWindow(savedSidebar: appState.sidebarOfNextWindow)
                 .environment(appState)
                 .environment(projectStore)
                 .modifier(AppColorScheme())

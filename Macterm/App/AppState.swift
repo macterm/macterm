@@ -147,6 +147,33 @@ final class AppState {
     /// sidebar state is known. `WindowAppearance`'s restore waits for it.
     private(set) var hasRestoredWindows = false
 
+    /// The sidebar of a window at the last quit: shown or hidden, and its
+    /// width.
+    struct SavedSidebar: Equatable {
+        var visible: Bool
+        var width: Double?
+    }
+
+    /// The sidebar at the last quit of the next window that opens: the first
+    /// saved window for the launch window, then the next window that
+    /// `restoreWindows` opens. Nil for a window the user opens, also one that
+    /// opens before the restore ends. The window starts with it
+    /// (`MainWindow.init`), so its first frame has that sidebar (issue
+    /// 1325). The restore waits for the server, and a window that showed its
+    /// sidebar at the default width until then gave its panes another size
+    /// first. `gui-state.json` needs no server.
+    var sidebarOfNextWindow: SavedSidebar? {
+        let next = hasRestoredWindows
+            ? pendingWindowRestores.first
+            : windows.isEmpty ? launchWindowSnapshots.first : nil
+        return next.map { SavedSidebar(visible: $0.sidebarVisible ?? true, width: $0.sidebarWidth) }
+    }
+
+    /// The saved windows, read once from `gui-state.json` before the restore
+    /// (`sidebarOfNextWindow`). The restore reads the file again.
+    @ObservationIgnored private lazy var launchWindowSnapshots: [WindowSnapshot] =
+        guiStateStore.load()?.windows ?? []
+
     /// Every window of the last run is open, or will not open: what the
     /// windows show is known.
     var showsRestoredWindows: Bool { hasRestoredWindows && pendingWindowRestores.isEmpty }
