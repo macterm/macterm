@@ -53,10 +53,9 @@ enum ProjectScreenGrid {
     ///   with a folder, that is every installed extension card: a card
     ///   that cannot run shows why (Ethan, UI review 0927).
     ///
-    /// Macterm's own cards always draw. With a file, a card that draws
-    /// nothing keeps its cells. With no file,
-    /// the derived default is made from the cards that draw, so it has no
-    /// hole, and it has Shortcuts when no extension card draws.
+    /// Macterm's own cards always draw. A card that draws nothing keeps its
+    /// cells. With no file, the screen is the derived default: the project
+    /// card and Shortcuts.
     static func cards(
         stored: CardArrangement?,
         installed: (offers: [CardOffer], settled: Set<String>),
@@ -65,16 +64,9 @@ enum ProjectScreenGrid {
     ) -> Cards {
         let offers = installed.offers
         let screenOffers = extensionCards ? offers.filter { $0.places.contains(.screen) } : []
-        let arrangement: CardArrangement
-        let running: [String]
-        if let stored {
-            arrangement = CardArrangement.resolve(stored: stored, extensionOffers: offers, settled: installed.settled)
-            let onScreen = Set(arrangement.screen.map(\.card))
-            running = screenOffers.map(\.id).filter(onScreen.contains)
-        } else {
-            arrangement = CardArrangement.derived(extensionOffers: screenOffers.filter { drawing.contains($0.id) })
-            running = screenOffers.map(\.id)
-        }
+        let arrangement = CardArrangement.resolve(stored: stored, extensionOffers: offers, settled: installed.settled)
+        let onScreen = Set(arrangement.screen.map(\.card))
+        let running = screenOffers.map(\.id).filter(onScreen.contains)
         let runs = Set(running)
         let placed = arrangement.screen.filter { card in
             CardOffer.owner(of: card.card) == CardOffer.macterm

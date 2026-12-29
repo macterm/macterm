@@ -1472,18 +1472,18 @@
         }
       }
     },
-    "An extension, such as Git or Docker, adds screens to the command palette and cards to the project screen. Install one from the list, or write your own." : {
+    "An extension, such as Git or Docker, adds screens to the command palette. Some also have cards: add them to the project screen with Customize. Install one from the list, or write your own." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을, 프로젝트 화면에 카드를 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
+            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을 추가합니다. 카드가 있는 확장 프로그램도 있으며, 카드는 프로젝트 화면에서 사용자화로 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕，并向项目屏幕添加卡片。你可以从列表中安装，也可以自己编写。"
+            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕。有些扩展还带有卡片，可在项目屏幕中用“自定义”添加。你可以从列表中安装，也可以自己编写。"
           }
         }
       }

@@ -21,7 +21,7 @@ struct CardArrangementTests {
     // MARK: - No file
 
     @Test
-    func with_no_extension_card_the_default_has_the_shortcuts() {
+    func with_no_extension_the_default_is_the_project_card_and_shortcuts() {
         let derived = CardArrangement.derived(extensionOffers: [])
         // A wide card is 4 columns and 1 row: the second goes under it.
         #expect(derived.screen == [
@@ -33,13 +33,11 @@ struct CardArrangementTests {
     }
 
     @Test
-    func with_extension_cards_the_default_has_them_in_order_and_no_shortcuts() {
+    func with_extension_cards_the_default_is_the_project_card_and_shortcuts() {
+        // No extension card goes on the screen by itself (Ethan, issue
+        // 1369). Insights still gets the extension cards for it.
         let derived = CardArrangement.derived(extensionOffers: [Self.containers, Self.images, Self.pulls])
-        #expect(derived.screen == [
-            Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Containers", .large, 0, 1),
-            Self.placed("docker/Images", .small, 2, 1),
-        ])
+        #expect(derived.screen == CardArrangement.derived(extensionOffers: []).screen)
         #expect(derived.insights == [
             "macterm/summary",
             "macterm/suggested",
@@ -77,15 +75,17 @@ struct CardArrangementTests {
         #expect(resolved == Self.stored, "removed cards stay removed; places and gaps stay")
     }
 
+    /// An extension that is installed after the file exists, and an
+    /// extension that gets a new card: the new cards go to the end of
+    /// Insights, and only to the gallery for the screen (issue 1369).
     @Test
-    func a_new_card_goes_to_the_first_free_cell_and_the_end_of_insights() {
+    func a_new_card_goes_to_the_end_of_insights_and_not_to_the_screen() {
         let resolved = CardArrangement.resolve(
             stored: Self.stored,
             extensionOffers: [Self.containers, Self.images, Self.pulls],
             settled: ["docker", "github"]
         )
-        // The strip fills row 0 of the 4 columns.
-        #expect(resolved.screen == Self.stored.screen + [Self.placed("docker/Images", .small, 0, 1)])
+        #expect(resolved.screen == Self.stored.screen)
         #expect(resolved.insights == Self.stored.insights + ["github/Pull Requests"])
         #expect(resolved.seen == Self.stored.seen + ["docker/Images", "github/Pull Requests"])
         // At the next resolve the new cards are seen: nothing more moves.
@@ -95,6 +95,27 @@ struct CardArrangementTests {
             settled: ["docker", "github"]
         )
         #expect(again == resolved)
+    }
+
+    /// An extension with a card that the user placed gets a new card in an
+    /// update: the placed card stays, and the new one goes on no screen.
+    @Test
+    func an_updated_extension_adds_no_card_to_the_screen() {
+        let images = CardOffer(id: "docker/Images", places: [.screen, .insights], size: .small)
+        let resolved = CardArrangement.resolve(stored: Self.stored, extensionOffers: [Self.containers, images], settled: ["docker"])
+        #expect(resolved.screen == Self.stored.screen)
+        #expect(resolved.insights == Self.stored.insights + ["docker/Images"])
+        #expect(resolved.seen.contains("docker/Images"))
+    }
+
+    /// The project card and Shortcuts are the only cards that go on the
+    /// screen by themselves: a file that never saw Shortcuts gets it.
+    @Test
+    func a_file_that_never_saw_the_shortcuts_gets_them() {
+        var stored = Self.stored
+        stored.seen.removeAll { $0 == "macterm/shortcuts" }
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen == Self.stored.screen + [Self.placed("macterm/shortcuts", .wide, 0, 1)])
     }
 
     // MARK: - A card that replaces an older one (issue 1365)
@@ -234,8 +255,9 @@ struct CardArrangementTests {
         #expect(!resolved.screen.contains { $0.card == "docker/Containers" })
         #expect(!resolved.insights.contains("docker/Containers"))
         #expect(!resolved.seen.contains("docker/Containers"))
-        // The renamed card is new: at the first free cell, at the end.
-        #expect(resolved.screen.last == Self.placed("docker/Services", .medium, 0, 1))
+        // The renamed card is new: at the end of Insights, and on the screen
+        // only through `replaces:` (issue 1369).
+        #expect(!resolved.screen.contains { $0.card == "docker/Services" })
         #expect(resolved.insights == ["macterm/git", "docker/Services"])
     }
 
@@ -315,8 +337,10 @@ struct CardArrangementTests {
 
     @Test
     func the_system_cards_are_for_the_screen_and_off_by_default() {
-        #expect([CardOffer.cpu, .memory, .network].allSatisfy { $0.places == [.screen] && !$0.joinsScreen && $0.size == .medium })
-        #expect(CardOffer.project.joinsScreen && CardOffer.shortcuts.joinsScreen)
+        #expect([CardOffer.cpu, .memory, .network].allSatisfy {
+            $0.places == [.screen] && !CardOffer.defaultScreen.contains($0) && $0.size == .medium
+        })
+        #expect(CardOffer.defaultScreen == [.project, .shortcuts])
         #expect(CardOffer.cpu.sizes == [.small, .medium, .large])
         #expect(CardOffer.memory.sizes == [.small, .medium, .large])
         #expect(CardOffer.network.sizes == [.small, .medium])
@@ -328,7 +352,7 @@ struct CardArrangementTests {
         #expect(CardOffer.disk.places == [.screen])
         #expect(CardOffer.disk.size == .small)
         #expect(CardOffer.disk.sizes == [.small, .medium])
-        #expect(!CardOffer.disk.joinsScreen)
+        #expect(!CardOffer.defaultScreen.contains(.disk))
     }
 
     @Test
@@ -336,7 +360,7 @@ struct CardArrangementTests {
         #expect(CardOffer.ports.places == [.screen])
         #expect(CardOffer.ports.size == .small)
         #expect(CardOffer.ports.sizes == [.small, .medium, .large])
-        #expect(!CardOffer.ports.joinsScreen)
+        #expect(!CardOffer.defaultScreen.contains(.ports))
     }
 
     @Test
@@ -349,13 +373,11 @@ struct CardArrangementTests {
     }
 
     @Test
-    func no_file_and_the_first_edit_have_no_system_card() {
+    func no_file_has_no_system_card() {
         for offers in [[], [Self.containers, Self.images, Self.pulls]] {
             let derived = CardArrangement.derived(extensionOffers: offers)
             #expect(!derived.screen.contains { Self.systemCards.contains($0.card) })
             #expect(Self.systemCards.allSatisfy { derived.seen.contains($0) })
-            let firstEdit = CardArrangement.firstEdit(extensionOffers: offers, drawing: [])
-            #expect(!firstEdit.screen.contains { Self.systemCards.contains($0.card) })
         }
     }
 
@@ -426,6 +448,22 @@ struct CardArrangementTests {
         stored.screen.append(Self.placed("macterm/git", .small, 0, 4))
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
         #expect(resolved == Self.stored)
+    }
+
+    /// The Status card goes on a screen only in the place of an old
+    /// `macterm/git`, or from the gallery (issue 1369): a file with no Git
+    /// card on its screen, and a file whose user removed it, do not get it.
+    @Test
+    func the_status_card_goes_on_no_screen_by_itself() {
+        var removed = Self.stored
+        removed.seen.append("macterm/git")
+        for stored in [Self.stored, removed] {
+            let resolved = CardArrangement.resolve(
+                stored: stored, extensionOffers: [Self.containers, Self.gitStatus], settled: ["docker", "git"]
+            )
+            #expect(resolved.screen == stored.screen)
+            #expect(resolved.seen.contains("git/Status"))
+        }
     }
 
     @Test
