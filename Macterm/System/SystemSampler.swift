@@ -14,6 +14,15 @@ protocol SystemReader: AnyObject {
     /// The value at `now`, or nil when there is none: the first read of a
     /// difference, a counter that went down, a call that failed.
     func read(at now: ContinuousClock.Instant) async -> Value?
+    /// False for a value that says why a read gave nothing. The history
+    /// keeps it apart from the samples (`SampleHistory.noteFailure`).
+    static func isSample(_ value: Value) -> Bool
+}
+
+extension SystemReader {
+    static func isSample(_: Value) -> Bool {
+        true
+    }
 }
 
 /// The host port of the readers, taken once: each `mach_host_self()` adds
@@ -222,8 +231,10 @@ final class SystemSampler<Reader: SystemReader> {
             recorded.noteRead(at: now)
             let value = await reader.read(at: now)
             if Task.isCancelled { return }
-            if let value {
+            if let value, Reader.isSample(value) {
                 recorded.append(value, at: now)
+            } else if let value {
+                recorded.noteFailure(value)
             } else {
                 recorded.noteMiss()
             }

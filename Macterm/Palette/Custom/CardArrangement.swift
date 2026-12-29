@@ -108,7 +108,8 @@ struct CardOffer: Equatable {
     /// one in a file that has it on the screen (`replaces:`, issue 1368).
     static let git = CardOffer(id: "macterm/git", places: [.insights], size: .medium)
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
-    /// The CPU, memory and network of this Mac, with a 2-minute chart
+    /// The CPU, memory and network of this Mac or of the host of a remote
+    /// project, with a 2-minute chart
     /// (`SystemCards`, design 021 §1). Off by default: the user adds them
     /// from the gallery.
     static let cpu = CardOffer(id: "macterm/cpu", places: [.screen], size: .medium, sizes: [.small, .medium, .large], joinsScreen: false)

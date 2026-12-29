@@ -55,6 +55,10 @@ final class HostStatsReader: SystemReader {
         last = nil
     }
 
+    static func isSample(_ value: Reading) -> Bool {
+        value.values != nil
+    }
+
     func read(at _: ContinuousClock.Instant) async -> Reading? {
         switch await source() {
         case nil: return nil
@@ -66,8 +70,8 @@ final class HostStatsReader: SystemReader {
         }
     }
 
-    private static func answer(_ destination: String) async -> Answer? {
-        guard let host = RemoteHosts.shared.hosts[destination] else { return .unreachable }
+    static func answer(_ destination: String, hosts: RemoteHosts = .shared) async -> Answer? {
+        guard let host = hosts.hosts[destination] else { return .unreachable }
         guard let link = host.link else { return host.state.isTrying ? nil : .unreachable }
         guard link.connection.serverHello.level >= MactermProtocol.SystemStats.since else { return .tooOld }
         do {
@@ -149,38 +153,40 @@ enum HostUnavailable: Equatable {
 
 /// What a system card shows of the readings of a host.
 struct HostStatsShown {
-    /// The newest run of values with no pause.
-    var history: SampleHistory<HostStatsReader.Values>
+    /// The samples are values only.
+    var history: SampleHistory<HostStatsReader.Reading>
     /// The time that the card draws the history at.
     var at: ContinuousClock.Instant
     var unavailable: HostUnavailable?
 
     /// A host that does not answer keeps its last values and its chart for
-    /// the span of the history (2 minutes), as the Disk card does: they
-    /// stand still. After a loss, the chart starts again from the right,
-    /// because a chart never has a gap.
+    /// the span of the history (2 minutes) after its last value, as the Disk
+    /// card does: they stand still. After a loss, the chart starts again from
+    /// the right, because a chart never has a gap.
     init(_ readings: SampleHistory<HostStatsReader.Reading>, at now: ContinuousClock.Instant, host: String) {
-        history = SampleHistory(cadence: readings.cadence)
+        history = readings
         at = now
-        let recent = readings.samples.filter { now - $0.time <= SampleHistory<HostStatsReader.Reading>.span }
-        if recent.last?.value == .tooOld {
+        switch readings.failure {
+        case nil,
+             .values:
+            return
+        case .tooOld:
+            history = SampleHistory(cadence: readings.cadence)
             unavailable = .tooOld(host: host)
-            return
+        case .unreachable:
+            guard let newest = readings.latest(at: now) else {
+                history = SampleHistory(cadence: readings.cadence)
+                unavailable = .noServer(host: host)
+                return
+            }
+            history = readings.standing()
+            if history.isPause(from: newest.time, to: now) { at = newest.time }
         }
-        var run: [(time: ContinuousClock.Instant, values: HostStatsReader.Values)] = []
-        for sample in recent.reversed() {
-            guard case let .values(values) = sample.value else { continue }
-            // One read with no value is no pause; two are.
-            if let next = run.last, history.isPause(from: sample.time, to: next.time) { break }
-            run.append((sample.time, values))
-        }
-        guard let newest = run.first else {
-            if !recent.isEmpty { unavailable = .noServer(host: host) }
-            return
-        }
-        for sample in run.reversed() {
-            history.append(sample.values, at: sample.time)
-        }
-        if history.isPause(from: newest.time, to: now) { at = newest.time }
+    }
+}
+
+extension HostStatsReader.Reading {
+    var values: HostStatsReader.Values? {
+        if case let .values(values) = self { values } else { nil }
     }
 }

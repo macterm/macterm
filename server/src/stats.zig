@@ -77,7 +77,7 @@ const linux = struct {
         var lines = NetDev.init(text);
         while (lines.next()) |line| {
             if (count == out.len) break;
-            if (!counted(line.name, hardware)) continue;
+            if (!countedPort(port(line.name), hardware)) continue;
             var buf_index: [32]u8 = undefined;
             const index = attribute(line.name, "ifindex", &buf_index) orelse continue;
             out[count] = line.counters;
@@ -87,16 +87,15 @@ const linux = struct {
         return count;
     }
 
-    fn counted(name: []const u8, hardware: bool) bool {
-        if (hardware) {
-            // A device under another device (the virtual function of a
-            // cloud network card) counts in its master.
-            return has(name, "device") and !has(name, "master/device");
-        }
+    fn port(name: []const u8) Port {
         var buf: [32]u8 = undefined;
-        const kind = attribute(name, "type", &buf) orelse return false;
-        // 1 is Ethernet: not loopback, and not a tunnel.
-        return std.mem.eql(u8, kind, "1") and !has(name, "bridge") and !has(name, "bonding") and !has(name, "tun_flags");
+        return .{
+            .device = has(name, "device"),
+            .under_device = has(name, "master/device"),
+            // 1 is Ethernet: not loopback, and not a tunnel.
+            .ethernet = std.mem.eql(u8, attribute(name, "type", &buf) orelse "", "1"),
+            .made_by_kernel = has(name, "bridge") or has(name, "bonding") or has(name, "tun_flags"),
+        };
     }
 
     fn has(name: []const u8, entry: []const u8) bool {
@@ -125,6 +124,23 @@ const linux = struct {
         return buf[0..length];
     }
 };
+
+/// What `/sys/class/net/<name>` says of an interface.
+const Port = struct {
+    device: bool = false,
+    under_device: bool = false,
+    ethernet: bool = true,
+    made_by_kernel: bool = false,
+};
+
+/// Whether a Linux interface counts. `hardware` is true when the machine has
+/// an interface with a device.
+fn countedPort(port: Port, hardware: bool) bool {
+    // A device under another device (the virtual function of a cloud
+    // network card) counts in its master.
+    if (hardware) return port.device and !port.under_device;
+    return port.ethernet and !port.made_by_kernel;
+}
 
 /// The ticks in the `cpu<n>` lines of `/proc/stat`: user, nice, system, idle,
 /// iowait, irq, softirq, steal. Guest time is in user and nice already.
@@ -353,6 +369,25 @@ test "the interfaces of /proc/net/dev" {
     try std.testing.expectEqual(@as(u64, 654), eth.counters.sent);
     try std.testing.expectEqual(@as(u64, 7), eth.counters.packets_out);
     try std.testing.expect(lines.next() == null);
+}
+
+test "a machine with hardware counts its devices alone" {
+    try std.testing.expect(countedPort(.{ .device = true }, true));
+    // A veth, a bridge or a tunnel next to the hardware.
+    try std.testing.expect(!countedPort(.{}, true));
+    // The virtual function under a cloud network card.
+    try std.testing.expect(!countedPort(.{ .device = true, .under_device = true }, true));
+}
+
+test "a container counts its Ethernet interfaces" {
+    try std.testing.expect(countedPort(.{}, false));
+    try std.testing.expect(!countedPort(.{ .ethernet = false }, false));
+    try std.testing.expect(!countedPort(.{ .made_by_kernel = true }, false));
+}
+
+test "a Mac counts its ports and the peer-to-peer Wi-Fi" {
+    for ([_][]const u8{ "en0", "en12", "awdl0", "llw0" }) |name| try std.testing.expect(macos.counted(name));
+    for ([_][]const u8{ "lo0", "bridge100", "utun3", "vmenet0", "en", "gif0" }) |name| try std.testing.expect(!macos.counted(name));
 }
 
 test "this machine has its counters" {

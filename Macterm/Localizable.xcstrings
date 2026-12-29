@@ -6418,7 +6418,7 @@
       }
     },
     "Memory" : {
-      "comment" : "Name of the card of the memory of this Mac",
+      "comment" : "Name of the card of the memory use",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6997,7 +6997,7 @@
       }
     },
     "Network" : {
-      "comment" : "Name of the card of the network rate of this Mac",
+      "comment" : "Name of the card of the network rate",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

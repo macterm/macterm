@@ -150,8 +150,8 @@ struct SystemCardReading<Value> {
         case let .host(destination, name):
             let sampler = SystemSamplers.shared.host(destination)
             let shown = HostStatsShown(sampler.history, at: sampler.shownAt, host: name)
-            latest = shown.history.latest(at: shown.at).flatMap { value($0.value) }
-            points = Self.points(shown.history, at: shown.at, lines: lines, value: value)
+            latest = shown.history.latest(at: shown.at).flatMap { $0.value.values.flatMap(value) }
+            points = Self.points(shown.history, at: shown.at, lines: lines) { $0.values.flatMap(value) }
             unavailable = shown.unavailable
         }
     }

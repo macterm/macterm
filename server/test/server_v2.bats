@@ -562,7 +562,7 @@ assert c.call("session.list") == {"sessions": []}
 PY
 }
 
-@test "server: system.stats gives the counters of the machine, and runs no command" {
+@test "server: system.stats gives the counters of the machine, and makes no session" {
   "$ZMX" _internal server
   python3 - <<'PY'
 import time

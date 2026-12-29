@@ -64,26 +64,33 @@ struct HostStatsTests {
 
     private let start = ContinuousClock.now
 
-    /// The readings of a sampler, one each 2 s: a number is a reply with
-    /// that memory use.
-    private func history(_ readings: [Any]) -> (SampleHistory<Reading>, ContinuousClock.Instant) {
+    /// The history of a sampler with a read at each step: a number is a
+    /// reply with that memory use, after `seconds` from the read before.
+    private func history(
+        _ readings: [(seconds: Double, reading: Any)]
+    ) -> (SampleHistory<Reading>, ContinuousClock.Instant) {
         var history = SampleHistory<Reading>(cadence: .seconds(2))
         var time = start
-        for (index, reading) in readings.enumerated() {
-            time = start + .seconds(2 * index)
+        for (seconds, reading) in readings {
+            time += .seconds(seconds)
+            history.noteRead(at: time)
             if let used = reading as? Int {
                 history.append(
                     .values(.init(memory: MemoryReader.Use(total: 1000, used: UInt64(used)))), at: time
                 )
             } else if let reading = reading as? Reading {
-                history.append(reading, at: time)
+                history.noteFailure(reading)
             }
         }
         return (history, time)
     }
 
+    private func steps(_ readings: [Any]) -> (SampleHistory<Reading>, ContinuousClock.Instant) {
+        history(readings.map { (2, $0) })
+    }
+
     private func used(_ shown: HostStatsShown) -> [UInt64] {
-        shown.history.unbroken(at: shown.at).compactMap(\.value.memory?.used)
+        shown.history.unbroken(at: shown.at).compactMap(\.value.values?.memory?.used)
     }
 
     @Test
@@ -93,44 +100,63 @@ struct HostStatsTests {
     }
 
     @Test
-    func one_lost_read_is_no_pause() {
-        let (readings, now) = history([1, 2, Reading.unreachable, 4])
+    func one_read_that_timed_out_is_no_pause() {
+        // The timeout takes 2.5 s, so the values are 6.5 s apart.
+        let (readings, now) = history([(2, 1), (2, 2), (2, Reading.unreachable), (4.5, 4)])
         let shown = HostStatsShown(readings, at: now, host: "box")
         #expect(used(shown) == [1, 2, 4])
         #expect(shown.at == now)
     }
 
     @Test
-    func a_lost_host_keeps_its_chart_still_for_2_minutes_and_then_says_no_server() {
-        let lost: [Any] = [1, 2, 3] + Array(repeating: Reading.unreachable as Any, count: 50)
-        let (readings, now) = history(lost)
+    func a_lost_host_keeps_its_whole_chart_still_for_2_minutes_and_then_says_no_server() {
+        let values: [Any] = Array(1 ... 60)
+        let lost: [Any] = Array(repeating: Reading.unreachable, count: 59)
+        let (readings, now) = steps(values + lost)
         let shown = HostStatsShown(readings, at: now, host: "box")
-        #expect(used(shown) == [1, 2, 3])
-        #expect(shown.at == start + .seconds(4))
+        #expect(used(shown) == Array(1 ... 60))
+        #expect(shown.at == now - .seconds(118))
         #expect(shown.unavailable == nil)
-        let later = HostStatsShown(readings, at: start + .seconds(130), host: "box")
+        let later = HostStatsShown(readings, at: shown.at + .seconds(121), host: "box")
         #expect(later.unavailable == .noServer(host: "box"))
         #expect(used(later).isEmpty)
     }
 
     @Test
     func after_a_loss_the_chart_starts_again() {
-        let (readings, now) = history([1, 2, Reading.unreachable, Reading.unreachable, 5, 6])
+        let (readings, now) = steps([1, 2, Reading.unreachable, Reading.unreachable, 5, 6])
         #expect(used(HostStatsShown(readings, at: now, host: "box")) == [5, 6])
     }
 
     @Test
     func a_host_that_never_answered_says_no_server() {
-        let (readings, now) = history([Reading.unreachable])
+        let (readings, now) = steps([Reading.unreachable])
         #expect(HostStatsShown(readings, at: now, host: "box").unavailable == .noServer(host: "box"))
     }
 
     @Test
     func an_older_server_says_so() {
-        let (readings, now) = history([1, Reading.tooOld])
+        let (readings, now) = steps([1, Reading.tooOld])
         let shown = HostStatsShown(readings, at: now, host: "box")
         #expect(shown.unavailable == .tooOld(host: "box"))
         #expect(shown.unavailable?.text.contains("box") == true)
+        #expect(used(shown).isEmpty)
+    }
+
+    @Test
+    func a_host_that_macterm_has_no_link_to_is_unreachable() async {
+        let hosts = RemoteHosts(
+            connections: .shared, servers: .shared, configuration: .init(key: "k", declines: .memory())
+        )
+        for _ in 0 ..< 2 {
+            guard case .unreachable = await HostStatsReader.answer("box", hosts: hosts) else {
+                Issue.record("a link")
+                return
+            }
+            // The second time, with the host in the table and no link.
+            _ = hosts.host("box")
+        }
+        #expect(hosts.hosts["box"]?.link == nil)
     }
 
     @Test
