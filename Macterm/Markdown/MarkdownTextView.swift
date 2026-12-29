@@ -294,11 +294,22 @@ final class MarkdownTextView: NSTextView {
         onGeometryChange { super.scroll(point) }
     }
 
-    /// Find and a selection of the user scroll here, and AppKit's own
-    /// scroll of a layout does not.
+    /// Find and a selection of the user scroll here. AppKit can also scroll
+    /// here in a layout (`isMatch`).
     override func scrollRangeToVisible(_ range: NSRange) {
-        showInTable(range)
+        if userScrollDepth > 0 || isMatch(range) { showInTable(range) }
         byUser { super.scrollRangeToVisible(range) }
+    }
+
+    /// Whether a range can be a match of Find, which scrolls to it before it
+    /// selects it. In a layout, AppKit scrolls to all the text that was on
+    /// screen, and a table must not move then.
+    private func isMatch(_ range: NSRange) -> Bool {
+        guard let layoutManager, let textContainer,
+              (string as NSString).rangeOfCharacter(from: .newlines, range: range).location == NSNotFound
+        else { return false }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        return layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer).height < visibleRect.height / 2
     }
 
     /// AppKit asks this of a view with its own `scrollWheel`. An event goes on
@@ -306,9 +317,6 @@ final class MarkdownTextView: NSTextView {
     override static var isCompatibleWithResponsiveScrolling: Bool { true }
 
     override func scrollWheel(with event: NSEvent) {
-            "wheel \(event) point \(convert(event.locationInWindow, from: nil)) scrollers \(tableScrollers.map { ($0.frame, $0.documentView!.frame, $0.table.offset, $0.table.overflow) }) again \(event === tableWheelEvent)",
-            stack: false
-        )
         guard event !== tableWheelEvent, let scroller = tableScroller(for: event) else { return super.scrollWheel(with: event) }
         tableWheelEvent = event
         scroller.scrollWheel(with: event)

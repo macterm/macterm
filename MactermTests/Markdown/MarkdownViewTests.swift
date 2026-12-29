@@ -56,8 +56,8 @@ struct MarkdownViewTests {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private func wait(until condition: () -> Bool) async {
-        for _ in 0 ..< 100 where !condition() {
+    private func wait(_ tries: Int = 100, until condition: () -> Bool) async {
+        for _ in 0 ..< tries where !condition() {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -192,8 +192,11 @@ struct MarkdownViewTests {
         let second = try #require(text.tableScrollers.last)
         try #require(tables.count == 2 && second.table === tables[1])
         let point = NSPoint(x: second.frame.midX, y: second.frame.minY + 10)
-        try wheel(text, at: point, dx: -120)
-        await wait { tables[1].offset > 0 }
+        // AppKit drops the first wheel event of a new scroll view.
+        for _ in 0 ..< 2 {
+            try wheel(text, at: point, dx: -120)
+            await wait(5) { tables[1].offset > 0 }
+        }
         #expect(tables[1].offset > 0 && tables[0].offset == 0)
         #expect(clip.bounds.origin.x == 0 && view.readingPlace == reading)
         // Up and down, and beside the tables, the page has the wheel.
@@ -275,14 +278,27 @@ struct MarkdownViewTests {
         let text = view.textView
         let table = try table(view)
         let match = (text.string as NSString).range(of: "Value12x")
-        text.scrollRangeToVisible(match)
+        #expect(view.perform(.find))
+        let scrollView = try #require(text.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        func field(in view: NSView?) -> NSSearchField? {
+            guard let view else { return nil }
+            return view as? NSSearchField ?? view.subviews.lazy.compactMap(field(in:)).first
+        }
+        let search = try #require(field(in: scrollView.findBarView))
+        #expect(window.makeFirstResponder(search))
+        let editor = try #require(search.currentEditor() as? NSTextView)
+        editor.insertText("Value12x", replacementRange: editor.selectedRange())
+        await wait { table.offset > 0 }
+        editor.insertNewline(nil)
+        await wait { text.selectedRange() == match }
         let shown = try rect(of: "Value12x", in: text)
         #expect(try table.offset > 0 && shown.minX >= MarkdownTextView.margin && shown.maxX <= columnEnd(view))
         // The bubble of Find draws at the place of the text.
         #expect(try #require(text.rects(forCharacterRange: match)?.first).rectValue.intersects(shown))
-        text.scrollRangeToVisible((text.string as NSString).range(of: "Value1x"))
-        #expect(table.offset < 20)
         text.setSelectedRange((text.string as NSString).range(of: "Value1x"))
+        text.scrollRangeToVisible(text.selectedRange())
+        #expect(table.offset < 20)
         text.setSelectedRange(NSUnionRange(text.selectedRange(), (text.string as NSString).range(of: "Value16x")))
         let pasteboard = NSPasteboard(name: .init(UUID().uuidString))
         defer { pasteboard.releaseGlobally() }
@@ -1766,7 +1782,8 @@ struct MarkdownViewTests {
                 context.duration = 0.25
                 sidebar.animator().isCollapsed = step.isMultiple(of: 2)
             }, completionHandler: nil)
-            try? await Task.sleep(for: .milliseconds(450))
+            await wait { step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width }
+            try? await Task.sleep(for: .milliseconds(200))
             #expect(step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width)
             #expect(shown.offset == 150, "toggle \(step)")
             #expect(view.readingPlace?.index == index, "toggle \(step)")
