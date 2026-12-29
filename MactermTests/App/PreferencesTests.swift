@@ -88,16 +88,21 @@ struct PreferencesTests {
         #expect(Preferences.defaults.object(forKey: Preferences.Keys.showProjectInsightsButton.name) as? Bool == false)
     }
 
+    /// The toggles of the sidebar's plus button and of the New Tab button of
+    /// a project row are gone (issue 1361). A launch removes what they stored.
     @Test
-    func project_new_tab_button_defaults_on_and_round_trips() {
-        let prior = Preferences.shared.showProjectNewTabButton
-        defer { Preferences.shared.showProjectNewTabButton = prior }
+    func a_launch_removes_the_stored_values_of_the_sidebar_button_toggles() {
+        let suite = IsolatedDefaults.make()
+        let keys = ["macterm.sidebar.showNewProjectButton", "macterm.sidebar.showProjectNewTabButton"]
+        for key in keys {
+            suite.set(false, forKey: key)
+        }
 
-        // Fresh (wiped) test suite preserves the hover shortcut by default.
-        #expect(Preferences.shared.showProjectNewTabButton)
+        Preferences.runOneTimeMigrations(defaults: suite)
 
-        Preferences.shared.showProjectNewTabButton = false
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.showProjectNewTabButton.name) as? Bool == false)
+        for key in keys {
+            #expect(suite.object(forKey: key) == nil)
+        }
     }
 
     @Test
