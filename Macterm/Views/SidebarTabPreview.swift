@@ -100,7 +100,8 @@ final class SidebarTabPreview {
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
-    /// Whether each pane of `tab` has a picture. A seam for tests.
+    /// Whether each pane that the card of `tab` draws has a picture. A seam
+    /// for tests.
     var hasPictures: (TerminalTab) -> Bool
     /// Whether the pointer is on the row of a tracking view now, whatever
     /// the last hover event said. A seam for tests.
@@ -568,7 +569,7 @@ private struct SidebarTabPreviewContent: View {
         if let tab = model.tab {
             let size = SidebarTabPreview.mosaicSize(paneAspect: appState.paneContainerAspect)
             PaneMosaic(
-                node: tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID),
+                node: tab.shownRoot,
                 fillsSafeArea: true,
                 backgroundOpacity: Self.backgroundOpacity,
                 dividerColor: Color(nsColor: .separatorColor)

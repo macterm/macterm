@@ -302,7 +302,7 @@ private struct TabSwitcherCard: View {
         // there is no surplus to center and the panel's padding reads the same
         // on every side at every window shape.
         VStack(alignment: .leading, spacing: 6) {
-            PaneMosaic(node: tab.splitRoot.shown(zoomedPaneID: tab.zoomedPaneID))
+            PaneMosaic(node: tab.shownRoot)
                 // The mosaic gets the pane region's real proportions, so every
                 // leaf inside it gets its own pane's proportions, and the
                 // frames of a pane of this window fill it with no cut.

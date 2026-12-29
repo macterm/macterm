@@ -153,8 +153,9 @@ final class TabCycler {
     /// (`syncOcclusion`) and holds no frame, so without the wake-up there
     /// would be nothing to sample; waking it makes libghostty rebuild and draw
     /// at once, and the pty has kept the screen current all along. Every pane
-    /// is woken, the visible tab's included — it is on screen anyway, and one
-    /// rule beats tracking which tab that is. The immediate sample is for the
+    /// is woken, the visible tab's included: it is on screen anyway, and one
+    /// rule beats tracking which tab that is. A pane that a zoom hides is
+    /// woken too, because the zoom can end while the card shows. The immediate sample is for the
     /// visible tab, whose frame exists right now; the woken renderers draw
     /// asynchronously and are picked up by the first tick, under the overlay's
     /// fade-in. Undone by `endLivePreviews`.
@@ -224,11 +225,11 @@ final class TabCycler {
         beginLivePreviews(panes: panes, firstSample: Self.firstTabPreviewSample)
     }
 
-    /// Whether each pane of `tab` has a picture on the background that the
-    /// pane has now. A picture from before a change of the theme does not
-    /// count.
+    /// Whether each pane that the card of `tab` draws has a picture on the
+    /// background that the pane has now. A picture from before a change of
+    /// the theme does not count. A pane that a zoom hides does not count.
     func hasPictures(of tab: TerminalTab) -> Bool {
-        tab.splitRoot.allPanes().allSatisfy { pane in
+        tab.shownRoot.allPanes().allSatisfy { pane in
             guard let preview = panePreviews[pane.id], preview.image != nil else { return false }
             return preview.background == PanePreviewCapture.background(of: SurfaceRegistry.shared.preferredSurface(of: pane))
         }
