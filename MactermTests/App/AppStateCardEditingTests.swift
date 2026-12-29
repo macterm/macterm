@@ -250,6 +250,45 @@ struct AppStateCardEditingTests {
         #expect(state.cardScreenButtons(for: project, in: window, hasCards: true) == .customize)
     }
 
+    /// A size change of a card with `at:` changes what it draws and what
+    /// runs at once, in the draft of the window that edits (issue 1365).
+    /// Only the node that shows runs.
+    @Test
+    func a_size_change_draws_and_runs_the_node_of_the_new_size() throws {
+        let (state, project, window) = screen()
+        let folder = state.customPalettes.extensionsURL.appending(path: "t", directoryHint: .isDirectory)
+        let palettes = folder.appending(path: "palettes", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: palettes, withIntermediateDirectories: true)
+        try """
+        name: T
+        description: D
+        cards:
+          - { name: Items, palette: p, node: all, size: large, at: { small: { node: count, template: stats } } }
+        """.write(to: folder.appending(path: "extension.yaml"), atomically: true, encoding: .utf8)
+        try """
+        name: P
+        nodes:
+          root: { list: ls, action: { copy: . } }
+          all: { list: ls, action: { copy: . } }
+          count: { list: ls, title: .label, detail: .count, action: { copy: .count } }
+        """.write(to: palettes.appending(path: "p.yaml"), atomically: true, encoding: .utf8)
+        state.customPalettes.reload()
+
+        func shown() throws -> ExtensionCard {
+            let screen = ProjectCardGrid.screen(for: project, appState: state, window: window)
+            #expect(screen.running == Array(screen.extensionCards.values), "only the node that shows runs")
+            return try #require(screen.extensionCards["t/Items"])
+        }
+        state.beginEditingCards(in: window)
+        #expect(try shown().node == "all")
+        state.editCards(in: window) { $0.resize("t/Items", to: .small, columns: 4, drawn: [:]) }
+        #expect(try shown().node == "count")
+        #expect(try shown().template == .stats)
+        state.editCards(in: window) { $0.resize("t/Items", to: .medium, columns: 4, drawn: [:]) }
+        #expect(try shown().node == "all")
+        #expect(try shown().template == .list)
+    }
+
     @Test
     func a_window_with_no_project_screen_has_no_button() {
         let (state, project, _) = screen()

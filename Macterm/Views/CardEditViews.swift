@@ -285,7 +285,8 @@ struct CardGallery: View {
 
 /// One card of the gallery: a preview at the size that the menu picks, the
 /// menu and Add. An extension card runs once for its preview, because only
-/// the cards on the screen run.
+/// the cards on the screen run. Another size runs it again only when the
+/// card shows another node there (`ExtensionCard.at`).
 struct CardGalleryItem: View {
     let project: Project
     let offer: CardOffer
@@ -299,6 +300,7 @@ struct CardGalleryItem: View {
 
     var body: some View {
         let size = size ?? offer.size
+        let extensionCard = extensionCard?.at(size)
         let rect = ProjectScreenGrid.rect(of: CardLattice.Area(cell: .init(column: 0, row: 0), span: size.span))
         // The controls are over the preview: beside a wide preview they
         // went out of the sheet (UI review 0961).

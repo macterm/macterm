@@ -1130,15 +1130,15 @@
       "debug_only": true
     },
     {
-      "name": "preview.open",
-      "type": "PreviewOpen",
+      "name": "file.open",
+      "type": "FileOpen",
       "since": 4,
       "senders": [
         "local"
       ],
-      "args": "PreviewOpen.Args",
-      "result": "PreviewOpen.Result",
-      "doc": "Shows a file of this Mac in a Markdown pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "args": "FileOpen.Args",
+      "result": "FileOpen.Result",
+      "doc": "Opens a text file of this Mac in a new pane beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.",
       "debug_only": false
     }
   ],
@@ -6808,7 +6808,7 @@
       "variants": []
     },
     {
-      "name": "PreviewOpen.Args",
+      "name": "FileOpen.Args",
       "kind": "struct",
       "fields": [
         {
@@ -6816,7 +6816,7 @@
           "type": "str",
           "optional": false,
           "since": 4,
-          "doc": "The absolute path of the file. It must end in .md or .markdown."
+          "doc": "The absolute path of the file."
         },
         {
           "name": "project",
@@ -6866,7 +6866,7 @@
       "variants": []
     },
     {
-      "name": "PreviewOpen.Result",
+      "name": "FileOpen.Result",
       "kind": "struct",
       "fields": [
         {
@@ -6874,7 +6874,7 @@
           "type": "str",
           "optional": false,
           "since": 4,
-          "doc": "The id of the pane that shows the file: a new pane, or the pane that showed it already."
+          "doc": "The id of the pane that shows the file: a new pane, or the Markdown pane that showed it already."
         }
       ],
       "cases": [],

@@ -33,7 +33,7 @@ final class TabCycler {
     /// erase a frame, so a card can only ever go from nothing to a picture.
     private(set) var panePreviews: [UUID: PanePreview] = [:]
 
-    /// The hover card's picture of each pane at a window opacity
+    /// The cards' picture of each pane at a window opacity
     /// (`PanePreviewCapture.translucentImage`), made again only for a new
     /// stored image or another opacity.
     @ObservationIgnored private var translucentPictures: [UUID: TranslucentPicture] = [:]
@@ -190,8 +190,7 @@ final class TabCycler {
     /// is the cost here, and only the panes that are actually moving pay it.
     private func captureLivePreviews() {
         for pane in livePreviewPanes {
-            // No fill: the switcher draws the background under the picture,
-            // and the hover card draws it at the window opacity.
+            // No fill: the card draws the background, at the window opacity.
             store(PanePreviewCapture.capture(pane, reusing: panePreviews[pane.id], fillsBackground: false), for: pane.id)
         }
         onLiveSample?()
@@ -254,7 +253,7 @@ final class TabCycler {
         endLivePreviews()
     }
 
-    /// The hover card's picture of a pane at the window `opacity`, or nil when
+    /// A card's picture of a pane at the window `opacity`, or nil when
     /// the card draws the stored image on its background
     /// (`PanePreviewCapture.translucentImage`).
     func translucentPicture(of paneID: UUID, opacity: CGFloat) -> NSImage? {

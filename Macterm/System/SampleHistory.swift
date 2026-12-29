@@ -3,23 +3,19 @@ import Foundation
 /// The last two minutes of one reading, in memory only (design 021 §3,
 /// option B). It holds at most `capacity` samples, each with its time, and
 /// drops a sample that is older than `span`. After two minutes
-/// with no sample it is empty, so a card that comes back after a long time
-/// starts with an empty line.
+/// with no sample it is empty.
 ///
-/// A hole is never filled. The sampler marks the first sample after a pause
-/// and after a read that gave no value (`startsRun`), and `segments` breaks
-/// the line there, so that a chart draws a gap and never a value that nobody
-/// measured. A step longer than `gapFactor` cadences is also a gap: the
-/// process was stopped (App Nap, sleep) and the sampler did not see a pause.
-/// A late timer is not a gap: on a busy Mac a step of the 2 s cadence is
-/// often 3 s (UI review 1100, where the CPU line broke at each tick).
+/// A chart draws only `unbroken`: the samples since the last pause. A step
+/// between two reads that is longer than `gapFactor` cadences is a pause (the
+/// Mac slept, the sampler did not run), and so are two reads in a row with no
+/// value. The chart then starts again from the right, as at a launch. It
+/// never has a gap (Ethan, issue 1366). A late timer is no pause: on a busy
+/// Mac a step of the 2 s cadence is often 3 s (UI review 1100). One read with
+/// no value is no pause either.
 struct SampleHistory<Value: Sendable> {
     struct Sample {
         let time: ContinuousClock.Instant
         let value: Value
-        /// The sample comes after a pause or after a read with no value, so
-        /// no line joins it to the sample before it.
-        var startsRun = false
     }
 
     /// 60 samples: two minutes at the 2 s cadence.
@@ -27,20 +23,39 @@ struct SampleHistory<Value: Sendable> {
     /// Two minutes for every reading. A slower reading (Disk, 30 s) keeps
     /// fewer samples, never an older one.
     static var span: Duration { .seconds(120) }
-    /// A step longer than this many cadences is a gap.
+    /// A step longer than this many cadences is a pause.
     static var gapFactor: Double { 2.5 }
 
     let cadence: Duration
     private(set) var samples: [Sample] = []
+    private var lastRead: ContinuousClock.Instant?
+    /// The time of the first read since the last pause.
+    private var runStart: ContinuousClock.Instant?
+    /// The reads in a row with no value.
+    private var misses = 0
+
+    /// A read starts at `time`.
+    mutating func noteRead(at time: ContinuousClock.Instant) {
+        if runStart == nil || lastRead.map({ isPause(from: $0, to: time) }) ?? true { runStart = time }
+        lastRead = time
+    }
+
+    /// A read gave no value.
+    mutating func noteMiss() {
+        misses += 1
+        if misses > 1 { runStart = nil }
+    }
 
     /// The newest sample, if it is in the span at `now`.
     func latest(at now: ContinuousClock.Instant) -> Sample? {
         samples.last.flatMap { now - $0.time <= Self.span ? $0 : nil }
     }
 
-    mutating func append(_ value: Value, at time: ContinuousClock.Instant, startsRun: Bool = false) {
+    mutating func append(_ value: Value, at time: ContinuousClock.Instant) {
+        noteRead(at: time)
+        misses = 0
         prune(at: time)
-        samples.append(Sample(time: time, value: value, startsRun: startsRun))
+        samples.append(Sample(time: time, value: value))
         if samples.count > Self.capacity { samples.removeFirst(samples.count - Self.capacity) }
     }
 
@@ -49,17 +64,15 @@ struct SampleHistory<Value: Sendable> {
         samples.removeAll { now - $0.time > Self.span }
     }
 
-    /// The samples as runs with no gap in them, oldest first: a chart draws
-    /// one line for each run.
-    var segments: [[Sample]] {
-        var runs: [[Sample]] = []
-        for sample in samples {
-            if !sample.startsRun, let previous = runs.last?.last, sample.time - previous.time <= cadence * Self.gapFactor {
-                runs[runs.count - 1].append(sample)
-            } else {
-                runs.append([sample])
-            }
-        }
-        return runs
+    /// Whether the time from `earlier` to `later` is a pause.
+    func isPause(from earlier: ContinuousClock.Instant, to later: ContinuousClock.Instant) -> Bool {
+        later - earlier > cadence * Self.gapFactor
+    }
+
+    /// The samples since the last pause, oldest first: what a chart draws.
+    /// Empty when the last read is a pause before `now`.
+    func unbroken(at now: ContinuousClock.Instant) -> [Sample] {
+        guard let lastRead, let runStart, !isPause(from: lastRead, to: now) else { return [] }
+        return samples.filter { $0.time >= runStart }
     }
 }

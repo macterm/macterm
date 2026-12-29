@@ -892,10 +892,13 @@ final class AppState {
     }
 
     /// The palette is about to show in `window`: record the items that its
-    /// commands act on before it takes the focus (`commandTarget(store:)`).
+    /// commands act on before it takes the focus (`commandTarget(store:)`),
+    /// and close the sidebar's tab preview, which must not show over the
+    /// palette (issue 1377).
     private func recordPaletteTarget(in window: WindowState) {
         guard !window.isCommandPaletteVisible else { return }
         window.paletteTarget = liveCommandTarget(in: window)
+        sidebarTabPreview.dismiss()
     }
 
     /// The key window's palette text (`WindowState.paletteQuery`).

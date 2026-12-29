@@ -2931,18 +2931,17 @@ pub const PaneNew = struct {
     };
 };
 
-/// The app opens the file, so that the CLI puts the pane where Open
-/// Markdown Pane… puts it (design/019 §3). The name is not "markdown":
-/// other kinds of preview can use the same method (Ethan, UI review 1049).
-pub const PreviewOpen = struct {
-    pub const name = "preview.open";
-    pub const doc = "Shows a file of this Mac in a Markdown pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.";
+/// The app opens the file, so that the user's setting for Markdown files
+/// decides here as for each other way to open a file (Ethan, issue 1373).
+pub const FileOpen = struct {
+    pub const name = "file.open";
+    pub const doc = "Opens a text file of this Mac in a new pane beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.";
     pub const since = 4;
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
         pub const field_doc = .{
-            .file = "The absolute path of the file. It must end in .md or .markdown.",
+            .file = "The absolute path of the file.",
             .project = pane_selector_doc.project,
             .tab = pane_selector_doc.tab,
             .pane = pane_selector_doc.pane,
@@ -2960,7 +2959,7 @@ pub const PreviewOpen = struct {
         focus: bool = true,
     };
     pub const Result = struct {
-        pub const field_doc = .{ .id = "The id of the pane that shows the file: a new pane, or the pane that showed it already." };
+        pub const field_doc = .{ .id = "The id of the pane that shows the file: a new pane, or the Markdown pane that showed it already." };
 
         id: []const u8,
     };
@@ -3008,7 +3007,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,   PaneRestart,  PreviewOpen,
+    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,   PaneRestart,  FileOpen,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -3031,7 +3030,7 @@ pub const methods = .{
     TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
     PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
     HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,    PaneRestart,
-    PreviewOpen,
+    FileOpen,
 };
 
 /// The methods that change the model. The server answers one of them sent

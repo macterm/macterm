@@ -5,6 +5,21 @@ enum FileStorage {
         appSupportDirectory().appendingPathComponent(filename)
     }
 
+    /// The data folder of this test run, empty at its first use. The run holds
+    /// the slot in its name (`Preferences.testRunSlot`), so two runs at the
+    /// same time do not change each other's config files.
+    private static let testRunDirectory: URL = {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-tests-\(Preferences.testRunSlot)", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(
+            at: dir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        return dir
+    }()
+
     static func appSupportDirectory() -> URL {
         // The scripted harness (scripts/_harness.py) points this at a
         // throwaway directory so a scripted run can't read or pollute the
@@ -22,6 +37,9 @@ enum FileStorage {
             )
             return dir
         }
+        // The unit tests run in the Debug app, and the folder of the real
+        // Debug app is the developer's own data.
+        if Preferences.isTestRun { return testRunDirectory }
         guard let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
