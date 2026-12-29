@@ -204,11 +204,13 @@ struct MarkdownViewTests {
     }
 
     /// A part of the pane that draws again has all its lines, also in a row
-    /// with cells beside the pane (UI review 1384).
-    @Test
-    func aStripOfAWideTableDrawsAllItsLines() async throws {
+    /// with cells beside the pane or with a low last cell (UI reviews 1384 and
+    /// 1404).
+    @Test(arguments: [false, true])
+    func aStripOfATableDrawsAllItsLines(hasHighCells: Bool) async throws {
+        let source = hasHighCells ? MarkdownTableTests.highCells : MarkdownTableTests.manyColumns
         window.setContentSize(NSSize(width: 300, height: 600))
-        let view = try await view("# One\n\n" + MarkdownTableTests.manyColumns + "\n\n" + long)
+        let view = try await view("# One\n\n" + source + "\n\n" + long)
         defer { close() }
         showOffScreen()
         let text = view.textView
@@ -230,6 +232,29 @@ struct MarkdownViewTests {
         #expect(whole.contains { $0 > 0 } && whole.count == strips.count)
         // A line at the edge of a strip can have another antialiasing.
         #expect(zip(whole, strips).count { abs($0 - $1) > 3 } == 0)
+    }
+
+    /// The outline puts a heading under the find bar, where it shows (UI review
+    /// 1404).
+    @Test
+    func theOutlineShowsAHeadingBelowTheFindBar() async throws {
+        let view = try await view("# Top\n\n" + long + "\n\n# One\n\n" + long + "\n\n# Two\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView).contentView
+        func depth(of heading: String) -> CGFloat {
+            text.top(ofCharacterAt: (text.string as NSString).range(of: heading).location) - clip.bounds.minY - clip.contentInsets.top
+        }
+        view.goToHeading(1)
+        let old = depth(of: "One")
+        #expect(view.perform(.find))
+        await wait { clip.contentInsets.top > 0 }
+        view.goToHeading(2)
+        #expect(clip.contentInsets.top > 0 && old >= 0)
+        #expect(depth(of: "Two") == old)
+        view.goToHeading(0)
+        #expect(clip.bounds.minY == -clip.contentInsets.top)
     }
 
     /// A heading that the user picked stays the current one when only a table

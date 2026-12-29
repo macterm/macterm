@@ -893,14 +893,19 @@ final class MarkdownView: NSView {
     }
 
     private func scroll(toAnchor name: String) {
-        // A heading starts at the left edge of the text column, also in a
-        // zoomed document.
-        guard !name.isEmpty else { return textView.scroll(toCharacter: 0, side: textView.columnEdge) }
+        guard !name.isEmpty else { return scrollToTop(0) }
         for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
             setSection(key, open: true)
         }
         guard let index = index(ofAnchor: name) else { return }
-        textView.scroll(toCharacter: index, side: textView.columnEdge)
+        scrollToTop(index)
+    }
+
+    /// Puts a line at the top of the visible text, under the find bar, and at
+    /// the left edge of the text column, also in a zoomed document.
+    private func scrollToTop(_ index: Int) {
+        let top = index == 0 ? 0 : max(0, textView.top(ofCharacterAt: index) - 12)
+        textView.scroll(toY: top - scrollView.contentView.contentInsets.top, side: textView.columnEdge)
     }
 
     private func index(ofAnchor name: String) -> Int? {

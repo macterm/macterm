@@ -313,4 +313,56 @@ struct MarkdownTableTests {
         #expect(MarkdownTableScroller.room > 0)
         #expect(legacy == [overlay[0], overlay[1] + MarkdownTableScroller.room])
     }
+
+    /// The last cell of each row is low, one cell goes over three rows, and one
+    /// table is in a quote.
+    static let highCells: String = {
+        let long = String(repeating: "A long cell with many words. ", count: 8)
+        let table = "| a | b | c |\n| --- | --- | --- |\n| 1 | \(long) | end |\n| \(long) | 2 | end |"
+        let html = "<table><tr><td rowspan=3>\(long)\(long)</td><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr></table>"
+        return [
+            "Before", manyColumns, "Between", table, "Between", html, "Between",
+            table.split(separator: "\n").map { "> " + $0 }.joined(separator: "\n"), "After",
+        ].joined(separator: "\n\n")
+    }()
+
+    /// AppKit draws the text in strips, and left out the lines of a high cell
+    /// under the last cell of its row (UI review 1404).
+    @Test(arguments: [240, 400, 700] as [CGFloat], [14, 60, 512] as [CGFloat])
+    func aStripHasEachLineInIt(width: CGFloat, height: CGFloat) throws {
+        let view = try show(Self.highCells, width: width)
+        let layoutManager = try #require(view.layoutManager)
+        let container = try #require(view.textContainer)
+        var lines: [(rect: NSRect, glyphs: NSRange)] = []
+        layoutManager.enumerateLineFragments(
+            forGlyphRange: NSRange(location: 0, length: layoutManager.numberOfGlyphs)
+        ) { rect, _, _, glyphs, _ in
+            lines.append((rect, glyphs))
+        }
+        let end = lines.map(\.rect.maxY).max() ?? 0
+        try #require(end > 500)
+        for top in stride(from: 0, to: end, by: 7) {
+            let strip = NSRect(x: 0, y: top, width: width, height: height)
+            let shown = layoutManager.glyphRange(forBoundingRect: strip, in: container)
+            #expect(shown == layoutManager.glyphRange(forBoundingRectWithoutAdditionalLayout: strip, in: container))
+            let missing = lines.filter {
+                $0.rect.minY < strip.maxY - 1 && $0.rect.maxY > strip.minY + 1
+                    && NSIntersectionRange($0.glyphs, shown) != $0.glyphs
+            }
+            #expect(missing.isEmpty, "\(top)")
+        }
+    }
+
+    /// A strip has only the rows that it touches, not the whole table.
+    @Test
+    func aStripOfALongTableHasOnlyItsRows() throws {
+        let rows = (1 ... 300).map { "| row\($0) | \($0) |" }.joined(separator: "\n")
+        let view = try show("| a | b |\n| --- | --- |\n" + rows, width: 400)
+        let layoutManager = try #require(view.layoutManager)
+        let strip = try rect(of: "row150", in: view)
+        let shown = try layoutManager.glyphRange(forBoundingRect: strip, in: #require(view.textContainer))
+        let text = (view.string as NSString).substring(with: layoutManager.characterRange(forGlyphRange: shown, actualGlyphRange: nil))
+        #expect(text.contains("row150"))
+        #expect(!text.contains("row148") && !text.contains("row152"))
+    }
 }

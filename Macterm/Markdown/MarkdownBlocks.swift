@@ -254,21 +254,88 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         return table.offset
     }
 
-    // A wide table has cells beside the text on screen. AppKit then finds only a
-    // part of a row in a strip of the text, and a redraw of the strip leaves
-    // out a line. The glyphs of a strip are those of its whole width.
+    // AppKit draws the text in strips. For a strip that starts under the last
+    // cell of a row, it does not look back at a higher cell before it, and a
+    // cell beside the pane is not in the strip. The lines of a cell were then
+    // missing on screen. A strip has the whole rows that it touches.
 
     override func glyphRange(forBoundingRect rect: NSRect, in container: NSTextContainer) -> NSRange {
-        super.glyphRange(forBoundingRect: wholeWidth(rect, in: container), in: container)
+        wholeRows(super.glyphRange(forBoundingRect: rect, in: container), in: rect, of: container)
     }
 
     override func glyphRange(forBoundingRectWithoutAdditionalLayout rect: NSRect, in container: NSTextContainer) -> NSRange {
-        super.glyphRange(forBoundingRectWithoutAdditionalLayout: wholeWidth(rect, in: container), in: container)
+        wholeRows(super.glyphRange(forBoundingRectWithoutAdditionalLayout: rect, in: container), in: rect, of: container)
     }
 
-    private func wholeWidth(_ rect: NSRect, in container: NSTextContainer) -> NSRect {
-        guard let column = (container as? MarkdownTextContainer)?.columnWidth, container.size.width > column else { return rect }
-        return NSRect(x: -container.size.width, y: rect.minY, width: 2 * container.size.width, height: rect.height)
+    private func wholeRows(_ glyphs: NSRange, in rect: NSRect, of container: NSTextContainer) -> NSRange {
+        var rows: NSRange? = glyphs.length > 0 ? glyphs : nil
+        func take(_ row: TableRow) {
+            guard row.bottom > rect.minY else { return }
+            rows = rows.map { NSUnionRange($0, row.glyphs) } ?? row.glyphs
+        }
+        guard let last = rows.map({ NSMaxRange($0) - 1 }) ?? lastGlyph(over: rect, in: container) else { return glyphs }
+        if let row = row(at: last) { take(row) }
+        var start = rows?.location ?? last
+        if let row = row(at: start) {
+            take(row)
+            start = row.glyphs.location
+        }
+        // The first line can be in the row or the text under a higher cell. A
+        // cell over more than one row starts in a row over that.
+        var count = 0
+        while start > 0, let row = row(at: start - 1), count < row.table.longestSpan {
+            take(row)
+            start = row.glyphs.location
+            count += 1
+        }
+        return rows ?? glyphs
+    }
+
+    /// The last glyph over a strip where AppKit finds none.
+    private func lastGlyph(over rect: NSRect, in container: NSTextContainer) -> Int? {
+        var height = max(rect.height, 50)
+        while rect.maxY > 0 {
+            height *= 2
+            let higher = NSRect(x: 0, y: rect.maxY - height, width: container.size.width, height: height)
+            let glyphs = super.glyphRange(forBoundingRectWithoutAdditionalLayout: higher, in: container)
+            if glyphs.length > 0 { return NSMaxRange(glyphs) - 1 }
+            guard higher.minY > 0 else { return nil }
+        }
+        return nil
+    }
+
+    private struct TableRow {
+        let table: MarkdownTable
+        let glyphs: NSRange
+        let bottom: CGFloat
+    }
+
+    /// The row of the outermost table at a glyph.
+    private func row(at glyph: Int) -> TableRow? {
+        guard let textStorage, glyph < numberOfGlyphs else { return nil }
+        func cell(at character: Int) -> NSTextTableBlock? {
+            let style = textStorage.attribute(.paragraphStyle, at: character, effectiveRange: nil) as? NSParagraphStyle
+            return style?.textBlocks.lazy.compactMap { $0 as? NSTextTableBlock }.first
+        }
+        let character = characterIndexForGlyph(at: glyph)
+        guard let own = cell(at: character), let table = own.table as? MarkdownTable else { return nil }
+        var row = NSRange(location: character, length: 0)
+        var bottom: CGFloat = 0
+        func add(_ cell: NSTextTableBlock, at character: Int) {
+            row = NSUnionRange(row, textStorage.range(of: cell, at: character))
+            bottom = max(bottom, boundsRect(for: cell, at: glyphIndexForCharacter(at: character), effectiveRange: nil).maxY)
+        }
+        func isInRow(_ cell: NSTextTableBlock) -> Bool {
+            cell.table === table && cell.startingRow == own.startingRow
+        }
+        add(own, at: character)
+        while row.location > 0, let cell = cell(at: row.location - 1), isInRow(cell) {
+            add(cell, at: row.location - 1)
+        }
+        while NSMaxRange(row) < textStorage.length, let cell = cell(at: NSMaxRange(row)), isInRow(cell) {
+            add(cell, at: NSMaxRange(row))
+        }
+        return TableRow(table: table, glyphs: glyphRange(forCharacterRange: row, actualCharacterRange: nil), bottom: bottom)
     }
 
     // The typesetter needs each cell in the container, so a cell moves when the

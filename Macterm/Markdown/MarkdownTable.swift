@@ -17,6 +17,8 @@ final class MarkdownTable: NSTextTable {
     private(set) var comforts: [CGFloat] = []
     /// The cells of the last row. A cell keeps its table, so they are weak.
     private let lastRow = NSHashTable<NSTextTableBlock>.weakObjects()
+    /// The most rows that one cell goes over.
+    private(set) var longestSpan = 1
     /// The space for the scroll bar that the last row has now.
     private var barSpace: CGFloat?
     /// The columns for one width of the text, because each layout of a cell
@@ -245,6 +247,7 @@ final class MarkdownTable: NSTextTable {
 
     private func setMinimums(_ cells: [Cell]) {
         let rows = cells.map { $0.cell.startingRow + $0.cell.rowSpan }.max() ?? 0
+        longestSpan = cells.map(\.cell.rowSpan).max() ?? 1
         lastRow.removeAllObjects()
         for cell in cells.map(\.cell) where cell.startingRow + cell.rowSpan == rows {
             lastRow.add(cell)
