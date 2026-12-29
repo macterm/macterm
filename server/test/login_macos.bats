@@ -50,3 +50,61 @@ PY
   "$ZMX" _internal create-session s1 -- /bin/sh -c 'set -m; sleep 0.3; set +m; exec /usr/bin/login -flpq "$(id -un)" /bin/sh'
   check_idle
 }
+
+# The program that a shell under login(1) starts with `exec` names the
+# foreground, not login (`Session.programOf`). zsh and bash move back into
+# login's group before an `exec`, so the program runs there as login's only
+# child. fish and nushell keep a group of their own. This is the line that
+# Macterm types to open an editor (`TextFileEditor.typedCommand`).
+check_exec() {
+  local shell=$1 name="s-${1##*/}"
+  "$ZMX" _internal create-session "$name" -- /usr/bin/login -flpq "$(id -un)" "$shell"
+  python3 - "$shell" "$name" <<'PY'
+import os, sys, time
+from v2client import Client
+shell = os.path.basename(sys.argv[1]).encode()
+c = Client(sys.argv[2])
+c.attach(foreground=True)
+def last():
+    return c.messages("foreground")[-1]["a"]
+# The client leads, so the session's terminal answers no query. fish waits
+# for the answers to its device attributes and cursor position queries:
+# answer each one as a terminal does.
+replies = {b"\x1b[c": b"\x1b[?62;22c", b"\x1b[0c": b"\x1b[?62;22c", b"\x1b[6n": b"\x1b[1;1R"}
+answered = dict.fromkeys(replies, 0)
+def wait(pred, timeout, what):
+    end = time.time() + timeout
+    while not pred():
+        if time.time() > end:
+            raise AssertionError("timed out waiting for %s; output tail=%r" % (what, c.output[-300:]))
+        c._read(0.1)
+        for q, r in replies.items():
+            while answered[q] < c.output.count(q):
+                c.type(r)
+                answered[q] += 1
+wait(lambda: c.messages("foreground") and last()["comm"].endswith(b"/" + shell), 20, "the shell in front")
+start = time.time()
+wait(lambda: time.time() > start + 1, 2, "one second of the shell's queries")
+c.type(" exec sh -c 'exec sleep 30'\r")
+wait(lambda: last()["comm"].endswith(b"/sleep"), 10, "sleep in front, not login")
+assert last()["shell"] is False, last()
+PY
+}
+
+@test "events: zsh under login(1) gives the foreground to the program that it starts with exec" {
+  check_exec /bin/zsh
+}
+
+@test "events: bash under login(1) gives the foreground to the program that it starts with exec" {
+  check_exec /bin/bash
+}
+
+# CI installs fish and nushell on macOS (`server.yml`). Elsewhere this test
+# runs the ones that are installed, and skips none.
+@test "events: fish and nushell under login(1) give the foreground to the program that they start with exec" {
+  local shell
+  for shell in fish nu; do
+    command -v "$shell" >/dev/null || continue
+    check_exec "$(command -v "$shell")"
+  done
+}

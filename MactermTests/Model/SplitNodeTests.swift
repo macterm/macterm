@@ -4,6 +4,19 @@ import Testing
 
 @MainActor
 struct SplitNodeTests {
+    // MARK: - shown
+
+    /// A window and the tab's previews draw the zoomed pane alone, and the
+    /// whole tree with no zoom or with a zoom of a pane that is gone.
+    @Test
+    func shown_is_the_zoomed_pane_alone() throws {
+        let (tree, ids) = build(H(pane("a"), V(pane("b"), pane("c"))))
+        let b = try #require(ids["b"])
+        #expect(tree.shown(zoomedPaneID: b).allPanes().map(\.id) == [b])
+        #expect(tree.shown(zoomedPaneID: nil).allPanes().count == 3)
+        #expect(tree.shown(zoomedPaneID: UUID()).allPanes().count == 3)
+    }
+
     // MARK: - PaneDropZone
 
     @Test

@@ -347,10 +347,7 @@ final class MarkdownView: NSView {
         // The bitmap has the points of the view, with y up, as the view. The
         // text shows between the insets of the clip view: the find bar is its
         // top inset (`placeOutline`).
-        let clip = scrollView.contentView
-        var screen = convert(clip.frame, from: scrollView)
-        screen.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
-        screen.origin.y += clip.contentInsets.bottom
+        let screen = textScreen
         context.saveGState()
         context.clip(to: screen)
         for video in videos {
@@ -361,6 +358,44 @@ final class MarkdownView: NSView {
             video.drawStill(in: context, at: convert(video.bounds, from: video))
         }
         context.restoreGState()
+    }
+
+    /// The part of the view where the text shows, between the insets of the
+    /// clip view.
+    private var textScreen: CGRect {
+        let clip = scrollView.contentView
+        var screen = convert(clip.frame, from: scrollView)
+        screen.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
+        screen.origin.y += clip.contentInsets.bottom
+        return screen
+    }
+
+    /// The videos that a card plays over their stills, with their places in
+    /// the picture (`picture`), for issue 1309
+    /// (`MarkdownVideoPlayer.playsInCard`). Only a video on the screen of a
+    /// shown pane plays (`MarkdownTextView.placeMedia`); each other video is
+    /// its still in the picture.
+    func previewVideos() -> [PanePreviewVideo] {
+        guard shownView === scrollView, bounds.width > 0, bounds.height > 0 else { return [] }
+        let screen = textScreen
+        func part(_ rect: CGRect) -> CGRect {
+            CGRect(
+                x: (rect.minX - bounds.minX) / bounds.width,
+                y: (bounds.maxY - rect.maxY) / bounds.height,
+                width: rect.width / bounds.width,
+                height: rect.height / bounds.height
+            )
+        }
+        return textView.subviews.compactMap { $0 as? MarkdownPlayerView }.compactMap { view in
+            let box = convert(view.bounds, from: view)
+            guard view.video.playsInCard, !view.isHidden, box.intersects(screen) else { return nil }
+            return PanePreviewVideo(
+                video: view.video,
+                frame: part(box),
+                clip: part(screen),
+                cornerRadius: MarkdownPlayerView.cornerRadius / bounds.width
+            )
+        }
     }
 
     /// A new still of each video, also of a video that plays: once, when a
