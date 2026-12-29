@@ -269,6 +269,20 @@ struct ProjectCardGridTests {
         }
     }
 
+    /// "Pull Requests" is a little wider than the place for a small card's
+    /// name. It draws smaller, within the scale that the title allows, so
+    /// it is not cut.
+    @Test
+    func pull_requests_fits_the_title_of_a_small_card() {
+        func width(_ view: some View) -> CGFloat {
+            NSHostingView(rootView: view.fixedSize()).fittingSize.width
+        }
+        let title = ExtensionCardTitle(name: "Pull Requests", icon: .symbol("number"), problem: nil, open: {})
+        let name = width(Text(verbatim: "Pull Requests"))
+        let rest = width(title.line(glyphFirst: false)) - name
+        #expect(name * ExtensionCardTitle.nameScale <= Self.body(.small).width - rest)
+    }
+
     /// A stats card whose rows have no number shows what an empty result
     /// shows, or the error of its last run. A list card shows its rows. No
     /// card hides (Ethan, UI review 0927).

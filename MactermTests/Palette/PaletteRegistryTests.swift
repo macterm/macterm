@@ -348,6 +348,20 @@ struct PaletteRegistryTests {
                 == "extension.yaml: cards[1]: name: W is also the name of cards[0]",
             "the name is part of the card's id"
         )
+        #expect(message("{ name: W, palette: p, at: { small: { node: n, template: stats }, large: {} } }") == nil)
+        #expect(message("{ name: W, palette: p, at: { wide: { node: n } } }")
+            == "extension.yaml: cards[0]: at: wide: must be small, medium or large")
+        #expect(message("{ name: W, palette: p, at: { small: { template: gauge } } }")
+            == "extension.yaml: cards[0]: at: small: template: must be list or stats")
+        #expect(message("{ name: W, palette: p, at: { small: { every: 60s } } }")
+            == "extension.yaml: cards[0]: at: small: every: no such key")
+        #expect(message("{ name: W, palette: p, replaces: [{ card: k/Old }, { card: macterm/git, size: small }] }") == nil)
+        #expect(message("{ name: W, palette: p, replaces: [{ card: Old }] }")
+            == "extension.yaml: cards[0]: replaces[0]: card: Old is not <extension id>/<name>")
+        #expect(message("{ name: W, palette: p, replaces: [{ card: k/Old, size: wide }] }")
+            == "extension.yaml: cards[0]: replaces[0]: size: must be small, medium or large")
+        #expect(message("{ name: W, palette: p, replaces: [{ card: k/Old, place: screen }] }")
+            == "extension.yaml: cards[0]: replaces[0]: place: no such key")
         let placed = try ExtensionManifest
             .parse(yaml: "name: K\ndescription: D\ncards:\n  - { name: W, palette: p, place: insights, size: small }\n")
         #expect(placed.cards[0].places == [.insights] && placed.cards[0].cardSize == .small)
@@ -390,6 +404,14 @@ struct PaletteRegistryTests {
             try problem("{ name: W, palette: worktrees, node: all, template: stats }")
                 == "extension.yaml: cards[0]: node \"all\" has no detail: for the number of a stat",
             "a stat's number is the row's detail:, never a count of rows"
+        )
+        #expect(try problem("{ name: W, palette: worktrees, node: all, at: { small: { node: counts, template: stats } } }") == nil)
+        #expect(try problem("{ name: W, palette: worktrees, node: all, at: { small: { node: some } } }")
+            == "extension.yaml: cards[0]: at: small: node \"some\" is not in palette \"worktrees\"")
+        #expect(
+            try problem("{ name: W, palette: worktrees, node: all, at: { small: { template: stats } } }")
+                == "extension.yaml: cards[0]: at: small: node \"all\" has no detail: for the number of a stat",
+            "a size with no node: has the node of the card"
         )
     }
 

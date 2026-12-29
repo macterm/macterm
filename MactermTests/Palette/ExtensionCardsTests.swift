@@ -270,6 +270,33 @@ struct ExtensionCardsTests {
         #expect(cards.map(\.size) == [.medium, .medium, .large])
     }
 
+    /// `at:` gives a card another node and template at a size (issue 1365).
+    /// The card keeps its id, and each node has its own runs.
+    @Test
+    func a_card_shows_another_node_at_a_size() throws {
+        let manifest = Self.manifest + """
+
+          - name: Count
+            palette: docker
+            node: images
+            at: { small: { node: root, template: list }, large: {} }
+            replaces: [{ card: t/Old, size: small }, { card: macterm/git }]
+        """
+        let cards = try ExtensionCard.all(in: makeStore(manifest: manifest, palettes: ["docker.yaml": Self.docker]))
+        let card = try #require(cards.last)
+        #expect(card.node == "images")
+        #expect(card.at(.small).node == "root")
+        #expect(card.at(.small).id == card.id)
+        #expect(card.at(.small).runID != card.runID)
+        #expect(card.at(.medium) == card)
+        #expect(card.at(.large).node == "images", "an empty entry leaves the node of the card")
+        #expect(card.offer.replaces == [CardReplacement(card: "t/Old", size: .small), CardReplacement(card: "macterm/git")])
+        let plain = try #require(cards.first)
+        for size in CardSize.allCases {
+            #expect(plain.at(size) == plain, "a card with no at: is the same at every size")
+        }
+    }
+
     @Test
     func an_extension_with_a_palette_that_does_not_read_is_not_settled() throws {
         let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker, "broken.yaml": "name: ["])
@@ -448,7 +475,7 @@ struct ExtensionCardsTests {
     /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
     @Test(arguments: [
         "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Branches", "git/Worktrees",
-        "github/Pull Requests", "github/Issues", "github/Open PRs", "github/Open Issues",
+        "github/Pull Requests", "github/Issues",
     ])
     func a_repository_card_whose_when_fails_shows_its_reason(id: String) async throws {
         let store = Self.repositoryStore()
@@ -582,15 +609,15 @@ struct ExtensionCardsTests {
         #expect(result.stderr == "Not a GitHub repository")
     }
 
-    /// Each GitHub count card asks GitHub for the total count of the open
+    /// Each GitHub card at small asks GitHub for the total count of the open
     /// items of the project's repository in one call, not for a list
     /// (issue 0928). Its filter gives the count as the row's detail, and
     /// no row when the answer has no count.
     @Test(arguments: [
-        (palette: "github/pull-requests", field: "pullRequests", label: "Open PRs"),
-        (palette: "github/issues", field: "issues", label: "Open Issues"),
+        (palette: "github/pull-requests", field: "pullRequests"),
+        (palette: "github/issues", field: "issues"),
     ])
-    func a_github_count_card_asks_for_the_total_count(palette id: String, field: String, label: String) throws {
+    func a_small_github_card_asks_for_the_total_count(palette id: String, field: String) throws {
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("extensions/github", isDirectory: true)
@@ -612,12 +639,8 @@ struct ExtensionCardsTests {
         let jqIndex = try #require(asked.firstIndex(of: "--jq"))
         let filter = asked[jqIndex + 1]
         let count = "{\"data\":{\"repository\":{\"\(field)\":{\"totalCount\":1104}}}}"
-        #expect(try Self.jq(filter, count) == "{\"title\":\"\(label)\",\"count\":\"1104\"}")
+        #expect(try Self.jq(filter, count) == "{\"title\":\"Open\",\"count\":\"1104\"}")
         #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
-        // The label is the card's name, so the card does not draw it twice
-        // (`ExtensionCardStats.label`, UI review 1073).
-        let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id && $0.node == "count" })
-        #expect(card.name == label)
     }
 
     /// The output of `jq -c` with `filter` on `input`, as `gh --jq` gives it.
@@ -636,19 +659,32 @@ struct ExtensionCardsTests {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// With no file and with GitHub's cards alone, the default screen puts
-    /// each count card beside its list (issue 0928).
+    /// GitHub has one card for each list (issue 1365): the count at small,
+    /// the list at the other sizes and in Insights. An arrangement of the
+    /// time of the count cards gets it at small in the place of the count.
     @Test
-    func with_githubs_cards_alone_each_count_card_is_beside_its_list() {
-        let offers = ExtensionCard.all(in: Self.repositoryStore())
-            .filter { $0.id.hasPrefix("github/") }
-            .map(\.offer)
-        let screen = CardArrangement.derived(extensionOffers: offers).screen
-        let cells = Dictionary(uniqueKeysWithValues: screen.map { ($0.card, $0.cell) })
-        #expect(cells["github/Open Issues"] == CardLattice.Cell(column: 0, row: 1))
-        #expect(cells["github/Issues"] == CardLattice.Cell(column: 0, row: 3))
-        #expect(cells["github/Open PRs"] == CardLattice.Cell(column: 1, row: 1))
-        #expect(cells["github/Pull Requests"] == CardLattice.Cell(column: 2, row: 1))
+    func github_has_one_card_for_each_list() {
+        let cards = ExtensionCard.all(in: Self.repositoryStore()).filter { $0.id.hasPrefix("github/") }
+        #expect(cards.map(\.id) == ["github/Pull Requests", "github/Issues"])
+        for card in cards {
+            #expect(card.node == "open" && card.template == .list)
+            #expect(card.at(.small).node == "count" && card.at(.small).template == .stats)
+            #expect(card.at(.medium) == card && card.at(.large) == card)
+        }
+        let old = ["github/Open Issues", "github/Open PRs"]
+        let stored = CardArrangement(
+            screen: old.enumerated().map {
+                .init(card: $0.element, size: .small, cell: CardLattice.Cell(column: $0.offset, row: 0))
+            },
+            insights: old,
+            seen: old + cards.map(\.id) + CardOffer.builtIn.map(\.id)
+        )
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: cards.map(\.offer), settled: ["github"])
+        let new = ["github/Issues", "github/Pull Requests"]
+        #expect(resolved.screen.map(\.card) == new)
+        #expect(resolved.screen.map(\.size) == [.small, .small])
+        #expect(resolved.screen.map(\.cell) == stored.screen.map(\.cell))
+        #expect(resolved.insights == new)
     }
 
     /// The `when:` of claude-code passes for `claude` on the PATH and for

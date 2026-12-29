@@ -45,7 +45,7 @@ nodes:
     icon: safari
     action: { open: . }
     alt: { title: Copy Link, copy: . }
-  # The Issues card (extension.yaml). Up to 50 open issues, with the age
+  # The Issues card at medium and large (extension.yaml). Up to 50 open issues, with the age
   # as the detail. It works alone: it uses no export of another node. A
   # folder with no GitHub repository shows its error in the card (gh.sh).
   open:
@@ -69,7 +69,7 @@ nodes:
     export: { NUMBER: .number, URL: .url }
     enter: issue
     alt: { title: Open in Browser, open: .url }
-  # The Open Issues card (extension.yaml, template: stats). GitHub's
+  # The Issues card at small (extension.yaml, template: stats). GitHub's
   # totalCount gives the exact number of open issues in one call. An
   # answer with no count gives no row. A click on the number opens the list
   # (open).
@@ -77,7 +77,7 @@ nodes:
     list: |
       query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } } }'
       "$MACTERM_EXTENSION_DIR/gh.sh" --card api graphql -f query="$query" -F owner='{owner}' -F name='{repo}' \
-        --jq '.data.repository.issues.totalCount | numbers | {title: "Open Issues", count: tostring}'
+        --jq '.data.repository.issues.totalCount | numbers | {title: "Open", count: tostring}'
     title: .title
     detail: .count
     enter: open

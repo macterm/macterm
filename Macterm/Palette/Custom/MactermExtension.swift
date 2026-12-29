@@ -308,7 +308,9 @@ struct ExtensionManifest: Codable, Equatable {
     /// when absent), and `every` how often the rows run again. `place` is
     /// where it can show (both places when absent), `size` the size that
     /// it gets on the project screen when Macterm adds it (design 018), and
-    /// `template` how it draws the rows (a list when absent).
+    /// `template` how it draws the rows (a list when absent). `at` is what
+    /// differs at a size, and `replaces` the older cards that it takes the
+    /// place of (issue 1365).
     struct Card: Codable, Equatable {
         var name: String
         var palette: String
@@ -317,8 +319,55 @@ struct ExtensionManifest: Codable, Equatable {
         var place: String?
         var size: String?
         var template: String?
+        var at: [String: AtSize]?
+        var replaces: [Replaced]?
 
-        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size", "template"]
+        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size", "template", "at", "replaces"]
+
+        /// An entry of `at:`: the node and the template at one size. What it
+        /// leaves out is that of the card.
+        struct AtSize: Codable, Equatable {
+            var node: String?
+            var template: String?
+
+            static let keys: Set<String> = ["node", "template"]
+        }
+
+        /// An entry of `replaces:`: the id of an older card, of this
+        /// extension or not (`<extension id>/<name>`), and the size that
+        /// this card gets in its place (the stored size when absent).
+        struct Replaced: Codable, Equatable {
+            var card: String
+            var size: String?
+
+            static let keys: Set<String> = ["card", "size"]
+        }
+
+        /// The card with the node and the template of `at:` for `size`.
+        /// Itself when `at:` does not name the size.
+        func shown(at size: String) -> Card {
+            guard let view = at?[size] else { return self }
+            var card = self
+            card.node = view.node ?? node
+            card.template = view.template ?? template
+            return card
+        }
+
+        /// The first key of an entry of `cards:` that Macterm does not
+        /// know, with the path to it.
+        static func strayKey(in card: [String: Any]) -> String? {
+            func stray(_ map: Any?, _ keys: Set<String>) -> String? {
+                (map as? [String: Any])?.keys.filter { !keys.contains($0) && $0 != "<<" }.min()
+            }
+            if let key = stray(card, keys) { return key }
+            for (size, view) in (card["at"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
+                if let key = stray(view, AtSize.keys) { return "at: \(size): \(key)" }
+            }
+            for (index, old) in (card["replaces"] as? [Any] ?? []).enumerated() {
+                if let key = stray(old, Replaced.keys) { return "replaces[\(index)]: \(key)" }
+            }
+            return nil
+        }
 
         /// `place:`: both places when absent. `parse` refused any other value.
         var places: Set<CardPlace> {
@@ -386,9 +435,7 @@ struct ExtensionManifest: Codable, Equatable {
                 throw CustomPaletteError.invalid("\(file): \(stray): no such key")
             }
             for (index, value) in (root["cards"] as? [Any] ?? []).enumerated() {
-                guard let card = value as? [String: Any],
-                      let stray = card.keys.filter({ !Card.keys.contains($0) && $0 != "<<" }).min()
-                else { continue }
+                guard let card = value as? [String: Any], let stray = Card.strayKey(in: card) else { continue }
                 throw CustomPaletteError.invalid("\(file): cards[\(index)]: \(stray): no such key")
             }
         }
@@ -412,11 +459,29 @@ struct ExtensionManifest: Codable, Equatable {
             if let value = card.place, CardPlace(rawValue: value) == nil {
                 throw CustomPaletteError.invalid("\(place): place: must be screen or insights")
             }
-            if let value = card.size, CardSize(rawValue: value).map(CardSize.extensionSizes.contains) != true {
+            if let value = card.size, !isCardSize(value) {
                 throw CustomPaletteError.invalid("\(place): size: must be small, medium or large")
             }
             if let value = card.template, CardTemplate(rawValue: value) == nil {
                 throw CustomPaletteError.invalid("\(place): template: must be list or stats")
+            }
+            for (size, view) in (card.at ?? [:]).sorted(by: { $0.key < $1.key }) {
+                guard isCardSize(size) else {
+                    throw CustomPaletteError.invalid("\(place): at: \(size): must be small, medium or large")
+                }
+                if let value = view.template, CardTemplate(rawValue: value) == nil {
+                    throw CustomPaletteError.invalid("\(place): at: \(size): template: must be list or stats")
+                }
+            }
+            for (number, old) in (card.replaces ?? []).enumerated() {
+                let entry = "\(place): replaces[\(number)]"
+                let parts = old.card.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+                guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }) else {
+                    throw CustomPaletteError.invalid("\(entry): card: \(old.card) is not <extension id>/<name>")
+                }
+                if let value = old.size, !isCardSize(value) {
+                    throw CustomPaletteError.invalid("\(entry): size: must be small, medium or large")
+                }
             }
             if let every = card.every {
                 guard let seconds = Card.seconds(of: every) else {
@@ -430,9 +495,14 @@ struct ExtensionManifest: Codable, Equatable {
         return manifest
     }
 
+    /// Whether a manifest can name `value` as a size.
+    private static func isCardSize(_ value: String) -> Bool {
+        CardSize(rawValue: value).map(CardSize.extensionSizes.contains) == true
+    }
+
     /// The first card that does not point at a listing node of this
     /// extension, or a stats card whose node gives no number (no
-    /// `detail:`). `palettes` are its palettes by file stem. The callers ask
+    /// `detail:`), also at a size of its `at:`. `palettes` are its palettes by file stem. The callers ask
     /// only when every palette read, because a palette that did not read is
     /// the problem of its own file.
     func cardProblem(palettes: [String: CustomPalette]) -> String? {
@@ -441,14 +511,21 @@ struct ExtensionManifest: Codable, Equatable {
             guard let palette = palettes[card.palette] else {
                 return "\(place): no palette \"\(card.palette)\" in this extension"
             }
-            let name = card.node ?? palette.root
-            guard let node = palette.nodes[name] else {
-                return "\(place): node \"\(name)\" is not in palette \"\(card.palette)\""
+            let views = [(place, card)] + (card.at ?? [:]).keys.sorted().map { ("\(place): at: \($0)", card.shown(at: $0)) }
+            for (place, card) in views {
+                if let problem = Self.nodeProblem(of: card, in: palette) { return "\(place): \(problem)" }
             }
-            guard let listing = node.listing else { return "\(place): node \"\(name)\" has no list:" }
-            if card.cardTemplate == .stats, listing.detail == nil {
-                return "\(place): node \"\(name)\" has no detail: for the number of a stat"
-            }
+        }
+        return nil
+    }
+
+    /// Why the node of `card` cannot give its rows.
+    private static func nodeProblem(of card: Card, in palette: CustomPalette) -> String? {
+        let name = card.node ?? palette.root
+        guard let node = palette.nodes[name] else { return "node \"\(name)\" is not in palette \"\(card.palette)\"" }
+        guard let listing = node.listing else { return "node \"\(name)\" has no list:" }
+        if card.cardTemplate == .stats, listing.detail == nil {
+            return "node \"\(name)\" has no detail: for the number of a stat"
         }
         return nil
     }

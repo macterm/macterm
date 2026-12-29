@@ -174,9 +174,11 @@ struct ProjectCardGrid: View {
     struct Screen {
         /// The cards that draw, in stored order.
         let placed: [CardArrangement.Placed]
-        /// The extension cards that draw, by id.
+        /// The extension cards that draw, by id, each as it is at its size
+        /// (`ExtensionCard.at`).
         let extensionCards: [String: ExtensionCard]
-        /// The extension cards that run while the screen shows.
+        /// The extension cards that run while the screen shows, each as it
+        /// is at its size, so a size change runs the node that then shows.
         let running: [ExtensionCard]
         /// Every installed extension card, for the card gallery.
         let installed: [ExtensionCard]
@@ -212,7 +214,8 @@ struct ProjectCardGrid: View {
             extensionCards: eligible,
             drawing: drawing
         )
-        let byID = Dictionary(read.cards.map { ($0.id, $0) }) { first, _ in first }
+        let sizes = Dictionary(cards.placed.map { ($0.card, $0.size) }) { first, _ in first }
+        let byID = Dictionary(read.cards.map { ($0.id, $0.at(sizes[$0.id] ?? $0.size)) }) { first, _ in first }
         return Screen(
             placed: cards.placed,
             extensionCards: byID.filter { drawing.contains($0.key) },
@@ -740,6 +743,9 @@ struct ExtensionCardTitle: View {
     let problem: String?
     let open: () -> Void
 
+    /// The smallest scale of the name before it is cut.
+    static let nameScale: CGFloat = 0.9
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             line(glyphFirst: false)
@@ -755,8 +761,12 @@ struct ExtensionCardTitle: View {
             Button(action: open) {
                 HStack(spacing: 6) {
                     if !glyphFirst { PaletteIconImage(icon: icon).cardTitleIcon() }
+                    // "Pull Requests" is 3 pt wider than the place that a
+                    // small card has for its name: a slightly smaller name,
+                    // not a cut one.
                     Text(verbatim: name)
                         .lineLimit(1)
+                        .minimumScaleFactor(Self.nameScale)
                 }
                 .foregroundStyle(.secondary)
                 .contentShape(.rect)

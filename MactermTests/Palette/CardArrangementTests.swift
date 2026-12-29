@@ -97,6 +97,91 @@ struct CardArrangementTests {
         #expect(again == resolved)
     }
 
+    // MARK: - A card that replaces an older one (issue 1365)
+
+    private static let merged = CardOffer(
+        id: "github/Pull Requests", places: [.screen, .insights], size: .large,
+        replaces: [CardReplacement(card: "github/Open PRs", size: .small)]
+    )
+
+    /// An arrangement with `ids` on the screen (each medium, side by side)
+    /// and in Insights, all of them in `seen` with Macterm's own cards.
+    private static func arrangement(_ ids: [String], seen: [String] = []) -> CardArrangement {
+        CardArrangement(
+            screen: ids.enumerated().map { placed($0.element, .medium, 2 * $0.offset, 3) },
+            insights: ids,
+            seen: builtInScreen + builtInInsights + systemCards + ids + seen
+        )
+    }
+
+    private static func resolveMerged(_ stored: CardArrangement) -> CardArrangement {
+        CardArrangement.resolve(stored: stored, extensionOffers: [merged], settled: ["github"])
+    }
+
+    @Test
+    func an_old_card_becomes_the_card_that_replaces_it_at_its_place() {
+        let resolved = Self.resolveMerged(Self.arrangement(["github/Open PRs"], seen: ["github/Pull Requests"]))
+        #expect(resolved.screen == [Self.placed("github/Pull Requests", .small, 0, 3)])
+        #expect(resolved.insights == ["github/Pull Requests"])
+        #expect(resolved.seen.count(where: { $0 == "github/Pull Requests" }) == 1)
+        #expect(!resolved.seen.contains("github/Open PRs"))
+        #expect(Self.resolveMerged(resolved) == resolved)
+    }
+
+    @Test(arguments: [
+        ["github/Open PRs", "github/Pull Requests"],
+        ["github/Pull Requests", "github/Open PRs"],
+    ])
+    func with_both_cards_the_new_one_stays_and_the_old_one_goes(ids: [String]) {
+        let stored = Self.arrangement(ids)
+        let resolved = Self.resolveMerged(stored)
+        #expect(resolved.screen == stored.screen.filter { $0.card == "github/Pull Requests" })
+        #expect(resolved.insights == ["github/Pull Requests"])
+    }
+
+    @Test
+    func an_old_card_that_the_user_removed_stays_removed_under_the_new_name() {
+        let resolved = Self.resolveMerged(Self.arrangement([], seen: ["github/Open PRs"]))
+        #expect(resolved.screen.isEmpty && resolved.insights.isEmpty)
+        #expect(resolved.seen.contains("github/Pull Requests"))
+    }
+
+    @Test
+    func an_old_card_stays_while_its_extension_does_not_read() {
+        let stored = Self.arrangement(["github/Open PRs"], seen: ["github/Pull Requests"])
+        #expect(CardArrangement.resolve(stored: stored, extensionOffers: [Self.merged], settled: []) == stored)
+    }
+
+    /// An extension takes the place only of a card that nothing offers
+    /// there: never of a card that is still there, or of an extension that
+    /// is not installed. With no size, the stored size stays.
+    @Test
+    func a_card_that_still_exists_is_never_replaced() {
+        func offer(replacing id: String) -> CardOffer {
+            CardOffer(id: "x/New", places: [.screen, .insights], size: .large, replaces: [CardReplacement(card: id)])
+        }
+        let stored = Self.arrangement(["docker/Images", "macterm/git"], seen: ["x/New"])
+        for id in ["docker/Images", "macterm/git"] {
+            let resolved = CardArrangement.resolve(
+                stored: stored, extensionOffers: [Self.images, offer(replacing: id)], settled: ["docker", "x"]
+            )
+            #expect(resolved.screen == stored.screen)
+        }
+        let notInstalled = CardArrangement.resolve(
+            stored: stored, extensionOffers: [offer(replacing: "docker/Images")], settled: ["x"]
+        )
+        #expect(notInstalled.screen == stored.screen)
+        // Summary is a card of Insights only, so its place on the screen is
+        // free to take, and it stays in Insights.
+        let summary = CardArrangement.resolve(
+            stored: Self.arrangement(["macterm/summary"], seen: ["x/New"]),
+            extensionOffers: [offer(replacing: "macterm/summary")], settled: ["x"]
+        )
+        #expect(summary.screen == [Self.placed("x/New", .medium, 0, 3)])
+        #expect(summary.insights == ["macterm/summary"])
+        #expect(summary.seen.contains("macterm/summary"))
+    }
+
     @Test
     func a_card_that_the_user_removed_stays_removed() {
         var stored = Self.stored

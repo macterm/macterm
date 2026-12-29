@@ -10,19 +10,44 @@ struct ExtensionCard: Identifiable, Equatable {
     /// The id and every value of the entry. A changed entry has a new one,
     /// so a card never shows the rows of the entry before it
     /// (`ExtensionCardRuns`).
-    let runID: String
+    private(set) var runID: String
     let extensionName: String
     let icon: PaletteIcon
     let name: String
     /// The id of its palette in `CustomPaletteStore` (`MactermExtension.paletteID`).
     let paletteID: String
-    let node: String
+    private(set) var node: String
     let interval: Duration
     let places: Set<CardPlace>
     let size: CardSize
-    let template: CardTemplate
+    private(set) var template: CardTemplate
+    /// What it draws at each size that its `at:` names. `node` and
+    /// `template` are for the other sizes, and for Project Insights, where
+    /// a card has no size.
+    var views: [CardSize: SizeView] = [:]
+    /// The older cards that it takes the place of (`replaces:`).
+    var replaces: [CardReplacement] = []
 
-    var offer: CardOffer { CardOffer(id: id, places: places, size: size) }
+    struct SizeView: Equatable {
+        let node: String
+        let template: CardTemplate
+    }
+
+    var offer: CardOffer { CardOffer(id: id, places: places, size: size, replaces: replaces) }
+
+    /// The card as it is at `size`: with the node and the template of its
+    /// `at:`. Everything that draws or runs a card on the project screen or
+    /// in the gallery takes this one, so only the node that shows runs. The
+    /// two nodes have their own `runID`, so a card never shows the rows of
+    /// the other one. Its id, and so its place, is the same.
+    func at(_ size: CardSize) -> ExtensionCard {
+        guard let view = views[size] else { return self }
+        var card = self
+        card.node = view.node
+        card.template = view.template
+        card.runID = "\(runID)/at/\(view.node)/\(view.template.rawValue)"
+        return card
+    }
 
     /// Where the card's title goes: the root screen of its palette, with
     /// the palette's own pill (Ethan, inbox 0929, 2026-12-12). From there
@@ -127,7 +152,15 @@ struct ExtensionCard: Identifiable, Equatable {
                         interval: .seconds(card.interval),
                         places: card.places,
                         size: card.cardSize,
-                        template: card.cardTemplate
+                        template: card.cardTemplate,
+                        views: Dictionary(uniqueKeysWithValues: CardSize.extensionSizes.compactMap { size in
+                            guard card.at?[size.rawValue] != nil else { return nil }
+                            let shown = card.shown(at: size.rawValue)
+                            return (size, SizeView(node: shown.node ?? palette.root, template: shown.cardTemplate))
+                        }),
+                        replaces: (card.replaces ?? []).map {
+                            CardReplacement(card: $0.card, size: $0.size.flatMap(CardSize.init(rawValue:)))
+                        }
                     )
                 }
             }
