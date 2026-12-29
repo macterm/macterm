@@ -77,7 +77,7 @@
           "at": {
             "type": "object",
             "additionalProperties": false,
-            "description": "What the card shows at a size, when it is not the node and the template of the card. Example: a count at small and a list at the other sizes. Project Insights has no sizes, so there the card always shows its own node and template.",
+            "description": "What the card shows at a size, when it is not the node and the template of the card. Example: a count at small and a list at the other sizes.",
             "properties": {
               "small": { "$ref": "#/$defs/cardAtSize" },
               "medium": { "$ref": "#/$defs/cardAtSize" },

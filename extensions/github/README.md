@@ -15,7 +15,7 @@ The search looks at the number, the title, the author and the state of the rows 
 
 Each palette is muted outside a git repository. It is also muted in a remote project, because the commands run on this Mac and the folder of a remote project is on its host.
 
-The extension also has two cards, for the project screen and Project Insights. They show only in a local project whose folder is a GitHub repository:
+The extension also has two cards for the project screen. They show only in a local project whose folder is a GitHub repository:
 
 - **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
 - **Issues**: Up to 50 open issues, with the author and the age.
