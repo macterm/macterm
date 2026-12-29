@@ -594,13 +594,15 @@ enum WindowAppearance {
     /// window first orders front. With no pane yet, that view is the
     /// sidebar's outline view, with its selected row in the accent color
     /// (UI review 1376), or with the sidebar hidden, the sidebar button of
-    /// the title bar, with a focus ring (UI review 1399). So until a pane
-    /// takes the keys, the window holds them: the release removes them from
-    /// any view that is not in a pane. A pane takes them when it is in the
-    /// window (`FocusRestoration`). This is done one time, before the window
-    /// shows, so the keys of the title bar after the launch do not change.
+    /// the title bar, with a focus ring (UI review 1399). So the release
+    /// removes the keys one time from any view that is not in a pane. A pane
+    /// takes them when it is in the window (`FocusRestoration`). A text
+    /// field keeps them: the user can open the palette before the release.
     private static func keepKeysForPane(in window: NSWindow) {
-        guard let view = window.firstResponder as? NSView, !SurfaceRegistry.shared.isInPane(view) else { return }
+        guard let view = window.firstResponder as? NSView,
+              !(view is NSText),
+              !SurfaceRegistry.shared.isInPane(view)
+        else { return }
         window.makeFirstResponder(nil)
     }
 
