@@ -275,11 +275,9 @@ struct HostCommandsTests {
         // editor turns on bracketed paste there).
         #expect(await shell.wait(for: "\u{1B}[?2004h"))
         // The prompt is `READY` and `%`: the echo of the line has a quote between them.
-        shell.type("PS1=READY%#' '; echo PID=$$.\n")
+        shell.type("PS1=READY%#' '\n")
         #expect(await shell.wait(for: "READY% "), "\(shell.output)")
-        let pidText = try #require(shell.output.components(separatedBy: "PID=").last?.split(separator: ".").first)
-        let pid = try #require(Int32(pidText))
-        defer { kill(pid, SIGKILL) }
+        let pid = shell.pid
         let idle = try Self.shellState(pid)
         #expect(idle.idle == true, "\(idle.output)")
         shell.type("sleep 30\n")
@@ -296,14 +294,12 @@ struct HostCommandsTests {
         // controlling terminal. Also, macOS `ps` prints `?` as its state
         // when `ps` cannot read its threads (1094).
         let program = try PTYProcess(
-            ["/bin/sh", "-c", "echo PID=$$.; exec /bin/sleep 120"],
+            ["/bin/sh", "-c", "echo STARTED.; exec /bin/sleep 120"],
             environment: ["PATH": "/usr/bin:/bin", "TERM": "dumb"]
         )
         defer { program.terminate() }
-        #expect(await program.wait(for: "."), "\(program.output) \(String(describing: program.status))")
-        let pidText = try #require(program.output.components(separatedBy: "PID=").last?.split(separator: ".").first)
-        let pid = try #require(Int32(pidText))
-        defer { kill(pid, SIGKILL) }
+        #expect(await program.wait(for: "STARTED."), "\(program.output) \(String(describing: program.status))")
+        let pid = program.pid
         // Wait until `sh` has become `sleep` and sleeps (`S`, or `I` after 20 s).
         var state = try Self.shellState(pid)
         let deadline = Date().addingTimeInterval(20)

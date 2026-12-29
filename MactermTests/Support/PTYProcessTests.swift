@@ -36,8 +36,8 @@ struct PTYProcessTests {
 
     /// The pty is the controlling terminal of the program, with no
     /// script(1): `ps` shows the program in the foreground group of its
-    /// terminal. zsh is the program here because zsh does not open its
-    /// terminal again, as sh does.
+    /// terminal. zsh is the program here because zsh does not get a
+    /// controlling terminal from its own start, as sh does.
     @Test
     func the_pty_is_the_controlling_terminal_of_the_program() async throws {
         let program = try PTYProcess(

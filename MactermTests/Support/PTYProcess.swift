@@ -9,8 +9,8 @@ import Foundation
 /// open does not make the pty a controlling terminal. A session leader gets
 /// one when it opens a terminal with no `O_NOCTTY`. So `/bin/sh`, the leader,
 /// opens the pty again and then runs the program (`ps` shows `+`). zsh does
-/// not open its terminal again, and a program that the spawn runs directly
-/// has no `/dev/tty`.
+/// not get a controlling terminal from its own start, and a program that the
+/// spawn runs directly has no `/dev/tty`.
 ///
 /// While other tests make and close ptys, `posix_openpt` can fail with -6:
 /// the kernel's code for "open again", which macOS gives to the program
@@ -34,6 +34,10 @@ final class PTYProcess: @unchecked Sendable {
     private let lock = NSLock()
     private var buffer = Data()
     private var exitStatus: Int32?
+    /// Holds `closed`, and is held for each write and for the close. It is
+    /// not `lock`: a write can block until the program reads, and the
+    /// program can wait until the read thread takes its output.
+    private let descriptorLock = NSLock()
     /// True when the read thread has closed `primary`. After that, no more
     /// output can come, and the number of the fd can belong to another file.
     private var closed = false
@@ -105,7 +109,7 @@ final class PTYProcess: @unchecked Sendable {
 
     func type(_ text: String) {
         let bytes = Array(text.utf8)
-        lock.withLock {
+        descriptorLock.withLock {
             guard !closed else { return }
             _ = bytes.withUnsafeBytes { Darwin.write(primary, $0.baseAddress, $0.count) }
         }
@@ -114,7 +118,7 @@ final class PTYProcess: @unchecked Sendable {
     /// Waits until the output holds `text`. False after `timeout`, or at
     /// once when the pty has closed with no such text.
     func wait(for text: String, timeout: TimeInterval = 20) async -> Bool {
-        _ = await poll(timeout: timeout) { self.lock.withLock { self.closed } || self.output.contains(text) }
+        _ = await poll(timeout: timeout) { self.descriptorLock.withLock { self.closed } || self.output.contains(text) }
         return output.contains(text)
     }
 
@@ -151,7 +155,7 @@ final class PTYProcess: @unchecked Sendable {
             guard count > 0 else { break }
             lock.withLock { buffer.append(contentsOf: chunk[0 ..< count]) }
         }
-        lock.withLock {
+        descriptorLock.withLock {
             closed = true
             close(primary)
         }
