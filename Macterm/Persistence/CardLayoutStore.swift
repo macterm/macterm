@@ -16,7 +16,7 @@ private let logger = Logger(subsystem: appBundleID, category: "CardLayoutStore")
 //                                  #   is half a column high)
 //     insights:                    # Project Insights, in order
 //       - card: macterm/summary
-//     seen: [docker/Containers]    # the cards that Macterm already added
+//     seen: [docker/Containers]    # the cards that Macterm already knows
 //
 // `CardArrangement.resolve` applies the rules of `seen` and of an
 // extension that is not installed.

@@ -18,7 +18,7 @@
     },
     "seen": {
       "type": "array",
-      "description": "The cards that Macterm already added. Macterm adds a new card to each place where it can show, and adds it here. A card that is here and in no list was removed, and stays removed, also after a reinstall of its extension.",
+      "description": "The cards that Macterm already knows. Macterm adds a new card here, and to the end of insights when it is a card for Project Insights. Only the project card and Shortcuts also go on the screen. A card that is here and in no list was removed, and stays removed, also after a reinstall of its extension.",
       "items": { "$ref": "#/$defs/cardID" }
     }
   },

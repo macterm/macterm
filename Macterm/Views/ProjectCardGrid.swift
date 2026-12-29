@@ -264,8 +264,7 @@ struct ProjectCardGrid: View {
         let draft = window?.cardEdit.flatMap { $0.projectID == project.id ? $0.arrangement : nil }
         let stored = draft ?? appState.cardLayout.stored
         let offers = read.cards.map(\.offer)
-        let editable = stored.map { CardArrangement.resolve(stored: $0, extensionOffers: offers, settled: read.settled) }
-            ?? CardArrangement.firstEdit(extensionOffers: offers, drawing: drawing)
+        let editable = CardArrangement.resolve(stored: stored, extensionOffers: offers, settled: read.settled)
         let cards = ProjectScreenGrid.cards(
             stored: stored,
             installed: (read.cards.map(\.offer), read.settled),

@@ -15,7 +15,7 @@ extensions/
       pods.png
 ```
 
-A person installs an extension. The capabilities of the extension decide what it can do. Today an extension can add palettes and cards. Each file in `palettes/` is a screen in the command palette, with its own name and description. The `cards:` key of `extension.yaml` names the listings of those palettes that also show as cards on the project screen. A card can show another listing at a size (`at:`), for example a count when it is small. A card with a new name takes the place of the old one with `replaces:`, so rename a card only with that key. A future kind of capability will be a new folder next to `palettes/`, or a new key of `extension.yaml`.
+A person installs an extension. The capabilities of the extension decide what it can do. Today an extension can add palettes and cards. Each file in `palettes/` is a screen in the command palette, with its own name and description. The `cards:` key of `extension.yaml` names the listings of those palettes that can also show as cards on the project screen. The user adds a card from the card gallery: Macterm does not add it to the screen by itself. A card can show another listing at a size (`at:`), for example a count when it is small. A card with a new name takes the place of the old one with `replaces:`, so rename a card only with that key. A future kind of capability will be a new folder next to `palettes/`, or a new key of `extension.yaml`.
 
 When you install an extension, Macterm copies its folder to `~/.config/macterm/extensions/<id>/`. A command in the extension can reach the other files in the folder through `$MACTERM_EXTENSION_DIR`. For example, a script that is too long for the YAML: `list: "$MACTERM_EXTENSION_DIR/list.sh"`.
 
