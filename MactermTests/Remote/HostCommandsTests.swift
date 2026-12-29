@@ -264,11 +264,10 @@ struct HostCommandsTests {
     @Test
     func the_shell_state_check_tells_a_prompt_from_a_command() async throws {
         // An interactive shell on a pty of its own, as a plain shell on a
-        // host. `ps` of this Mac runs the same text as a host does.
-        // script(1) makes the pty the shell's controlling terminal, as sshd
-        // does; `PTYProcess` alone does not.
+        // host. `ps` of this Mac runs the same text as a host does. The pty
+        // is the shell's controlling terminal, as sshd makes it.
         let shell = try PTYProcess(
-            ["/usr/bin/script", "-q", "/dev/null", "/bin/zsh", "-f", "-i"],
+            ["/bin/zsh", "-f", "-i"],
             environment: ["PATH": "/usr/bin:/bin", "TERM": "dumb"]
         )
         defer { shell.terminate() }
@@ -297,11 +296,11 @@ struct HostCommandsTests {
         // controlling terminal. Also, macOS `ps` prints `?` as its state
         // when `ps` cannot read its threads (1094).
         let program = try PTYProcess(
-            ["/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c", "echo PID=$$.; exec /bin/sleep 120"],
+            ["/bin/sh", "-c", "echo PID=$$.; exec /bin/sleep 120"],
             environment: ["PATH": "/usr/bin:/bin", "TERM": "dumb"]
         )
         defer { program.terminate() }
-        #expect(await program.wait(for: "."), "\(program.output)")
+        #expect(await program.wait(for: "."), "\(program.output) \(String(describing: program.status))")
         let pidText = try #require(program.output.components(separatedBy: "PID=").last?.split(separator: ".").first)
         let pid = try #require(Int32(pidText))
         defer { kill(pid, SIGKILL) }
