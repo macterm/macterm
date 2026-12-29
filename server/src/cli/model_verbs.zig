@@ -150,7 +150,7 @@ pub const pane_focus_command: Command = .{
 pub const pane_close_command: Command = .{
     .name = "close",
     .abstract = "Close a pane. This kills its zmx session.",
-    .discussion = "It always needs --pane or --session. It never uses $MACTERM_SESSION, so a bare `macterm pane close` inside a pane closes nothing. To close the pane that you are in, give `--session \"$MACTERM_SESSION\"`.",
+    .discussion = "It always needs --pane or --session. It never uses $MACTERM_SESSION, so a bare `macterm pane close` inside a pane closes nothing. To close the pane that you are in, give its session name, the value of $MACTERM_SESSION, to --session.",
     .options = &([_]Option{ cli.project_option, cli.tab_option, cli.pane_option, cli.session_option, .{ .names = &.{"--force"}, .abstract = "Close even if a program is running. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." } } ++ cli.connection_options),
 };
 
@@ -1044,8 +1044,8 @@ fn paneFocus(ctx: Context, parsed: command.Parsed) Error!u8 {
 }
 
 /// Closes the pane that `--pane` or `--session` names. A close never
-/// defaults to `MACTERM_SESSION`, as in v1 (issue 1395): a close of the
-/// pane that runs the CLI because no target was given ends its own shell.
+/// defaults to `MACTERM_SESSION`, as in v1 (issue 1395). With that
+/// default, a close with no target ends the shell that runs it.
 fn paneClose(ctx: Context, parsed: command.Parsed) Error!u8 {
     if (nonEmpty(parsed.value("--pane")) == null and nonEmpty(parsed.value("--session")) == null)
         return refuse(ctx, .{ .message = "pane close requires --pane or --session", .action = "run `macterm pane list` for targets" });
