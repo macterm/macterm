@@ -458,7 +458,7 @@ private struct PaneMosaicLeaf: View {
 
     var body: some View {
         let preview = appState.panePreviews[pane.id]
-        let paneColor = Color(nsColor: preview?.background ?? MactermTheme.nsBg)
+        let paneColor = Color(nsColor: preview?.background ?? MactermTheme.nsConfiguredBg)
         // An opaque pane fill stays opaque, as in the window.
         let opaque = backgroundOpacity >= 0.999 || preview?.paneFill == true
         let background = opaque ? paneColor : paneColor.opacity(backgroundOpacity)

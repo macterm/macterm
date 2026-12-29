@@ -202,10 +202,17 @@ enum PanePreviewCapture {
         return top <= bottom ? top ... bottom : nil
     }
 
-    /// The background that a picture of `surface` gets now.
+    /// The background that a picture of `surface` gets now: the pane's own.
+    /// This is the opaque fill of the pane, else the color of the program in
+    /// it (a program that paints at the window opacity gets no fill), else
+    /// the theme's background. Never the tint of a window (`MactermTheme.nsBg`):
+    /// with a dark program in the shown tab, the card of each other tab was
+    /// dark too, and its text could not be read (issue 1378).
     @MainActor
     static func background(of surface: PaneSurface) -> NSColor {
-        surface.adaptiveBackgroundColor.flatMap { NSColor(cgColor: $0) } ?? MactermTheme.nsBg
+        surface.adaptiveBackgroundColor.flatMap { NSColor(cgColor: $0) }
+            ?? surface.terminal?.nsView.flatMap { AdaptiveTerminalChrome.shared.programBackground(of: $0) }
+            ?? MactermTheme.nsConfiguredBg
     }
 
     /// The picture of `preview` for a card (the tab switcher's, the sidebar's
