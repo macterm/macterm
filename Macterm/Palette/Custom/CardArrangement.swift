@@ -141,7 +141,7 @@ struct CardOffer: Equatable {
 /// The arrangement of the cards (design 018): one for all projects. The
 /// project screen has a stored cell and size for each card on the lattice
 /// (`CardLattice`). Project Insights has an order. `seen` has each card
-/// that Macterm already added, so a card that the user removed stays
+/// that Macterm already knows, so a card that the user removed stays
 /// removed. `~/.config/macterm/cards.yaml` stores it (`CardLayoutStore`).
 struct CardArrangement: Equatable {
     struct Placed: Equatable {
