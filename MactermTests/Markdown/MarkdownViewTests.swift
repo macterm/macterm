@@ -204,19 +204,18 @@ struct MarkdownViewTests {
     }
 
     /// A part of the pane that draws again has all its lines, also in a row
-    /// with cells beside the pane or with a low last cell (UI reviews 1384 and
-    /// 1404).
-    @Test(arguments: [false, true])
-    func aStripOfATableDrawsAllItsLines(hasHighCells: Bool) async throws {
-        let source = hasHighCells ? MarkdownTableTests.highCells : MarkdownTableTests.manyColumns
+    /// with cells beside the pane (UI reviews 1384 and 1404).
+    @Test
+    func aStripOfAWideTableDrawsAllItsLines() async throws {
         window.setContentSize(NSSize(width: 300, height: 600))
-        let view = try await view("# One\n\n" + source + "\n\n" + long)
+        let view = try await view("# One\n\n" + MarkdownTableTests.manyColumns + "\n\n" + long)
         defer { close() }
         showOffScreen()
         let text = view.textView
         #expect(try table(view).overflow > 0)
+        let top: CGFloat = 422
         let clip = try #require(text.enclosingScrollView).contentView
-        clip.scroll(to: NSPoint(x: 0, y: 422))
+        clip.scroll(to: NSPoint(x: 0, y: top))
         window.displayIfNeeded()
         /// The ink of each row of pixels.
         func ink(_ rect: NSRect) throws -> [Int] {
@@ -226,12 +225,17 @@ struct MarkdownViewTests {
                 (0 ..< rep.pixelsWide).count { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
             }
         }
-        let strip = NSRect(x: 0, y: 422, width: text.bounds.width, height: 20)
-        let whole = try ink(NSRect(x: 0, y: 422, width: text.bounds.width, height: 400))
-        let strips = try (0 ..< 20).flatMap { try ink(strip.offsetBy(dx: 0, dy: CGFloat($0) * 20)) }
-        #expect(whole.contains { $0 > 0 } && whole.count == strips.count)
-        // A line at the edge of a strip can have another antialiasing.
-        #expect(zip(whole, strips).count { abs($0 - $1) > 3 } == 0)
+        let area = NSRect(x: 0, y: top, width: text.bounds.width, height: 400)
+        let whole = try ink(area)
+        #expect(whole.contains { $0 > 0 })
+        // The strips overlap, so that one has the end of a high cell and the
+        // start of the next row.
+        for y in stride(from: 0, through: area.height - 60, by: 10) {
+            let strip = try ink(NSRect(x: 0, y: top + y, width: area.width, height: 60))
+            let first = Int(y) * whole.count / Int(area.height)
+            // A line at the edge of a strip can have another antialiasing.
+            #expect(zip(whole[first...], strip).count { abs($0 - $1) > 3 } == 0, "\(y)")
+        }
     }
 
     /// The outline puts a heading under the find bar, where it shows (UI review
@@ -251,10 +255,10 @@ struct MarkdownViewTests {
         #expect(view.perform(.find))
         await wait { clip.contentInsets.top > 0 }
         view.goToHeading(2)
-        #expect(clip.contentInsets.top > 0 && old >= 0)
-        #expect(depth(of: "Two") == old)
+        #expect(clip.contentInsets.top > 0)
+        #expect(abs(old - 12) < 1 && abs(depth(of: "Two") - 12) < 1)
         view.goToHeading(0)
-        #expect(clip.bounds.minY == -clip.contentInsets.top)
+        #expect(abs(clip.bounds.minY + clip.contentInsets.top) < 1)
     }
 
     /// A heading that the user picked stays the current one when only a table
@@ -374,12 +378,12 @@ struct MarkdownViewTests {
         #expect(try picture() == before)
     }
 
-    /// On a 1x display, the text column of a wide pane can start on half a
-    /// pixel. The scroll stays through tab switches and previews there. One of
-    /// the two widths gives the half pixel, with each style of scroll bar.
-    @Test(arguments: [1500, 1501])
-    func aTableKeepsItsScrollOnA1xDisplay(width: CGFloat) async throws {
-        window.scale = 1
+    /// The text column of a wide pane can start between two pixels. AppKit
+    /// then moves the scroller of a table to align it, again at each tab switch
+    /// and preview, and the scroll of the table stays.
+    @Test(arguments: [1, 2] as [CGFloat], [1499.5, 1500, 1501] as [CGFloat])
+    func aTableKeepsItsScrollBetweenTwoPixels(scale: CGFloat, width: CGFloat) async throws {
+        window.scale = scale
         window.setContentSize(NSSize(width: 300, height: 400))
         let view = try await view("# One\n\n" + Self.wideTable + "\n\ntext\n\n" + long)
         defer { close() }
@@ -388,7 +392,7 @@ struct MarkdownViewTests {
             contentRect: NSRect(x: -10000, y: -10000, width: width, height: 500), styleMask: .borderless, backing: .buffered, defer: false
         )
         incubator.isReleasedWhenClosed = false
-        incubator.scale = 1
+        incubator.scale = scale
         defer { incubator.close() }
         let table = try table(view)
         view.textView.scroll(table, to: 200)
@@ -408,10 +412,10 @@ struct MarkdownViewTests {
         }
     }
 
-    /// AppKit moves a scroller by a part of a pixel to align it, on a 1x
-    /// display. Each move was a scroll of the user, and the table went away.
+    /// AppKit moves the clip view of a table on its own to align it with the
+    /// pixels. Only a scroll of the user changes the scroll of the table.
     @Test(arguments: [1, 1.5] as [CGFloat])
-    func aMoveUnderOnePixelScrollsNoTable(zoom: CGFloat) async throws {
+    func aMoveOfAppKitScrollsNoTable(zoom: CGFloat) async throws {
         window.setContentSize(NSSize(width: 300, height: 400))
         let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
         defer { close() }
@@ -421,14 +425,14 @@ struct MarkdownViewTests {
         text.scroll(table, to: 200)
         text.placeMedia()
         let scroller = try #require(text.tableScrollers.first)
-        let pixel = scroller.convertFromBacking(NSSize(width: 1, height: 1)).width
-        for part in [0.5, -0.5, 0.5] as [CGFloat] {
-            scroller.contentView.setBoundsOrigin(NSPoint(x: 200 + part * pixel, y: 0))
+        for move in [0.5, -0.5, 1, 3] as [CGFloat] {
+            scroller.contentView.setBoundsOrigin(NSPoint(x: 200 + move, y: 0))
+            #expect(table.offset == 200)
             text.placeMedia()
             #expect(table.offset == 200)
         }
-        scroller.contentView.setBoundsOrigin(NSPoint(x: 200 + 2 * pixel, y: 0))
-        #expect(table.offset > 200)
+        // The scroller is back at its table.
+        #expect(abs(scroller.contentView.bounds.minX - 200) < 1)
     }
 
     /// AppKit scrolls to the text that was on screen in a layout. That can be

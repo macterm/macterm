@@ -9,7 +9,6 @@ final class MarkdownTableScroller: NSScrollView {
     let table: MarkdownTable
     /// The user scrolled the table.
     var onScroll: (CGFloat) -> Void = { _ in }
-    private var isPlacing = false
 
     /// How far a scroller goes under its table: into the space after it.
     static let depth: CGFloat = 8
@@ -34,9 +33,8 @@ final class MarkdownTableScroller: NSScrollView {
         documentView = MarkdownTableDocument()
         // The text view has the text of the table for VoiceOver.
         setAccessibilityElement(false)
-        contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
-            self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: contentView
+            self, selector: #selector(scrolled), name: NSScrollView.didLiveScrollNotification, object: self
         )
     }
 
@@ -45,23 +43,24 @@ final class MarkdownTableScroller: NSScrollView {
         fatalError("init(coder:) is not used")
     }
 
+    /// The user scrolled: a gesture, a wheel or the scroll bar. AppKit also
+    /// moves the clip view on its own, by a part of a pixel, to align it with
+    /// the pixels. It does so more than one time when the view goes to another
+    /// window, and the parts add up to a point. So a change of the bounds is
+    /// not a scroll.
     @objc
     private func scrolled() {
-        if !isPlacing, !isAtOffset { onScroll(contentView.bounds.minX) }
+        if !isAtOffset { onScroll(contentView.bounds.minX) }
     }
 
     /// Whether the scroller is at the table, to less than one pixel of the
-    /// screen. AppKit moves a clip view by a part of a pixel, to align it
-    /// with the pixels, when its frame starts between two of them. That is no
-    /// scroll of the user, which is one pixel or more.
+    /// screen. AppKit can align the clip view between two offsets of the table.
     private var isAtOffset: Bool {
         abs(convertToBacking(NSSize(width: contentView.bounds.minX - table.offset, height: 0)).width) < 0.99
     }
 
     /// Follows the layout of the table. It is no scroll of the user.
     func place(_ frame: NSRect) {
-        isPlacing = true
-        defer { isPlacing = false }
         if self.frame != frame { self.frame = frame }
         let size = NSSize(width: table.area.width + table.overflow, height: contentSize.height)
         if documentView?.frame.size != size { documentView?.setFrameSize(size) }

@@ -321,7 +321,7 @@ struct MarkdownTableTests {
         let table = "| a | b | c |\n| --- | --- | --- |\n| 1 | \(long) | end |\n| \(long) | 2 | end |"
         let html = "<table><tr><td rowspan=3>\(long)\(long)</td><td>1</td></tr><tr><td>2</td></tr><tr><td>3</td></tr></table>"
         return [
-            "Before", manyColumns, "Between", table, "Between", html, "Between",
+            "Before", table, "Between", html, "Between",
             table.split(separator: "\n").map { "> " + $0 }.joined(separator: "\n"), "After",
         ].joined(separator: "\n\n")
     }()
@@ -330,7 +330,30 @@ struct MarkdownTableTests {
     /// under the last cell of its row (UI review 1404).
     @Test(arguments: [240, 400, 700] as [CGFloat], [14, 60, 512] as [CGFloat])
     func aStripHasEachLineInIt(width: CGFloat, height: CGFloat) throws {
-        let view = try show(Self.highCells, width: width)
+        try expectNoLineMissing(show(Self.highCells + "\n\n" + Self.manyColumns, width: width), height: height)
+    }
+
+    /// A wide table makes the text container wider than the pane. AppKit then
+    /// also left out lines of a table that fits.
+    @Test
+    func aStripHasEachLineOfATableBesideAWideOne() throws {
+        let path = "/srv/garden/records/2026/summer/south-bed/basil/pruning-and-harvest-notes.csv"
+        let wide = "|" + String(repeating: " Internationalization |", count: 12) + "\n|" + String(repeating: " --- |", count: 12)
+        let view = try show("""
+        | Bed | Crop | File | Note |
+        | --- | --- | --- | --- |
+        | North | Tomato | \(path) | Water early in the morning, not at noon |
+        | South | Basil | \(path) | Pinch the flowers when they show |
+
+        \(wide)
+        """, width: 620)
+        let tables = view.tables.tables.map(\.table.overflow)
+        #expect(tables.count == 2 && tables[0] == 0 && tables[1] > 0)
+        try expectNoLineMissing(view, height: 14)
+    }
+
+    private func expectNoLineMissing(_ view: MarkdownTextView, height: CGFloat) throws {
+        let width = try #require(view.enclosingScrollView).frame.width
         let layoutManager = try #require(view.layoutManager)
         let container = try #require(view.textContainer)
         var lines: [(rect: NSRect, glyphs: NSRange)] = []
@@ -340,7 +363,7 @@ struct MarkdownTableTests {
             lines.append((rect, glyphs))
         }
         let end = lines.map(\.rect.maxY).max() ?? 0
-        try #require(end > 500)
+        try #require(end > 100)
         for top in stride(from: 0, to: end, by: 7) {
             let strip = NSRect(x: 0, y: top, width: width, height: height)
             let shown = layoutManager.glyphRange(forBoundingRect: strip, in: container)
@@ -364,5 +387,26 @@ struct MarkdownTableTests {
         let text = (view.string as NSString).substring(with: layoutManager.characterRange(forGlyphRange: shown, actualGlyphRange: nil))
         #expect(text.contains("row150"))
         #expect(!text.contains("row148") && !text.contains("row152"))
+    }
+
+    /// A table with one column can be around a whole file. A strip has only the
+    /// part of it that it touches.
+    @Test
+    func aStripOfATableAroundAFileIsNotTheWholeFile() throws {
+        let words = (1 ... 200).map { "<p>word\($0)</p>" }.joined()
+        let inner = "<table><tr><td>\(String(repeating: "high cell ", count: 60))</td><td>low</td></tr></table>"
+        let view = try show("<table><tr><td>\(words)\(inner)</td></tr></table>", width: 400)
+        let layoutManager = try #require(view.layoutManager)
+        let container = try #require(view.textContainer)
+        func shown(in strip: NSRect) -> String {
+            let glyphs = layoutManager.glyphRange(forBoundingRect: strip, in: container)
+            return (view.string as NSString).substring(with: layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+        }
+        let strip = try rect(of: "word100", in: view)
+        #expect(shown(in: strip).contains("word100") && !shown(in: strip).contains("word90") && !shown(in: strip).contains("word110"))
+        // The table in it still has its whole row.
+        var low = try rect(of: "low", in: view)
+        low.origin.y = low.maxY + 20
+        #expect(shown(in: low).contains("high cell"))
     }
 }

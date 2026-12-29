@@ -280,8 +280,8 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
             take(row)
             start = row.glyphs.location
         }
-        // The first line can be in the row or the text under a higher cell. A
-        // cell over more than one row starts in a row over that.
+        // A higher cell can be in a row before this one. A cell over N rows
+        // starts at most N rows before.
         var count = 0
         while start > 0, let row = row(at: start - 1), count < row.table.longestSpan {
             take(row)
@@ -310,12 +310,13 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let bottom: CGFloat
     }
 
-    /// The row of the outermost table at a glyph.
+    /// The row at a glyph, of the outermost table with cells side by side. A
+    /// table with one column can be around a whole file, and needs no whole row.
     private func row(at glyph: Int) -> TableRow? {
         guard let textStorage, glyph < numberOfGlyphs else { return nil }
         func cell(at character: Int) -> NSTextTableBlock? {
             let style = textStorage.attribute(.paragraphStyle, at: character, effectiveRange: nil) as? NSParagraphStyle
-            return style?.textBlocks.lazy.compactMap { $0 as? NSTextTableBlock }.first
+            return style?.textBlocks.lazy.compactMap { $0 as? NSTextTableBlock }.first { $0.table.numberOfColumns > 1 }
         }
         let character = characterIndexForGlyph(at: glyph)
         guard let own = cell(at: character), let table = own.table as? MarkdownTable else { return nil }
