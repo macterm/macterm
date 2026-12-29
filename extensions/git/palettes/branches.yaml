@@ -35,7 +35,8 @@ nodes:
       - { title: Diff against HEAD, action: { run: git diff HEAD..."$BRANCH", in: split } }
   # The Status card (extension.yaml): the branch, ahead and behind of its
   # upstream, and the count of changed files, one JSON object per line. The
-  # lines are short, so that a small card shows them whole. An upstream branch
+  # lines are short, so that a small card cuts only a long branch name. A
+  # detached HEAD shows its commit. An upstream branch
   # that is gone gives no counts, and reads as no upstream. The options keep
   # git from taking the index lock and from starting a file system monitor.
   status:
@@ -49,7 +50,7 @@ nodes:
         /^# branch\.ab / { counts = "↑" substr($3, 2) "   ↓" substr($4, 2); next }
         /^[12u?] / { changed++ }
         END {
-          row(branch == "(detached)" ? commit " (detached)" : branch)
+          row(branch == "(detached)" ? "HEAD " commit : branch)
           row(counts == "" ? "No upstream" : counts)
           row(changed ? changed " changed" : "No changes")
         }'

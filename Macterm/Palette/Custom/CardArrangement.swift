@@ -201,8 +201,8 @@ struct CardArrangement: Equatable {
     /// - A card that is not in `seen` goes to the first free cell in
     ///   reading order (screen) or to the end (Insights), at its size, and
     ///   joins `seen`. A card that is off on the screen by default
-    ///   (`CardOffer.joinsScreen`) goes to Insights only. A card in `seen` and in no list was removed by the
-    ///   user and stays removed. `seen` names a card, not a place: a card
+    ///   (`CardOffer.joinsScreen`) does not go to the screen. A card in
+    ///   `seen` and in no list was removed by the user and stays removed. `seen` names a card, not a place: a card
     ///   that gets a second place later is not added to it.
     /// - A card that is twice in one list is kept once, at its first place.
     /// - A screen entry with a size that its card does not have gets the
