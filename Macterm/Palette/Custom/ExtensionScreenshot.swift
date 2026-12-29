@@ -33,8 +33,8 @@ extension ExtensionGalleryItem {
     /// The screenshots that the card shows, in order. An installed
     /// extension shows the files on disk, so that the card needs no
     /// network. One that is not installed shows the repository's files at
-    /// `ref`.
-    func screenshots(ref: String) -> [ExtensionScreenshot] {
+    /// the commit of its entry.
+    func screenshots() -> [ExtensionScreenshot] {
         switch self {
         case let .installed(installed, _):
             installed.screenshots.map { path in
@@ -49,7 +49,7 @@ extension ExtensionGalleryItem {
                 ExtensionScreenshot(
                     path: path,
                     sha: entry.files.first { $0.path == path }?.sha ?? "",
-                    source: .repository(PaletteRegistry.fileURL(ref: ref, id: entry.id, path: path))
+                    source: .repository(PaletteRegistry.fileURL(ref: entry.commit, id: entry.id, path: path))
                 )
             }
         }

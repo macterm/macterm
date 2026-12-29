@@ -424,7 +424,11 @@ final class PaletteRegistry {
     func adoptUnrecordedInstalls(in store: CustomPaletteStore) {
         var adopted = false
         for installed in store.extensions where installed.source == nil {
-            guard let entry = entries.first(where: { $0.id == installed.id }), entry.shas == installed.files else { continue }
+            // Hash the folder again. The store can be from before an edit, and
+            // a record that is newer than an edit hides it (`isModified`).
+            guard let entry = entries.first(where: { $0.id == installed.id }),
+                  entry.shas == ExtensionSource.files(in: installed.folder)
+            else { continue }
             do {
                 try ExtensionSource(repository: Self.repository, ref: ref, files: entry.shas).write(in: installed.folder)
                 adopted = true

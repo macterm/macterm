@@ -54,15 +54,15 @@ struct PaletteRegistryTests {
     private final class Server: @unchecked Sendable {
         private let lock = NSLock()
         var responses: [String: (Data, Int)] = [:]
-        private var reads = 0
+        private var commits = 0
         private var listed: [String: [(path: String, mode: String)]] = [:]
         private var listedSHAs: [String: String] = [:]
-        var treeReads: Int { lock.withLock { reads } }
+        var reads: Int { lock.withLock { commits } }
 
         var fetch: PaletteRegistry.Fetch {
             { [self] url in
                 lock.withLock {
-                    if url.host == "api.github.com", url.path.hasSuffix("/commits") { reads += 1 }
+                    if url.host == "api.github.com", url.path.hasSuffix("/commits") { commits += 1 }
                     if let files = listed[url.absoluteString] { return (tree(files), 200) }
                     return responses[url.absoluteString] ?? (Data(), 404)
                 }
@@ -224,7 +224,7 @@ struct PaletteRegistryTests {
 
         registry.refresh()
         await settle()
-        #expect(server.treeReads == 1, "read once an hour, however often the pane opens")
+        #expect(server.reads == 1, "read once an hour, however often the pane opens")
     }
 
     @Test
@@ -237,7 +237,7 @@ struct PaletteRegistryTests {
         #expect(registry.entries.isEmpty)
         registry.refresh()
         await settle()
-        #expect(server.treeReads == 2, "a failure isn't kept for the hour")
+        #expect(server.reads == 2, "a failure isn't kept for the hour")
     }
 
     @Test
@@ -822,6 +822,51 @@ struct PaletteRegistryTests {
         server.serve(ref: "main", id: "kubernetes", "shot.png", new)
         try await registry.update(entry, into: store)
         #expect(store.installedExtension(id: "kubernetes")?.files == entry.shas)
+    }
+
+    @Test
+    func install_reads_the_other_files_at_the_commit_of_the_entry() async throws {
+        let store = try makeStore()
+        let server = Server()
+        let png = Data("png".utf8)
+        let listed = Self.entry("kubernetes", extra: [
+            .init(path: "shot.png", size: 3, executable: false, sha: ExtensionSource.blobSHA(png)),
+        ])
+        let entry = PaletteRegistry.Entry(id: listed.id, commit: Self.commit, files: listed.files, texts: listed.texts)
+        // Only the commit has the file.
+        server.responses[PaletteRegistry.fileURL(ref: Self.commit, id: "kubernetes", path: "shot.png").absoluteString] = (png, 200)
+        let folder = try await PaletteRegistry(ref: "main", fetch: server.fetch).install(entry, into: store)
+        #expect(try Data(contentsOf: folder.appendingPathComponent("shot.png")) == png)
+    }
+
+    @Test
+    func a_copy_that_was_edited_after_the_store_read_it_is_not_adopted() async throws {
+        let store = try makeStore()
+        let entry = Self.entry("kubernetes")
+        let folder = try await PaletteRegistry(ref: "main", fetch: Server().fetch).install(entry, into: store)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(MactermExtension.sourceName))
+        store.reload()
+        let registry = PaletteRegistry(ref: "main", fetch: Self.serving([entry]).fetch)
+        await registry.refreshAndWait()
+
+        try "# Mine\n".write(to: folder.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        registry.adoptUnrecordedInstalls(in: store)
+        #expect(ExtensionSource.read(in: folder) == nil)
+    }
+
+    @Test
+    func a_folder_that_the_user_moves_in_stays() async throws {
+        let store = try makeStore()
+        // Made before the install, so its file is older than the record.
+        let mine = store.extensionsURL.deletingLastPathComponent().appendingPathComponent("mine", isDirectory: true)
+        try FileManager.default.createDirectory(at: mine, withIntermediateDirectories: true)
+        try "mine".write(to: mine.appendingPathComponent("pods.yaml"), atomically: true, encoding: .utf8)
+        let (folder, _) = try await brokenCopy(in: store)
+        let palettes = folder.appendingPathComponent("palettes")
+        try FileManager.default.removeItem(at: palettes)
+        try FileManager.default.moveItem(at: mine, to: palettes)
+        store.reload()
+        #expect(store.installedExtension(id: "kubernetes")?.isModified == true)
     }
 
     /// The copy that the old read left: the old README, with the record of

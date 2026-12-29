@@ -89,7 +89,7 @@ struct ExtensionScreenshotTests {
             id: "kubernetes", commit: "main", files: files,
             texts: ["README.md": Self.readme, "extension.yaml": Self.manifest, "palettes/pods.yaml": Self.pods]
         )
-        let available = ExtensionGalleryItem.available(entry).screenshots(ref: "main")
+        let available = ExtensionGalleryItem.available(entry).screenshots()
         #expect(available.map(\.path) == ["screenshots/kubernetes.png", "screenshots/pods.png"])
         #expect(available.map(\.sha) == ["bbb", "aaa"], "the blob SHA is the key of the cache")
         #expect(available.first?.source == .repository(PaletteRegistry.fileURL(
@@ -112,7 +112,7 @@ struct ExtensionScreenshotTests {
         store.reload()
 
         let installed = try #require(store.installedExtension(id: "kubernetes"))
-        let onDisk = ExtensionGalleryItem.installed(installed, registry: entry).screenshots(ref: "main")
+        let onDisk = ExtensionGalleryItem.installed(installed, registry: entry).screenshots()
         #expect(onDisk.map(\.path) == ["screenshots/kubernetes.png", "screenshots/pods.png"])
         #expect(
             onDisk.first?.source == .file(installed.folder.appendingPathComponent("screenshots/kubernetes.png")),

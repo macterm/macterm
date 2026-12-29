@@ -76,7 +76,7 @@ struct ExtensionsSettings: View {
                     }
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
                         ForEach(items) { item in
-                            let screenshots = item.screenshots(ref: registry.ref)
+                            let screenshots = item.screenshots()
                             ExtensionGalleryCard(
                                 item: item,
                                 screenshots: screenshots,

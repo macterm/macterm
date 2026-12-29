@@ -217,7 +217,9 @@ struct ExtensionSource: Codable, Equatable {
     /// a differing file when neither its modification time nor its status
     /// change time is after those of the record. An edit moves the first. A
     /// file that is moved or copied in can keep its modification time, but
-    /// not its status change time. A file that is added or removed is a
+    /// not its status change time. A folder that is moved in gets a new
+    /// status change time and its files do not, so each folder between the
+    /// file and `folder` counts too. A file that is added or removed is a
     /// change of the user. When in doubt, the answer is yes.
     func isModified(_ current: [String: String], in folder: URL) -> Bool {
         if current == files { return false }
@@ -226,8 +228,13 @@ struct ExtensionSource: Codable, Equatable {
         else { return true }
         return current.contains { path, sha in
             guard sha != files[path] else { return false }
-            guard let file = FileTimes(folder.appendingPathComponent(path)) else { return true }
-            return file.modified > record.modified || file.statusChanged > record.statusChanged
+            var relative = path
+            while !relative.isEmpty {
+                guard let times = FileTimes(folder.appendingPathComponent(relative)) else { return true }
+                if times.modified > record.modified || times.statusChanged > record.statusChanged { return true }
+                relative = (relative as NSString).deletingLastPathComponent
+            }
+            return false
         }
     }
 
