@@ -24,6 +24,7 @@ This file loads when you work in `server/`. The root `AGENTS.md` has the build, 
   - The app draws the spinner from them (`ProgramBadge.commandRuns`). The run state stays as it is for `pane list`, the done marks and the close question.
   - The quiet rule (`quiet_ms`) ends a run with a raw program in front. It does not end a run while a report of work goes on.
   - After a quiet end, the run starts again when the same group leaves raw mode before the shell's end mark (`Watch.in_command`).
+- **The session's ghostty-vt is a stable `vt-*` tag that the app's GhosttyKit pin contains** (`build.zig.zon`). A reattach draws the session's screen in the app, so the two terminals must reflow and erase with the same code. A change of the tag changes the build key and the session key.
 - **The leader's terminal answers the terminal queries.** While no client leads, the session's ghostty-vt terminal answers them (`Watch.answers_all`), except the OSC color reports and the kitty graphics replies. The session answers the OSC 7501 support query at all times. No byte scanner answers a query.
 
 ## The model (design/010, `src/model/`, `src/model_ipc.zig`)
