@@ -152,6 +152,48 @@ struct PaneMosaicTests {
         }
     }
 
+    /// A click on the picture of a card that is not selected picks its tab,
+    /// also where the fill has its hole. The setting stays at its default,
+    /// which is below 100%.
+    @Test
+    func a_click_on_the_picture_of_a_card_picks_it() async throws {
+        let state = TestModel.appState()
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let preview = PanePreview(image: Self.frame(painted: 0.5), background: Self.paneColor, aspectRatio: 2, frame: 1)
+        state.tabCycler.store(preview, for: pane.id)
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
+        var clicks = 0
+        let card = TabSwitcherCard(tab: tab, number: 1, isSelected: false, paneAspect: 2)
+            .onTapGesture { clicks += 1 }
+            .environment(state)
+        let host = NSHostingView(rootView: card)
+        let size = host.fittingSize
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        host.layoutSubtreeIfNeeded()
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 60, y: size.height - 70), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+        }
+        try window.sendEvent(event(.leftMouseDown))
+        try window.sendEvent(event(.leftMouseUp))
+        for _ in 0 ..< 50 where clicks == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(clicks == 1)
+    }
+
     @Test
     func reduce_transparency_makes_the_cards_opaque() {
         #expect(PaneMosaic.opacity(window: 0.5, reduceTransparency: true) == 1)
@@ -245,15 +287,15 @@ struct PaneMosaicTests {
 
     /// The card of a tab that another window shows: its picture has another
     /// shape than the card's box, and it fills the box (issue 1219).
-    @Test
-    func a_picture_of_another_shape_fills_its_box() throws {
+    @Test(arguments: [CGFloat(1), 0.5])
+    func a_picture_of_another_shape_fills_its_box(opacity: CGFloat) throws {
         let state = TestModel.appState()
         let pane = Pane(projectPath: "/tmp", projectID: UUID())
         let white = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         state.tabCycler.store(PanePreview(image: Self.squareRedOverBlue(), background: white, aspectRatio: 1, frame: 1), for: pane.id)
         // The mosaic is at the top of a taller view, so a part of the picture
         // that the leaf does not cut would show under it.
-        let view = PaneMosaic(node: .pane(pane))
+        let view = PaneMosaic(node: .pane(pane), backgroundOpacity: opacity)
             .frame(width: 80, height: 40)
             .frame(width: 80, height: 60, alignment: .top)
             .environment(state)

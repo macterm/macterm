@@ -270,8 +270,8 @@ struct TabSwitcherCard: View {
     static let fallbackAspect = PaneMosaic.fallbackAspect
     private static let cornerRadius: CGFloat = 8
     /// Halo left around the preview for the selection fill to show in at
-    /// full strength. Behind the panes the fill is weak (a window opacity
-    /// below 100%) or hidden (100%), so the halo is what marks the card.
+    /// full strength. The panes hide the fill at 100% window opacity, and
+    /// cover it in part below that.
     private static let selectionHalo: CGFloat = 4
 
     /// Aspect to lay out at, floored so a degenerate measurement can't divide
@@ -362,6 +362,10 @@ struct TabSwitcherCard: View {
             .padding(.horizontal, Self.selectionHalo)
             .frame(width: cardWidth, alignment: .leading)
         }
+        // The whole card takes the hover and the click. A translucent leaf
+        // has a hole in its fill where the picture is, and the picture takes
+        // no clicks.
+        .contentShape(Rectangle())
     }
 }
 

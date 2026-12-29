@@ -10,7 +10,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 - `PanePreview.frame` skips a new sample of a pane that drew no new frame (`GhosttyTerminalNSView.shownFrame`). Macterm draws the thumbnail through a provider that does not copy. This keeps a hold at about 7% CPU, in place of 30%.
 - **Compare frames by `GhosttyTerminalNSView.shownFrame`, never by the IOSurface.**
 - **A frame that came while the renderer slept gives no picture** (`GhosttyTerminalNSView.frameIsWhole`). The wake gives a new frame. Until it comes, a card keeps its last picture, or shows the pane's background.
-- No card and no pane in a card is dimmed or outlined. The selected card has the selection fill behind its preview and a bold title. Below 100% window opacity, the fill also shows a little through the panes.
+- No card and no pane in a card is dimmed or outlined. The selected card has the selection fill behind its preview and a bold title. Below 100% window opacity, the fill also shows through the panes, more at a lower opacity. The whole card takes the hover and the click, because a translucent pane has a hole in its fill.
 - Hover never scrolls the rows (`HoverSelectionTracker`, shared with the palette).
 - Do not bring back a foreground copy-poll or a renderer that uses text as a stand-in. We removed both when we could sample panes that are off screen.
 - The picture of a pane comes from its content (`PaneContent.preview`). A pane that shows a Markdown file has no IOSurface. Its preview is a bitmap of its view (`MarkdownView.picture`, `cacheDisplay`), and the same background goes under it. The preview code has no rule for a kind of pane.
