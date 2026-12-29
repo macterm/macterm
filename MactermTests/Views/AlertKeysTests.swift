@@ -224,26 +224,50 @@ struct AlertKeysTests {
         #expect(box.contentView.bounds.minY == top)
     }
 
-    /// With keyboard navigation off, Tab stays AppKit's, and so does Tab
-    /// with Control, Option or Command at any time.
+    /// Tab with Control, Option or Command stays AppKit's.
     @Test
-    func tab_with_navigation_off_or_a_modifier_passes() throws {
+    func tab_with_a_modifier_passes() throws {
         let (keys, _) = Self.keys(Self.cases[0])
         let alert = keys.alert
         var focused: [String] = []
         keys.focus = { focused.append($0.title) }
+        keys.buttonsTakeFocus = { true }
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
 
-        keys.buttonsTakeFocus = { false }
-        let tab = try Self.key(48, "\t", in: alert.window)
-        #expect(keys.filter(tab) === tab)
-        keys.buttonsTakeFocus = { true }
         for flag: NSEvent.ModifierFlags in [.control, .option, .command] {
             let event = try Self.key(48, "\t", in: alert.window, flags: flag)
             #expect(keys.filter(event) === event)
         }
         #expect(focused.isEmpty)
+    }
+
+    /// With keyboard navigation off, Tab and Shift-Tab do nothing, and the
+    /// text box keeps the keys, so Command-A still selects the whole text
+    /// (issue 1353). So does Tab with Control or Option. A key that the
+    /// handler passes goes to the window, as AppKit sends it: AppKit's Tab
+    /// gave the window the focus.
+    @Test(arguments: cases)
+    func with_navigation_off_tab_keeps_the_keys_in_the_box(_ testCase: Case) throws {
+        let (keys, _) = Self.keys(testCase)
+        let alert = keys.alert
+        keys.buttonsTakeFocus = { false }
+        Self.show(alert)
+        defer { alert.window.orderOut(nil) }
+        let box = try #require((alert.accessoryView as? NSScrollView)?.documentView as? NSTextView)
+
+        for _ in 0 ..< 2 {
+            let tabs: [(String, NSEvent.ModifierFlags)] = [
+                ("\t", []), ("\u{19}", .shift), ("\t", .control), ("\u{19}", [.control, .shift]), ("\t", .option),
+            ]
+            for (characters, flags) in tabs {
+                let event = try Self.key(48, characters, in: alert.window, flags: flags)
+                if let passed = keys.filter(event) { alert.window.sendEvent(passed) }
+            }
+        }
+        #expect(alert.window.firstResponder === box)
+        #expect(alert.window.firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: nil) == true)
+        #expect(box.selectedRange() == NSRange(location: 0, length: (box.string as NSString).length))
     }
 
     /// With keyboard navigation off, no button takes the first focus, and
