@@ -12,7 +12,8 @@ struct ProjectCardGrid: View {
     let layout: ProjectScreenGrid.Layout
     /// The extension cards of the screen, by id.
     let extensionCards: [String: ExtensionCard]
-    /// The arrangement that the context menu changes (`Screen.editable`).
+    /// The arrangement that the context menu of a card changes
+    /// (`Screen.forEdit`).
     let arrangement: CardArrangement
     /// Whether this window edits the cards (`WindowState.cardEdit`).
     let isEditing: Bool
@@ -23,10 +24,21 @@ struct ProjectCardGrid: View {
     private var windowState
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
+    @Environment(\.cardSlideDuration)
+    private var slideDuration
     /// The card that the user drags in edit mode, and how far. A gesture
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
     private var drag: CardDrag?
+    /// The card that its menu resizes or moves, until the move ends. While
+    /// it is set, the cards move with the animation of a drag, and this
+    /// card draws over the others.
+    @State
+    private var menuChange: String?
+    /// The place that the screen scrolls to after a change of the menu of
+    /// a card (`CardReveal`).
+    @State
+    private var reveal: CardReveal.Request?
 
     private struct CardDrag: Equatable {
         let card: String
@@ -44,9 +56,9 @@ struct ProjectCardGrid: View {
         // places (issue 1047).
         let moved = dragRects
         let covered = layout.frames.map { moved[$0.card] ?? $0.rect }
-        // Only a drag animates: a change of the width moves no card with an
-        // animation.
-        let motion: Animation? = drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil
+        // Only a drag and a change of the menu of a card animate: a change
+        // of the width moves no card with an animation.
+        let motion: Animation? = (drag != nil || menuChange != nil) && !reduceMotion ? .snappy(duration: slideDuration) : nil
         ZStack(alignment: .topLeading) {
             if isEditing, layout.columns >= 2 {
                 // Down to the lowest card of a drag too. The frame keeps its
@@ -60,7 +72,7 @@ struct ProjectCardGrid: View {
                 )
             }
             ForEach(layout.frames, id: \.card) { frame in
-                let dragged = drag?.card == frame.card
+                let onTop = drag?.card == frame.card || menuChange == frame.card
                 let shown = moved[frame.card] ?? frame.rect
                 let title = CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card])
                 ProjectCardView(
@@ -85,13 +97,30 @@ struct ProjectCardGrid: View {
                     title: title,
                     remove: { remove(frame.card) }
                 ))
-                .offset(x: shown.minX, y: shown.minY)
+                // Only the place animates. A new size and the content
+                // that it shows apply at once, so the content stays in its
+                // box under its title, and a card that changes its content
+                // with its size does not fade from one to the other (UI
+                // review 1387). This applies only when the place or the
+                // size changes, so the card's own animations stay. Never
+                // animate the place with the scoped `.animation(_:body:)`:
+                // the cards then jump (UI review 1401).
+                .transaction(value: shown) { $0.animation = nil }
+                .modifier(CardSlide(origin: shown.origin))
                 .animation(motion, value: shown)
-                .zIndex(dragged ? 1 : 0)
+                .zIndex(onTop ? 1 : 0)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+        .background(alignment: .topLeading) { CardReveal(request: reveal, motion: !reduceMotion) }
         .coordinateSpace(.named(Self.space))
+        .onChange(of: layout) {
+            // The new place of the card of a menu change: the screen scrolls
+            // to it, as little as it takes. A size with no free place can put
+            // it below the visible cards.
+            guard let menuChange, let frame = layout.frames.first(where: { $0.card == menuChange }) else { return }
+            reveal = CardReveal.Request(rect: frame.rect)
+        }
     }
 
     /// A drag moves a card only in edit mode, and only a card that the
@@ -126,41 +155,53 @@ struct ProjectCardGrid: View {
         appState.removeCard(card, of: project, in: windowState)
     }
 
+    /// The context menu of a card, the same in and out of edit mode (Ethan,
+    /// issue 1364): its sizes, the four moves and Remove Card. Outside edit
+    /// mode a change is stored at once (`AppState.changeCards`).
     @ViewBuilder
     private func menu(for frame: ProjectScreenGrid.Frame) -> some View {
-        if isEditing {
-            // A size wider than the window has no place to check (`canPlace`).
-            let sizes = CardNames.sizes(of: frame.card, extensionCard: extensionCards[frame.card])
-                .filter { $0 == frame.size || CardArrangement.canPlace($0, columns: layout.columns) }
-            if sizes.count > 1 {
-                Picker("Size", selection: Binding(
-                    get: { frame.size },
-                    set: { size in
-                        let (columns, drawn) = (layout.columns, drawn)
-                        appState.editCards(in: windowState) { $0.resize(frame.card, to: size, columns: columns, drawn: drawn) }
-                    }
-                )) {
-                    ForEach(sizes, id: \.self) { size in
-                        Text(size.title).tag(size)
-                    }
+        let (columns, drawn) = (layout.columns, drawn)
+        // A size wider than the window has no place to check (`canPlace`).
+        let sizes = CardNames.sizes(of: frame.card, extensionCard: extensionCards[frame.card])
+            .filter { $0 == frame.size || CardArrangement.canPlace($0, columns: columns) }
+        if sizes.count > 1 {
+            Picker("Size", selection: Binding(
+                get: { frame.size },
+                set: { size in change(frame.card) { $0.resize(frame.card, to: size, columns: columns, drawn: $1) } }
+            )) {
+                ForEach(sizes, id: \.self) { size in
+                    Text(size.title).tag(size)
                 }
-                .pickerStyle(.inline)
-                Divider()
             }
-            ForEach(CardMoveDirection.allCases, id: \.self) { direction in
-                let (columns, drawn) = (layout.columns, drawn)
-                Button(direction.title) {
-                    appState.editCards(in: windowState) { $0.move(frame.card, direction, columns: columns, drawn: drawn) }
-                }
-                .disabled(columns < 2 || arrangement.place(of: frame.card, moved: direction, columns: columns, drawn: drawn) == nil)
-            }
-            Divider()
-        } else {
-            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
-                .modifier(ContextMenuKeybind(action: .editCards))
+            .pickerStyle(.inline)
             Divider()
         }
+        ForEach(CardMoveDirection.allCases, id: \.self) { direction in
+            Button(direction.title) {
+                change(frame.card) { $0.move(frame.card, direction, columns: columns, drawn: $1) }
+            }
+            .disabled(columns < 2 || arrangement.place(of: frame.card, moved: direction, columns: columns, drawn: drawn) == nil)
+        }
+        Divider()
         Button("Remove Card") { remove(frame.card) }
+    }
+
+    /// A size or a move from the menu of a card (`AppState.changeCards`),
+    /// with the places where the cards draw when it runs.
+    /// The screen then scrolls to the card (`body`'s `onChange`).
+    private func change(_ card: String, _ edit: @escaping (inout CardArrangement, [String: CardLattice.Area]) -> Void) {
+        menuChange = card
+        appState.changeCards(
+            of: project,
+            in: windowState,
+            columns: layout.columns,
+            failure: String(localized: "Cannot edit the cards")
+        ) { arrangement, change in
+            edit(&arrangement, change.drawn)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + slideDuration + 0.1) {
+            if menuChange == card { menuChange = nil }
+        }
     }
 
     /// A local project with a folder. A remote project has no extension
@@ -188,6 +229,23 @@ struct ProjectCardGrid: View {
         /// The ids of the cards that draw: the cards that the rules of an
         /// edit count (`CardArrangement`, UI review 0970).
         var shown: Set<String> { Set(placed.map(\.card)) }
+
+        /// The arrangement that an edit and a change of the menu of a card
+        /// start from: `editable` with the rows that draw no card closed
+        /// (`CardArrangement.closeEmptyRows`), as the screen draws it.
+        var forEdit: CardArrangement {
+            var arrangement = editable
+            arrangement.closeEmptyRows(counting: shown)
+            return arrangement
+        }
+
+        /// Where each card draws in a window of `columns` lattice columns,
+        /// for the rules of an edit.
+        func drawn(columns: Int) -> [String: CardLattice.Area] {
+            let width = ProjectScreenGrid.length(columns) + 2 * ProjectScreenGrid.padding
+            let frames = ProjectScreenGrid.layout(placed, width: width).frames
+            return Dictionary(frames.compactMap { frame in frame.area.map { (frame.card, $0) } }) { first, _ in first }
+        }
     }
 
     /// The extension cards that draw: each card of a project that has
@@ -268,6 +326,23 @@ private struct ExtensionCardRunsModifier: ViewModifier {
     }
 }
 
+/// The place of a card in the grid: an offset that SwiftUI interpolates
+/// at each frame of a move. A picture of the view (`cacheDisplay`) then
+/// shows a card part of the way, so a test sees whether the cards slide.
+/// It does not show the frames of an `.offset`.
+struct CardSlide: GeometryEffect {
+    var origin: CGPoint
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(origin.x, origin.y) }
+        set { origin = CGPoint(x: newValue.first, y: newValue.second) }
+    }
+
+    func effectValue(size _: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: origin.x, y: origin.y))
+    }
+}
+
 /// The gridlines of edit mode (Ethan, issue 1047): an outline of each
 /// free lattice cell of the window, so the user sees the column limit and
 /// where a card can go. A cell under a card has no outline: a card's box
@@ -279,8 +354,9 @@ private struct CardLatticeLines: View {
     let rows: Int
     /// Where the cards draw now, the cards of a drag included.
     let covered: [CGRect]
-    /// The animation of the cards: an outline fades as a card comes or
-    /// goes, at the same time.
+    /// The animation of the cards: an outline fades in as a card leaves its
+    /// cell, at the same time. It goes at once when a card comes, so it
+    /// does not show through the box of a card that comes (UI review 1401).
     let motion: Animation?
 
     var body: some View {
@@ -296,7 +372,7 @@ private struct CardLatticeLines: View {
                     .frame(width: cell.width, height: cell.height)
                     .offset(x: cell.minX, y: cell.minY)
                     .opacity(isFree ? 1 : 0)
-                    .animation(motion, value: isFree)
+                    .animation(isFree ? motion : nil, value: isFree)
             }
         }
         .allowsHitTesting(false)
@@ -336,6 +412,9 @@ struct StillCard: ViewModifier {
 extension EnvironmentValues {
     /// Whether the card around a view runs nothing (`StillCard`).
     @Entry var isStillCard = false
+    /// The time that a card takes to slide to a new place. A test makes it
+    /// longer, so that a busy runner still sees the card part of the way.
+    @Entry var cardSlideDuration: Double = 0.2
 }
 
 /// The style of every button in a card: the native plain button, or only its
@@ -985,5 +1064,67 @@ struct ExtensionCardRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(CardButtonStyle())
+    }
+}
+
+/// Scrolls the project screen to a card with AppKit's own scroll
+/// (`NSView.scrollToVisible`), as little as it takes. It is a view behind
+/// the cards, with its origin at the top left of their area, and it takes
+/// no mouse input. A card draws
+/// at an offset, which the layout of SwiftUI does not see, so the place
+/// comes from the grid's layout.
+struct CardReveal: NSViewRepresentable {
+    struct Request: Equatable {
+        /// The card's rect, from the top left of the cards' area.
+        let rect: CGRect
+        /// A new request for the same rect scrolls again.
+        let id = UUID()
+    }
+
+    let request: Request?
+    /// Whether the scroll animates (no Reduce Motion).
+    let motion: Bool
+
+    final class AnchorView: NSView {
+        var shown: UUID?
+        override var isFlipped: Bool { true }
+        override func hitTest(_: NSPoint) -> NSView? {
+            nil
+        }
+    }
+
+    func makeNSView(context _: Context) -> AnchorView {
+        AnchorView()
+    }
+
+    func updateNSView(_ view: AnchorView, context _: Context) {
+        guard let request, view.shown != request.id else { return }
+        view.shown = request.id
+        // The rect with the grid's padding, so the card does not touch the
+        // edge of the window.
+        let rect = request.rect.insetBy(dx: 0, dy: -ProjectScreenGrid.padding)
+        Self.scroll(view, request: request.id, to: rect, motion: motion, tries: Self.tries)
+    }
+
+    /// The turns that a scroll waits for the document view to hold the card.
+    private static let tries = 30
+
+    /// Scrolls when the document view holds the card's rect. The new layout
+    /// can come a few frames after the change, and a scroll before it stops
+    /// short (UI review 1401, with Reduce Motion).
+    private static func scroll(_ view: AnchorView, request id: UUID, to rect: CGRect, motion: Bool, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) {
+            // A newer request owns the scroll.
+            guard view.shown == id, let document = view.enclosingScrollView?.documentView else { return }
+            let held = document.bounds.contains(view.convert(rect, to: document))
+            guard held || tries == 0 else {
+                scroll(view, request: id, to: rect, motion: motion, tries: tries - 1)
+                return
+            }
+            NSAnimationContext.runAnimationGroup { context in
+                context.allowsImplicitAnimation = motion
+                view.scrollToVisible(rect)
+            }
+        }
     }
 }
