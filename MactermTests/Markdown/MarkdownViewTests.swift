@@ -1118,7 +1118,7 @@ struct MarkdownViewTests {
         let clip = try #require(view.textView.enclosingScrollView?.contentView)
         let full = view.frame
         if zoomed { view.pinch(by: 1, at: NSPoint(x: 400, y: 300)) }
-        view.textView.scroll(NSPoint(x: zoomed ? 150 : 0, y: 6000))
+        view.textView.scroll(toY: 6000, side: zoomed ? 150 : 0)
         // A draw gives the text on screen its layout, and the place is what
         // it shows.
         _ = view.picture()
@@ -1154,7 +1154,7 @@ struct MarkdownViewTests {
         parent.addSubview(view)
         view.frame = parent.bounds
         view.autoresizingMask = [.width, .height]
-        view.textView.scroll(NSPoint(x: 0, y: 3000))
+        view.textView.scroll(toY: 3000, side: 0)
         _ = view.picture()
         let start = view.textView.firstVisible
         let full = parent.frame.size
@@ -1175,7 +1175,7 @@ struct MarkdownViewTests {
         let scrollView = try #require(view.textView.enclosingScrollView)
         await wait { scrollView.isFindBarVisible }
         scrollView.tile()
-        view.textView.scroll(NSPoint(x: 0, y: 3000))
+        view.textView.scroll(toY: 3000, side: 0)
         _ = view.picture()
         let top = scrollView.contentView.bounds.minY
         let full = view.frame
@@ -1203,7 +1203,7 @@ struct MarkdownViewTests {
         }
 
         // At 1x.
-        view.textView.scroll(NSPoint(x: 0, y: 3000))
+        view.textView.scroll(toY: 3000, side: 0)
         let flat = place()
         resize(size)
         resize(frame.size)
@@ -1212,7 +1212,7 @@ struct MarkdownViewTests {
 
         // Zoomed and panned.
         view.pinch(by: 1, at: NSPoint(x: 500, y: 300))
-        view.textView.scroll(NSPoint(x: clip.bounds.minX, y: 2000))
+        view.textView.scroll(toY: 2000, side: clip.bounds.minX)
         let zoomed = place()
         let bounds = clip.bounds
         #expect(bounds.minX > 0)
@@ -1244,11 +1244,12 @@ struct MarkdownViewTests {
         #expect(clip.bounds.minX == side)
     }
 
-    /// A link at a zoom opens the other page at its left edge and its top,
-    /// at the same zoom. Back gives the first page its place and its pan
-    /// again (UI review 1289: a kept pan showed a blank page).
+    /// A link at a zoom opens the other page at the left edge of its text
+    /// column and its top, at the same zoom. Back gives the first page its
+    /// place and its pan again (UI review 1289: a kept pan showed a blank
+    /// page).
     @Test
-    func aLinkAtAZoomOpensThePageAtItsLeftEdgeAndBackKeepsThePan() async throws {
+    func aLinkAtAZoomOpensThePageAtItsColumnEdgeAndBackKeepsThePan() async throws {
         let other = try write("# Other\n\n" + long, "b.md")
         let view = try await view("# Title\n\n" + long)
         defer { close() }
@@ -1261,13 +1262,156 @@ struct MarkdownViewTests {
         view.follow(.document(other, anchor: nil))
         await view.waitForLoad()
         #expect(view.zoom == 2)
-        #expect(clip.bounds.minX == 0)
+        #expect(abs(clip.bounds.minX - view.textView.columnEdge) < 1)
         #expect(screenText(view).hasPrefix("Other"))
 
         view.goBack()
         await view.waitForLoad()
         #expect(screenText(view) == "Paragraph 200.\n")
         #expect(abs(clip.bounds.minX - side) < 1)
+    }
+
+    /// A link to a heading in a wide pane at 1.7x shows the left edge of the
+    /// text column, not the margin of the pane (UI review 1347: the margin
+    /// took the screen, and the ends of the lines were cut off).
+    @Test
+    func aHeadingLinkAtAZoomShowsTheTextColumn() async throws {
+        window.setContentSize(NSSize(width: 1400, height: 800))
+        let view = try await view("[Go to day 30](#day-30)\n\n" + long + "\n\n## Day 30\n\n" + long)
+        defer { close() }
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        view.pinch(by: 0.7, at: NSPoint(x: 100, y: 100))
+        text.scroll(toY: clip.bounds.minY, side: 0)
+        #expect(text.columnEdge > 100)
+
+        let link = (text.string as NSString).range(of: "Go to day 30")
+        _ = view.textView(text, clickedOnLink: "#day-30", at: link.location)
+        await view.waitForLoad()
+        let heading = (text.string as NSString).range(of: "Day 30").location
+        let below = text.top(ofCharacterAt: heading) - clip.bounds.minY
+        #expect(below > 0 && below < 50, "the heading is \(below) pt below the top")
+        #expect(abs(clip.bounds.minX - text.columnEdge) < 1)
+        // The column starts on screen, a margin in from its left edge.
+        #expect(abs(text.textContainerInset.width - clip.bounds.minX - MarkdownTextView.margin) < 1)
+    }
+
+    /// A window with a sidebar and a toolbar, as a main window has, with the
+    /// view in its content. The window is off the screen and transparent,
+    /// so a wheel event scrolls the view as it does in the app.
+    private func sidebarWindow(_ url: URL) async throws -> (MarkdownView, NSSplitViewItem, NSWindow) {
+        let frame = NSRect(x: -10000, y: -10000, width: 1200, height: 800)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled, .fullSizeContentView, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.toolbar = NSToolbar(identifier: "MarkdownViewTests")
+        window.alphaValue = 0
+        let split = NSSplitViewController()
+        let sidebar = NSViewController()
+        sidebar.view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 800))
+        let content = NSViewController()
+        content.view = NSView(frame: NSRect(x: 0, y: 0, width: 950, height: 800))
+        let view = MarkdownView(url: url)
+        view.frame = content.view.bounds
+        view.autoresizingMask = [.width, .height]
+        content.view.addSubview(view)
+        let item = NSSplitViewItem(sidebarWithViewController: sidebar)
+        split.addSplitViewItem(item)
+        split.addSplitViewItem(NSSplitViewItem(viewController: content))
+        window.contentViewController = split
+        window.setFrame(frame, display: true)
+        window.orderFrontRegardless()
+        await view.waitForLoad()
+        try? await Task.sleep(for: .milliseconds(100))
+        return (view, item, window)
+    }
+
+    /// A wheel event over the scroll view, in points: a negative `dy`
+    /// scrolls down, and a negative `dx` scrolls to the right.
+    private func wheel(_ view: MarkdownView, dx: Int32 = 0, dy: Int32 = 0) async throws {
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
+        event.location = scrollView.convert(NSPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY), to: nil)
+        try scrollView.scrollWheel(with: #require(NSEvent(cgEvent: event)))
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+
+    /// The text at the top left of the visible text, below the find bar,
+    /// and the pan.
+    private func readingPlace(_ view: MarkdownView) throws -> String {
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        let place = view.textView.place(atY: clip.bounds.minY + clip.contentInsets.top)
+        return "\(place.index) +\(Int(place.offset.rounded())) x \(Int(clip.bounds.minX.rounded()))"
+    }
+
+    /// The sidebar hides and shows with its animation after a scroll of the
+    /// wheel, and the text at the top left stays: at 1x and zoomed with a
+    /// pan to the side, with and without the find bar (UI review 1347). The
+    /// text view gets its new width late, in the window's layout, and
+    /// NSTextView then keeps its own place roughly: the text moved up a
+    /// little at each toggle.
+    @Test(arguments: [false, true], [false, true])
+    func aSidebarToggleAfterAScrollKeepsThePlace(zoomed: Bool, findBar: Bool) async throws {
+        let words = (0 ..< 60).map { "word\($0)" }.joined(separator: " ")
+        let (view, sidebar, window) = try await sidebarWindow(write(
+            "# Title\n\n" + (0 ..< 200).map { "Paragraph \($0) \(words)" }.joined(separator: "\n\n")
+        ))
+        defer {
+            window.close()
+            close()
+        }
+        if findBar {
+            #expect(view.perform(.find))
+            let scrollView = try #require(view.textView.enclosingScrollView)
+            await wait { scrollView.isFindBarVisible }
+        }
+        if zoomed { view.pinch(by: 1, at: NSPoint(x: 400, y: 300)) }
+        for _ in 0 ..< 10 {
+            try await wheel(view, dy: -300)
+        }
+        if zoomed {
+            for _ in 0 ..< 4 {
+                try await wheel(view, dx: -60)
+            }
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        let start = try readingPlace(view)
+        for step in 0 ..< 4 {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.25
+                sidebar.animator().isCollapsed = step.isMultiple(of: 2)
+            }, completionHandler: nil)
+            try? await Task.sleep(for: .milliseconds(450))
+            if !step.isMultiple(of: 2) { #expect(try readingPlace(view) == start, "toggle \(step)") }
+        }
+    }
+
+    /// At the end of the text, a wider pane makes the text shorter, so the
+    /// place cannot stay at the top. Back at the first width, the text shows
+    /// the place again (UI review 1347: 40 pt).
+    @Test(arguments: [false, true])
+    func aSidebarToggleAtTheEndKeepsThePlace(zoomed: Bool) async throws {
+        let words = (0 ..< 60).map { "word\($0)" }.joined(separator: " ")
+        let (view, sidebar, window) = try await sidebarWindow(write(
+            "# Title\n\n" + (0 ..< 40).map { "Paragraph \($0) \(words)" }.joined(separator: "\n\n")
+        ))
+        defer {
+            window.close()
+            close()
+        }
+        if zoomed { view.pinch(by: 1, at: NSPoint(x: 400, y: 300)) }
+        for _ in 0 ..< 40 {
+            try await wheel(view, dy: -400)
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        let start = try readingPlace(view)
+        for collapsed in [true, false, true, false] {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.25
+                sidebar.animator().isCollapsed = collapsed
+            }, completionHandler: nil)
+            try? await Task.sleep(for: .milliseconds(450))
+        }
+        #expect(try readingPlace(view) == start)
     }
 
     /// A zoomed document has no outline, because the zoomed words go under
@@ -1740,7 +1884,7 @@ struct MarkdownViewTests {
         text.pointerLocation = { _ in window }
         text.updatePointer()
         #expect(NSCursor.current == .arrow)
-        text.scroll(NSPoint(x: 0, y: paragraph.midY - 5))
+        text.scroll(toY: paragraph.midY - 5, side: 0)
         #expect(NSCursor.current == .iBeam)
     }
 
