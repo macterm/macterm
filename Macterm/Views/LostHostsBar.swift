@@ -29,7 +29,8 @@ struct LostHostsBar: View {
 /// One host of the bar: one line, two in a narrow window, three in the
 /// narrowest. The name of the host gives way first, but it keeps enough room
 /// to tell two hosts apart. Connect keeps its whole title. The state has one
-/// size, and it breaks only between two words, in the narrowest window.
+/// size. In the narrowest window it can take a second line, but it breaks only
+/// between two words.
 struct LostHostRow: View {
     let name: String
     let badge: Pane.RemoteLinkBadge
@@ -70,10 +71,10 @@ struct LostHostRow: View {
         }
     }
 
-    /// The room that the state needs so that no word breaks. The least width of
-    /// the row, and so of the window. Chinese has no spaces, so a Chinese title
+    /// The room that the state needs so that no word breaks. The row is never
+    /// narrower. Chinese has no spaces, so a Chinese title
     /// is one word here and stays on one line.
-    static func width(ofLongestWordIn titles: [String]) -> CGFloat {
+    nonisolated static func width(ofLongestWordIn titles: [String]) -> CGFloat {
         let font = NSFont.preferredFont(forTextStyle: .body)
         return titles
             .flatMap { $0.split(separator: " ") }

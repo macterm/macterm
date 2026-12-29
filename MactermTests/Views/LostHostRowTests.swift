@@ -9,7 +9,7 @@ struct LostHostRowTests {
     private static let longName = "build-runner-production-eu-central-1.internal.example.com"
 
     /// The least width of the row: "Reconnecting" is the longest word of a title.
-    private static let narrowest = LostHostRow.width(ofLongestWordIn: Pane.RemoteLinkBadge.allCases.map(\.title))
+    nonisolated private static let narrowest = LostHostRow.width(ofLongestWordIn: Pane.RemoteLinkBadge.allCases.map(\.title))
 
     /// The row at `width`, as high as it needs to be, at one pixel a point.
     private func picture(_ name: String, _ badge: Pane.RemoteLinkBadge, width: CGFloat) throws -> NSBitmapImageRep {
@@ -107,7 +107,7 @@ struct LostHostRowTests {
         let row = NSHostingController(rootView: LostHostRow(name: Self.longName, badge: .lost, connect: {}))
         #expect(row.sizeThatFits(in: CGSize(width: 0, height: 1000)).width == Self.narrowest)
         // A title with no space is one word.
-        #expect(LostHostRow.width(ofLongestWordIn: ["正在重新连接", "正在"]) == LostHostRow.width(ofLongestWordIn: ["正在重新连接"]))
+        #expect(LostHostRow.width(ofLongestWordIn: ["正在重新连接"]) > LostHostRow.width(ofLongestWordIn: ["正在重新"]))
         #expect(LostHostRow.width(ofLongestWordIn: ["다시 연결 중"]) == LostHostRow.width(ofLongestWordIn: ["다시", "연결"]))
     }
 
