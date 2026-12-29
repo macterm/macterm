@@ -8,7 +8,12 @@ import AppKit
 ///   order, and never into the text box.** AppKit's Tab went into the box,
 ///   with no focus ring, and stayed there (UI review 1348). So Allow, Copy
 ///   Link and the other buttons were out of reach with Tab. A click still
-///   gives the box the keys, and the next Tab goes to the safe button.
+///   gives the box the keys. From the box, Tab goes to the safe button and
+///   Shift-Tab to the other button. Tab with Control, Option or Command
+///   stays AppKit's.
+/// - **Page Up, Page Down, Home and End scroll the text box while a button
+///   has the focus**, so the user can read the whole text with the
+///   keyboard before a choice.
 /// - **Return presses the default button.** The text box had the keys and
 ///   took the first Return. A shown alert also clears the Return key of its
 ///   default button. A repeated Return, or a Return with a modifier,
@@ -18,8 +23,8 @@ import AppKit
 ///   so Escape did not close the read and write alerts.
 ///
 /// The safe button wins over the keys of the text box: with keyboard
-/// navigation on, Page Down scrolls the box only after the user gives it
-/// the focus.
+/// navigation on, Command-A and Command-C act on the box only after a click
+/// in it.
 @MainActor
 final class AlertKeys {
     let alert: NSAlert
@@ -31,6 +36,8 @@ final class AlertKeys {
     var focus: (NSButton) -> Void = { $0.window?.makeFirstResponder($0) }
     /// Whether a button can have the focus: keyboard navigation is on.
     var buttonsTakeFocus: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+    /// The view that has the focus. A test that records `focus` gives it.
+    lazy var focused: () -> NSResponder? = { [unowned self] in alert.window.firstResponder }
     private var monitor: Any?
 
     /// The button that Return presses, and the button that Escape presses.
@@ -96,10 +103,17 @@ final class AlertKeys {
             return nil
         case let .tab(backward):
             // With keyboard navigation off, no button takes the focus.
-            guard buttonsTakeFocus(), let next = button(after: alert.window.firstResponder, backward: backward) else {
+            guard buttonsTakeFocus(), let next = button(after: focused(), backward: backward) else {
                 return event
             }
             focus(next)
+            return nil
+        case let .scroll(action):
+            // The box scrolls itself while it has the keys.
+            guard let box = (alert.accessoryView as? NSScrollView)?.documentView, focused() !== box else {
+                return event
+            }
+            box.doCommand(by: action)
             return nil
         case .other:
             return event
@@ -119,12 +133,14 @@ final class AlertKeys {
         return buttons[(index + (backward ? buttons.count - 1 : 1)) % buttons.count]
     }
 
-    enum Key: Equatable {
+    enum Key {
         case `return`
         case escape
         /// Tab, or Shift-Tab (`backward`). Tab with Command, Option or
         /// Control stays AppKit's.
         case tab(backward: Bool)
+        /// Page Up, Page Down, Home or End, with the text view's action.
+        case scroll(Selector)
         case other
 
         init(_ event: NSEvent) {
@@ -134,6 +150,10 @@ final class AlertKeys {
             case 53: self = .escape
             case 48 where event.modifierFlags.isDisjoint(with: [.command, .option, .control]):
                 self = .tab(backward: event.modifierFlags.contains(.shift))
+            case 116: self = .scroll(#selector(NSResponder.scrollPageUp(_:)))
+            case 121: self = .scroll(#selector(NSResponder.scrollPageDown(_:)))
+            case 115: self = .scroll(#selector(NSResponder.scrollToBeginningOfDocument(_:)))
+            case 119: self = .scroll(#selector(NSResponder.scrollToEndOfDocument(_:)))
             default: self = .other
             }
         }

@@ -4,7 +4,8 @@ import Testing
 
 /// The keys of the alerts with a text box (issue 1310). The test host has
 /// keyboard navigation off, so the focus rules are checked with
-/// `buttonsTakeFocus` set, and `focus` records the moves of Tab. Only the VM shows what AppKit does with real keys.
+/// `buttonsTakeFocus` set, and `focus` and `focused` stand in for the
+/// first responder. Only the VM shows what AppKit does with real keys.
 @MainActor
 struct AlertKeysTests {
     struct Case: CustomTestStringConvertible {
@@ -170,25 +171,57 @@ struct AlertKeysTests {
         let titles = alert.buttons.map(\.title)
         #expect(titles.count == 2)
         let other = try #require(titles.first { $0 != testCase.safe })
-        for backward in [false, true] {
-            #expect(keys.button(after: keys.safe, backward: backward)?.title == other)
-            let otherButton = try #require(alert.buttons.first { $0.title == other })
-            #expect(keys.button(after: otherButton, backward: backward)?.title == testCase.safe)
-        }
-
-        // The text box has the keys before the alert shows (a click gives
-        // them to it again). Tab goes to the safe button, Shift-Tab to the
-        // other one.
         keys.buttonsTakeFocus = { true }
         var focused: [String] = []
-        keys.focus = { focused.append($0.title) }
+        keys.focus = { button in
+            focused.append(button.title)
+            keys.focused = { button }
+        }
+        Self.show(alert)
+        defer { alert.window.orderOut(nil) }
+
+        // The text box has the keys before the alert shows. Tab goes to the
+        // safe button, then round the buttons.
+        let box = try #require(alert.accessoryView as? NSScrollView)
+        #expect(alert.window.firstResponder === box.documentView)
+        for _ in 0 ..< 3 {
+            #expect(try keys.filter(Self.key(48, "\t", in: alert.window)) == nil)
+        }
+        #expect(try keys.filter(Self.key(48, "\u{19}", in: alert.window, flags: .shift)) == nil)
+        #expect(focused == [testCase.safe, other, testCase.safe, other])
+
+        // From the box, Shift-Tab goes to the other button.
+        keys.focused = { box.documentView }
+        #expect(try keys.filter(Self.key(48, "\u{19}", in: alert.window, flags: .shift)) == nil)
+        #expect(focused.last == other)
+    }
+
+    /// While a button has the focus, Page Down and End scroll a long text,
+    /// and Home goes back to its start. While the box has the keys, they
+    /// are the box's.
+    @Test
+    func the_page_keys_scroll_the_box_from_a_button() throws {
+        let text = (1 ... 200).map { "line \($0)" }.joined(separator: "\n")
+        let question = ClipboardQuestion(kind: .paste, text: text)
+        let keys = ClipboardDialog.keys(of: ClipboardDialog.alert(for: question), for: question)
+        let alert = keys.alert
         Self.show(alert)
         defer { alert.window.orderOut(nil) }
         let box = try #require(alert.accessoryView as? NSScrollView)
-        #expect(alert.window.firstResponder === box.documentView)
-        #expect(try keys.filter(Self.key(48, "\t", in: alert.window)) == nil)
-        #expect(try keys.filter(Self.key(48, "\u{19}", in: alert.window, flags: .shift)) == nil)
-        #expect(focused == [testCase.safe, other])
+        let top = box.contentView.bounds.minY
+
+        let pageDown = try Self.key(121, "\u{F72D}", in: alert.window)
+        #expect(keys.filter(pageDown) === pageDown)
+        #expect(box.contentView.bounds.minY == top)
+
+        keys.focused = { keys.safe }
+        #expect(keys.filter(pageDown) == nil)
+        #expect(box.contentView.bounds.minY > top)
+        #expect(try keys.filter(Self.key(119, "\u{F72B}", in: alert.window)) == nil)
+        let end = box.contentView.bounds.minY
+        #expect(end > top)
+        #expect(try keys.filter(Self.key(115, "\u{F729}", in: alert.window)) == nil)
+        #expect(box.contentView.bounds.minY == top)
     }
 
     /// With keyboard navigation off, Tab stays AppKit's, and so does Tab
