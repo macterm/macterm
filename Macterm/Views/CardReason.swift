@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// One short line with the reason why a card of Macterm has nothing to show
-/// (the Disk and Ports cards), and the whole reason as its help text.
+/// (the Disk, Ports, CPU, Memory and Network cards), and the whole reason as its help text.
 struct CardReasonView: View {
     let line: String
     let text: String

@@ -131,14 +131,14 @@ enum HostUnavailable: Equatable {
 
     var line: String {
         switch self {
-        case let .noServer(host): GitCardReader.Unavailable.noServer(host: host).line
+        case let .noServer(host): DiskCard.Unavailable.noServer(host: host).line
         case .tooOld: String(localized: "Old server", comment: "System card of a remote project (keep it short)")
         }
     }
 
     var text: String {
         switch self {
-        case let .noServer(host): GitCardReader.Unavailable.noServer(host: host).text
+        case let .noServer(host): DiskCard.Unavailable.noServer(host: host).text
         case let .tooOld(host): String(
                 localized: "Macterm's server on \(host) is too old for this card. Macterm updates it at the next connection.",
                 comment: "System card of a remote project: the help text, with the host's name"
