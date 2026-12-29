@@ -7,11 +7,13 @@
 // The events are posted at CGEvent level in HID state, as hold.js and
 // scroll.js do, from osascript — the process holding the Accessibility grant.
 //
-//   osascript -l JavaScript mouse.js move  <x> <y> <seconds>
-//   osascript -l JavaScript mouse.js click <x> <y> [right]
+//   osascript -l JavaScript mouse.js move  <x> <y> <seconds> [cmd]
+//   osascript -l JavaScript mouse.js click <x> <y> [right|cmd]
 //   osascript -l JavaScript mouse.js drag  <x1> <y1> <x2> <y2> <seconds>
 //   osascript -l JavaScript mouse.js dockdrop <x1> <y1> <app name> <seconds>
 //
+// `cmd` puts the Command modifier on the events: a Command-hover underlines a
+// link in a terminal, and a Command-click opens it.
 // `move` starts wherever the pointer is. `drag` presses at (x1,y1), travels
 // to (x2,y2) and lets go. `dockdrop` presses at (x1,y1), carries the item
 // down to the bottom edge so an auto-hidden Dock slides up, finds the app's
@@ -29,6 +31,7 @@ const kCGEventRightMouseUp = 4;
 const kCGEventMouseMoved = 5;
 const kCGEventLeftMouseDragged = 6;
 const kCGMouseEventClickState = 1;
+const kCGEventFlagMaskCommand = 0x100000;
 const FPS = 90;
 
 function sleep(seconds) {
@@ -37,11 +40,12 @@ function sleep(seconds) {
 
 const src = $.CGEventSourceCreate(1);
 
-function post(type, x, y, button) {
+function post(type, x, y, button, flags) {
   const e = $.CGEventCreateMouseEvent(src, type, $.CGPointMake(x, y), button || 0);
   if (type !== kCGEventMouseMoved && type !== kCGEventLeftMouseDragged) {
     $.CGEventSetIntegerValueField(e, kCGMouseEventClickState, 1);
   }
+  if (flags) $.CGEventSetFlags(e, flags);
   $.CGEventPost(kCGHIDEventTap, e);
 }
 
@@ -58,7 +62,7 @@ function ease(t) {
 
 // Travel from a to b over `seconds`, bowing the path a little to one side —
 // a straight ruler line is the tell of a synthetic pointer.
-function travel(ax, ay, bx, by, seconds, type) {
+function travel(ax, ay, bx, by, seconds, type, flags) {
   const steps = Math.max(2, Math.round(seconds * FPS));
   const dx = bx - ax;
   const dy = by - ay;
@@ -69,7 +73,7 @@ function travel(ax, ay, bx, by, seconds, type) {
   for (let i = 1; i <= steps; i++) {
     const t = ease(i / steps);
     const arc = Math.sin(Math.PI * t) * bow;
-    post(type, ax + dx * t + nx * arc, ay + dy * t + ny * arc, 0);
+    post(type, ax + dx * t + nx * arc, ay + dy * t + ny * arc, 0, flags);
     sleep(seconds / steps);
   }
 }
@@ -94,17 +98,18 @@ function run(argv) {
 
   if (verb === "move") {
     const [x, y] = where();
-    travel(x, y, n(1), n(2), n(3), kCGEventMouseMoved);
+    travel(x, y, n(1), n(2), n(3), kCGEventMouseMoved, argv[4] === "cmd" ? kCGEventFlagMaskCommand : 0);
     return "ok";
   }
 
   if (verb === "click") {
     const right = argv[3] === "right";
-    post(kCGEventMouseMoved, n(1), n(2), 0);
+    const flags = argv[3] === "cmd" ? kCGEventFlagMaskCommand : 0;
+    post(kCGEventMouseMoved, n(1), n(2), 0, flags);
     sleep(0.05);
-    post(right ? kCGEventRightMouseDown : kCGEventLeftMouseDown, n(1), n(2), right ? 1 : 0);
+    post(right ? kCGEventRightMouseDown : kCGEventLeftMouseDown, n(1), n(2), right ? 1 : 0, flags);
     sleep(0.09);
-    post(right ? kCGEventRightMouseUp : kCGEventLeftMouseUp, n(1), n(2), right ? 1 : 0);
+    post(right ? kCGEventRightMouseUp : kCGEventLeftMouseUp, n(1), n(2), right ? 1 : 0, flags);
     return "ok";
   }
 
