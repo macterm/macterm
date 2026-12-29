@@ -174,9 +174,11 @@ struct ProjectCardGrid: View {
     struct Screen {
         /// The cards that draw, in stored order.
         let placed: [CardArrangement.Placed]
-        /// The extension cards that draw, by id.
+        /// The extension cards that draw, by id, each as it is at its size
+        /// (`ExtensionCard.at`).
         let extensionCards: [String: ExtensionCard]
-        /// The extension cards that run while the screen shows.
+        /// The extension cards that run while the screen shows, each as it
+        /// is at its size, so a size change runs the node that then shows.
         let running: [ExtensionCard]
         /// Every installed extension card, for the card gallery.
         let installed: [ExtensionCard]
@@ -212,7 +214,8 @@ struct ProjectCardGrid: View {
             extensionCards: eligible,
             drawing: drawing
         )
-        let byID = Dictionary(read.cards.map { ($0.id, $0) }) { first, _ in first }
+        let sizes = Dictionary(cards.placed.map { ($0.card, $0.size) }) { first, _ in first }
+        let byID = Dictionary(read.cards.map { ($0.id, $0.at(sizes[$0.id] ?? $0.size)) }) { first, _ in first }
         return Screen(
             placed: cards.placed,
             extensionCards: byID.filter { drawing.contains($0.key) },
@@ -631,19 +634,32 @@ private struct ExtensionCardView: View {
 
 /// The error of a card with no rows to keep, in the center of the body,
 /// as the palette's notice (Ethan, UI review 0967). It wraps, so a small
-/// card shows "Not a git repository" whole (UI review 1073).
+/// card shows "Not a git repository" whole (UI review 1073). An error that
+/// does not fit in the body's font draws in the first smaller font that
+/// shows all of it (UI review 1380). Only an error that is too long for
+/// the smallest one is cut, and the help text has all of it.
 struct ExtensionCardProblem: View {
     let text: String
 
+    static let fonts: [Font] = [.body, .callout, .caption]
+
     var body: some View {
-        Text(verbatim: text)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .lineLimit(ExtensionCardMetrics.problemLines)
-            .truncationMode(.tail)
-            .appKitHelp(verbatim: text)
-            .padding(ExtensionCardRow.insets)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ViewThatFits(in: .vertical) {
+            ForEach(Self.fonts.indices, id: \.self) { index in
+                line(Self.fonts[index])
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            line(Self.fonts[Self.fonts.count - 1])
+        }
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .appKitHelp(verbatim: text)
+        .padding(ExtensionCardRow.insets)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    func line(_ font: Font) -> some View {
+        Text(verbatim: text).font(font)
     }
 }
 
@@ -712,10 +728,6 @@ enum ExtensionCardMetrics {
     static let titleIconWidth: CGFloat = 19
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
-    /// The most lines of the error in a card's body. The body of a small
-    /// card holds 3 (`ProjectCardGridTests`), so a longer error than
-    /// "Not a git repository" also shows whole.
-    static let problemLines = 3
 }
 
 extension View {
@@ -740,6 +752,9 @@ struct ExtensionCardTitle: View {
     let problem: String?
     let open: () -> Void
 
+    /// The smallest scale of the name before it is cut.
+    static let nameScale: CGFloat = 0.9
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             line(glyphFirst: false)
@@ -755,8 +770,12 @@ struct ExtensionCardTitle: View {
             Button(action: open) {
                 HStack(spacing: 6) {
                     if !glyphFirst { PaletteIconImage(icon: icon).cardTitleIcon() }
+                    // "Pull Requests" is 3 pt wider than the place that a
+                    // small card has for its name: a slightly smaller name,
+                    // not a cut one.
                     Text(verbatim: name)
                         .lineLimit(1)
+                        .minimumScaleFactor(Self.nameScale)
                 }
                 .foregroundStyle(.secondary)
                 .contentShape(.rect)

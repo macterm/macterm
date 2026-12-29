@@ -19,9 +19,12 @@ extension AppState {
     /// Removes sidebar rows of `window`, one row or a set, in the order of
     /// the rows: the one engine of Remove (`requestRemove`). It asks one
     /// question only when a process runs, and clears the removed rows from
-    /// the selection. Right before the rows go, the sidebar selects and
-    /// shows the row after them (`SidebarTree.rowAfterRemoval`), so that the
-    /// model does not pick another tab and the sidebar keeps the keys.
+    /// the selection. When the row that the window shows goes, the sidebar
+    /// selects and shows the row after the removed rows right before they go
+    /// (`SidebarTree.rowAfterRemoval`), so that the model does not pick
+    /// another tab and the sidebar keeps the keys. When it stays, the window
+    /// keeps what it shows (issue 1362: a close from the menu of a row that
+    /// the window does not show).
     func requestRemove(_ items: Set<SidebarItem>, in window: WindowState, store: ProjectStore) {
         let order = window.sidebar.orderedItems
         let rows = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
@@ -34,15 +37,43 @@ extension AppState {
             let removed = Set(projectsRemoved(with: projects, store: store))
             let selected = Set(rows)
             // A pinned tab only closes: its row stays.
-            let next = SidebarTree.rowAfterRemoval(of: selected, in: window.sidebar.orderedItems) { row in
+            let gone: (SidebarItem) -> Bool = { [pinnedProjectID] row in
                 switch row {
                 case let .project(id): removed.contains(id)
                 case let .tab(projectID, _):
                     projectID != pinnedProjectID && (selected.contains(row) || removed.contains(projectID))
                 }
             }
-            guard let next else { return }
+            if let shown = shownRow(in: window), !goes(shown, selected: selected, removed: removed) {
+                // The row that the window shows has the highlight again when
+                // no row of the selection stays selected (issue 1377: the
+                // shown tab was Cmd-clicked out of the selection that goes).
+                // The rows of the remove leave the selection, also a pinned
+                // tab, whose row stays.
+                let staying = window.sidebar.selection.filter { !gone($0) && !selected.contains($0) }
+                window.sidebar.selection = staying.isEmpty ? [shown] : staying
+                return
+            }
+            guard let next = SidebarTree.rowAfterRemoval(of: selected, in: window.sidebar.orderedItems, gone: gone) else { return }
             select(next, in: window, store: store)
+        }
+    }
+
+    /// The row of what `window` shows: its project screen, or its tab. Nil
+    /// with no project.
+    private func shownRow(in window: WindowState) -> SidebarItem? {
+        guard let projectID = window.activeProjectID else { return nil }
+        if window.showsProjectScreen { return .project(projectID) }
+        return selectedTab(for: projectID, in: window).map { .tab(projectID: projectID, tabID: $0.id) }
+    }
+
+    /// Whether the shown `row` goes with the removed rows. A pinned tab that
+    /// the window shows goes too: its close ends what the window shows,
+    /// though its row stays.
+    private func goes(_ row: SidebarItem, selected: Set<SidebarItem>, removed: Set<UUID>) -> Bool {
+        switch row {
+        case let .project(id): removed.contains(id)
+        case let .tab(projectID, _): selected.contains(row) || removed.contains(projectID)
         }
     }
 

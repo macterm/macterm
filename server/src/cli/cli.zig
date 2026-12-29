@@ -620,7 +620,7 @@ fn mcpRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
 pub const root: Command = .{
     .name = "macterm",
     .abstract = "Control a running Macterm: projects, tabs, panes, zmx sessions.",
-    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &make_verbs.preview_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &internal_command, &debug_verbs.host_command, &api_command, &mcp_command, &help_command },
+    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &make_verbs.open_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &internal_command, &debug_verbs.host_command, &api_command, &mcp_command, &help_command },
 };
 
 /// Runs one argument line (without the program name) and returns the exit
@@ -2021,7 +2021,7 @@ const golden_help = .{
     .{ [_]*const Command{ &model_verbs.tab_command, &make_verbs.tab_new_command }, @embedFile("golden/help/tab-new.txt") },
     .{ [_]*const Command{ &pane_command, &make_verbs.pane_split_command }, @embedFile("golden/help/pane-split.txt") },
     .{ [_]*const Command{&make_verbs.grid_command}, @embedFile("golden/help/grid.txt") },
-    .{ [_]*const Command{ &make_verbs.preview_command, &make_verbs.preview_open_command }, @embedFile("golden/help/preview-open.txt") },
+    .{ [_]*const Command{&make_verbs.open_command}, @embedFile("golden/help/open.txt") },
     .{ [_]*const Command{ &session_command, &session_list_command }, @embedFile("golden/help/session-list.txt") },
     .{ [_]*const Command{ &session_command, &session_info_command }, @embedFile("golden/help/session-info.txt") },
     .{ [_]*const Command{ &session_command, &session_kill_command }, @embedFile("golden/help/session-kill.txt") },
@@ -2205,7 +2205,8 @@ test "the root help lists the ported commands as the golden text does, and markd
         \\  pane                    List, inspect, split, focus and close panes, and run
         \\                          commands in them.
         \\  grid                    Split a pane into an equal ROWSxCOLS grid.
-        \\  preview                 Show files in Markdown panes.
+        \\  open                    Open a text file in a pane, beside the focused pane
+        \\                          or the pane that you are in.
         \\  session                 Inspect and kill terminal sessions that zmx runs.
         \\  layout                  Apply or save the declarative layout file of a
         \\                          project.
@@ -3425,16 +3426,16 @@ test "a pane that shows a Markdown file is in the lists with its file name, and 
     , json.out);
 }
 
-test "preview open sends preview.open with an absolute path and the options of pane split, and prints the pane's row" {
+test "open sends file.open with an absolute path and the options of pane split, and prints the pane's row" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const stub = try withState(a, try okStub(a, m.PreviewOpen, .{ .id = "C1" }), try markdownModel(a), &.{});
+    const stub = try withState(a, try okStub(a, m.FileOpen, .{ .id = "C1" }), try markdownModel(a), &.{});
 
-    const r = try runStub(a, stub, &.{ "preview", "open", "--tab", "2", "--direction", "down", "--no-focus", "/tmp/api/docs/README.md" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
+    const r = try runStub(a, stub, &.{ "open", "--tab", "2", "--direction", "down", "--no-focus", "/tmp/api/docs/README.md" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
     try testing.expectEqual(0, r.exit);
     try testing.expectEqualStrings("tab:3  pane:1     -  README.md  /tmp/api\n", r.out);
-    const args = try decodedArgs(a, m.PreviewOpen, r);
+    const args = try decodedArgs(a, m.FileOpen, r);
     try testing.expectEqualStrings("/tmp/api/docs/README.md", args.file);
     try testing.expectEqualStrings("2", args.tab.?);
     try testing.expectEqualStrings("down", args.direction.?);
@@ -3443,25 +3444,48 @@ test "preview open sends preview.open with an absolute path and the options of p
     try testing.expect(args.session == null);
 
     // A relative path is from the CLI's folder: the app's folder is another.
-    const relative = try runStub(a, stub, &.{ "preview", "open", "docs/README.md" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
+    const relative = try runStub(a, stub, &.{ "open", "docs/README.md" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
     try testing.expectEqual(0, relative.exit);
-    const sent = try decodedArgs(a, m.PreviewOpen, relative);
+    const sent = try decodedArgs(a, m.FileOpen, relative);
     try testing.expect(std.fs.path.isAbsolute(sent.file));
     try testing.expect(std.mem.endsWith(u8, sent.file, "/docs/README.md"));
     try testing.expectEqualStrings("macterm-x", sent.session.?);
     try testing.expect(sent.direction == null);
     try testing.expect(sent.focus);
+
+    // A pane with the editor has the row of a terminal pane.
+    const editor = try withState(a, try okStub(a, m.FileOpen, .{ .id = "A1" }), try markdownModel(a), &.{});
+    const text = try runStub(a, editor, &.{ "open", "--project", "api", "--pane", "1", "/tmp/api/notes.txt" }, &.{});
+    try testing.expectEqual(0, text.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", text.out);
+    const target = try decodedArgs(a, m.FileOpen, text);
+    try testing.expectEqualStrings("api", target.project.?);
+    try testing.expectEqualStrings("1", target.pane.?);
+    const named = try runStub(a, editor, &.{ "open", "--session", "macterm-y", "--json", "/tmp/api/notes.txt" }, &.{});
+    try testing.expectEqual(0, named.exit);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.FileOpen, named)).session.?);
+    try testing.expect(std.mem.indexOf(u8, named.out, "\"session\" : \"macterm-x\"") != null);
 }
 
-test "preview open prints the app's refusal and exits 1" {
+test "open prints the app's refusal and exits 1" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const refused: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "invalid_args", .err_hint = "open a file that ends in .md or .markdown" };
-    const r = try runStub(a, refused, &.{ "preview", "open", "/tmp/notes.txt" }, &.{});
+    const refused: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "invalid_args", .err_hint = "use the macOS command open to open it with its default app" };
+    const r = try runStub(a, refused, &.{ "open", "/tmp/logo.png" }, &.{});
     try testing.expectEqual(1, r.exit);
-    try testing.expectEqualStrings("preview.open", r.method);
-    try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: open a file that ends in .md or .markdown\n", r.err);
+    try testing.expectEqualStrings("file.open", r.method);
+    try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: use the macOS command open to open it with its default app\n", r.err);
+}
+
+test "preview is an unknown command: open replaced it" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try okStub(a, m.FileOpen, .{ .id = "C1" });
+    const r = try runStub(a, stub, &.{ "preview", "open", "/tmp/README.md" }, &.{});
+    try testing.expectEqual(64, r.exit);
+    try testing.expectEqualStrings("", r.out);
 }
 
 test "a verb that needs a terminal refuses a pane that shows a Markdown file, and sends nothing" {

@@ -187,17 +187,75 @@ struct ProjectCardGridTests {
     }
 
     /// The error wraps, so a small card shows "Not a git repository" whole
-    /// (UI review 1073). A small card holds the most lines of an error.
+    /// (UI review 1073). The short errors of the GitHub cards (gh.sh) fit in
+    /// the body's font, and a longer one in a smaller font (UI review 1380).
     @Test
-    func a_small_card_holds_the_lines_of_an_error() {
+    func a_small_card_shows_all_of_an_error() {
         let body = Self.body(.small)
-        func height(_ text: String) -> CGFloat {
-            Self.height(ExtensionCardProblem(text: text).frame(width: body.width))
+        func height(_ text: String, _ font: Font) -> CGFloat {
+            Self.height(
+                ExtensionCardProblem(text: text).line(font)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(ExtensionCardRow.insets)
+                    .frame(width: body.width)
+            )
         }
-        let one = height("Not")
-        #expect(height("Not a git repository") > one, "it wraps to a second line")
-        #expect(height("Not a git repository") <= body.height)
-        #expect(height(String(repeating: "Not a git repository ", count: 6)) <= body.height)
+        #expect(height("Not a git repository", .body) > height("Not", .body), "it wraps to a second line")
+        for text in [
+            "Not a git repository",
+            "Not a GitHub repository",
+            "Not logged in to GitHub. Run gh auth login",
+            "GitHub refused the login. Run gh auth login",
+            "Cannot connect to GitHub",
+            "Repository not found",
+            "Issues are turned off",
+            "GitHub rate limit reached. Try again later",
+            "No access to this repository",
+            "The GitHub token lacks a permission",
+            "No git remote on your GH_HOST",
+            "GitHub has a problem. Try again later",
+            "Needs gh",
+        ] {
+            #expect(height(text, .body) <= body.height, "\(text): \(height(text, .body)) of \(body.height)")
+        }
+        #expect(height("The command did not finish within 15 seconds.", .body) <= body.height)
+        #expect(height(Self.longError, .body) > body.height, "it needs a smaller font")
+        #expect(height(Self.longError, .caption) <= body.height)
+    }
+
+    private static let longError = "GraphQL: Could not resolve to a Repository with the name 'macterm/macterm'. (repository)"
+
+    /// What a small card draws of an error: the body's font while all of it
+    /// fits, else a smaller one. An error that is too long for the smallest
+    /// font stays in the card (UI review 1380).
+    @Test
+    func an_error_draws_in_the_first_font_that_shows_all_of_it() throws {
+        let body = Self.body(.small)
+        func pixels(_ view: some View) throws -> Data {
+            let host = NSHostingView(rootView: view.padding(40).background(Color.white).environment(\.colorScheme, .light))
+            host.frame = NSRect(origin: .zero, size: host.fittingSize)
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            return try #require(rep.tiffRepresentation)
+        }
+        func problem(_ text: String) -> some View {
+            ExtensionCardProblem(text: text).frame(width: body.width, height: body.height)
+        }
+        func line(_ text: String, _ font: Font) -> some View {
+            ExtensionCardProblem(text: text).line(font)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(ExtensionCardRow.insets)
+                .frame(width: body.width, height: body.height)
+        }
+        let short = "Not a git repository"
+        #expect(try pixels(problem(short)) == pixels(line(short, .body)))
+        #expect(try pixels(problem(Self.longError)) == pixels(line(Self.longError, .caption)))
+        let tooLong = String(repeating: Self.longError + " ", count: 4)
+        #expect(try pixels(problem(tooLong)) == pixels(problem(tooLong).clipped()), "nothing draws outside the body")
+        #expect(try pixels(problem(tooLong)) != pixels(line(tooLong, .caption).clipped()), "it is cut")
     }
 
     /// The names in the title lines of cards side by side start at one
@@ -266,6 +324,23 @@ struct ProjectCardGridTests {
             if name == "Open Issues" {
                 #expect(fitting(title.line(glyphFirst: false)) > width, "the line with the icon does not fit")
             }
+        }
+    }
+
+    /// "Pull Requests" is a little wider than the place for a small card's
+    /// name. It draws smaller, within the scale that the title allows, so
+    /// it is not cut.
+    @Test
+    func pull_requests_fits_the_title_of_a_small_card() {
+        func width(_ view: some View) -> CGFloat {
+            NSHostingView(rootView: view.fixedSize()).fittingSize.width
+        }
+        let name = width(Text(verbatim: "Pull Requests"))
+        // With the icon, and with the warning in the place of the icon.
+        for problem in [nil, "gh failed"] {
+            let title = ExtensionCardTitle(name: "Pull Requests", icon: .symbol("number"), problem: problem, open: {})
+            let rest = width(title.line(glyphFirst: problem != nil)) - name
+            #expect(name * ExtensionCardTitle.nameScale <= Self.body(.small).width - rest)
         }
     }
 

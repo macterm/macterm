@@ -247,7 +247,7 @@ private struct CenteredRows: Layout {
 
 /// One tab: a miniature of its split layout with each pane's own preview and
 /// name, over the tab's title row.
-private struct TabSwitcherCard: View {
+struct TabSwitcherCard: View {
     let tab: TerminalTab
     /// The tab's 1-based number in the project, for the numbered tab icons.
     let number: Int
@@ -269,9 +269,7 @@ private struct TabSwitcherCard: View {
     private static let widthTarget: CGFloat = 116
     static let fallbackAspect = PaneMosaic.fallbackAspect
     private static let cornerRadius: CGFloat = 8
-    /// Halo left around the preview for the selection fill to show in. Zero
-    /// would hide it: the thumbnail is opaque, so a highlight exactly the
-    /// preview's size sits entirely behind it.
+    /// The width of the selection's ring around the preview.
     private static let selectionHalo: CGFloat = 4
 
     /// Aspect to lay out at, floored so a degenerate measurement can't divide
@@ -308,22 +306,17 @@ private struct TabSwitcherCard: View {
                 // frames of a pane of this window fill it with no cut.
                 .aspectRatio(Self.safeAspect(paneAspect), contentMode: .fit)
                 .frame(height: Self.previewHeight(forPaneAspect: paneAspect))
-                // The gaps between leaves are the miniature split dividers,
-                // and they are deliberately untinted: whatever sits behind the
-                // card shows through them — the selection fill on the selected
-                // one, the glass panel on the rest — so a divider reads as a
-                // gap in the picture rather than as a drawn line. That does
-                // mean two cards of the same layout differ by their backdrop,
-                // which is the intent, not a regression to fix with a fill.
                 .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                         .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
                 )
-                // The selection is a fill hugging the PREVIEW, evenly on all
+                // The selection is a ring hugging the PREVIEW, evenly on all
                 // four sides and concentric with its corner, rather than a
-                // stroke around the whole card. A card-sized box was the wrong
-                // shape for it: the preview takes the pane region's aspect, so
+                // stroke around the whole card. It is a ring and not a fill,
+                // because a fill tints translucent panes (UI review 1363).
+                // A card-sized box was the wrong shape for it:
+                // the preview takes the pane region's aspect, so
                 // on a portrait window it sits well inside a card widened to
                 // hold the title, and the highlight framed empty panel instead
                 // of the picture.
@@ -333,7 +326,7 @@ private struct TabSwitcherCard: View {
                         cornerRadius: Self.cornerRadius + Self.selectionHalo,
                         style: .continuous
                     )
-                    .fill(isSelected ? Color.primary.opacity(0.14) : .clear)
+                    .strokeBorder(isSelected ? Color.primary.opacity(0.14) : .clear, lineWidth: Self.selectionHalo)
                 )
 
             HStack(spacing: 6) {
@@ -362,6 +355,10 @@ private struct TabSwitcherCard: View {
             .padding(.horizontal, Self.selectionHalo)
             .frame(width: cardWidth, alignment: .leading)
         }
+        // The whole card takes the hover and the click. A translucent leaf
+        // has a hole in its fill where the picture is, and the picture takes
+        // no clicks.
+        .contentShape(Rectangle())
     }
 }
 
@@ -376,14 +373,28 @@ struct PaneMosaic: View {
     /// Whether the background of a pane at the edge of the mosaic goes on
     /// into the safe area (the sidebar's preview card).
     var fillsSafeArea = false
-    /// The opacity of each pane's background: 1 in the tab switcher, the
-    /// window opacity in the sidebar's hover card.
-    var backgroundOpacity: CGFloat = 1
-    /// The fill of the gaps between panes, or nil for none (the tab switcher:
-    /// the card's backdrop shows through them). The hover card fills only the
-    /// gaps, and not the area under the panes, because the panes can be
-    /// translucent there.
-    var dividerColor: Color?
+    /// The opacity of each pane's background. The tab switcher and the
+    /// sidebar's hover card both keep the default, the window's.
+    var backgroundOpacity: CGFloat = Self.windowOpacity
+    /// The fill of the gaps between panes, the miniature split dividers. With
+    /// no fill, a gap over the light glass of the switcher looked like the
+    /// panes (UI review 1381). It fills only the gaps, and not the area under
+    /// the panes, because the panes can be translucent.
+    private static let dividerColor = Color(nsColor: .separatorColor)
+
+    /// The window's opacity (Settings → Appearance → Background opacity), so
+    /// that what is behind a card shows through it as through the window
+    /// (Ethan, issues 1136 and 1360). Opaque under Reduce Transparency.
+    static var windowOpacity: CGFloat {
+        opacity(
+            window: Preferences.shared.windowOpacity,
+            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        )
+    }
+
+    static func opacity(window: Double, reduceTransparency: Bool) -> CGFloat {
+        reduceTransparency ? 1 : CGFloat(window)
+    }
 
     /// Aspect assumed before anything has been measured. Only reachable for a
     /// tab whose panes have never been on screen this run.
@@ -421,19 +432,19 @@ struct PaneMosaic: View {
     }
 
     private func child(_ node: SplitNode) -> PaneMosaic {
-        PaneMosaic(node: node, fillsSafeArea: fillsSafeArea, backgroundOpacity: backgroundOpacity, dividerColor: dividerColor)
+        PaneMosaic(node: node, fillsSafeArea: fillsSafeArea, backgroundOpacity: backgroundOpacity)
     }
 
     /// The gap. At the edge of the mosaic it goes on into the safe area, as
     /// the panes do.
     private var divider: some View {
-        Color.clear.background(dividerColor ?? .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
+        Color.clear.background(Self.dividerColor, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
     }
 }
 
 /// One pane of a mosaic: its stored picture over its background.
 ///
-/// Below full opacity (the hover card) the picture has its background in it
+/// Below full opacity the picture has its background in it
 /// (`PanePreviewCapture.translucentImage`), so the backdrop of the leaf leaves
 /// a hole where the picture is: two layers of a translucent color are darker
 /// than the window.

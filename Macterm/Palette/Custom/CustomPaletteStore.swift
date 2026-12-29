@@ -85,6 +85,9 @@ final class CustomPaletteStore {
         let source: ExtensionSource?
         /// Its files on disk, by path, as Git blob SHAs (`ExtensionSource.files(in:)`).
         let files: [String: String]
+        /// Whether the user changed it since Install wrote it
+        /// (`ExtensionSource.isModified`).
+        let isModified: Bool
         /// What's wrong with it, if anything: its manifest, the first of its
         /// palettes that doesn't read, no palette at all, its icon, or the
         /// first icon of a palette that draws no glyph.
@@ -115,9 +118,6 @@ final class CustomPaletteStore {
 
         var name: String { (try? manifest.get())?.name ?? id }
         var description: String? { try? manifest.get().description }
-        /// Whether the user changed it since Install wrote it. An extension
-        /// with no source record has nothing to differ from.
-        var isModified: Bool { source.map { $0.files != files } ?? false }
         var authors: [String] { (try? manifest.get())?.authors ?? [] }
     }
 
@@ -180,6 +180,7 @@ final class CustomPaletteStore {
                 return try? Data(contentsOf: url)
             }
             let files = ExtensionSource.files(in: folder)
+            let source = ExtensionSource.read(in: folder)
             let paletteIcons = ExtensionIconFiles(paths: Self.pngPaths(in: folder)) { path in
                 try? Data(contentsOf: folder.appendingPathComponent(path))
             }
@@ -211,8 +212,9 @@ final class CustomPaletteStore {
                     in: files.keys,
                     readme: try? String(contentsOf: folder.appendingPathComponent(MactermExtension.readmeName), encoding: .utf8)
                 ),
-                source: ExtensionSource.read(in: folder),
+                source: source,
                 files: files,
+                isModified: source?.isModified(files, in: folder) ?? false,
                 problem: problem,
                 features: palettes.map { palette in
                     String(

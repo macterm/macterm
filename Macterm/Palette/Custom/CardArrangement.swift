@@ -43,6 +43,14 @@ enum CardSize: String, CaseIterable, Codable {
     }
 }
 
+/// An older card that a card takes the place of (`replaces:` of a manifest),
+/// and the size that the card gets there. With no size, the stored size
+/// stays.
+struct CardReplacement: Equatable {
+    let card: String
+    var size: CardSize?
+}
+
 /// A card that can go into the arrangement: Macterm's own or one of an
 /// installed extension. Its id is the extension's id and the card's name
 /// (`ExtensionCard.id`), or `macterm/<name>` for Macterm's own.
@@ -66,6 +74,8 @@ struct CardOffer: Equatable {
     /// card is in no file's `seen`, so without this rule every file would
     /// get it at once.
     let joinsScreen: Bool
+    /// The older cards that it takes the place of (`CardArrangement.resolve`).
+    let replaces: [CardReplacement]
 
     init(
         id: String,
@@ -73,7 +83,8 @@ struct CardOffer: Equatable {
         size: CardSize,
         sizes: [CardSize] = CardSize.extensionSizes,
         stackedRows: Int? = nil,
-        joinsScreen: Bool = true
+        joinsScreen: Bool = true,
+        replaces: [CardReplacement] = []
     ) {
         self.id = id
         self.places = places
@@ -81,6 +92,7 @@ struct CardOffer: Equatable {
         self.sizes = sizes
         self.stackedRows = stackedRows
         self.joinsScreen = joinsScreen
+        self.replaces = replaces
     }
 
     /// The owner of Macterm's own cards. An extension with this id has
@@ -179,6 +191,13 @@ struct CardArrangement: Equatable {
     /// - An entry whose card a settled extension does not have is dropped,
     ///   and goes from `seen` too. So is an entry in a place that its card
     ///   does not offer (`place:`).
+    /// - But such an entry becomes the card that replaces it
+    ///   (`CardOffer.replaces`), at the same cell, or at the same place in
+    ///   Insights. When that card is there too, it stays as it is and the
+    ///   old entry goes. Only a card that nothing offers in the place any
+    ///   more is replaced, so an extension cannot take a card that is still
+    ///   there. An old card in `seen` is the new one there too, so a
+    ///   card that the user removed stays removed under its new name.
     /// - A card that is not in `seen` goes to the first free cell in
     ///   reading order (screen) or to the end (Insights), at its size, and
     ///   joins `seen`. A card that is off on the screen by default
@@ -199,18 +218,36 @@ struct CardArrangement: Equatable {
             guard let offered = byID[id]?.places else { return false }
             return place.map(offered.contains) ?? true
         }
+        /// The card that replaces `id` in `place`, and its size there.
+        func replacement(of id: String, in place: CardPlace?) -> (id: String, size: CardSize?)? {
+            guard !keeps(id, in: place) else { return nil }
+            for offer in extensionOffers where place.map(offer.places.contains) ?? true {
+                if let old = offer.replaces.first(where: { $0.card == id }) { return (offer.id, old.size) }
+            }
+            return nil
+        }
         var arrangement = CardArrangement(screen: [], insights: [], seen: [])
+        let storedOnScreen = Set(stored.screen.map(\.card))
         var onScreen = Set<String>()
-        for var placed in stored.screen where keeps(placed.card, in: .screen) && onScreen.insert(placed.card).inserted {
+        for var placed in stored.screen {
+            if let new = replacement(of: placed.card, in: .screen), !storedOnScreen.contains(new.id) {
+                placed.card = new.id
+                placed.size = new.size ?? placed.size
+            }
+            guard keeps(placed.card, in: .screen), onScreen.insert(placed.card).inserted else { continue }
             if let offer = byID[placed.card], !offer.sizes.contains(placed.size) { placed.size = offer.size }
             arrangement.screen.append(placed)
         }
         var inInsights = Set<String>()
-        for id in stored.insights where keeps(id, in: .insights) && inInsights.insert(id).inserted {
+        for var id in stored.insights {
+            if let new = replacement(of: id, in: .insights), !stored.insights.contains(new.id) { id = new.id }
+            guard keeps(id, in: .insights), inInsights.insert(id).inserted else { continue }
             arrangement.insights.append(id)
         }
         var seen = Set<String>()
-        for id in stored.seen where keeps(id, in: nil) && seen.insert(id).inserted {
+        for stored in stored.seen {
+            let id = replacement(of: stored, in: nil)?.id ?? stored
+            guard keeps(id, in: nil), seen.insert(id).inserted else { continue }
             arrangement.seen.append(id)
         }
         for offer in offers where !seen.contains(offer.id) {
