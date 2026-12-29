@@ -77,6 +77,53 @@ struct MainWindowTests {
         #expect(shown.allSatisfy { $0 == expected }, "expected \(expected), shown \(Set(shown.map(\.description)))")
     }
 
+    /// At launch the window has no pane when it first orders front, so
+    /// AppKit gives its keys to the sidebar's outline view. The selected row
+    /// then showed in the accent color until the pane took the keys (UI
+    /// review 1376). The window says that it is key, because the test host
+    /// is not the active app and AppKit shows the emphasis only in a key
+    /// window.
+    @Test
+    func the_window_shows_first_with_no_emphasized_row() async throws {
+        var saved = WindowSnapshot(sidebarVisible: true)
+        saved.sidebarWidth = 300
+        let state = TestModel.appState(guiStateStore: savedStore([saved]))
+        // A project with no folder has no tab: no pane takes the keys.
+        TestModel.project(state, path: "")
+        state.paneAreas.schedule = { _, _ in }
+        let window = hostedWindow(state, alpha: 1, makes: KeyWindow.self)
+        defer { close(window, state) }
+        let start = Date()
+        // AppKit chooses the first key view of a window that orders front
+        // as key, as the window of a launch does. The test host is not the
+        // active app, so the window takes no keys from the user's app, and
+        // AppKit does not tell it that it became key: the test does.
+        window.makeKeyAndOrderFront(nil)
+        window.becomeKey()
+        var emphasized: Set<String> = []
+        var selectedRows = 0
+        var outlineHadKeys = false
+        while Date().timeIntervalSince(start) < 1 {
+            if window.alphaValue > 0 {
+                if window.firstResponder is NSOutlineView { outlineHadKeys = true }
+                window.contentView?.forEachDescendant(withClassName: "SidebarOutlineRowView") { view in
+                    guard let row = view as? NSTableRowView, row.isSelected else { return }
+                    selectedRows += 1
+                    if row.isEmphasized { emphasized.insert(String(describing: type(of: window.firstResponder as Any))) }
+                }
+            }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(selectedRows > 0, "the sidebar shows the selected row of the project")
+        #expect(!outlineHadKeys, "a shown frame has the keys in the sidebar's outline view")
+        #expect(emphasized.isEmpty, "a selected row is emphasized, the keys in \(emphasized)")
+    }
+
+    /// A window that says that it is key, as the window of a launch is.
+    private final class KeyWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+    }
+
     /// What a frame shows of the sidebar. The width counts only when the
     /// sidebar shows.
     private struct Sidebar: Equatable, CustomStringConvertible {
@@ -102,11 +149,11 @@ struct MainWindowTests {
 
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
     /// window off the screen at `alpha`.
-    private func hostedWindow(_ state: AppState, alpha: CGFloat) -> NSWindow {
+    private func hostedWindow(_ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self) -> NSWindow {
         let root = MainWindow(savedSidebar: state.sidebarOfNextWindow)
             .environment(state)
             .environment(TestModel.projectStore(state))
-        let window = NSWindow(
+        let window = type.init(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600),
             styleMask: [.titled, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
