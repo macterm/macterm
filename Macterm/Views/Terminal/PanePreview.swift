@@ -209,9 +209,8 @@ enum PanePreviewCapture {
     }
 
     /// The picture of `preview` for a card (the tab switcher's, the sidebar's
-    /// hover card): `preview.image`,
-    /// taken with no fill, over the pane's background at the window
-    /// `opacity`, as the window shows the pane over what is behind it.
+    /// hover card): `preview.image`, taken with no fill, over the pane's
+    /// background at the window `opacity`, as the window shows the pane over what is behind it.
     ///
     /// A cell that a program painted already has the window opacity
     /// (`background-opacity-cells`, on in Macterm's defaults), and it must not

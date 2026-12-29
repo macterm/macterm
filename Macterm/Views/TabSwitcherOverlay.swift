@@ -318,8 +318,9 @@ struct TabSwitcherCard: View {
                 // The selection is a ring hugging the PREVIEW, evenly on all
                 // four sides and concentric with its corner, rather than a
                 // stroke around the whole card. It is a ring and not a fill,
-                // because a fill tints translucent panes (UI review 1363). A card-sized box was the wrong
-                // shape for it: the preview takes the pane region's aspect, so
+                // because a fill tints translucent panes (UI review 1363).
+                // A card-sized box was the wrong shape for it:
+                // the preview takes the pane region's aspect, so
                 // on a portrait window it sits well inside a card widened to
                 // hold the title, and the highlight framed empty panel instead
                 // of the picture.

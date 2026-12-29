@@ -256,11 +256,12 @@ struct PaneMosaicTests {
         #expect(try Self.card(of: Self.pixel(blue: 0, green: 255, red: 0, alpha: 255)) == [0, 255, 0, 255])
     }
 
-    /// Each alpha from 0 to 255, in rows of a picture that vImage takes in
-    /// steps: no pixel gets the value of its neighbor.
+    /// Each alpha from 0 to 255, over a background with three different
+    /// channels. The width is odd and each row starts at another alpha, so a
+    /// mix-up of channels, rows or the end of a row shows.
     @Test
     func the_picture_fills_each_alpha_of_a_wide_picture() throws {
-        let (width, height) = (256, 3)
+        let (width, height) = (259, 3)
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         func context() throws -> CGContext {
             try #require(CGContext(
@@ -269,16 +270,19 @@ struct PaneMosaicTests {
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGImageByteOrderInfo.order32Little.rawValue
             ))
         }
+        func pictureAlpha(at pixel: Int) -> Int {
+            (pixel % width + pixel / width * 85) % 256
+        }
         let source = try context()
         let bytes = try #require(source.data).bindMemory(to: UInt8.self, capacity: width * height * 4)
         for pixel in 0 ..< width * height {
             // Green text, premultiplied: green is the alpha.
-            let alpha = UInt8(pixel % width)
+            let alpha = UInt8(pictureAlpha(at: pixel))
             (bytes[pixel * 4], bytes[pixel * 4 + 1], bytes[pixel * 4 + 2], bytes[pixel * 4 + 3]) = (0, alpha, 0, alpha)
         }
         let image = try NSImage(cgImage: #require(source.makeImage()), size: CGSize(width: width, height: height))
-        let blue = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
-        let preview = PanePreview(image: image, background: blue, aspectRatio: 1)
+        let background = NSColor(srgbRed: 0.2, green: 0.4, blue: 1, alpha: 1)
+        let preview = PanePreview(image: image, background: background, aspectRatio: 1)
         let out = try #require(PanePreviewCapture.translucentImage(of: preview, opacity: 0.5))
         let result = try context()
         result.setBlendMode(.copy)
@@ -288,12 +292,12 @@ struct PaneMosaicTests {
         )
         let drawn = try #require(result.data).bindMemory(to: UInt8.self, capacity: width * height * 4)
         for pixel in 0 ..< width * height {
-            let alpha = pixel % width
+            let alpha = pictureAlpha(at: pixel)
             // 50% is 128, and one step under it counts as painted.
-            let under = alpha < 127 ? Int((128 * Double(255 - alpha) / 255).rounded()) : 0
-            let expected = [under, alpha, 0, alpha + under]
+            let under = alpha < 127 ? 127.5 * Double(255 - alpha) / 255 : 0
+            let expected = [under, Double(alpha) + under * 0.4, under * 0.2, Double(alpha) + under]
             let actual = (0 ..< 4).map { Int(drawn[pixel * 4 + $0]) }
-            #expect(zip(expected, actual).allSatisfy { abs($0 - $1) <= 1 }, "alpha \(alpha): \(actual), not \(expected)")
+            #expect(zip(expected, actual).allSatisfy { abs($0 - Double($1)) <= 1.5 }, "alpha \(alpha): \(actual), not \(expected)")
         }
     }
 
