@@ -8,6 +8,9 @@ import Testing
 struct LostHostRowTests {
     private static let longName = "build-runner-production-eu-central-1.internal.example.com"
 
+    /// The least width of the row: "Reconnecting" is the longest word of a title.
+    private static let narrowest = LostHostRow.width(ofLongestWordIn: Pane.RemoteLinkBadge.allCases.map(\.title))
+
     /// The row at `width`, as high as it needs to be, at one pixel a point.
     private func picture(_ name: String, _ badge: Pane.RemoteLinkBadge, width: CGFloat) throws -> NSBitmapImageRep {
         let view = NSHostingView(
@@ -41,7 +44,7 @@ struct LostHostRowTests {
         return box
     }
 
-    @Test(arguments: [600, 190, 140, 100, 80])
+    @Test(arguments: [600, 190, 140, 100, narrowest])
     func the_name_of_the_host_does_not_move_with_the_state(width: CGFloat) throws {
         let places = try Pane.RemoteLinkBadge.allCases
             .map { try difference(picture("box", $0, width: width), picture(" ", $0, width: width)) }
@@ -72,7 +75,7 @@ struct LostHostRowTests {
     func connect_keeps_its_whole_title_in_the_narrowest_window(badge: Pane.RemoteLinkBadge) throws {
         let wide = try picture(Self.longName, badge, width: 600)
         let button = Int(NSHostingView(rootView: Button("Connect") {}.fixedSize()).fittingSize.width)
-        for width: CGFloat in [140, 100, 80] {
+        for width: CGFloat in [140, 100, Self.narrowest] {
             let narrow = try picture(Self.longName, badge, width: width)
             for x in 0 ..< button {
                 for y in 1 ... wide.pixelsHigh {
@@ -97,11 +100,36 @@ struct LostHostRowTests {
         #expect(three > two)
         // A title or a name that takes a second line makes the row higher.
         #expect(try picture("box", .reconnecting, width: 100).pixelsHigh == three)
-        #expect(try picture(Self.longName, .reconnecting, width: 80).pixelsHigh <= three)
+    }
+
+    @Test
+    func the_row_is_never_too_narrow_for_a_word_of_the_state() {
+        let row = NSHostingController(rootView: LostHostRow(name: Self.longName, badge: .lost, connect: {}))
+        #expect(row.sizeThatFits(in: CGSize(width: 0, height: 1000)).width == Self.narrowest)
+        // A title with no space is one word.
+        #expect(LostHostRow.width(ofLongestWordIn: ["正在重新连接", "正在"]) == LostHostRow.width(ofLongestWordIn: ["正在重新连接"]))
+        #expect(LostHostRow.width(ofLongestWordIn: ["다시 연결 중"]) == LostHostRow.width(ofLongestWordIn: ["다시", "연결"]))
+    }
+
+    /// The first word has the same pixels in the narrowest row, where "Lost"
+    /// is on a second line, as at 100 pt, where the title is on one line.
+    @Test(arguments: Pane.RemoteLinkBadge.allCases)
+    func the_state_keeps_its_size_in_the_narrowest_window(badge: Pane.RemoteLinkBadge) throws {
+        let word = try #require(badge.title.split(separator: " ").first)
+        let columns = Int(LostHostRow.width(ofLongestWordIn: [String(word)]))
+        let wide = try picture("box", badge, width: 100)
+        let narrow = try picture("box", badge, width: Self.narrowest)
+        // The second line is there in both states, so nothing moves.
+        #expect(narrow.pixelsHigh > wide.pixelsHigh)
+        for x in 0 ..< columns {
+            for y in 0 ..< 16 {
+                try #require(narrow.colorAt(x: x, y: y) == wide.colorAt(x: x, y: y), "\(x) from the left, \(y) from the top")
+            }
+        }
     }
 
     /// Two hosts with a long name differ in the picture at each width.
-    @Test(arguments: [390, 190, 100, 80])
+    @Test(arguments: [390, 190, 100, narrowest])
     func the_name_tells_two_hosts_apart_in_a_narrow_window(width: CGFloat) throws {
         let other = Self.longName.replacingOccurrences(of: "build", with: "atlas")
         let change = try difference(picture(Self.longName, .lost, width: width), picture(other, .lost, width: width))

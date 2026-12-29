@@ -28,8 +28,8 @@ struct LostHostsBar: View {
 
 /// One host of the bar: one line, two in a narrow window, three in the
 /// narrowest. The name of the host gives way first, but it keeps enough room
-/// to tell two hosts apart. Connect keeps its whole title, and the state
-/// never breaks.
+/// to tell two hosts apart. Connect keeps its whole title. The state has one
+/// size, and it breaks only between two words, in the narrowest window.
 struct LostHostRow: View {
     let name: String
     let badge: Pane.RemoteLinkBadge
@@ -58,16 +58,27 @@ struct LostHostRow: View {
                 host(least: 0)
                 button
             }
-            // No room for the symbol: the title says the state. The title
-            // gets smaller before a word breaks.
+            // No room for the symbol: the title says the state. A title
+            // that is too long takes a second line, never a smaller font.
             VStack(alignment: .leading) {
                 titles
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: Self.width(ofLongestWordIn: Pane.RemoteLinkBadge.allCases.map(\.title)))
                 host(least: 0)
                 button
             }
         }
+    }
+
+    /// The room that the state needs so that no word breaks. The least width of
+    /// the row, and so of the window. Chinese has no spaces, so a Chinese title
+    /// is one word here and stays on one line.
+    static func width(ofLongestWordIn titles: [String]) -> CGFloat {
+        let font = NSFont.preferredFont(forTextStyle: .body)
+        return titles
+            .flatMap { $0.split(separator: " ") }
+            .map { NSAttributedString(string: String($0), attributes: [.font: font]).size().width.rounded(.up) }
+            .max() ?? 0
     }
 
     private var state: some View {
@@ -89,7 +100,7 @@ struct LostHostRow: View {
 
     /// Room for each title, so the name does not move either.
     private var titles: some View {
-        ZStack(alignment: .leading) {
+        ZStack(alignment: .topLeading) {
             ForEach(Pane.RemoteLinkBadge.allCases, id: \.self) { title in
                 Text(verbatim: title.title)
                     .opacity(title == badge ? 1 : 0)
