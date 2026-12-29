@@ -410,7 +410,7 @@ struct CPUCard: View {
         ) {
             CPUCardContent(
                 load: load,
-                points: SystemChart.points(samplers.cpu.history, at: .now) { $0.usage * 100 },
+                points: SystemChart.points(samplers.cpu.history, at: samplers.cpu.shownAt) { $0.usage * 100 },
                 layout: layout
             )
         }
@@ -501,7 +501,7 @@ struct MemoryCard: View {
         ) {
             MemoryCardContent(
                 use: use,
-                points: SystemChart.points(sampler.history, at: .now) { MemoryCardContent.usedPercent($0) },
+                points: SystemChart.points(sampler.history, at: sampler.shownAt) { MemoryCardContent.usedPercent($0) },
                 layout: layout
             )
         }
@@ -604,8 +604,8 @@ struct NetworkCard: View {
         ) {
             NetworkCardContent(
                 rate: rate,
-                points: SystemChart.points(sampler.history, at: .now) { $0.received }
-                    + SystemChart.points(sampler.history, at: .now, line: 1) { $0.sent },
+                points: SystemChart.points(sampler.history, at: sampler.shownAt) { $0.received }
+                    + SystemChart.points(sampler.history, at: sampler.shownAt, line: 1) { $0.sent },
                 layout: layout
             )
         }

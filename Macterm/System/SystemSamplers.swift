@@ -76,7 +76,7 @@ final class SystemSamplers {
 
     private func keep(_ sampler: SystemSampler<some SystemReader>, for card: String, in cards: Set<String>) {
         if cards.contains(card), kept[card] == nil {
-            kept[card] = sampler.acquire { true }
+            kept[card] = sampler.acquire(nil)
         } else if !cards.contains(card), let id = kept.removeValue(forKey: card) {
             sampler.release(id)
         }

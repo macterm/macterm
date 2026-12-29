@@ -275,6 +275,34 @@ struct SystemSamplerTests {
         sampler.release(id)
     }
 
+    /// Behind another app the app's use reads on, and the card stands still.
+    /// When its gate opens it has every sample at once (issue 1366).
+    @Test
+    func a_closed_card_stands_still_and_then_has_every_sample() async throws {
+        let sampler = makeSampler()
+        let open = LockedBox(true)
+        let app = sampler.acquire(nil)
+        let card = sampler.acquire { open.value }
+        try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
+        #expect(sampler.history.samples.map(\.value) == [1])
+
+        open.mutate { $0 = false }
+        let shownAt = sampler.shownAt
+        try await step(sampler)
+        try await step(sampler)
+        #expect(sampler.history.samples.map(\.value) == [1])
+        #expect(sampler.shownAt == shownAt)
+        #expect(sampler.latest == 1)
+
+        open.mutate { $0 = true }
+        sampler.gateMayHaveOpened()
+        #expect(sampler.history.unbroken(at: sampler.shownAt).map(\.value) == [1, 2, 3])
+        #expect(sampler.shownAt == clock.now)
+        sampler.release(card)
+        sampler.release(app)
+        #expect(!sampler.isRunning)
+    }
+
     @Test
     func a_placed_chart_card_keeps_its_sampler_running() async throws {
         let samplers = SystemSamplers()
