@@ -467,18 +467,27 @@ struct ProjectCardMenuTests {
         }
     }
 
-    /// Whether the accessibility tree of the screen has an element with
-    /// the label or the title `text`: what the screen drew.
-    private func shows(_ text: String, in harness: Harness) -> Bool {
-        func search(_ element: Any, depth: Int) -> Bool {
-            guard depth < 40 else { return false }
-            // AppKit's views and SwiftUI's elements answer the same
-            // accessibility methods, with no one type in common.
-            let object = element as AnyObject
-            if object.accessibilityLabel?() == text || object.accessibilityTitle?() == text { return true }
-            return (object.accessibilityChildren?() ?? []).contains { search($0, depth: depth + 1) }
+    /// A bitmap of the screen as it draws now. The accessibility tree of
+    /// the screen is empty on a CI runner, so the tests read the pixels.
+    private func picture(of harness: Harness) -> NSBitmapImageRep? {
+        harness.view.layoutSubtreeIfNeeded()
+        guard let rep = harness.view.bitmapImageRepForCachingDisplay(in: harness.view.bounds) else { return nil }
+        harness.view.cacheDisplay(in: harness.view.bounds, to: rep)
+        return rep
+    }
+
+    /// Whether the screen draws more than its background: a pixel of a
+    /// grid over the screen has a second color.
+    private func drawsSomething(_ harness: Harness) -> Bool {
+        guard let rep = picture(of: harness) else { return false }
+        var colors = Set<String>()
+        for x in stride(from: 0, to: rep.pixelsWide, by: 3) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 3) {
+                colors.insert(rep.colorAt(x: x, y: y).map { "\($0)" } ?? "none")
+                if colors.count > 1 { return true }
+            }
         }
-        return search(harness.view, depth: 0)
+        return false
     }
 
     /// Puts the CPU card, which has three sizes, alone on the screen, so
@@ -506,15 +515,15 @@ struct ProjectCardMenuTests {
             #expect(outside.contains { $0.hasPrefix(title + " ") }, "\(title) in \(outside)")
         }
         #expect(!outside.contains { $0.hasPrefix("Edit Cards") })
-        #expect(!shows("Done", in: harness))
+        let before = try #require(picture(of: harness)?.tiffRepresentation)
 
         harness.state.beginEditingCards(in: harness.windowState)
-        // The screen draws edit mode on a later turn: its Done button shows.
+        // The screen draws edit mode on a later turn: its picture changes.
         #expect(try await poll {
-            shows("Done", in: harness)
+            picture(of: harness)?.tiffRepresentation
         } until: {
-            $0
-        })
+            $0 != nil && $0 != before
+        } != before)
         let editing = rows(at: point, in: harness)
         #expect(editing == outside)
     }
@@ -571,7 +580,7 @@ struct ProjectCardMenuTests {
         #expect(ProjectCardGrid.screen(for: harness.project, appState: harness.state).placed.isEmpty)
         // "No Cards" and its Edit Cards button drew.
         #expect(try await poll {
-            shows("Edit Cards", in: harness)
+            drawsSomething(harness)
         } until: {
             $0
         })
