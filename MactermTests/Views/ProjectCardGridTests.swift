@@ -655,11 +655,11 @@ struct ProjectCardMenuTests {
         menu.performActionForItem(at: index)
     }
 
-    /// The pixels of `rect` (from the view's top left) in a picture.
+    /// The pixels of `rect` (from the view's top left: the hosting view is
+    /// flipped) in a picture.
     private func pixels(of rect: CGRect, in harness: Harness) throws -> Data {
-        let flipped = CGRect(x: rect.minX, y: harness.size.height - rect.maxY, width: rect.width, height: rect.height)
-        let rep = try #require(harness.view.bitmapImageRepForCachingDisplay(in: flipped))
-        harness.view.cacheDisplay(in: flipped, to: rep)
+        let rep = try #require(harness.view.bitmapImageRepForCachingDisplay(in: rect))
+        harness.view.cacheDisplay(in: rect, to: rep)
         return try #require(rep.tiffRepresentation)
     }
 
@@ -722,13 +722,16 @@ struct ProjectCardMenuTests {
         // The card ends below the window: the screen must scroll.
         #expect(bottom > harness.size.height)
 
+        // The Customize button's bar covers the bottom of the clip view.
+        let bar = scrollView.contentInsets.bottom
+        #expect(bar > 0)
         let visible = try await poll {
             scrollView.contentView.bounds
         } until: {
-            $0.maxY >= bottom
+            $0.maxY - bar >= bottom
         }
 
-        #expect(visible.maxY >= bottom)
+        #expect(visible.maxY - bar >= bottom)
         #expect(visible.minY <= ProjectScreenGrid.padding + frame.rect.minY)
     }
 

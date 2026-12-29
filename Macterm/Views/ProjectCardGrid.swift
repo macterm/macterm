@@ -28,9 +28,9 @@ struct ProjectCardGrid: View {
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
     private var drag: CardDrag?
-    /// The card of a size or a move of its menu while its cards move:
-    /// they then move with the animation of a drag (issue 1364), and the
-    /// card draws over the others, as a dragged card does.
+    /// The card that its menu resizes or moves, until the move ends. While
+    /// it is set, the cards move with the animation of a drag, and this
+    /// card draws over the others.
     @State
     private var menuChange: String?
     /// The place that the screen scrolls to after a change of the menu of
@@ -70,7 +70,7 @@ struct ProjectCardGrid: View {
                 )
             }
             ForEach(layout.frames, id: \.card) { frame in
-                let dragged = drag?.card == frame.card || menuChange == frame.card
+                let onTop = drag?.card == frame.card || menuChange == frame.card
                 let shown = moved[frame.card] ?? frame.rect
                 let title = CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card])
                 ProjectCardView(
@@ -101,7 +101,7 @@ struct ProjectCardGrid: View {
                 // with its size does not fade from one to the other (UI
                 // review 1387).
                 .animation(motion) { $0.offset(x: shown.minX, y: shown.minY) }
-                .zIndex(dragged ? 1 : 0)
+                .zIndex(onTop ? 1 : 0)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
@@ -1031,8 +1031,9 @@ struct ExtensionCardRow: View {
 }
 
 /// Scrolls the project screen to a card with AppKit's own scroll
-/// (`NSView.scrollToVisible`), as little as it takes. A view behind the
-/// cards, at the top left of their area, takes no mouse input. A card draws
+/// (`NSView.scrollToVisible`), as little as it takes. It is a view behind
+/// the cards, with its origin at the top left of their area, and it takes
+/// no mouse input. A card draws
 /// at an offset, which the layout of SwiftUI does not see, so the place
 /// comes from the grid's layout.
 struct CardReveal: NSViewRepresentable {
