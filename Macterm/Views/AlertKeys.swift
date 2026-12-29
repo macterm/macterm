@@ -10,7 +10,8 @@ import AppKit
 ///   Link and the other buttons were out of reach with Tab. A click still
 ///   gives the box the keys. From the box, Tab goes to the safe button and
 ///   Shift-Tab to the other button. Tab with Control, Option or Command
-///   stays AppKit's.
+///   stays AppKit's. With keyboard navigation off, Tab and Shift-Tab do
+///   nothing, so the box keeps the keys (issue 1353).
 /// - **Page Up, Page Down, Home and End scroll the text box while a button
 ///   has the focus**, so the user can read the whole text with the
 ///   keyboard before a choice.
@@ -102,10 +103,12 @@ final class AlertKeys {
             press(escapeButton)
             return nil
         case let .tab(backward):
-            // With keyboard navigation off, no button takes the focus.
-            guard buttonsTakeFocus(), let next = button(after: focused(), backward: backward) else {
-                return event
-            }
+            // With keyboard navigation off, no view of the alert is a key
+            // view, so AppKit's Tab gave the focus to the window, and the
+            // box lost Command-A and Command-C (issue 1353). Control-Tab
+            // left the box the keys (measured on macOS 27.3).
+            guard buttonsTakeFocus() else { return nil }
+            guard let next = button(after: focused(), backward: backward) else { return event }
             focus(next)
             return nil
         case let .scroll(action):
