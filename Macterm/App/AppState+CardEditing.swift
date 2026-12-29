@@ -9,8 +9,9 @@ private let logger = Logger(subsystem: appBundleID, category: "CardEditing")
 ///
 /// One window edits at a time. The draft is the whole arrangement, so a
 /// second draft would write over the first at its end. A start in another
-/// window, and a Remove Card outside edit mode, therefore end the edit
-/// that goes on first, and start from what it wrote.
+/// window, and a change from a card's menu outside edit mode
+/// (`changeCards`), therefore end the edit that goes on first, and start
+/// from what it wrote.
 extension AppState {
     /// The project whose cards `window` shows now: its project screen, or a
     /// project of the tree with no tabs. nil while the window shows a tab.
@@ -66,27 +67,43 @@ extension AppState {
         window.cardEdit = draft
     }
 
-    /// Remove Card: from the draft while `window` edits, else at once to
-    /// `cards.yaml`, from the arrangement that the screen of `project` shows.
-    func removeCard(_ id: String, of project: Project, in window: WindowState) {
+    /// A change of the context menu of a card: a size, a move or Remove
+    /// Card. While `window` edits, it changes the draft. Else it writes
+    /// `cards.yaml` at once, from the arrangement that the screen of
+    /// `project` shows, and starts no edit (Ethan, issue 1364). An edit in
+    /// another window ends first and writes what it changed. `change` gets
+    /// the cards that the screen draws. A change that changes nothing
+    /// writes no file. A `cards.yaml` that does not read is not written
+    /// over: the toast with `failure` says so.
+    func changeCards(
+        of project: Project,
+        in window: WindowState,
+        failure: String,
+        _ change: (inout CardArrangement, _ shown: Set<String>) -> Void
+    ) {
         if window.cardEdit != nil {
             let shown = ProjectCardGrid.screen(for: project, appState: self, window: window).shown
-            editCards(in: window) { $0.removeFromScreen(id, shown: shown) }
+            editCards(in: window) { change(&$0, shown) }
             return
         }
         endEveryCardEdit()
         cardLayout.reloadIfChanged()
         guard !cardLayout.isInvalid else {
-            presentToast(
-                String(localized: "Cannot remove the card"),
-                subtitle: String(localized: "Correct the errors in \(CardLayoutStore.filename) first.")
-            )
+            presentToast(failure, subtitle: String(localized: "Correct the errors in \(CardLayoutStore.filename) first."))
             return
         }
         let screen = ProjectCardGrid.screen(for: project, appState: self)
         var arrangement = screen.editable
-        arrangement.removeFromScreen(id, shown: screen.shown)
+        change(&arrangement, screen.shown)
+        guard arrangement != screen.editable else { return }
         writeCards(arrangement)
+    }
+
+    /// Remove Card (`changeCards`).
+    func removeCard(_ id: String, of project: Project, in window: WindowState) {
+        changeCards(of: project, in: window, failure: String(localized: "Cannot remove the card")) {
+            $0.removeFromScreen(id, shown: $1)
+        }
     }
 
     private func writeCards(_ arrangement: CardArrangement) {

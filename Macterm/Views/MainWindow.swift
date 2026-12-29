@@ -1016,13 +1016,8 @@ struct EmptyProjectView: View {
                     .scrollBounceBehavior(.basedOnSize)
                 }
             }
-            .contentShape(.rect)
-            .contextMenu {
-                if !isEditing {
-                    Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
-                        .modifier(ContextMenuKeybind(action: .editCards))
-                }
-            }
+            // No context menu beside the cards and on "No Cards" (Ethan,
+            // issue 1364): only a card has one (`ProjectCardGrid`).
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let buttons = appState.cardScreenButtons(for: project, in: windowState, hasCards: !screen.placed.isEmpty) {

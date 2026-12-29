@@ -376,35 +376,27 @@ struct ProjectCardGridTests {
     }
 }
 
-/// Edit Cards in the context menus of the project screen shows its keybind
-/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
-/// the test checks it on a menu that SwiftUI made and that never opened.
-/// The real project screen runs in a window that is not shown.
+/// The context menus of the project screen (Ethan, issue 1364): a card has
+/// the same menu in and out of edit mode, with no Edit Cards row, and a
+/// right click beside the cards or on "No Cards" opens no menu. The test
+/// asks the views for the menu that SwiftUI made, and never opens it. The
+/// real project screen runs in a window that is not shown.
 @MainActor
 @Suite(.serialized)
 struct ProjectCardMenuTests {
     private struct Harness {
+        let state: AppState
+        let project: Project
         let window: NSWindow
         let view: NSView
         let windowState: WindowState
-        let control: ControlCount
-        /// The middle of the first card, from the view's top left.
-        let card: CGPoint
+        let size: CGSize
     }
 
-    /// The runs of the control button: a plain button with a shortcut, in
-    /// the same window, shows that the window answers a chord.
-    private final class ControlCount: @unchecked Sendable {
-        var runs = 0
-    }
-
-    private let action = HotkeyAction.editCards
-
-    private func makeHarness() async throws -> Harness {
+    private func makeHarness(cards: (AppState, Project, WindowState) -> Void = { _, _, _ in }) -> Harness {
         let state = TestModel.appState()
         let project = TestModel.project(state)
-        // Lower than the cards, so the grid starts at the top with its padding.
-        let size = CGSize(width: 900, height: 170)
+        let size = CGSize(width: 900, height: 600)
         let window = NSWindow(
             contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false
@@ -413,37 +405,31 @@ struct ProjectCardMenuTests {
         let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
         state.noteKeyWindow(windowState)
         state.showProjectScreen(project, in: windowState)
-        let control = ControlCount()
+        cards(state, project, windowState)
         let view = NSHostingView(
             rootView: EmptyProjectView(project: project)
                 .environment(state)
                 .environment(windowState)
                 .environment(TestModel.projectStore(state))
-                .background {
-                    Button("Control") { control.runs += 1 }
-                        .keyboardShortcut("k", modifiers: [.command, .option])
-                        .opacity(0)
-                }
         )
         window.contentView = view
         window.alphaValue = 0
         window.orderFrontRegardless()
         view.layoutSubtreeIfNeeded()
+        return Harness(state: state, project: project, window: window, view: view, windowState: windowState, size: size)
+    }
 
-        let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
-        let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
-        let frame = try #require(layout.frames.first)
-        // The grid is centered. A scroller (a Mac with no trackpad) takes
-        // a few points of width, far less than half a card.
-        let left = (size.width - layout.size.width) / 2
-        let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
-        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
-        // The first draw comes on a later turn of the main loop.
-        let deadline = ContinuousClock.now + .seconds(5)
-        while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        return harness
+    /// The middle of `card`, from the view's top left.
+    private func middle(of card: String, in harness: Harness) throws -> CGPoint {
+        let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state, window: harness.windowState)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: harness.size.width)
+        let frame = try #require(layout.frames.first { $0.card == card })
+        // The grid is centered, also in height when the window is higher
+        // than the cards. A scroller (a Mac with no trackpad) takes a few
+        // points of width, far less than half a card.
+        let left = (harness.size.width - layout.size.width) / 2
+        let top = max(0, (harness.size.height - layout.size.height - 2 * ProjectScreenGrid.padding) / 2)
+        return CGPoint(x: left + frame.rect.midX, y: top + ProjectScreenGrid.padding + frame.rect.midY)
     }
 
     /// The menu that a right click at `point` (from the view's top left)
@@ -466,91 +452,77 @@ struct ProjectCardMenuTests {
         return nil
     }
 
-    /// The menu of the first card.
-    private func cardMenu(in harness: Harness) -> NSMenu? {
-        menu(at: harness.card, in: harness)
-    }
-
-    /// The menu of the screen, in the padding above the cards.
-    private func screenMenu(in harness: Harness) -> NSMenu? {
-        menu(at: CGPoint(x: 2, y: 2), in: harness)
-    }
-
-    private func editCards(in menu: NSMenu?) throws -> NSMenuItem {
-        try #require(menu?.items.first { $0.title == "Edit Cards" })
-    }
-
-    /// The key of Edit Cards in the card's menu and in the screen's menu,
-    /// read until both are `key` or 5 seconds pass: a rebind draws the
-    /// menus again on a later turn of the main loop.
-    private func keys(in harness: Harness, becoming key: String) async throws -> [String] {
+    /// The titles of the menu at `point`, read until `done` holds for them
+    /// or 5 seconds pass: SwiftUI draws the screen on a later turn of the
+    /// main loop.
+    private func titles(
+        at point: CGPoint,
+        in harness: Harness,
+        until done: ([String]?) -> Bool
+    ) async throws -> [String]? {
         let deadline = ContinuousClock.now + .seconds(5)
         while true {
-            let keys = [cardMenu(in: harness), screenMenu(in: harness)].map { menu in
-                menu?.items.first { $0.title == "Edit Cards" }?.keyEquivalent ?? "no menu"
-            }
-            if keys.allSatisfy({ $0 == key }) || ContinuousClock.now > deadline { return keys }
+            let titles = menu(at: point, in: harness)?.items.map(\.title)
+            if done(titles) || ContinuousClock.now > deadline { return titles }
             try await Task.sleep(for: .milliseconds(100))
         }
     }
 
-    /// Sets the binding of Edit Cards for one test, and puts back the
-    /// binding from before.
-    private func withBinding(_ shortcut: String, _ body: () async throws -> Void) async throws {
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
-        defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
-            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+    /// Puts the CPU card, which has three sizes, alone on the screen, so
+    /// the click finds no other card.
+    private static func addCPU(_ state: AppState, _ project: Project, _ window: WindowState) {
+        state.changeCards(of: project, in: window, failure: "") { arrangement, _ in
+            arrangement.removeFromScreen(CardOffer.project.id)
+            arrangement.removeFromScreen(CardOffer.shortcuts.id)
+            arrangement.addToScreen(CardOffer.cpu, size: .medium)
         }
-        HotkeyRegistry.setShortcutString(shortcut, for: action)
-        try await body()
     }
 
     @Test
-    func edit_cards_shows_its_keybind_and_answers_no_chord() async throws {
-        try await withBinding("cmd+opt+e") {
-            let harness = try await makeHarness()
-            defer { harness.window.close() }
+    func a_card_has_the_same_menu_in_and_out_of_edit_mode() async throws {
+        let harness = makeHarness(cards: Self.addCPU)
+        defer { harness.window.close() }
+        let point = try middle(of: CardOffer.cpu.id, in: harness)
 
-            let cardMenu = cardMenu(in: harness)
-            #expect(cardMenu?.items.contains { $0.title == "Remove Card" } == true)
-            let card = try editCards(in: cardMenu)
-            #expect(card.keyEquivalent == "e")
-            #expect(card.keyEquivalentModifierMask == [.command, .option])
-            let screenMenu = screenMenu(in: harness)
-            #expect(screenMenu?.items.contains { $0.title == "Remove Card" } == false)
-            let screen = try editCards(in: screenMenu)
-            #expect(screen.keyEquivalent == "e")
-            #expect(screen.keyEquivalentModifierMask == [.command, .option])
+        let outside = try #require(try await titles(at: point, in: harness) { $0?.contains("Remove Card") == true })
+        for title in ["Small", "Medium", "Large", "Move Up", "Move Down", "Move Left", "Move Right", "Remove Card"] {
+            #expect(outside.contains(title), "\(title) in \(outside)")
+        }
+        #expect(!outside.contains("Edit Cards"))
 
-            let windowNumber = harness.window.windowNumber
-            /// The menus are closed: their chord reaches no item, while the
-            /// chord of a plain button in the same window runs it.
-            func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
-                try #require(NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
-                    windowNumber: windowNumber, context: nil, characters: key,
-                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
-                ))
+        harness.state.beginEditingCards(in: harness.windowState)
+        #expect(harness.windowState.cardEdit != nil)
+        // The screen draws edit mode on a later turn: the menu is read again
+        // after it.
+        try await Task.sleep(for: .milliseconds(300))
+        let editing = try await titles(at: point, in: harness) { $0 != nil }
+        #expect(editing == outside)
+    }
+
+    @Test
+    func a_right_click_beside_the_cards_opens_no_menu() async throws {
+        let harness = makeHarness()
+        defer { harness.window.close() }
+        let card = try middle(of: CardOffer.project.id, in: harness)
+        // The card's menu draws first, so the screen is up.
+        _ = try await titles(at: card, in: harness) { $0 != nil }
+        // The padding above the cards, and the empty space under them.
+        #expect(menu(at: CGPoint(x: 2, y: 2), in: harness) == nil)
+        #expect(menu(at: CGPoint(x: harness.size.width / 2, y: harness.size.height - 4), in: harness) == nil)
+    }
+
+    @Test
+    func no_cards_opens_no_menu() async throws {
+        let harness = makeHarness { state, project, window in
+            for card in ProjectCardGrid.screen(for: project, appState: state).placed {
+                state.removeCard(card.card, of: project, in: window)
             }
-            #expect(try harness.window.performKeyEquivalent(with: chord("k", 40)))
-            #expect(harness.control.runs == 1)
-            #expect(try !harness.window.performKeyEquivalent(with: chord("e", 14)))
-            #expect(harness.windowState.cardEdit == nil)
         }
-    }
-
-    @Test
-    func edit_cards_follows_a_rebind_and_a_clear() async throws {
-        try await withBinding("cmd+opt+e") {
-            let harness = try await makeHarness()
-            defer { harness.window.close() }
-
-            HotkeyRegistry.setShortcutString("cmd+opt+j", for: action)
-            #expect(try await keys(in: harness, becoming: "j") == ["j", "j"])
-
-            HotkeyRegistry.setShortcutString("none", for: action)
-            #expect(try await keys(in: harness, becoming: "") == ["", ""])
-        }
+        defer { harness.window.close() }
+        #expect(ProjectCardGrid.screen(for: harness.project, appState: harness.state).placed.isEmpty)
+        try await Task.sleep(for: .milliseconds(300))
+        harness.view.layoutSubtreeIfNeeded()
+        #expect(menu(at: CGPoint(x: harness.size.width / 2, y: harness.size.height / 2), in: harness) == nil)
+        #expect(menu(at: CGPoint(x: 2, y: 2), in: harness) == nil)
     }
 }

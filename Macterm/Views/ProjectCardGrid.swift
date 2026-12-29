@@ -12,7 +12,8 @@ struct ProjectCardGrid: View {
     let layout: ProjectScreenGrid.Layout
     /// The extension cards of the screen, by id.
     let extensionCards: [String: ExtensionCard]
-    /// The arrangement that the context menu changes (`Screen.editable`).
+    /// The arrangement that the context menu of a card changes
+    /// (`Screen.editable`).
     let arrangement: CardArrangement
     /// Whether this window edits the cards (`WindowState.cardEdit`).
     let isEditing: Bool
@@ -126,41 +127,42 @@ struct ProjectCardGrid: View {
         appState.removeCard(card, of: project, in: windowState)
     }
 
+    /// The context menu of a card, the same in and out of edit mode (Ethan,
+    /// issue 1364): its sizes, the four moves and Remove Card. Outside edit
+    /// mode a change is stored at once (`AppState.changeCards`).
     @ViewBuilder
     private func menu(for frame: ProjectScreenGrid.Frame) -> some View {
-        if isEditing {
-            // A size wider than the window has no place to check (`canPlace`).
-            let sizes = CardNames.sizes(of: frame.card, extensionCard: extensionCards[frame.card])
-                .filter { $0 == frame.size || CardArrangement.canPlace($0, columns: layout.columns) }
-            if sizes.count > 1 {
-                Picker("Size", selection: Binding(
-                    get: { frame.size },
-                    set: { size in
-                        let (columns, drawn) = (layout.columns, drawn)
-                        appState.editCards(in: windowState) { $0.resize(frame.card, to: size, columns: columns, drawn: drawn) }
-                    }
-                )) {
-                    ForEach(sizes, id: \.self) { size in
-                        Text(size.title).tag(size)
-                    }
+        let (columns, drawn) = (layout.columns, drawn)
+        // A size wider than the window has no place to check (`canPlace`).
+        let sizes = CardNames.sizes(of: frame.card, extensionCard: extensionCards[frame.card])
+            .filter { $0 == frame.size || CardArrangement.canPlace($0, columns: columns) }
+        if sizes.count > 1 {
+            Picker("Size", selection: Binding(
+                get: { frame.size },
+                set: { size in change { $0.resize(frame.card, to: size, columns: columns, drawn: drawn) } }
+            )) {
+                ForEach(sizes, id: \.self) { size in
+                    Text(size.title).tag(size)
                 }
-                .pickerStyle(.inline)
-                Divider()
             }
-            ForEach(CardMoveDirection.allCases, id: \.self) { direction in
-                let (columns, drawn) = (layout.columns, drawn)
-                Button(direction.title) {
-                    appState.editCards(in: windowState) { $0.move(frame.card, direction, columns: columns, drawn: drawn) }
-                }
-                .disabled(columns < 2 || arrangement.place(of: frame.card, moved: direction, columns: columns, drawn: drawn) == nil)
-            }
-            Divider()
-        } else {
-            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
-                .modifier(ContextMenuKeybind(action: .editCards))
+            .pickerStyle(.inline)
             Divider()
         }
+        ForEach(CardMoveDirection.allCases, id: \.self) { direction in
+            Button(direction.title) {
+                change { $0.move(frame.card, direction, columns: columns, drawn: drawn) }
+            }
+            .disabled(columns < 2 || arrangement.place(of: frame.card, moved: direction, columns: columns, drawn: drawn) == nil)
+        }
+        Divider()
         Button("Remove Card") { remove(frame.card) }
+    }
+
+    /// A size or a move from the menu of a card (`AppState.changeCards`).
+    private func change(_ edit: @escaping (inout CardArrangement) -> Void) {
+        appState.changeCards(of: project, in: windowState, failure: String(localized: "Cannot edit the cards")) { arrangement, _ in
+            edit(&arrangement)
+        }
     }
 
     /// A local project with a folder. A remote project has no extension

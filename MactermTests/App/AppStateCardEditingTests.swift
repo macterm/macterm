@@ -86,6 +86,89 @@ struct AppStateCardEditingTests {
         #expect(stored(state)?.screen.contains { $0.card == CardOffer.project.id } == false)
     }
 
+    /// Where each card draws in a window of four columns, as the menu of a
+    /// card reads it (`ProjectCardGrid.drawn`).
+    private func drawn(_ state: AppState, _ project: Project, _ window: WindowState) -> [String: CardLattice.Area] {
+        let screen = ProjectCardGrid.screen(for: project, appState: state, window: window)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: ProjectScreenGrid.length(4))
+        return Dictionary(layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } }) { first, _ in first }
+    }
+
+    private func addCPU(_ state: AppState, _ project: Project, _ window: WindowState) {
+        state.changeCards(of: project, in: window, failure: "") { $0.addToScreen(CardOffer.cpu, size: .medium, shown: $1) }
+    }
+
+    @Test
+    func a_size_outside_edit_mode_writes_at_once() {
+        let (state, project, window) = screen()
+        addCPU(state, project, window)
+        #expect(stored(state)?.screen.first { $0.card == CardOffer.cpu.id }?.size == .medium)
+
+        let drawn = drawn(state, project, window)
+        state.changeCards(of: project, in: window, failure: "") { arrangement, _ in
+            arrangement.resize(CardOffer.cpu.id, to: .small, columns: 4, drawn: drawn)
+        }
+        #expect(window.cardEdit == nil)
+        #expect(stored(state)?.screen.first { $0.card == CardOffer.cpu.id }?.size == .small)
+        #expect(state.cardLayout.stored == stored(state))
+    }
+
+    @Test
+    func a_move_outside_edit_mode_writes_at_once() throws {
+        let (state, project, window) = screen()
+        addCPU(state, project, window)
+        let drawn = drawn(state, project, window)
+        let before = try #require(stored(state))
+        let direction = try #require(CardMoveDirection.allCases.first {
+            before.place(of: CardOffer.cpu.id, moved: $0, columns: 4, drawn: drawn) != nil
+        })
+        let cell = before.place(of: CardOffer.cpu.id, moved: direction, columns: 4, drawn: drawn)
+
+        state.changeCards(of: project, in: window, failure: "") { arrangement, _ in
+            arrangement.move(CardOffer.cpu.id, direction, columns: 4, drawn: drawn)
+        }
+        #expect(window.cardEdit == nil)
+        let after = try #require(stored(state))
+        let moved = try #require(cell)
+        #expect(after != before)
+        #expect(after == before.placing(CardOffer.cpu.id, at: moved, shown: Set(drawn.keys)))
+    }
+
+    @Test
+    func a_change_that_changes_nothing_writes_no_file() {
+        let (state, project, window) = screen()
+        state.changeCards(of: project, in: window, failure: "") { _, _ in }
+        #expect(!FileManager.default.fileExists(atPath: state.cardLayout.store.fileURL.path))
+    }
+
+    @Test
+    func a_change_outside_edit_mode_ends_the_edit_of_another_window() {
+        let (state, project, first) = screen()
+        state.beginEditingCards(in: first)
+        state.editCards(in: first) { $0.removeFromScreen(CardOffer.shortcuts.id) }
+
+        let second = WindowState(activeProjectID: project.id)
+        state.registerWindow(second)
+        state.showProjectScreen(project, in: second)
+        addCPU(state, project, second)
+
+        #expect(first.cardEdit == nil)
+        #expect(second.cardEdit == nil)
+        let written = stored(state)
+        // The change starts from what the edit of the first window wrote.
+        #expect(written?.screen.contains { $0.card == CardOffer.shortcuts.id } == false)
+        #expect(written?.screen.contains { $0.card == CardOffer.cpu.id } == true)
+    }
+
+    @Test
+    func a_change_in_edit_mode_changes_only_the_draft() {
+        let (state, project, window) = screen()
+        state.beginEditingCards(in: window)
+        addCPU(state, project, window)
+        #expect(stored(state) == nil)
+        #expect(window.cardEdit?.arrangement.screen.contains { $0.card == CardOffer.cpu.id } == true)
+    }
+
     @Test
     func a_file_that_does_not_read_is_not_written_over() throws {
         let (state, project, window) = screen()
