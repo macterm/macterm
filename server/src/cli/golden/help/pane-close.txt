@@ -1,5 +1,9 @@
 OVERVIEW: Close a pane. This kills its zmx session.
 
+It always needs --pane or --session. It never uses $MACTERM_SESSION, so a bare
+`macterm pane close` inside a pane closes nothing. To close the pane that you
+are in, give `--session "$MACTERM_SESSION"`.
+
 USAGE: macterm pane close [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--force] [--socket <socket>] [--json]
 
 OPTIONS:
