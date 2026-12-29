@@ -269,9 +269,7 @@ struct TabSwitcherCard: View {
     private static let widthTarget: CGFloat = 116
     static let fallbackAspect = PaneMosaic.fallbackAspect
     private static let cornerRadius: CGFloat = 8
-    /// Halo left around the preview for the selection fill to show in at
-    /// full strength. The panes hide the fill at 100% window opacity, and
-    /// cover it in part below that.
+    /// The width of the selection's ring around the preview.
     private static let selectionHalo: CGFloat = 4
 
     /// Aspect to lay out at, floored so a degenerate measurement can't divide
@@ -310,19 +308,17 @@ struct TabSwitcherCard: View {
                 .frame(height: Self.previewHeight(forPaneAspect: paneAspect))
                 // The gaps between leaves are the miniature split dividers,
                 // and they are deliberately untinted: whatever sits behind the
-                // card shows through them — the selection fill on the selected
-                // one, the glass panel on the rest — so a divider reads as a
-                // gap in the picture rather than as a drawn line. That does
-                // mean two cards of the same layout differ by their backdrop,
-                // which is the intent, not a regression to fix with a fill.
+                // card, the glass panel, shows through them, so a divider
+                // reads as a gap in the picture rather than as a drawn line.
                 .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                         .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
                 )
-                // The selection is a fill hugging the PREVIEW, evenly on all
+                // The selection is a ring hugging the PREVIEW, evenly on all
                 // four sides and concentric with its corner, rather than a
-                // stroke around the whole card. A card-sized box was the wrong
+                // stroke around the whole card. It is a ring and not a fill,
+                // because a fill tints translucent panes (UI review 1363). A card-sized box was the wrong
                 // shape for it: the preview takes the pane region's aspect, so
                 // on a portrait window it sits well inside a card widened to
                 // hold the title, and the highlight framed empty panel instead
@@ -333,7 +329,7 @@ struct TabSwitcherCard: View {
                         cornerRadius: Self.cornerRadius + Self.selectionHalo,
                         style: .continuous
                     )
-                    .fill(isSelected ? Color.primary.opacity(0.14) : .clear)
+                    .strokeBorder(isSelected ? Color.primary.opacity(0.14) : .clear, lineWidth: Self.selectionHalo)
                 )
 
             HStack(spacing: 6) {

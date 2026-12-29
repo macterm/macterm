@@ -126,9 +126,11 @@ struct PaneMosaicTests {
         #expect(try color(rep, 48, 40).alphaComponent < 0.03)
     }
 
-    /// The card of the switcher takes the opacity from the setting.
-    @Test
-    func a_card_of_the_switcher_follows_the_window_opacity() throws {
+    /// The card of the switcher takes the opacity from the setting. The
+    /// selection is a ring around the picture and does not tint it (UI
+    /// review 1363).
+    @Test(arguments: [false, true])
+    func a_card_of_the_switcher_follows_the_window_opacity(isSelected: Bool) throws {
         let saved = Preferences.shared.windowOpacity
         defer { Preferences.shared.windowOpacity = saved }
         let state = TestModel.appState()
@@ -138,7 +140,7 @@ struct PaneMosaicTests {
         let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id)
         for opacity in [1, 0.5] {
             Preferences.shared.windowOpacity = opacity
-            let card = TabSwitcherCard(tab: tab, number: 1, isSelected: false, paneAspect: 2).environment(state)
+            let card = TabSwitcherCard(tab: tab, number: 1, isSelected: isSelected, paneAspect: 2).environment(state)
             let host = NSHostingView(rootView: card)
             host.frame = NSRect(origin: .zero, size: host.fittingSize)
             host.layoutSubtreeIfNeeded()
@@ -149,6 +151,8 @@ struct PaneMosaicTests {
                 window: opacity, reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
             )
             #expect(try abs(color(rep, 60, 70).alphaComponent - expected) < 0.03, "opacity \(opacity)")
+            // The space around the picture.
+            #expect(try (color(rep, 2, 70).alphaComponent > 0.05) == isSelected, "opacity \(opacity)")
         }
     }
 
@@ -250,6 +254,47 @@ struct PaneMosaicTests {
         #expect(try Self.card(of: Self.pixel(blue: 0, green: 0, red: 128, alpha: 128)) == [0, 0, 128, 128])
         // The body of a glyph stays as it is.
         #expect(try Self.card(of: Self.pixel(blue: 0, green: 255, red: 0, alpha: 255)) == [0, 255, 0, 255])
+    }
+
+    /// Each alpha from 0 to 255, in rows of a picture that vImage takes in
+    /// steps: no pixel gets the value of its neighbor.
+    @Test
+    func the_picture_fills_each_alpha_of_a_wide_picture() throws {
+        let (width, height) = (256, 3)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        func context() throws -> CGContext {
+            try #require(CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGImageByteOrderInfo.order32Little.rawValue
+            ))
+        }
+        let source = try context()
+        let bytes = try #require(source.data).bindMemory(to: UInt8.self, capacity: width * height * 4)
+        for pixel in 0 ..< width * height {
+            // Green text, premultiplied: green is the alpha.
+            let alpha = UInt8(pixel % width)
+            (bytes[pixel * 4], bytes[pixel * 4 + 1], bytes[pixel * 4 + 2], bytes[pixel * 4 + 3]) = (0, alpha, 0, alpha)
+        }
+        let image = try NSImage(cgImage: #require(source.makeImage()), size: CGSize(width: width, height: height))
+        let blue = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        let preview = PanePreview(image: image, background: blue, aspectRatio: 1)
+        let out = try #require(PanePreviewCapture.translucentImage(of: preview, opacity: 0.5))
+        let result = try context()
+        result.setBlendMode(.copy)
+        try result.draw(
+            #require(out.cgImage(forProposedRect: nil, context: nil, hints: nil)),
+            in: CGRect(x: 0, y: 0, width: width, height: height)
+        )
+        let drawn = try #require(result.data).bindMemory(to: UInt8.self, capacity: width * height * 4)
+        for pixel in 0 ..< width * height {
+            let alpha = pixel % width
+            // 50% is 128, and one step under it counts as painted.
+            let under = alpha < 127 ? Int((128 * Double(255 - alpha) / 255).rounded()) : 0
+            let expected = [under, alpha, 0, alpha + under]
+            let actual = (0 ..< 4).map { Int(drawn[pixel * 4 + $0]) }
+            #expect(zip(expected, actual).allSatisfy { abs($0 - $1) <= 1 }, "alpha \(alpha): \(actual), not \(expected)")
+        }
     }
 
     @Test
