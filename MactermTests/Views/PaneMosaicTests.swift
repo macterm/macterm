@@ -29,7 +29,8 @@ struct PaneMosaicTests {
     /// as a card draws it (80 x 40 pt, 8 pt of padding), rendered with its
     /// alpha.
     private func render(
-        frame: NSImage?, opacity: CGFloat, paneFill: Bool = false, node: SplitNode? = nil, asSwitcher: Bool = false
+        frame: NSImage?, opacity: CGFloat, paneFill: Bool = false, node: SplitNode? = nil, asSwitcher: Bool = false,
+        appearance: NSAppearance? = nil
     ) throws -> NSBitmapImageRep {
         let state = TestModel.appState()
         let node = node ?? .pane(Pane(projectPath: "/tmp", projectID: UUID()))
@@ -38,7 +39,7 @@ struct PaneMosaicTests {
             preview.paneFill = paneFill
             state.tabCycler.store(preview, for: pane.id)
         }
-        // The tab switcher's card: no padding and no divider.
+        // The tab switcher's card: no padding, and the default divider.
         let mosaic = asSwitcher
             ? PaneMosaic(node: node, backgroundOpacity: opacity)
             : PaneMosaic(node: node, fillsSafeArea: true, backgroundOpacity: opacity, dividerColor: .black)
@@ -47,6 +48,7 @@ struct PaneMosaicTests {
             .safeAreaPadding(asSwitcher ? 0 : 8)
             .environment(state)
         let host = NSHostingView(rootView: view)
+        host.appearance = appearance
         host.frame = NSRect(x: 0, y: 0, width: 96, height: 56)
         host.layoutSubtreeIfNeeded()
         let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -122,8 +124,24 @@ struct PaneMosaicTests {
         for (x, y) in [(12.0, 14.0), (32.0, 14.0), (60.0, 14.0), (80.0, 14.0), (12.0, 40.0)] {
             #expect(try abs(color(rep, x, y).alphaComponent - 0.5) < 0.03, "switcher at \(x), \(y)")
         }
-        // The gap has no color: the card's backdrop shows through it.
-        #expect(try color(rep, 48, 40).alphaComponent < 0.03)
+    }
+
+    /// The gap has the separator color, so that a light card shows the line
+    /// between its panes (UI review 1381).
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [1, 0.5])
+    func the_switcher_draws_a_separator_between_the_panes(look: NSAppearance.Name, opacity: CGFloat) throws {
+        let appearance = try #require(NSAppearance(named: look))
+        var separator: NSColor?
+        appearance.performAsCurrentDrawingAppearance { separator = NSColor.separatorColor.usingColorSpace(.sRGB) }
+        let expected = try #require(separator)
+        for tree in [build(H(pane("a"), pane("b"))).tree, build(V(pane("a"), pane("b"))).tree] {
+            let rep = try render(
+                frame: Self.frame(painted: 0.5), opacity: opacity, node: tree, asSwitcher: true, appearance: appearance
+            )
+            let gap = try color(rep, 48, 28)
+            #expect(abs(gap.alphaComponent - expected.alphaComponent) < 0.03)
+            #expect(abs(gap.redComponent - expected.redComponent) < 0.1)
+        }
     }
 
     /// The card of the switcher takes the opacity from the setting. The

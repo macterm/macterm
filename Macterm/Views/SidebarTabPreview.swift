@@ -560,15 +560,11 @@ private struct SidebarTabPreviewContent: View {
     var body: some View {
         if let tab = model.tab {
             let size = SidebarTabPreview.mosaicSize(paneAspect: appState.paneContainerAspect)
-            PaneMosaic(
-                node: tab.shownRoot,
-                fillsSafeArea: true,
-                dividerColor: Color(nsColor: .separatorColor)
-            )
-            .frame(width: size.width, height: size.height)
-            .safeAreaPadding(Self.padding)
-            // The row already has the tab's title.
-            .accessibilityHidden(true)
+            PaneMosaic(node: tab.shownRoot, fillsSafeArea: true)
+                .frame(width: size.width, height: size.height)
+                .safeAreaPadding(Self.padding)
+                // The row already has the tab's title.
+                .accessibilityHidden(true)
         }
     }
 }

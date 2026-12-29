@@ -306,10 +306,6 @@ struct TabSwitcherCard: View {
                 // frames of a pane of this window fill it with no cut.
                 .aspectRatio(Self.safeAspect(paneAspect), contentMode: .fit)
                 .frame(height: Self.previewHeight(forPaneAspect: paneAspect))
-                // The gaps between leaves are the miniature split dividers,
-                // and they are deliberately untinted: whatever sits behind the
-                // card, the glass panel, shows through them, so a divider
-                // reads as a gap in the picture rather than as a drawn line.
                 .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
@@ -380,11 +376,11 @@ struct PaneMosaic: View {
     /// The opacity of each pane's background. The tab switcher and the
     /// sidebar's hover card both keep the default, the window's.
     var backgroundOpacity: CGFloat = Self.windowOpacity
-    /// The fill of the gaps between panes, or nil for none (the tab switcher:
-    /// the card's backdrop shows through them). The hover card fills only the
-    /// gaps, and not the area under the panes, because the panes can be
-    /// translucent.
-    var dividerColor: Color?
+    /// The fill of the gaps between panes, the miniature split dividers. With
+    /// no fill, a gap over the light glass of the switcher looked like the
+    /// panes (UI review 1381). It fills only the gaps, and not the area under
+    /// the panes, because the panes can be translucent.
+    var dividerColor = Color(nsColor: .separatorColor)
 
     /// The window's opacity (Settings → Appearance → Background opacity), so
     /// that what is behind a card shows through it as through the window
@@ -442,7 +438,7 @@ struct PaneMosaic: View {
     /// The gap. At the edge of the mosaic it goes on into the safe area, as
     /// the panes do.
     private var divider: some View {
-        Color.clear.background(dividerColor ?? .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
+        Color.clear.background(dividerColor, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
     }
 }
 
