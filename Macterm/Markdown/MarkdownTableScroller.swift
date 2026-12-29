@@ -174,6 +174,8 @@ extension MarkdownTextView {
         guard let scrollView = enclosingScrollView, scrollView.isFindBarVisible else { return }
         let clip = scrollView.contentView
         let origin = clip.bounds.origin
+        isMovingFindMarks = true
+        defer { isMovingFindMarks = false }
         onGeometryChange {
             clip.setBoundsOrigin(NSPoint(x: origin.x, y: origin.y + 1))
             clip.setBoundsOrigin(origin)

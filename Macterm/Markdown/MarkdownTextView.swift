@@ -200,6 +200,9 @@ final class MarkdownTextView: NSTextView {
     var tableScrollers: [MarkdownTableScroller] = []
     /// The table that takes the wheel events of the gesture that runs now.
     weak var wheelScroller: MarkdownTableScroller?
+    /// The clip view moves by one point and back now (`moveFindMarks`). The
+    /// page did not scroll.
+    var isMovingFindMarks = false
     /// The event that a table has now. The scroller gives what it does not use,
     /// as an up or down scroll, to this view.
     var tableWheelEvent: NSEvent?

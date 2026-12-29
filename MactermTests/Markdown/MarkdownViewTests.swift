@@ -232,6 +232,24 @@ struct MarkdownViewTests {
         #expect(zip(whole, strips).count { abs($0 - $1) > 3 } == 0)
     }
 
+    /// A heading that the user picked stays the current one when only a table
+    /// scrolls, also with the find bar open.
+    @Test
+    func aTableScrollWithFindKeepsThePickedHeading() async throws {
+        window.setContentSize(NSSize(width: 1200, height: 600))
+        let view = try await view(long + "\n\n# One\n\n" + Self.wideTable + "\n\n# Two\n\n# Three")
+        defer { close() }
+        showOffScreen()
+        #expect(view.perform(.find))
+        await wait { view.textView.enclosingScrollView?.isFindBarVisible == true }
+        view.goToHeading(1)
+        window.displayIfNeeded()
+        #expect(view.outlineView.current == 1)
+        let table = try table(view)
+        view.textView.scroll(table, to: 50)
+        #expect(table.offset == 50 && view.outlineView.current == 1)
+    }
+
     /// Find draws its marks in windows over the text. They move with the
     /// table, and the page stays (UI review 1384).
     @Test
@@ -253,7 +271,10 @@ struct MarkdownViewTests {
         let editor = try #require(search.currentEditor() as? NSTextView)
         editor.insertText("Value2x", replacementRange: editor.selectedRange())
         func marks() -> [CGFloat] {
-            NSApp.windows.filter { $0 !== window && $0.isVisible && $0.frame.minX < -5000 && $0.frame.width < 200 }.map(\.frame.minX)
+            // The other window of Find is as large as the pane.
+            NSApp.windows.filter {
+                $0.isVisible && $0.className.contains("TextFinder") && window.frame.intersects($0.frame) && $0.frame.width < 200
+            }.map(\.frame.minX)
         }
         await wait { marks().count == 1 }
         let old = try #require(marks().first)

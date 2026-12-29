@@ -937,6 +937,7 @@ final class MarkdownView: NSView {
     /// the text that is now under the pointer.
     @objc
     private func textScrolled() {
+        guard !textView.isMovingFindMarks else { return }
         pictureChanged()
         clipScrolled()
         // A zoom changes the bounds of the clip view, with no tile.
