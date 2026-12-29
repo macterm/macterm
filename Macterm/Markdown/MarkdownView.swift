@@ -81,9 +81,14 @@ final class MarkdownView: NSView {
         let openSections: [String: Bool]
     }
 
-    /// Where the view shows a document after its next load.
+    /// Where the view shows a document after its next load. `side` is the
+    /// pan of a zoomed document, from the left edge of the text column, as
+    /// in `ReadingPlace`: a new page starts at the column edge, and Back
+    /// gives the old page its pan again, also at another width.
     private enum Position {
-        case character(Int, offset: CGFloat)
+        /// A nil `side` is the left edge of the text column
+        /// (`MarkdownTextView.columnEdge`).
+        case character(Int, offset: CGFloat, side: CGFloat? = nil)
         case anchor(String)
 
         static let top = Position.character(0, offset: 0)
@@ -165,18 +170,26 @@ final class MarkdownView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 820, height: 800))
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
+        scrollView.allowsMagnification = true
+        scrollView.minMagnification = 1
+        scrollView.maxMagnification = Self.maxZoom
         scrollView.documentView = textView
         textView.delegate = self
         textView.onFocus = { [weak self] in self?.onFocus() }
         textView.onNeedsDisplay = { [weak self] in self?.pictureChanged() }
         outlineView.onLinesChange = { [weak self] in self?.pictureChanged() }
         scrollView.onFindBarChange = { [weak self] in self?.updateFindBarHeight() }
+        scrollView.onMagnify = { [weak self] event in self?.pinchBegan(event) }
+        scrollView.onZoom = { [weak self] change in self?.zoomByUser(change) ?? change() }
         addSubview(outlineView)
         outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
         outlineView.onScrollWheel = { [weak self] event in self?.scrollView.scrollWheel(with: event) }
         scrollView.onTile = { [weak self] in self?.placeOutline() }
+        textView.onGeometryChange = { [weak self] change in self?.changeGeometry(change) ?? change() }
+        scrollView.onGeometryChange = { [weak self] change in self?.changeGeometry(change) ?? change() }
         scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
+        let center = NotificationCenter.default
+        center.addObserver(
             self,
             selector: #selector(textScrolled),
             name: NSView.boundsDidChangeNotification,
@@ -216,8 +229,105 @@ final class MarkdownView: NSView {
 
     override func setFrameSize(_ newSize: NSSize) {
         let changed = newSize != frame.size
-        super.setFrameSize(newSize)
+        changeGeometry { super.setFrameSize(newSize) }
         if changed { pictureChanged() }
+    }
+
+    // MARK: The reading place
+
+    /// The text at the top left of the visible text, as the user left it.
+    /// It is the one record of where the user reads (UI reviews 1311 and
+    /// 1347). Only the user and the view's own jumps change it: a scroll, a
+    /// key, a drag that scrolls, find, a link, the outline, Back, a pinch,
+    /// Reset Zoom and a new text (`readPlace`). After each change of the
+    /// geometry the view puts it back (`keepPlace`): a size change of the
+    /// view, a tile of the scroll view (the find bar, the insets), and each
+    /// frame change of the text view.
+    ///
+    /// AppKit's own scrolls never change it: at each new width NSTextView
+    /// keeps its own place only roughly (UI review 1347). The text view
+    /// often gets its new width late, in the window's layout, and a layout
+    /// of the text above the screen changes its height, so each frame change
+    /// of the text view puts the place back, not only a size change of this
+    /// view.
+    private(set) var readingPlace: ReadingPlace?
+
+    struct ReadingPlace: Equatable {
+        /// The first character at the top edge of the visible text, below
+        /// the find bar.
+        var index: Int
+        /// How far the top edge is below the top of the line of `index`, in
+        /// points of the text. It is less than 0 above the first line.
+        var offset: CGFloat
+        /// The pan from the left edge of the text column, in points of the
+        /// text.
+        var side: CGFloat
+    }
+
+    /// While the user pinches, the zoom moves the text, also in a tile: the
+    /// view puts back no place.
+    private var isZooming = false
+    private var isKeepingPlace = false
+    /// How many changes of the geometry run now. A scroll in one is AppKit's.
+    private var geometryDepth = 0
+
+    /// Runs a change of the geometry, and puts the reading place back at the
+    /// end of the outermost one.
+    private func changeGeometry(_ change: () -> Void) {
+        geometryDepth += 1
+        change()
+        geometryDepth -= 1
+        if geometryDepth == 0 { keepPlace() }
+    }
+
+    /// A scroll of the clip view: the user's, or a jump of the view, unless
+    /// AppKit makes it in a change of the geometry or the view puts its place
+    /// back.
+    private func clipScrolled() {
+        if geometryDepth == 0 { readPlace() }
+    }
+
+    private var hasRoom: Bool { bounds.width >= 1 && bounds.height >= 1 }
+
+    /// The top edge of the visible text in the text view: the top of the
+    /// clip view, below the find bar and the other top insets.
+    private var visibleTop: CGFloat {
+        let clip = scrollView.contentView
+        // The insets of the clip view are in points of its bounds, so a zoom
+        // makes them smaller.
+        return clip.bounds.minY + clip.contentInsets.top
+    }
+
+    /// Records what the user sees now as the reading place.
+    private func readPlace() {
+        guard !isKeepingPlace, hasRoom, shownView === scrollView, textView.textStorage?.length ?? 0 > 0 else { return }
+        isKeepingPlace = true
+        defer { isKeepingPlace = false }
+        // The text on screen as the next draw shows it. The layout can make
+        // AppKit scroll (`MarkdownTextView.scrollToVisible`), and the
+        // user's scroll goes first.
+        let clip = scrollView.contentView
+        let origin = clip.bounds.origin
+        textView.layOutScreen()
+        if clip.bounds.origin != origin {
+            clip.scroll(to: origin)
+            scrollView.reflectScrolledClipView(clip)
+        }
+        let place = textView.place(atY: visibleTop)
+        let side = scrollView.contentView.bounds.minX - textView.textContainerInset.width
+        readingPlace = ReadingPlace(index: place.index, offset: place.offset, side: side)
+    }
+
+    /// Puts the text of the reading place at the top left of the visible
+    /// text again. A view with no room shows nothing, so it waits for its
+    /// next size.
+    private func keepPlace() {
+        guard !isKeepingPlace, !isZooming, hasRoom, shownView === scrollView, let place = readingPlace else { return }
+        isKeepingPlace = true
+        defer { isKeepingPlace = false }
+        let clip = scrollView.contentView
+        let top = textView.top(ofCharacterAt: place.index) + place.offset - clip.contentInsets.top
+        textView.scroll(toY: top, side: textView.textContainerInset.width + place.side)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -294,11 +404,13 @@ final class MarkdownView: NSView {
     /// The part of the view where the text shows, between the insets of the
     /// clip view.
     private var textScreen: CGRect {
+        // The insets are in points of the clip view's bounds, which a zoom
+        // scales.
         let clip = scrollView.contentView
-        var screen = convert(clip.frame, from: scrollView)
-        screen.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
-        screen.origin.y += clip.contentInsets.bottom
-        return screen
+        var visible = clip.bounds
+        visible.origin.y += clip.contentInsets.top
+        visible.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
+        return convert(visible, from: clip)
     }
 
     /// The videos that a card plays over their stills, with their places in
@@ -396,6 +508,8 @@ final class MarkdownView: NSView {
     private func show(_ view: NSView) {
         guard view.superview !== self else { return }
         pictureChanged()
+        // An empty state has no place, and a new text reads its own.
+        readingPlace = nil
         let hadFocus = hasFocus
         shownView?.removeFromSuperview()
         shownView = view
@@ -660,7 +774,13 @@ final class MarkdownView: NSView {
 
     /// Makes the text. With no position, the text on screen stays on screen.
     private func build(_ outline: MarkdownOutline, openSections: [String: Bool], at position: Position?) {
-        let place = textView.firstVisible
+        // The reading place is below the find bar, and the scroll puts its height
+        // at the top of the clip view.
+        let insetTop = scrollView.contentView.contentInsets.top
+        let place = readingPlace.map { (index: $0.index, offset: $0.offset - insetTop, side: Optional($0.side)) }
+            ?? (index: textView.firstVisible.index, offset: textView.firstVisible.offset, side: nil)
+        // The place of the old text has no meaning in the new one.
+        readingPlace = nil
         let old = textView.string
         let oldBlocks = codeBlocks
         // A new text of the same file keeps its images and videos.
@@ -675,14 +795,32 @@ final class MarkdownView: NSView {
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
         colorCode(known: oldBlocks)
+        // The pan is from the column, whose edge a new text size moves.
+        let inset = textView.textContainerInset.width
+        // As `scroll(toCharacter:offset:)`: the first character with no offset
+        // is the top of the text, above its first line.
+        let readOffset = { (index: Int, offset: CGFloat) in
+            (index == 0 && offset <= 0 ? -self.textView.textContainerOrigin.y : offset) + insetTop
+        }
+        var target: ReadingPlace?
         switch position {
-        case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
-        case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
+        case nil:
+            let index = Self.index(place.index, from: old, to: textView.string)
+            textView.scroll(toCharacter: index, offset: place.offset, side: place.side.map { inset + $0 })
+            let side = place.side ?? scrollView.contentView.bounds.minX - inset
+            target = ReadingPlace(index: index, offset: readOffset(index, place.offset), side: side)
+        case let .character(index, offset, side):
+            textView.scroll(toCharacter: index, offset: offset, side: side.map { inset + $0 } ?? textView.columnEdge)
+            target = ReadingPlace(index: index, offset: readOffset(index, offset), side: side ?? textView.columnEdge - inset)
         case let .anchor(name): scroll(toAnchor: name)
         }
         // A new text leaves the insertion point at its end, and AppKit
         // scrolls to that point on its own.
         textView.setSelectedRange(NSRange(location: textView.firstVisible.index, length: 0))
+        readPlace()
+        // A view with no room reads no place, and its next size puts back
+        // the place of the new text.
+        if readingPlace == nil { readingPlace = target }
         findHeadings()
     }
 
@@ -713,6 +851,11 @@ final class MarkdownView: NSView {
               let text = builder.setOpen(isOpen, section: key)
         else { return }
         let oldBlocks = codeBlocks
+        // The reading place after the section moves with its text.
+        if var place = readingPlace, place.index >= range.location {
+            place.index = place.index >= NSMaxRange(range) ? place.index + text.length - range.length : range.location
+            readingPlace = place
+        }
         storage.replaceCharacters(in: range, with: text)
         colorCode(known: oldBlocks)
         findHeadings()
@@ -732,12 +875,14 @@ final class MarkdownView: NSView {
     }
 
     private func scroll(toAnchor name: String) {
-        guard !name.isEmpty else { return textView.scroll(toCharacter: 0) }
+        // A heading starts at the left edge of the text column, also in a
+        // zoomed document.
+        guard !name.isEmpty else { return textView.scroll(toCharacter: 0, side: textView.columnEdge) }
         for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
             setSection(key, open: true)
         }
         guard let index = index(ofAnchor: name) else { return }
-        textView.scroll(toCharacter: index)
+        textView.scroll(toCharacter: index, side: textView.columnEdge)
     }
 
     private func index(ofAnchor name: String) -> Int? {
@@ -775,6 +920,9 @@ final class MarkdownView: NSView {
     @objc
     private func textScrolled() {
         pictureChanged()
+        clipScrolled()
+        // A zoom changes the bounds of the clip view, with no tile.
+        placeOutline()
         textView.updatePointer()
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
@@ -788,16 +936,21 @@ final class MarkdownView: NSView {
             }
             pickedHeading = nil
         }
-        let index = textView.character(atY: clip.bounds.minY + clip.contentInsets.top + Self.currentSectionDepth)
+        // The depth is on screen, so it is shorter in the text at a zoom.
+        let index = textView.character(atY: clip.bounds.minY + clip.contentInsets.top + Self.currentSectionDepth / zoom)
         outlineView.current = MarkdownOutline.current(at: index, places: headingPlaces)
     }
 
     /// The outline is at the top left of the text, under the find bar. The
     /// find bar is a top inset of the clip view, which the scroll view sets
-    /// when it tiles, with no notification.
+    /// when it tiles, with no notification. A zoomed document has no outline
+    /// (Ethan, UI review of PR 1287): the zoomed words go under the lines. A
+    /// hidden outline takes no pointer and is not in the picture.
     private func placeOutline() {
         let clip = scrollView.contentView
-        guard shownView === scrollView, clip.frame.width >= outlineMinimumWidth else { return outlineView.area = .zero }
+        guard shownView === scrollView, !isZoomed, clip.frame.width >= outlineMinimumWidth else {
+            return outlineView.area = .zero
+        }
         var area = convert(clip.frame, from: scrollView)
         area.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
         if !isFlipped { area.origin.y += clip.contentInsets.bottom }
@@ -827,6 +980,75 @@ final class MarkdownView: NSView {
             outlineView.current = index
         }
         focus()
+    }
+
+    // MARK: The zoom
+
+    /// The zoom of the picture, as a pinch zooms a terminal pane (issue
+    /// 1090, design/012): from 1x to `maxZoom`, about the pointer. It is the
+    /// magnification of the scroll view, so AppKit draws it, scrolls the
+    /// zoomed text in both directions and maps each mouse point. The text
+    /// keeps its layout: the text view keeps its frame, and only the bounds
+    /// of the clip view change. The outline and the find bar are not in the
+    /// clip view, so they keep their size. The text size (⌘= and ⌘-) lays
+    /// the text out again, under the zoom. The zoom is not persisted.
+    var zoom: CGFloat { scrollView.magnification }
+
+    var isZoomed: Bool { zoom > 1 }
+
+    /// The largest zoom, the largest of a terminal pane.
+    static let maxZoom = PaneZoom.maxScale
+
+    /// The document shows its text, so a pinch can zoom it. A spinner and an
+    /// empty state have no zoom.
+    var canZoom: Bool { shownView === scrollView }
+
+    /// Scale the zoom by `magnification` (as `NSEvent.magnification`: 0.1
+    /// is 10% larger) about `point`, in points from the top left of the
+    /// view. The text under the point stays there. A trackpad pinch goes to
+    /// the scroll view itself; `pane pinch` comes here.
+    func pinch(by magnification: CGFloat, at point: CGPoint) {
+        guard canZoom, magnification.isFinite else { return }
+        let next = min(max(zoom * (1 + magnification), 1), Self.maxZoom)
+        let inView = NSPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y)
+        zoomByUser { scrollView.setMagnification(next, centeredAt: textView.convert(inView, from: self)) }
+    }
+
+    /// Back to 1x: the Reset Zoom command.
+    func resetZoom() {
+        zoomByUser { scrollView.magnification = 1 }
+    }
+
+    /// A zoom of the user moves the text, also where AppKit changes it in a
+    /// tile: the view puts back no place in it, and reads the new one after.
+    private func zoomByUser(_ change: () -> Void) {
+        let wasZooming = isZooming
+        isZooming = true
+        change()
+        isZooming = wasZooming
+        readPlace()
+    }
+
+    /// Where the text draws in the clip view: a point `p` of the text view
+    /// draws at `zoom * p + zoomOffset`, in points from the top left of the
+    /// clip view. It has the scroll of the text.
+    var zoomOffset: CGPoint {
+        let origin = scrollView.contentView.bounds.origin
+        return CGPoint(x: -origin.x * zoom, y: -origin.y * zoom)
+    }
+
+    /// A pinch over the outline's lines comes here, past the scroll view.
+    override func magnify(with event: NSEvent) {
+        guard shownView === scrollView else { return super.magnify(with: event) }
+        scrollView.magnify(with: event)
+    }
+
+    /// The pane takes the focus at the start of a pinch, as a terminal pane
+    /// does, so that Reset Zoom acts on it.
+    private func pinchBegan(_ event: NSEvent) {
+        guard event.phase.contains(.began) || event.phase.isEmpty, window?.firstResponder !== textView else { return }
+        // The text view tells `onFocus` when it takes the focus.
+        window?.makeFirstResponder(textView)
     }
 
     // MARK: Code color
@@ -987,10 +1209,13 @@ final class MarkdownView: NSView {
         guard content != nil else {
             return Visit(url: url, position: target.position ?? .top, openSections: target.openSections)
         }
-        let place = textView.firstVisible
+        let clip = scrollView.contentView
+        let inset = textView.textContainerInset.width
+        let place = readingPlace.map { (index: $0.index, offset: $0.offset - clip.contentInsets.top, side: $0.side) }
+            ?? (index: textView.firstVisible.index, offset: textView.firstVisible.offset, side: clip.bounds.minX - inset)
         return Visit(
             url: url,
-            position: .character(place.index, offset: place.offset),
+            position: .character(place.index, offset: place.offset, side: place.side),
             openSections: builder?.openSections ?? [:]
         )
     }
@@ -1040,10 +1265,23 @@ final class MarkdownView: NSView {
 /// The scroll view of the document. It tells when its find bar changes, which
 /// AppKit does not: the text finder sets these members of the
 /// `NSTextFinderBarContainer`. It also tells when it tiles, because the find
-/// bar changes only the insets of the clip view.
+/// bar changes only the insets of the clip view. A tile and a size change are
+/// changes of the geometry (`MarkdownTextView.onGeometryChange`).
 private final class MarkdownScrollView: NSScrollView {
     var onFindBarChange: () -> Void = {}
     var onTile: () -> Void = {}
+    var onMagnify: (NSEvent) -> Void = { _ in }
+    var onGeometryChange: (() -> Void) -> Void = { $0() }
+    var onZoom: (() -> Void) -> Void = { $0() }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        onGeometryChange { super.setFrameSize(newSize) }
+    }
+
+    override func magnify(with event: NSEvent) {
+        onMagnify(event)
+        onZoom { super.magnify(with: event) }
+    }
 
     override var isFindBarVisible: Bool {
         didSet { onFindBarChange() }
@@ -1055,7 +1293,7 @@ private final class MarkdownScrollView: NSScrollView {
     }
 
     override func tile() {
-        super.tile()
+        onGeometryChange { super.tile() }
         onTile()
     }
 }

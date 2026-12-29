@@ -130,6 +130,13 @@ final class TerminalContent: PaneContent {
         set { nsView?.rendersForPreview = newValue }
     }
 
+    /// `PaneZoomController`: libghostty draws the zoom.
+    var isZoomed: Bool { nsView?.pictureZoom.isZoomed ?? false }
+
+    func resetZoom() {
+        nsView?.pictureZoom.reset()
+    }
+
     /// The callbacks that belong to this view alone: search, copy mode, the
     /// hover link and read-only. Every surface of a pane gets them.
     private func connectUICallbacks(_ view: GhosttyTerminalNSView) {

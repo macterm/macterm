@@ -129,10 +129,6 @@ struct SidebarContent: View {
     private var windowState
     @Environment(ProjectStore.self)
     private var projectStore
-    @AppStorage(Preferences.Keys.showNewProjectButton)
-    private var showNewProjectButton: Bool
-    @AppStorage(Preferences.Keys.showProjectNewTabButton)
-    private var showProjectNewTabButton: Bool
     /// True while the footer is in the bottom accessory of the sidebar's
     /// split view item (`SidebarFooterAccessory`), in place of the
     /// SwiftUI bar.
@@ -166,7 +162,7 @@ struct SidebarContent: View {
                 Color.clear.frame(height: SidebarLayoutMetrics.topStripHeight)
             }
             .sidebarSafeAreaBar(
-                isPresented: showNewProjectButton && !footerInAccessory,
+                isPresented: !footerInAccessory,
                 paintsFallbackBackground: !isOverlay
             ) {
                 SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(from:))
@@ -217,14 +213,13 @@ struct SidebarContent: View {
             }
     }
 
-    /// True in the overlay sidebar while it shows the footer: the rows end
-    /// at the footer, so none draws through it, and the footer is on the
-    /// same glass as the rows, with no line and no bar (Ethan, issue
-    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
+    /// True in the overlay sidebar: the rows end at the footer, so none
+    /// draws through it, and the footer is on the same glass as the rows,
+    /// with no line and no bar (Ethan, issue 0938). AppKit's hard edge draws an opaque bar on the glass, and its
     /// soft edge does not cover rows that a scroll view with no background
     /// draws.
     private var rowsEndAtFooter: Bool {
-        isOverlay && showNewProjectButton
+        isOverlay
     }
 
     /// The rows in our own outline view (design 016). The rows scroll under
@@ -248,7 +243,7 @@ struct SidebarContent: View {
                     switch item {
                     case let .project(id):
                         presentation.isRenaming(.project(id))
-                            || (isInteractive && showProjectNewTabButton && point.x >= bounds.maxX - SidebarProjectAction.trailingZone)
+                            || (isInteractive && point.x >= bounds.maxX - SidebarProjectAction.trailingZone)
                     case let .tab(_, tabID):
                         presentation.isRenaming(.tab(tabID))
                     }
@@ -286,7 +281,7 @@ struct SidebarContent: View {
                     footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) { button in
                         SidebarAddMenu.popUp(in: context, from: button)
                     }),
-                    isOn: showNewProjectButton && !isOverlay,
+                    isOn: !isOverlay,
                     isInstalled: $footerInAccessory
                 )
             }
@@ -766,15 +761,14 @@ enum SidebarProjectAction {
     /// (`SidebarHostingCell`).
     static let trailingZone = projectActionRevealedInset
 
-    /// Whether the action shows: the preference is on, the row is live, and
-    /// the pointer is on it.
-    static func isRevealed(isInteractive: Bool, isEnabled: Bool, isHovered: Bool) -> Bool {
-        isInteractive && isEnabled && isHovered
+    /// Whether the action shows: the row is live, and the pointer is on it.
+    static func isRevealed(isInteractive: Bool, isHovered: Bool) -> Bool {
+        isInteractive && isHovered
     }
 }
 
-/// A project row: the ordinary project row, plus an
-/// optional new-tab button revealed while the pointer rests on the row.
+/// A project row: the ordinary project row, plus a
+/// new-tab button revealed while the pointer rests on the row.
 ///
 /// Three things here are load-bearing, all of them learned from this
 /// feature's first cut (PR #331), which left the sidebar visibly corrupt.
@@ -820,8 +814,6 @@ private struct SidebarProjectHeader: View {
     let isInteractive: Bool
     let onRename: (String) -> Void
     let onNewTab: () -> Void
-    @AppStorage(Preferences.Keys.showProjectNewTabButton)
-    private var showProjectNewTabButton: Bool
     @State
     private var isHovered = false
     /// A press on the row outside the action: it can start a drag of the
@@ -829,17 +821,13 @@ private struct SidebarProjectHeader: View {
     @State
     private var isPressed = false
 
-    /// Whether the action occupies the row at all. A user who turns the
-    /// preference off pays none of its width — which is why this branch is
-    /// allowed to restructure the row and the hover state is not.
-    /// The action is showing: the preference is on, the row is live, and the
-    /// pointer is on it. Every difference between a revealed row and an idle
-    /// one is driven off this ONE Bool as a numeric value — a padding, an
-    /// opacity, a hit-test flag — never as a branch in the view tree.
+    /// The action is showing: the row is live, and the pointer is on it.
+    /// Every difference between a revealed row and an idle one is driven off
+    /// this ONE Bool as a numeric value — a padding, an opacity, a hit-test
+    /// flag — never as a branch in the view tree.
     private var isRevealed: Bool {
         SidebarProjectAction.isRevealed(
             isInteractive: isInteractive,
-            isEnabled: showProjectNewTabButton,
             isHovered: isHovered && !isPressed
         )
     }

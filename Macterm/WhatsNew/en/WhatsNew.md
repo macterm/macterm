@@ -14,6 +14,24 @@ A project can contain tabs and other projects.
 
 <video src="../clips/01-nested-projects.mp4" autoplay loop></video>
 
+## Markdown Pane
+
+A Markdown file opens beside your terminal.
+
+<video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
+
+## Tab previews
+
+Rest the pointer on a tab in the sidebar to see what is in it.
+
+<video src="../clips/06-tab-previews.mp4" autoplay loop></video>
+
+## Pinch to zoom
+
+Pinch on the trackpad to make the picture of a pane larger.
+
+<video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
+
 ## Remote projects
 
 A remote host needs no set-up and only one login.
@@ -22,7 +40,7 @@ A remote host needs no set-up and only one login.
 
 ## Project Insights
 
-Project Insights shows where you stopped in a project.
+Project Insights shows where you stopped in a project. It uses Apple Intelligence on your Mac, so it is available only on Macs with Apple Intelligence.
 
 <video src="../clips/04-project-insights.mp4" autoplay loop></video>
 
@@ -32,7 +50,24 @@ A tab shows the status of its program.
 
 <video src="../clips/05-program-status.mp4" autoplay loop></video>
 
+## MCP server
+
+Coding agents can use your tabs and panes through the [MCP server](https://macterm.thdxg.dev/docs/cli#mcp-server) of Macterm.
+
+## More features
+
+- Set the terminal theme, font and window padding in Settings.
+- Context menus show the keybind of each action.
+- New extensions are available for GitHub and Tailscale.
+- Pick a color theme for the Dock icon.
+- Add a Git card to a project's screen to see its branch and changed files.
+
 ## Changes
 
 - Your windows and tabs opened again in the same folders.
 - Programs that run in your local panes continue after the update. A pane that waits at its prompt starts a new shell.
+- The MCP server replaces the Macterm skills for coding agents.
+- A command that runs for less than 5 seconds sends no notification when it ends.
+- A pane keeps more scrollback, up to 500 MB.
+- In scripts, `macterm api call` replaces the control socket.
+- The Background SSH switch and the tab status switches in Settings are gone.
