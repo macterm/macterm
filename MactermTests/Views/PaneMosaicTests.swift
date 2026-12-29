@@ -39,10 +39,10 @@ struct PaneMosaicTests {
             preview.paneFill = paneFill
             state.tabCycler.store(preview, for: pane.id)
         }
-        // The tab switcher's card: no padding, and the default divider.
+        // The tab switcher's card has no padding.
         let mosaic = asSwitcher
             ? PaneMosaic(node: node, backgroundOpacity: opacity)
-            : PaneMosaic(node: node, fillsSafeArea: true, backgroundOpacity: opacity, dividerColor: .black)
+            : PaneMosaic(node: node, fillsSafeArea: true, backgroundOpacity: opacity)
         let view = mosaic
             .frame(width: 80, height: 40)
             .safeAreaPadding(asSwitcher ? 0 : 8)
@@ -82,7 +82,7 @@ struct PaneMosaicTests {
     }
 
     @Test
-    func a_split_tab_has_its_gap_and_one_fill_under_each_pane() throws {
+    func a_split_tab_has_one_fill_under_each_pane() throws {
         let tree = build(H(pane("a"), pane("b"))).tree
         let rep = try render(frame: Self.frame(painted: 0.5), opacity: 0.5, node: tree)
         // Each pane is 39 x 40 pt; its picture fills the top 19.5 pt, and its
@@ -90,10 +90,6 @@ struct PaneMosaicTests {
         for (x, y) in [(12.0, 14.0), (12.0, 40.0), (60.0, 14.0), (60.0, 40.0), (20.0, 3.0)] {
             #expect(try abs(color(rep, x, y).alphaComponent - 0.5) < 0.03, "pane at \(x), \(y)")
         }
-        // The gap between them has the divider's color.
-        let gap = try color(rep, 48, 40)
-        #expect(gap.alphaComponent > 0.95)
-        #expect(gap.greenComponent < 0.05)
     }
 
     @Test
@@ -129,18 +125,21 @@ struct PaneMosaicTests {
     /// The gap has the separator color, so that a light card shows the line
     /// between its panes (UI review 1381).
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [1, 0.5])
-    func the_switcher_draws_a_separator_between_the_panes(look: NSAppearance.Name, opacity: CGFloat) throws {
+    func each_card_draws_a_separator_between_the_panes(look: NSAppearance.Name, opacity: CGFloat) throws {
         let appearance = try #require(NSAppearance(named: look))
         var separator: NSColor?
         appearance.performAsCurrentDrawingAppearance { separator = NSColor.separatorColor.usingColorSpace(.sRGB) }
         let expected = try #require(separator)
         for tree in [build(H(pane("a"), pane("b"))).tree, build(V(pane("a"), pane("b"))).tree] {
-            let rep = try render(
-                frame: Self.frame(painted: 0.5), opacity: opacity, node: tree, asSwitcher: true, appearance: appearance
-            )
-            let gap = try color(rep, 48, 28)
-            #expect(abs(gap.alphaComponent - expected.alphaComponent) < 0.03)
-            #expect(abs(gap.redComponent - expected.redComponent) < 0.1)
+            for asSwitcher in [true, false] {
+                let rep = try render(
+                    frame: Self.frame(painted: 0.5), opacity: opacity, node: tree, asSwitcher: asSwitcher,
+                    appearance: appearance
+                )
+                let gap = try color(rep, 48, 28)
+                #expect(abs(gap.alphaComponent - expected.alphaComponent) < 0.03)
+                #expect(abs(gap.redComponent - expected.redComponent) < 0.1)
+            }
         }
     }
 

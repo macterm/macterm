@@ -380,7 +380,7 @@ struct PaneMosaic: View {
     /// no fill, a gap over the light glass of the switcher looked like the
     /// panes (UI review 1381). It fills only the gaps, and not the area under
     /// the panes, because the panes can be translucent.
-    var dividerColor = Color(nsColor: .separatorColor)
+    private static let dividerColor = Color(nsColor: .separatorColor)
 
     /// The window's opacity (Settings → Appearance → Background opacity), so
     /// that what is behind a card shows through it as through the window
@@ -432,13 +432,13 @@ struct PaneMosaic: View {
     }
 
     private func child(_ node: SplitNode) -> PaneMosaic {
-        PaneMosaic(node: node, fillsSafeArea: fillsSafeArea, backgroundOpacity: backgroundOpacity, dividerColor: dividerColor)
+        PaneMosaic(node: node, fillsSafeArea: fillsSafeArea, backgroundOpacity: backgroundOpacity)
     }
 
     /// The gap. At the edge of the mosaic it goes on into the safe area, as
     /// the panes do.
     private var divider: some View {
-        Color.clear.background(dividerColor, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
+        Color.clear.background(Self.dividerColor, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
     }
 }
 
