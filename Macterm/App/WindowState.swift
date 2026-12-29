@@ -247,6 +247,35 @@ final class WindowState: Identifiable {
         var earlierShowedProjectScreen: Bool
     }
 
+    /// What this window showed in each project, the latest first, one place
+    /// for each project (`AppState.settleWindowSelections` records it). When
+    /// the last tab of a hidden project that the window shows goes, the
+    /// window goes back to the first place that it can show (issue 1362,
+    /// `AppState.leaveEmptyHiddenProjects`). Only in memory: a relaunch
+    /// goes back by the project recency.
+    @ObservationIgnored
+    private(set) var earlierPlaces: [Place] = []
+
+    /// A project and what the window showed in it: a tab, or the project
+    /// screen (`tabID` nil).
+    struct Place: Equatable {
+        var projectID: UUID
+        var tabID: UUID?
+
+        var showsProjectScreen: Bool { tabID == nil }
+    }
+
+    static let earlierPlacesLimit = 20
+
+    /// Records `place` as the latest place of the window. Its project's
+    /// older place goes.
+    func notePlace(_ place: Place) {
+        guard earlierPlaces.first != place else { return }
+        earlierPlaces.removeAll { $0.projectID == place.projectID }
+        earlierPlaces.insert(place, at: 0)
+        if earlierPlaces.count > Self.earlierPlacesLimit { earlierPlaces.removeLast() }
+    }
+
     init(activeProjectID: UUID? = nil, sidebarWidth: Double? = nil) {
         self.activeProjectID = activeProjectID
         self.sidebarWidth = sidebarWidth ?? Preferences.shared.sidebarWidth

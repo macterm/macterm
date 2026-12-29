@@ -216,7 +216,9 @@ extension AppState {
 
     /// Select the pinned project itself (the sidebar's pinned header).
     func selectPinnedProject() {
-        guard let pinned = ensurePinnedProject() else { return }
+        // With no tab, a window would show the pinned project's screen,
+        // which it never shows (issue 1362): the window keeps what it shows.
+        guard let pinned = ensurePinnedProject(), !model.tabs(of: pinned).isEmpty else { return }
         activeProjectID = pinned
         // The pinned project can be restored with no selection; a nil
         // activeTab renders a blank detail view.
@@ -347,8 +349,12 @@ extension AppState {
     /// respawning at the moment of death would be a crash loop for a `run:`
     /// that exits immediately.
     func materializeRestoredPinnedTabs() async {
-        guard !hasStartedPinnedTabs, !pinnedRecords.isEmpty else { return }
+        guard !hasStartedPinnedTabs, !pinnedRecords.isEmpty else {
+            finishStartingPinnedTabs()
+            return
+        }
         hasStartedPinnedTabs = true
+        defer { finishStartingPinnedTabs() }
         let aliveNames: Set<String>? = pinnedTabs.isEmpty ? [] : await runningSessionNames()
         guard let pinned = ensurePinnedProject() else { return }
         for record in pinnedRecords {
@@ -375,6 +381,14 @@ extension AppState {
         }
         warmPinnedTabs()
         persistState()
+    }
+
+    /// The pinned tabs that could start have started: a window that still
+    /// shows the pinned project with no tab goes back (issue 1362).
+    private func finishStartingPinnedTabs() {
+        guard !hasFinishedStartingPinnedTabs else { return }
+        hasFinishedStartingPinnedTabs = true
+        leaveEmptyHiddenProjects()
     }
 
     /// Start every pinned pane's shell off-screen via the shared stagger
