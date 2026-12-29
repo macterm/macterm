@@ -102,6 +102,10 @@ struct RollingNumberTests {
         try await Task.sleep(for: .milliseconds(200))
         let before = try picture()
         model.number = 0.47
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try picture() == before, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
         try await Task.sleep(for: .milliseconds(500))
         let atEnd = try picture()
         #expect(atEnd != before)
@@ -235,7 +239,10 @@ struct RollingNumberTests {
 
     @Test(arguments: [
         ("7", 7.0), ("1,284", 1284), ("99 %", 99), ("-3", -3), ("3.5", 3.5), ("1.2k", 1200),
-        ("512 MB", 512e6), ("1.2 GB", 1.2e9), ("12/30", 12), ("v2.", 2), ("build-9", 9), ("none", nil), ("不一致", nil), ("", nil),
+        ("512 MB", 512e6), ("1.2 GB", 1.2e9), ("12/30", 12), ("v2.", 2), ("build-9", 9), ("温度-5", -5), ("none", nil), ("不一致", nil), (
+            "",
+            nil
+        ),
     ] as [(String, Double?)])
     func the_number_of_a_stat_gives_the_direction(text: String, value: Double?) {
         #expect(StatNumber.value(in: text) == value)

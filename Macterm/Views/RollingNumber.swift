@@ -27,7 +27,10 @@ private struct RollingNumber: ViewModifier {
     func body(content: Content) -> some View {
         content
             .contentTransition(.numericText(value: value ?? 0))
-            .animation(value == nil || reduceMotion ? nil : .easeOut.speed(Self.naturalDuration / duration), value: text)
+            .animation(
+                value == nil || reduceMotion ? nil : .easeOut(duration: Self.naturalDuration).speed(Self.naturalDuration / duration),
+                value: text
+            )
             // The first number after a text with no number is a new view,
             // so it has no old value to roll from.
             .id(value != nil)
@@ -73,7 +76,7 @@ enum StatNumber {
         // The hyphen of "build-9" is not a minus.
         let before = text[..<start]
         let isNegative = before.last.map { $0 == "-" || $0 == "\u{2212}" } ?? false
-            && before.dropLast().last?.isLetter != true
+            && before.dropLast().last.map { $0.isASCII && $0.isLetter } != true
         let scale = text[end...].first { $0 != " " }.flatMap { scales[$0] } ?? 1
         return (isNegative ? -number : number) * scale
     }
