@@ -2,7 +2,7 @@
 name: Git Worktrees
 description: Open a worktree of the repository
 requires: [git]
-when: { run: git rev-parse --git-dir, unavailable: Not a git repository }
+when: { run: git rev-parse --git-dir, unavailable: No git repository }
 root: worktrees
 nodes:
   worktrees:

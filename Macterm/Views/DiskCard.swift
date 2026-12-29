@@ -98,7 +98,8 @@ struct DiskCardContent: View {
     }
 
     /// Why the card has no space: a short line, and the whole reason as its
-    /// help text, as in the Git card.
+    /// help text (`CardReasonView`). The line has no host name, because a long
+    /// name was cut (UI review 1172): `text` names the host.
     enum Unavailable: Equatable {
         case noFolder
         case unreadable(host: String?)
@@ -106,21 +107,33 @@ struct DiskCardContent: View {
 
         var line: String {
             switch self {
-            case .noFolder: GitCardReader.Unavailable.noFolder.line
+            case .noFolder: String(
+                    localized: "No folder",
+                    comment: "Disk card: a project with no folder, such as Scratch Tabs (keep it short)"
+                )
             case .unreadable: CardReasonView.notAvailable
-            case let .noServer(host): GitCardReader.Unavailable.noServer(host: host).line
+            case .noServer: String(
+                    localized: "No server",
+                    comment: "Disk card: no Macterm server answers on the host (short; the help text names the host)"
+                )
             }
         }
 
         var text: String {
             switch self {
-            case .noFolder: GitCardReader.Unavailable.noFolder.text
+            case .noFolder: String(
+                    localized: "This project has no folder.",
+                    comment: "Disk card: a project with no folder, such as Scratch Tabs"
+                )
             case .unreadable(host: nil): String(localized: "Macterm cannot read the disk of this project's folder.")
             case let .unreadable(host: host?): String(
                     localized: "Macterm cannot read the disk of this project's folder on \(host).",
                     comment: "Disk card: the folder of a remote project, on the named host"
                 )
-            case let .noServer(host): GitCardReader.Unavailable.noServer(host: host).text
+            case let .noServer(host): String(
+                    localized: "No connection to a Macterm server on \(host).",
+                    comment: "Disk card: Macterm cannot read on the host of a remote project"
+                )
             }
         }
     }

@@ -67,13 +67,18 @@ struct DiskCardTests {
     /// on each side.
     private static let smallBody = ProjectScreenGrid.length(CardSize.small.span.columns) - 2 * (ExtensionCardMetrics.inset + 5)
 
+    /// Also with a long host name, which is in the help text and not in the
+    /// line (UI review 1172).
     @Test
     func each_reason_fits_one_line_of_a_small_card() {
-        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: "box"), .noServer(host: "box")] {
+        let host = "build-server-eu-west-1.internal.example.com"
+        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: host), .noServer(host: host)] {
             let width = NSHostingView(rootView: CardReasonView(line: reason.line, text: reason.text).fixedSize()).fittingSize.width
             #expect(width <= Self.smallBody, "\(reason.line): \(width) pt of \(Self.smallBody) pt")
         }
-        #expect(DiskCardContent.Unavailable.unreadable(host: "box").text.contains("box"))
+        #expect(DiskCardContent.Unavailable.unreadable(host: host).text.contains(host))
+        #expect(DiskCardContent.Unavailable.noServer(host: host).text.contains(host))
+        #expect(DiskCardContent.Unavailable.noServer(host: host).line == "No server")
     }
 
     @Test
