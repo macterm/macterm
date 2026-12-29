@@ -2410,6 +2410,7 @@ final class AppState {
     /// click, so the claim reaches the session ahead of the click.
     func claimSessionLeadership(_ surface: PaneSurface) {
         guard let session = surface.pane.sessionName, surface.lead != true, !surface.claimSent else { return }
+        if case let .window(windowID) = surface.host, holdsClaims(windowID) { return }
         // Set first: an answer that comes before `sendClaim` returns clears it.
         surface.claimSent = true
         let delivered = sendClaim(surface)
@@ -2417,6 +2418,31 @@ final class AppState {
         logger.debug(
             "claim \(session, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
         )
+    }
+
+    /// Whether the surfaces of window `windowID` hold their claims: until
+    /// the window's pane area settles for the first time, and while its
+    /// sidebar waits for its saved width (issue 1219). A new window first
+    /// lays out with the sidebar at the width of its content, and a hidden
+    /// sidebar closes with an animation, so its panes have another size for
+    /// a moment. A claim then would resize the pty two times. The window
+    /// claims when its area settles (`AppState.paneAreaChanged`). A seam for
+    /// tests.
+    @ObservationIgnored
+    lazy var holdsClaims: (UUID) -> Bool = { [weak self] windowID in
+        guard let self else { return false }
+        if paneAreas.current(in: windowID) != nil, !paneAreas.isSettled(windowID) { return true }
+        guard let window = windows.first(where: { $0.id == windowID }), let nsWindow = nsWindow(for: window)
+        else { return false }
+        return WindowAppearance.isRestoringSidebarWidth(for: nsWindow)
+    }
+
+    /// Window `windowID` stopped holding its claims (`holdsClaims`). As the
+    /// key window, it claims the panes of its tab now, at the size that
+    /// settled.
+    func windowStoppedHoldingClaims(_ windowID: UUID) {
+        guard windowID == keyWindowID else { return }
+        claimLeadershipForKeyWindow()
     }
 
     /// `claimSessionLeadership` for the callers with no window in hand.
