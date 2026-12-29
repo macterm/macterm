@@ -32,7 +32,7 @@
         "palette",
         "pane",
         "grid",
-        "preview",
+        "open",
         "session",
         "layout",
         "tutor",
@@ -3832,38 +3832,10 @@
       "usage" : "macterm grid <shape> [--run <run>] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Show files in Markdown panes.",
-      "arguments" : [
-
-      ],
-      "debug" : false,
-      "hidden" : false,
-      "options" : [
-        {
-          "abstract" : "Show help information.",
-          "debug" : false,
-          "hidden" : false,
-          "names" : [
-            "-h",
-            "--help"
-          ],
-          "optional" : true,
-          "repeating" : false
-        }
-      ],
-      "path" : [
-        "preview"
-      ],
-      "subcommands" : [
-        "open"
-      ],
-      "usage" : "macterm preview <subcommand>"
-    },
-    {
-      "abstract" : "Show a file in a Markdown pane, beside the focused pane or the pane that you are in.",
+      "abstract" : "Open a text file in a pane, beside the focused pane or the pane that you are in.",
       "arguments" : [
         {
-          "abstract" : "File to show, absolute or relative to the current folder.",
+          "abstract" : "File to open, absolute or relative to the current folder.",
           "hidden" : false,
           "name" : "file",
           "optional" : false,
@@ -3871,7 +3843,7 @@
         }
       ],
       "debug" : false,
-      "discussion" : "The file must be on this Mac. Only Markdown files (.md or .markdown) can show now. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "discussion" : "Your setting \"Open Markdown files in a Markdown pane\" decides what shows a Markdown file (.md or .markdown): a Markdown pane, or your editor. Each other text file opens in your editor ($VISUAL, then $EDITOR, then vi). The file must be on this Mac. When a Markdown pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
       "hidden" : false,
       "options" : [
         {
@@ -3974,13 +3946,12 @@
         }
       ],
       "path" : [
-        "preview",
         "open"
       ],
       "subcommands" : [
 
       ],
-      "usage" : "macterm preview open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
+      "usage" : "macterm open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
       "abstract" : "Inspect and kill terminal sessions that zmx runs.",
