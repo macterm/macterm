@@ -160,8 +160,8 @@ struct CardArrangementTests {
         func offer(replacing id: String) -> CardOffer {
             CardOffer(id: "x/New", places: [.screen, .insights], size: .large, replaces: [CardReplacement(card: id)])
         }
-        let stored = Self.arrangement(["docker/Images", "macterm/git"], seen: ["x/New"])
-        for id in ["docker/Images", "macterm/git"] {
+        let stored = Self.arrangement(["docker/Images", "macterm/disk"], seen: ["x/New"])
+        for id in ["docker/Images", "macterm/disk"] {
             let resolved = CardArrangement.resolve(
                 stored: stored, extensionOffers: [Self.images, offer(replacing: id)], settled: ["docker", "x"]
             )

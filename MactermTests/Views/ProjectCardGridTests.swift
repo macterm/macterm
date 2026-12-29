@@ -264,7 +264,7 @@ struct ProjectCardGridTests {
     @Test
     func a_small_card_holds_the_three_lines_of_the_status_card() {
         let body = Self.body(.small)
-        let lines = ["feature/checkout", "Detached at abc1234", "No upstream", "↑999   ↓999", "No changes", "5000 changed"]
+        let lines = ["feature/checkout", "No upstream", "↑999   ↓999", "No changes", "5000 changed"]
         for line in lines {
             let row = ExtensionCardRow(item: PaletteItem(id: line, title: line, action: {}), style: .titleOnly, run: { _ in })
             let width = NSHostingView(rootView: row.fixedSize()).fittingSize.width

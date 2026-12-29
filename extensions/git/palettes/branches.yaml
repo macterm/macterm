@@ -49,7 +49,7 @@ nodes:
         /^# branch\.ab / { counts = "↑" substr($3, 2) "   ↓" substr($4, 2); next }
         /^[12u?] / { changed++ }
         END {
-          row(branch == "(detached)" ? "Detached at " commit : branch)
+          row(branch == "(detached)" ? commit " (detached)" : branch)
           row(counts == "" ? "No upstream" : counts)
           row(changed ? changed " changed" : "No changes")
         }'

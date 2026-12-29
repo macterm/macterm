@@ -621,7 +621,7 @@ struct ExtensionCardsTests {
 
         _ = try repo.sh("git switch -q --detach")
         let commit = try repo.sh("git rev-parse HEAD").prefix(7)
-        #expect(try lines() == ["Detached at \(commit)", "No upstream", "3 changed"])
+        #expect(try lines() == ["\(commit) (detached)", "No upstream", "3 changed"])
     }
 
     /// The Branches card lists the local branches, the branch with the

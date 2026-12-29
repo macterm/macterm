@@ -942,7 +942,9 @@ struct ExtensionCardRow: View {
 
     var body: some View {
         Button { run(item) } label: {
-            HStack(spacing: 8) {
+            // A small card has nothing after the title, so the title has the
+            // whole width: `feature/checkout` fits (UI review 1204).
+            HStack(spacing: style == .full ? 8 : 0) {
                 VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
                     Text(verbatim: item.title)
                         .lineLimit(1)
@@ -954,7 +956,7 @@ struct ExtensionCardRow: View {
                     }
                 }
                 .layoutPriority(1)
-                Spacer(minLength: 4)
+                Spacer(minLength: style == .full ? 4 : 0)
                 if style == .full {
                     if let detail = item.detail {
                         // Laid out before the title, as in the palette row.
