@@ -7,6 +7,92 @@ struct WindowAppearanceTests {
     private let dark = NSColor(srgbRed: 0.07, green: 0.07, blue: 0.08, alpha: 1)
     private let light = NSColor(srgbRed: 0.98, green: 0.98, blue: 0.97, alpha: 1)
 
+    /// A window that waits for its sidebar stays hidden for
+    /// `sidebarHoldLimit` at most, and then shows with the alpha that it
+    /// had (issue 1325). Its plan never comes here, as a server that does
+    /// not answer.
+    @Test
+    func a_window_held_for_its_sidebar_shows_at_the_limit() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 200),
+            styleMask: [.titled], backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0.5
+        defer {
+            WindowAppearance.forgetSidebarWidthRestore(for: window)
+            window.close()
+        }
+        WindowAppearance.holdUntilSidebarRestored(window)
+        WindowAppearance.armSidebarWidthRestore(for: window) { nil }
+        #expect(window.alphaValue == 0)
+        let deadline = Date().addingTimeInterval(WindowAppearance.sidebarHoldLimit + 2)
+        while window.alphaValue == 0, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(window.alphaValue == 0.5)
+    }
+
+    enum KeyHolder: CaseIterable {
+        case terminal
+        case document
+        case field
+        case other
+    }
+
+    /// The release of a held window keeps the keys in a pane of each kind and
+    /// in a text field, and takes them from any other view: the view that
+    /// AppKit chose at the order-front (UI reviews 1376 and 1399). The text
+    /// view of a document is also an `NSText`, so only the terminal needs the
+    /// pane check.
+    @Test(arguments: KeyHolder.allCases)
+    func the_release_keeps_the_keys_only_in_a_pane_or_a_field(_ holder: KeyHolder) throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 200),
+            styleMask: [.titled], backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        let registry = SurfaceRegistry.shared
+        var pane: Pane?
+        defer {
+            WindowAppearance.forgetSidebarWidthRestore(for: window)
+            if let pane { registry.destroySurfaces(of: pane) }
+            window.close()
+        }
+        let content = try #require(window.contentView)
+        WindowAppearance.holdUntilSidebarRestored(window)
+        switch holder {
+        case .terminal: pane = Pane(projectPath: "/tmp", projectID: UUID())
+        case .document: pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/README.md")
+        case .field,
+             .other: break
+        }
+        let view: NSView = if let pane {
+            try #require(registry.surface(for: pane, in: .incubator).content.ensureView())
+        } else if holder == .field {
+            NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 22))
+        } else {
+            KeyTakingView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        }
+        view.frame = content.bounds
+        content.addSubview(view)
+        #expect(window.makeFirstResponder(Self.keyView(in: view)))
+        let before = window.firstResponder
+        #expect(before is NSView, "the view took no keys")
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        if holder == .other {
+            #expect(window.firstResponder === window)
+        } else {
+            #expect(window.firstResponder === before, "the keys moved to \(String(describing: window.firstResponder))")
+        }
+    }
+
+    /// The first view in `view` that takes the keys, `view` included.
+    private static func keyView(in view: NSView) -> NSView? {
+        if view.acceptsFirstResponder { return view }
+        return view.subviews.lazy.compactMap { keyView(in: $0) }.first
+    }
+
     /// Where the titlebar shows the terminal, the title takes the scheme of
     /// the terminal background, as Ghostty.app's transparent titlebar does.
     @Test
@@ -60,4 +146,9 @@ struct WindowAppearanceTests {
         WindowAppearance.forgetSidebarWidthRestore(for: window)
         #expect(!WindowAppearance.isRestoringSidebarWidth(for: window))
     }
+}
+
+/// A view that takes the keys, as a button does with keyboard navigation on.
+private final class KeyTakingView: NSView {
+    override var acceptsFirstResponder: Bool { true }
 }

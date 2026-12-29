@@ -83,6 +83,11 @@ struct SidebarKeyResponderTests {
         let responder = SidebarKeyResponder(appState: state, projectStore: store)
         router.register(responder)
         router.install()
+        // The footer's plus button comes a turn after the window, when the
+        // accessory answers (`SidebarFooterAccessory`). The bar that it
+        // comes in makes the rows' views again, so the outline view is the
+        // one after it.
+        await settle { Self.hasPlusButton(in: window.contentView) }
         await settle { Self.outline(in: window.contentView) != nil }
         let outline = try #require(Self.outline(in: window.contentView), "the sidebar has its rows")
         await settle { outline.numberOfRows >= 2 }
@@ -96,6 +101,12 @@ struct SidebarKeyResponderTests {
         for _ in 0 ..< 100 where !isDone() {
             try? await Task.sleep(for: .milliseconds(20))
         }
+    }
+
+    private static func hasPlusButton(in view: NSView?) -> Bool {
+        guard let view else { return false }
+        if view is SidebarAddButton.PressButton, view.bounds.width > 0 { return true }
+        return view.subviews.contains { hasPlusButton(in: $0) }
     }
 
     private static func outline(in view: NSView?) -> NSOutlineView? {
