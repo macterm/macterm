@@ -5,7 +5,14 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .ghostty = .{
-            // The vt-1.0.0 tag, the first stable release of libghostty-vt.
+            // The vt-1.1.0 tag of libghostty-vt. A session's terminal must
+            // reflow and erase as the app's terminal does, because a reattach
+            // draws the session's screen in the app. So use a stable vt tag
+            // that the app's GhosttyKit pin contains. vt-1.0.0 did not have
+            // b3210e27a: its ED 2 after a `clear` put the cleared screen in
+            // the scrollback, and a narrower and then wider resize pulled the
+            // old command line back to the top of a relaunched pane
+            // (issue 1325).
             .url = "git+https://github.com/ghostty-org/ghostty#58deb5fb92503433c9da25047f9e7932b0ef1a2c",
             .hash = "ghostty-1.4.1-dev-5UdBC9VIsAXr_WTePhvqdPvkznxtDut6pE0flQdofJ-u",
         },
