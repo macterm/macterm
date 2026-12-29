@@ -20,8 +20,9 @@ struct PaneStartCommand: Equatable {
         /// A script of Macterm's own, typed as `typed` is: the editor of a
         /// text file (`TextFileEditor`). The shell sets the pane's title to
         /// each line that it runs, and here that is Macterm's script, so the
-        /// pane takes no title while the script runs (`Pane.runsOwnScript`).
-        /// The program that the script starts names the pane.
+        /// pane takes no title until the script starts its program
+        /// (`Pane.ownScript`). Then the program names the pane, with its own
+        /// title when it sets one.
         case script
         /// A palette `run:` action. It is not typed, so it is not in the
         /// shell's history. It runs before the pane's shell, as the shell's

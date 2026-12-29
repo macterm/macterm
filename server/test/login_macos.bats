@@ -108,3 +108,90 @@ PY
     check_exec "$(command -v "$shell")"
   done
 }
+
+# The editor pane takes the title that the editor sets, and never the
+# shell's title of the line that Macterm typed (`Pane.ownScript`). The app
+# tells them apart by the order: `TextFileEditor.startSignal` ends a progress
+# report, and no title of the shell may come after it. The editor here sets
+# its title at once, so the session holds it with the others.
+check_editor_title() {
+  local shell=$1 name="t-${1##*/}"
+  printf '#!/bin/sh\nprintf "\\033]2;the editor\\007"\nexec sleep 30\n' >"$RT/editor"
+  chmod +x "$RT/editor"
+  export VISUAL="$RT/editor" MACTERM_EDITOR_FILE=/notes.md
+  # A config of the user can set another editor.
+  local no_config=()
+  case "${shell##*/}" in
+    zsh) no_config=(-f) ;;
+    bash) no_config=(--norc --noprofile) ;;
+    fish) no_config=(--no-config) ;;
+    nu) no_config=(--no-config-file) ;;
+  esac
+  "$ZMX" _internal create-session "$name" -- /usr/bin/login -flpq "$(id -un)" "$shell" "${no_config[@]}"
+  python3 - "$shell" "$name" "$REPO_DIR/../Macterm/Model/TextFileEditor.swift" <<'PY'
+import os, re, sys, time
+from v2client import Client
+shell = os.path.basename(sys.argv[1])
+# The line as the app types it.
+source = open(sys.argv[3], encoding="utf-8").read()
+raw = lambda text: re.findall(r'#"(.*?)"#', text)
+signal = "".join(raw(re.search(r"static let startSignal = .*?\n\n", source, re.S)[0]))
+parts = raw(re.search(r"static let typedCommand = .*?\n\n", source, re.S)[0].replace("startSignal", '#"%s"#' % signal))
+line = "".join(parts)
+assert line.startswith(" exec sh -c '") and line.endswith("'") and signal in line, line
+c = Client(sys.argv[2])
+c.attach(foreground=True)
+replies = {b"\x1b[c": b"\x1b[?62;22c", b"\x1b[0c": b"\x1b[?62;22c", b"\x1b[6n": b"\x1b[1;1R"}
+answered = dict.fromkeys(replies, 0)
+def wait(pred, timeout, what):
+    end = time.time() + timeout
+    while not pred():
+        if time.time() > end:
+            raise AssertionError("timed out waiting for %s; output tail=%r" % (what, c.output[-300:]))
+        c._read(0.1)
+        for q, r in replies.items():
+            while answered[q] < c.output.count(q):
+                c.type(r)
+                answered[q] += 1
+def pause(seconds):
+    end = time.time() + seconds
+    wait(lambda: time.time() > end, seconds + 1, "a pause")
+wait(lambda: c.messages("foreground") and c.messages("foreground")[-1]["a"]["comm"].endswith(b"/" + shell.encode()), 20, "the shell in front")
+pause(1)
+# fish and nushell title each line by themselves. zsh and bash do it with
+# the shell integration of ghostty: these lines do the same.
+hook = {
+    "zsh": "preexec() { print -Pn '\\e]2;'\"$1\"'\\a' }",
+    "bash": "trap 'printf \"\\033]2;%s\\007\" \"$BASH_COMMAND\"' DEBUG",
+}.get(shell)
+if hook:
+    c.type(hook + "\r")
+    pause(0.5)
+typed = len(c.frames)
+c.type(line + "\r")
+now = lambda: [v for ch, kind, v in c.frames[typed:] if isinstance(v, dict) and v.get("t") in ("title", "progress")]
+titles = lambda messages: [m["a"]["title"] for m in messages if m["t"] == "title"]
+wait(lambda: b"the editor" in titles(now()), 10, "the title of the editor")
+pause(0.3)
+order = now()
+end = next(i for i, m in enumerate(order) if m["t"] == "progress")
+assert order[end]["a"]["state"] == "remove", order
+assert any(b"exec" in t for t in titles(order[:end])), "%s set no title of its own: %r" % (shell, order)
+# The signal ends with a title that has the name of the editor. The session can
+# drop it for the newer one.
+assert [t for t in titles(order[end:]) if t != b"macterm-editor:editor"] == [b"the editor"], order
+PY
+}
+
+@test "events: the title of the editor comes after the start signal, and the title of zsh or bash before it" {
+  check_editor_title /bin/zsh
+  check_editor_title /bin/bash
+}
+
+@test "events: the title of the editor comes after the start signal, and the title of fish or nushell before it" {
+  local shell
+  for shell in fish nu; do
+    command -v "$shell" >/dev/null || continue
+    check_editor_title "$(command -v "$shell")"
+  done
+}
