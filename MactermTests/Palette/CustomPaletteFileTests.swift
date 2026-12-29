@@ -282,6 +282,22 @@ struct CustomPaletteFileTests {
         #expect(ExtensionManifest.Card.keys == Set(card.keys))
     }
 
+    /// The keys of `at:` and `replaces:` of a card are the schema's.
+    @Test
+    func the_nested_card_keys_are_the_schemas() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets/extension.schema.json")
+        let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        func child(_ map: [String: Any], _ path: String...) throws -> [String: Any] {
+            try path.reduce(map) { try #require($0[$1] as? [String: Any]) }
+        }
+        let card = try child(schema, "properties", "cards", "items", "properties")
+        #expect(try Set(child(card, "at", "properties").keys) == Set(CardSize.extensionSizes.map(\.rawValue)))
+        #expect(try Set(child(schema, "$defs", "cardAtSize", "properties").keys) == ExtensionManifest.Card.AtSize.keys)
+        #expect(try Set(child(card, "replaces", "items", "properties").keys) == ExtensionManifest.Card.Replaced.keys)
+    }
+
     /// `macterm mcp` serves the schema as `macterm://formats/palette`, and
     /// its `examples` are what an agent copies: each one is a valid palette.
     @Test
