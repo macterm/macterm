@@ -5,8 +5,7 @@ import Foundation
 ///
 /// - A size settles `settleDelay` after its last change. It does not settle
 ///   while the window lays out (`isLayingOut`): during a live resize, and
-///   before the window's sidebar has its saved width, or is closed when it
-///   was hidden at the quit (issue 1325). So a window resize
+///   before the window's sidebar has its saved width. So a window resize
 ///   gives one layout of the background tabs, at its end. The open and the
 ///   close of the sidebar also give one layout, and so does a new window,
 ///   whose sidebar first has the width of its content (issue 1219).
@@ -44,7 +43,7 @@ final class PaneAreas {
     var counts: (UUID) -> Bool = { _ in true }
 
     /// Whether the window lays out now: a live resize, or a sidebar that
-    /// does not have its saved width yet, or is not closed yet
+    /// does not have its saved width yet
     /// (`WindowAppearance.isRestoringSidebarWidth`). A seam for tests.
     var isLayingOut: (UUID) -> Bool = { _ in false }
     /// Runs `work` after `delay`. A seam for tests.
