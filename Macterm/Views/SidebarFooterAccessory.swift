@@ -33,8 +33,12 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAcce
 ///
 /// The probe goes in the background of the outline view. It finds the
 /// split view item that holds it: the window's sidebar item. When it finds
-/// no item, `isInstalled` stays false and the sidebar draws the SwiftUI
-/// bar (fail closed).
+/// no item, `isInstalled` becomes false and the sidebar draws the SwiftUI
+/// bar (fail closed). `isInstalled` is nil until the probe is in a window,
+/// and the sidebar then draws neither. SwiftUI takes the probe out of its
+/// window for a moment while it lays out the sidebar, and puts it back.
+/// Then the accessory stays and the probe reports nothing. So no frame has
+/// two buttons (issue 1325).
 @available(macOS 26.0, *)
 struct SidebarFooterAccessory: NSViewRepresentable {
     /// The space that the accessory itself puts around its view. Measured
@@ -68,7 +72,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
     let footer: AnyView
     /// False in the overlay sidebar, which keeps the SwiftUI bar.
     let isOn: Bool
-    @Binding var isInstalled: Bool
+    @Binding var isInstalled: Bool?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -112,9 +116,9 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         private var footer = AnyView(EmptyView())
         private var isOn = false
-        private var isInstalled: Binding<Bool>?
+        private var isInstalled: Binding<Bool?>?
 
-        func update(view: ProbeView, footer: AnyView, isOn: Bool, isInstalled: Binding<Bool>) {
+        func update(view: ProbeView, footer: AnyView, isOn: Bool, isInstalled: Binding<Bool?>) {
             self.view = view
             self.footer = footer
             self.isOn = isOn
@@ -123,21 +127,29 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         }
 
         func refresh() {
-            guard isOn, let view, let item = Self.item(holding: view) else {
+            guard isOn else {
+                detach()
+                return
+            }
+            guard let view, view.window != nil else { return }
+            guard let item = Self.item(holding: view) else {
                 detach()
                 return
             }
             if let host, self.item === item {
                 host.rootView = footer
             } else {
-                detach()
+                detach(reports: false)
                 install(in: item)
             }
             followRows(in: item)
             report(true)
         }
 
-        func detach() {
+        /// Removes the accessory. `reports` is false when the accessory goes
+        /// in again at once: a report of false then would draw the bar for a
+        /// frame.
+        func detach(reports: Bool = true) {
             stopFollowing()
             if let accessory, let item,
                let index = item.bottomAlignedAccessoryViewControllers.firstIndex(of: accessory)
@@ -147,7 +159,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
             accessory = nil
             host = nil
             item = nil
-            report(false)
+            if reports { report(false) }
         }
 
         private func install(in item: NSSplitViewItem) {

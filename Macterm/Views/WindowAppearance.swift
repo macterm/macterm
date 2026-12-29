@@ -520,7 +520,15 @@ enum WindowAppearance {
         var autosaveSlot: Int?
         /// The restore stopped trying (`retrySidebarRestore`).
         var gaveUp = false
+        /// The alpha of the window while the restore holds it hidden
+        /// (`holdUntilSidebarRestored`). Nil when it holds nothing.
+        var heldAlpha: CGFloat?
     }
+
+    /// The longest time that a window waits hidden for its sidebar
+    /// (`holdUntilSidebarRestored`). A window whose split view is not ready
+    /// then shows with the sidebar that it has.
+    static let sidebarHoldLimit: TimeInterval = 0.5
 
     private static let sidebarRecords = NSMapTable<NSWindow, SidebarRecord>.weakToStrongObjects()
 
@@ -545,18 +553,66 @@ enum WindowAppearance {
     /// SwiftUI's content-derived minimum until the user focused it — the
     /// reported "restored window has a minimum-width sidebar until I click
     /// it". Bounded, so a window that never lays out cannot spin.
+    ///
+    /// The first try is at once, at the attach, so that a window that
+    /// `holdUntilSidebarRestored` hides shows with its sidebar.
     static func armSidebarWidthRestore(for window: NSWindow, plan: @escaping () -> SidebarRestorePlan?) {
         let record = sidebarRecord(for: window)
         guard !record.restored else { return }
         record.plan = plan
         record.gaveUp = false
+        restoreSidebarWidth(window: window)
+        guard !record.restored else { return }
         retrySidebarRestore(window, remaining: 80)
+    }
+
+    /// Keep `window` hidden until its sidebar is restored, for
+    /// `sidebarHoldLimit` at most. Called when the window's view moves into
+    /// it, before AppKit shows it. The restore needs the attach, which comes
+    /// after AppKit shows the window, so the first frames had SwiftUI's own
+    /// sidebar (issue 1325).
+    static func holdUntilSidebarRestored(_ window: NSWindow) {
+        let record = sidebarRecord(for: window)
+        guard !record.restored, record.heldAlpha == nil else { return }
+        record.heldAlpha = window.alphaValue
+        window.alphaValue = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + sidebarHoldLimit) { [weak window] in
+            guard let window, let record = sidebarRecords.object(forKey: window) else { return }
+            if record.heldAlpha != nil { logger.info("sidebar not restored in time: the window shows") }
+            release(window, record: record)
+        }
+    }
+
+    private static func release(_ window: NSWindow, record: SidebarRecord) {
+        guard let alpha = record.heldAlpha else { return }
+        record.heldAlpha = nil
+        keepKeysForPane(in: window)
+        window.alphaValue = alpha
+    }
+
+    /// AppKit gives the keys of a window to its first key view when the
+    /// window first orders front. With no pane yet, that view is the
+    /// sidebar's outline view, with its selected row in the accent color
+    /// (UI review 1376), or with the sidebar hidden, the sidebar button of
+    /// the title bar, with a focus ring (UI review 1399). So the release
+    /// removes the keys one time from any view that is not in a pane. A pane
+    /// takes them when it is in the window (`FocusRestoration`). A text
+    /// field keeps them: the user can open the palette before the release.
+    private static func keepKeysForPane(in window: NSWindow) {
+        guard let view = window.firstResponder as? NSView,
+              !(view is NSText),
+              !SurfaceRegistry.shared.isInPane(view)
+        else { return }
+        window.makeFirstResponder(nil)
     }
 
     private static func retrySidebarRestore(_ window: NSWindow, remaining: Int) {
         guard remaining > 0 else {
             logger.warning("sidebar restore gave up: split view never became ready")
-            sidebarRecords.object(forKey: window)?.gaveUp = true
+            if let record = sidebarRecords.object(forKey: window) {
+                record.gaveUp = true
+                release(window, record: record)
+            }
             return
         }
         Task { @MainActor [weak window] in
@@ -590,6 +646,7 @@ enum WindowAppearance {
     }
 
     static func forgetSidebarWidthRestore(for window: NSWindow) {
+        if let record = sidebarRecords.object(forKey: window) { release(window, record: record) }
         if let slot = sidebarRecords.object(forKey: window)?.autosaveSlot {
             clearSidebarAutosave(slot: slot)
         }
@@ -612,6 +669,7 @@ enum WindowAppearance {
               !record.restored,
               let split = window.contentView?.firstSplitView,
               split.arrangedSubviews.count > 1,
+              split.bounds.width > 0,
               let sidebar = split.owningSplitViewController?.splitViewItems.first
         else { return }
         // The snapshot has not been read yet: the retry comes back.
@@ -619,11 +677,14 @@ enum WindowAppearance {
         pinSidebarAutosaveName(split: split, window: window)
         // The window's own record decides visibility (#345), not the state
         // AppKit autosaved for this slot. A hidden sidebar has no width to
-        // restore: consume, and leave it collapsed for SwiftUI's column
-        // binding, which follows the same record.
+        // restore. Collapse it here: SwiftUI's column starts hidden, but
+        // SwiftUI collapses the item only some frames after the window
+        // shows.
         if !plan.visible {
+            sidebar.isCollapsed = true
             record.restored = true
             record.plan = nil
+            release(window, record: record)
             return
         }
         // Visible by record but collapsed on screen — AppKit's autosaved
@@ -637,6 +698,7 @@ enum WindowAppearance {
         record.restored = true
         record.plan = nil
         split.setPosition(plan.width, ofDividerAt: 0)
+        release(window, record: record)
         logger.info("sidebar width restored to \(plan.width, privacy: .public)")
     }
 
@@ -776,7 +838,12 @@ enum WindowAppearance {
         slot == 0 ? sidebarAutosaveName : "\(sidebarAutosaveName).\(slot)"
     }
 
+    /// Give the sidebar's split view the stable autosave name of its slot.
+    /// AppKit then applies the frames that it saved for that name. Skipped
+    /// under a test run: the test host's own saved frames would open a
+    /// sidebar that a test hides (`MainWindowTests`).
     private static func pinSidebarAutosaveName(split: NSSplitView, window: NSWindow) {
+        guard !Preferences.isTestRun else { return }
         let name = autosaveName(forSlot: sidebarAutosaveSlot(for: window))
         guard split.autosaveName != name else { return }
         split.autosaveName = name
