@@ -586,21 +586,21 @@ enum WindowAppearance {
     private static func release(_ window: NSWindow, record: SidebarRecord) {
         guard let alpha = record.heldAlpha else { return }
         record.heldAlpha = nil
-        takeKeysFromSidebar(of: window)
+        keepKeysForPane(in: window)
         window.alphaValue = alpha
     }
 
     /// AppKit gives the keys of a window to its first key view when the
     /// window first orders front. With no pane yet, that view is the
-    /// sidebar's outline view, and its selected row shows in the accent
-    /// color (UI review 1376). So the release removes those keys. A pane
-    /// takes them when it is in the window (`FocusRestoration`). With no
-    /// pane, no view has them.
-    private static func takeKeysFromSidebar(of window: NSWindow) {
-        guard let view = window.firstResponder as? NSView,
-              let sidebar = window.contentView?.firstSplitView?.owningSplitViewController?.splitViewItems.first,
-              view.isDescendant(of: sidebar.viewController.view)
-        else { return }
+    /// sidebar's outline view, with its selected row in the accent color
+    /// (UI review 1376), or with the sidebar hidden, the sidebar button of
+    /// the title bar, with a focus ring (UI review 1399). So until a pane
+    /// takes the keys, the window holds them: the release removes them from
+    /// any view that is not in a pane. A pane takes them when it is in the
+    /// window (`FocusRestoration`). This is done one time, before the window
+    /// shows, so the keys of the title bar after the launch do not change.
+    private static func keepKeysForPane(in window: NSWindow) {
+        guard let view = window.firstResponder as? NSView, !SurfaceRegistry.shared.isInPane(view) else { return }
         window.makeFirstResponder(nil)
     }
 

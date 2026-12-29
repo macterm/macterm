@@ -78,14 +78,15 @@ struct MainWindowTests {
     }
 
     /// At launch the window has no pane when it first orders front, so
-    /// AppKit gives its keys to the sidebar's outline view. The selected row
-    /// then showed in the accent color until the pane took the keys (UI
-    /// review 1376). The window says that it is key, because the test host
-    /// is not the active app and AppKit shows the emphasis only in a key
-    /// window.
-    @Test
-    func the_window_shows_first_with_no_emphasized_row() async throws {
-        var saved = WindowSnapshot(sidebarVisible: true)
+    /// AppKit gives its keys to its first key view: the sidebar's outline
+    /// view, whose selected row showed in the accent color (UI review 1376),
+    /// or with the sidebar hidden, the sidebar button, with a focus ring (UI
+    /// review 1399). The window says that it is key, because the test host
+    /// is not the active app and AppKit draws the emphasis and the ring only
+    /// in a key window.
+    @Test(arguments: [true, false])
+    func the_window_shows_first_with_no_view_that_has_the_keys(sidebarVisible: Bool) async throws {
+        var saved = WindowSnapshot(sidebarVisible: sidebarVisible)
         saved.sidebarWidth = 300
         let state = TestModel.appState(guiStateStore: savedStore([saved]))
         // A project with no folder has no tab: no pane takes the keys.
@@ -98,26 +99,58 @@ struct MainWindowTests {
         // The test host is not the active app, so AppKit does not call
         // `becomeKey`.
         window.becomeKey()
-        // The fault needs AppKit's choice: the outline view has the keys
-        // while the window is hidden.
-        #expect(window.alphaValue == 0 && window.firstResponder is NSOutlineView, "AppKit gave the outline view no keys")
-        var emphasized: Set<String> = []
-        var selectedRows = 0
-        var outlineHadKeys = false
+        // The fault needs AppKit's choice: a view has the keys while the
+        // window is hidden.
+        let chosen = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+        #expect(window.alphaValue == 0 && window.firstResponder is NSView, "AppKit gave no view the keys")
+        if !sidebarVisible {
+            // With keyboard navigation on, AppKit moves the keys from the
+            // outline view of the sidebar that collapses to the next key
+            // view, the sidebar button of the title bar. The test host has
+            // keyboard navigation off, so no button of its title bar takes
+            // the keys: a view of the test in the title bar takes them.
+            let button = KeyTakingView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+            try #require(window.contentView?.superview).addSubview(button)
+            #expect(window.makeFirstResponder(button))
+            #expect(window.alphaValue == 0, "the view took the keys while the window was hidden")
+        }
+        var keyViews: Set<String> = []
+        var emphasizedRows = 0
         while Date().timeIntervalSince(start) < 1 {
             if window.alphaValue > 0 {
-                if window.firstResponder is NSOutlineView { outlineHadKeys = true }
+                if let view = window.firstResponder as? NSView { keyViews.insert(String(describing: type(of: view))) }
                 window.contentView?.forEachDescendant(withClassName: "SidebarOutlineRowView") { view in
-                    guard let row = view as? NSTableRowView, row.isSelected else { return }
-                    selectedRows += 1
-                    if row.isEmphasized { emphasized.insert(window.firstResponder.map { String(describing: type(of: $0)) } ?? "none") }
+                    if let row = view as? NSTableRowView, row.isSelected, row.isEmphasized { emphasizedRows += 1 }
                 }
             }
             try await Task.sleep(for: .milliseconds(2))
         }
-        #expect(selectedRows > 0, "the sidebar shows the selected row of the project")
-        #expect(!outlineHadKeys, "a shown frame has the keys in the sidebar's outline view")
-        #expect(emphasized.isEmpty, "a selected row is emphasized, the keys in \(emphasized)")
+        #expect(keyViews.isEmpty, "AppKit gave the keys to \(chosen); a shown frame has them in \(keyViews)")
+        #expect(emphasizedRows == 0, "a shown frame has an emphasized selected row")
+    }
+
+    /// A window that has a pane when it orders front keeps the keys in the
+    /// pane: the release removes only keys that are not in a pane.
+    @Test
+    func a_pane_keeps_the_keys_when_the_window_shows() async throws {
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: true)]))
+        TestModel.project(state)
+        state.paneAreas.schedule = { _, _ in }
+        let window = hostedWindow(state, alpha: 1, makes: KeyWindow.self)
+        defer { close(window, state) }
+        window.makeKeyAndOrderFront(nil)
+        window.becomeKey()
+        for _ in 0 ..< 100 where window.alphaValue == 0 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(window.alphaValue > 0)
+        #expect(window.firstResponder is GhosttyTerminalNSView, "the keys are in \(String(describing: window.firstResponder))")
+    }
+
+    /// A view that takes the keys, as a button does with keyboard
+    /// navigation on.
+    private final class KeyTakingView: NSView {
+        override var acceptsFirstResponder: Bool { true }
     }
 
     /// A window that says that it is key, as the window of a launch is.
