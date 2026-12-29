@@ -503,6 +503,16 @@ test "serializeTerminalState omits the pwd when none is set" {
 }
 
 /// The terminal's whole text, scrollback included.
+/// Resizes a session's terminal with the prompt redraw off: the shell's
+/// redraw goes to the pty, not to this terminal. Does nothing for a size of 0.
+pub fn resizeSessionTerminal(gpa: std.mem.Allocator, term: *ghostty_vt.Terminal, cols: u16, rows: u16) !void {
+    if (cols == 0 or rows == 0) return;
+    const saved = term.flags.shell_redraws_prompt;
+    term.flags.shell_redraws_prompt = .false;
+    defer term.flags.shell_redraws_prompt = saved;
+    try term.resize(gpa, .{ .cols = cols, .rows = rows });
+}
+
 fn testPlainText(alloc: std.mem.Allocator, term: *ghostty_vt.Terminal) ![]const u8 {
     var builder: std.Io.Writer.Allocating = .init(alloc);
     defer builder.deinit();
@@ -1233,8 +1243,8 @@ test "plainText: text over the limit keeps its end from a line start" {
 // `clear` sends CSI 3J CSI H CSI 2J. A ghostty-vt without b3210e27a moved the
 // cleared screen into the scrollback at the ED 2, and a narrower and then
 // wider resize pulled the old command line back to the top of the screen.
-// The bytes are those of zsh with Macterm's shell integration, with a short
-// prompt.
+// The bytes are those of zsh with Macterm's shell integration. The prompt is
+// long, so that the command line wraps.
 const clear_prompt = "\x1b[0m\x1b[27m\x1b[24m\x1b[J\x1b]133;A;cl=line\x07user@host ~/a/working/directory/with/a/long/name/for/this/test % \x1b]133;B\x07";
 const clear_stream = "\x1b[?2004hLast login: Mon Dec 29 12:00:00 on ttys001\r\n" ++
     "\r" ++ clear_prompt ++
@@ -1245,7 +1255,7 @@ const clear_stream = "\x1b[?2004hLast login: Mon Dec 29 12:00:00 on ttys001\r\n"
     "\r" ++ clear_prompt ++ "\x1b[K\x1b[?2004h";
 
 /// Feeds `clear_stream` at 100x30, then resizes to each size as the session
-/// does (`session.resizeTerm`), and lets zsh redraw its prompt after each
+/// does (`resizeSessionTerminal`), and lets zsh redraw its prompt after each
 /// resize. Checks that no line of the cleared screen is in the terminal, that
 /// the screen starts with the output, and that a snapshot draws the same
 /// screen in a new terminal.
@@ -1255,10 +1265,7 @@ fn expectClearSurvivesResizes(sizes: []const ghostty_vt.Terminal.Resize) !void {
     var term = try testCreateTerminal(alloc, io, 100, 30, clear_stream);
     defer term.deinit(alloc);
     for (sizes) |size| {
-        const saved = term.flags.shell_redraws_prompt;
-        term.flags.shell_redraws_prompt = .false;
-        try term.resize(alloc, size);
-        term.flags.shell_redraws_prompt = saved;
+        try resizeSessionTerminal(alloc, &term, size.cols, size.rows);
         var stream = term.vtStream();
         defer stream.deinit();
         stream.nextSlice("\r\r" ++ clear_prompt);
@@ -1288,7 +1295,9 @@ test "a cleared command line does not come back after a narrower and then wider 
     try expectClearSurvivesResizes(&.{ .{ .cols = 80, .rows = 30 }, .{ .cols = 120, .rows = 40 } });
 }
 
-test "a full screen keeps its history and gets no blank rows in a taller and wider pane" {
+// A guard for the change of the tag: a taller pane, and a wider and taller
+// pane, keep a full screen's history and get no blank rows. Both tags pass.
+test "a full screen keeps its history and gets no blank rows in a taller pane and in a wider and taller pane" {
     const alloc = testing.allocator;
     const io = testing.io;
     var output: std.ArrayList(u8) = .empty;
@@ -1298,10 +1307,7 @@ test "a full screen keeps its history and gets no blank rows in a taller and wid
     for ([_]ghostty_vt.Terminal.Resize{ .{ .cols = 100, .rows = 40 }, .{ .cols = 120, .rows = 40 } }) |size| {
         var term = try testCreateTerminal(alloc, io, 100, 30, output.items);
         defer term.deinit(alloc);
-        const saved = term.flags.shell_redraws_prompt;
-        term.flags.shell_redraws_prompt = .false;
-        try term.resize(alloc, size);
-        term.flags.shell_redraws_prompt = saved;
+        try resizeSessionTerminal(alloc, &term, size.cols, size.rows);
         const history = try testPlainText(alloc, &term);
         defer alloc.free(history);
         try testing.expect(std.mem.startsWith(u8, history, "full row 1\nfull row 2\n"));

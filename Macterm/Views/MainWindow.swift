@@ -15,9 +15,9 @@ struct MainWindow: View {
     /// instance of the `WindowGroup` gets its own, which is what lets two
     /// windows show different projects.
     @State
-    private var windowState = WindowState()
+    private var windowState: WindowState
     @State
-    private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    private var columnVisibility: NavigationSplitViewVisibility
     @State
     private var detailWidth: CGFloat = .infinity
     @State
@@ -376,7 +376,7 @@ struct MainWindow: View {
             // item to match before applying the width.
             initialSidebarVisibilityBeingApplied = nil
             let modelVisible = windowState.sidebarVisible
-            let column: NavigationSplitViewVisibility = modelVisible ? .automatic : .detailOnly
+            let column = Self.column(sidebarVisible: modelVisible)
             if columnVisibility != column { columnVisibility = column }
         }
         .onChange(of: windowState.sidebarWidth) { _, width in
@@ -416,10 +416,10 @@ struct MainWindow: View {
                 peekCollapseSettleTime = Date().addingTimeInterval(peekAnimationDuration)
             }
             if isInitialReconciliation {
-                columnVisibility = visible ? .automatic : .detailOnly
+                columnVisibility = Self.column(sidebarVisible: visible)
             } else {
                 withAnimation {
-                    columnVisibility = visible ? .automatic : .detailOnly
+                    columnVisibility = Self.column(sidebarVisible: visible)
                 }
             }
         }

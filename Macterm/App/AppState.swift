@@ -148,21 +148,24 @@ final class AppState {
     private(set) var hasRestoredWindows = false
 
     /// Whether the sidebar of the next window that opens was shown at the
-    /// quit: the first saved window until `restoreWindows`, then the next
-    /// window that it opens. Nil for a window the user opens. The window
+    /// quit: the first saved window for the launch window, then the next
+    /// window that `restoreWindows` opens. Nil for a window the user opens,
+    /// also one that opens before the restore ends. The window
     /// starts with it (`MainWindow.init`), so its first frame has the column
     /// of the quit (issue 1325). The restore waits for the server, and a
     /// window that showed the sidebar until then gave its panes a narrower
     /// first size. `gui-state.json` needs no server.
     var sidebarVisibleOfNextWindow: Bool? {
-        let next = hasRestoredWindows ? pendingWindowRestores.first : launchWindowSnapshots.first
+        let next = hasRestoredWindows
+            ? pendingWindowRestores.first
+            : windows.isEmpty ? launchWindowSnapshots.first : nil
         return next.map { $0.sidebarVisible ?? true }
     }
 
     /// The saved windows, read once from `gui-state.json` before the restore
     /// (`sidebarVisibleOfNextWindow`). The restore reads the file again.
     @ObservationIgnored private lazy var launchWindowSnapshots: [WindowSnapshot] =
-        GUIStateStore(fileURL: guiStateStore.fileURL).load()?.windows ?? []
+        guiStateStore.load()?.windows ?? []
 
     /// Every window of the last run is open, or will not open: what the
     /// windows show is known.
