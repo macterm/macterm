@@ -12,6 +12,7 @@ final class MarkdownTable: NSTextTable {
     private var shares: [CGFloat] = []
     /// The smallest width of each column, with its padding (`measure`).
     private(set) var minimums: [CGFloat] = []
+    private var rows = 0
     /// The columns for one width of the text, because each layout of a cell
     /// asks for them.
     private var columns: (room: CGFloat, edges: [CGFloat])?
@@ -119,6 +120,7 @@ final class MarkdownTable: NSTextTable {
             for: cell, contentRect: contentRect, in: room, textContainer: textContainer, characterRange: characterRange
         )
         (bounds.origin.x, bounds.size.width) = place(of: cell, in: room)
+        if overflow > 0, cell.startingRow + cell.rowSpan == rows { bounds.size.height += MarkdownTableScroller.room }
         return bounds
     }
 
@@ -206,7 +208,11 @@ final class MarkdownTable: NSTextTable {
     }
 
     private func setMinimums(_ cells: [(cell: NSTextTableBlock, width: CGFloat)]) {
-        columns = nil
+        rows = cells.map { $0.cell.startingRow + $0.cell.rowSpan }.max() ?? 0
+        let old = minimums
+        // A section that opens in other text measures this table again, with
+        // the same result. Its columns stay, because it gets no new layout.
+        defer { if minimums != old { columns = nil } }
         minimums = shares.map { _ in 0 }
         for (cell, width) in cells where cell.columnSpan == 1 {
             minimums[cell.startingColumn] = max(minimums[cell.startingColumn], width)

@@ -390,16 +390,22 @@ final class MarkdownView: NSView {
         // text shows between the insets of the clip view: the find bar is its
         // top inset (`placeOutline`).
         let screen = textScreen
-        context.saveGState()
-        context.clip(to: screen)
         for video in videos {
             // A video that plays keeps the still that it has: a new still at
             // each sample would be a new picture of the whole document for
             // each frame. Its stop makes a new still.
             if video.video.still == nil || !video.video.isPlaying { video.video.makeStill() }
+            context.saveGState()
+            context.clip(to: shownPart(of: video, in: screen))
             video.drawStill(in: context, at: convert(video.bounds, from: video))
+            context.restoreGState()
         }
-        context.restoreGState()
+    }
+
+    /// The part of `screen` where a video can show: a wide table clips its own.
+    private func shownPart(of video: NSView, in screen: CGRect) -> CGRect {
+        guard let table = video.enclosingScrollView as? MarkdownTableScroller else { return screen }
+        return screen.intersection(convert(table.contentView.bounds, from: table.contentView))
     }
 
     /// The part of the view where the text shows, between the insets of the
@@ -432,11 +438,12 @@ final class MarkdownView: NSView {
         }
         return textView.shownVideos.compactMap { view in
             let box = convert(view.bounds, from: view)
-            guard view.video.playsInCard, !view.isHidden, box.intersects(screen) else { return nil }
+            let shown = shownPart(of: view, in: screen)
+            guard view.video.playsInCard, !view.isHidden, box.intersects(shown) else { return nil }
             return PanePreviewVideo(
                 video: view.video,
                 frame: part(box),
-                clip: part(screen),
+                clip: part(shown),
                 cornerRadius: MarkdownPlayerView.cornerRadius / bounds.width
             )
         }

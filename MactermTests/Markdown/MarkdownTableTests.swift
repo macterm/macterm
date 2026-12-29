@@ -112,7 +112,26 @@ struct MarkdownTableTests {
         let table = try #require(view.tables.tables.first?.table)
         let words = ["Before the", "Setting", "scrollback", "configuration.yaml", "~/.config/", "After the", "end"]
         let old = try words.map { try rect(of: $0, in: view) }
+        /// The cells of the middle row, whose lines must meet.
+        func cells() throws -> [NSRect] {
+            let layoutManager = try #require(view.layoutManager)
+            var found: [(cell: NSTextTableBlock, rect: NSRect)] = []
+            view.textStorage?.enumerateAttribute(
+                .paragraphStyle, in: NSRange(location: 0, length: (view.string as NSString).length)
+            ) { style, range, _ in
+                guard let cell = (style as? NSParagraphStyle)?.textBlocks.lazy.compactMap({ $0 as? NSTextTableBlock }).first,
+                      cell.startingRow == 1, found.last?.cell !== cell
+                else { return }
+                let glyph = layoutManager.glyphIndexForCharacter(at: range.location)
+                found.append((cell, layoutManager.boundsRect(for: cell, at: glyph, effectiveRange: nil)))
+            }
+            return found.map(\.rect)
+        }
+        let oldCells = try cells()
         view.scroll(table, to: 90)
+        let movedCells = try cells()
+        #expect(movedCells.count > 1 && movedCells == oldCells.map { $0.offsetBy(dx: -90, dy: 0) })
+        #expect(zip(movedCells, movedCells.dropFirst()).allSatisfy { $0.maxX == $1.minX && $0.minX == $0.minX.rounded() })
         let moved = try words.map { try rect(of: $0, in: view) }
         for (index, word) in words.enumerated() {
             let isInTable = (1 ... 4).contains(index)
@@ -124,10 +143,42 @@ struct MarkdownTableTests {
         layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
         try layOut(view)
         #expect(try words.map { try rect(of: $0, in: view) } == moved)
+        let newCells = try cells()
+        #expect(try cells() == movedCells)
         // The end of the table is the limit, at the right edge of its room.
         view.scroll(table, to: 10000)
         #expect(table.offset == table.overflow)
         #expect(try rect(of: "~/.config/", in: view).maxX <= table.area.x + table.area.width)
+    }
+
+    /// A row that gets higher in a layout sets its cells again. The cells and
+    /// the blocks in them must not move two times.
+    @Test
+    func aNewLayoutKeepsTheBlocksInATableThatScrolls() throws {
+        let word = String(repeating: "Internationalization", count: 2)
+        let inner = "<table><tr><td>a</td><td>one<br>two</td></tr><tr><td>b<br>c<br>d</td><td>e</td></tr></table>"
+        let view = try show(
+            "<table><tr><td>\(word)</td><td><blockquote>quote</blockquote>\(inner)</td><td>\(word)<br>x<br>y</td></tr></table>", width: 300
+        )
+        let layoutManager = try #require(view.layoutManager)
+        let all = NSRange(location: 0, length: (view.string as NSString).length)
+        func blocks() -> [NSRect] {
+            var rects: [NSRect] = []
+            view.textStorage?.enumerateAttribute(.paragraphStyle, in: all) { style, range, _ in
+                let glyph = layoutManager.glyphIndexForCharacter(at: range.location)
+                for block in (style as? NSParagraphStyle)?.textBlocks ?? [] {
+                    rects.append(layoutManager.boundsRect(for: block, at: glyph, effectiveRange: nil))
+                }
+            }
+            return rects
+        }
+        let old = blocks()
+        try view.scroll(#require(view.tables.tables.first?.table), to: 70)
+        let moved = blocks()
+        #expect(moved.count > 6 && moved == old.map { $0.offsetBy(dx: -70, dy: 0) })
+        layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+        try layOut(view)
+        #expect(blocks() == moved)
     }
 
     /// A path in a table that scrolls takes no more lines than its share of the

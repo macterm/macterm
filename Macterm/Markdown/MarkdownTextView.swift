@@ -312,6 +312,19 @@ final class MarkdownTextView: NSTextView {
         return layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer).height < visibleRect.height / 2
     }
 
+    /// AppKit follows the nearest link of a press beside the text too, and the
+    /// room beside a wide table is not on its cells.
+    override func clicked(onLink link: Any, at index: Int) {
+        if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type), event.window === window {
+            let point = convert(event.locationInWindow, from: nil)
+            let isBeside = tableScrollers.contains {
+                ($0.frame.minY ..< $0.frame.maxY).contains(point.y) && !($0.frame.minX ... $0.frame.maxX).contains(point.x)
+            }
+            if isBeside { return }
+        }
+        super.clicked(onLink: link, at: index)
+    }
+
     /// AppKit asks this of a view with its own `scrollWheel`. An event goes on
     /// as it is.
     override static var isCompatibleWithResponsiveScrolling: Bool { true }
@@ -365,6 +378,15 @@ final class MarkdownTextView: NSTextView {
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.placeMedia() } })
+        // A scroll bar that always shows needs space under a wide table.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let textContainer = self.textContainer else { return }
+                self.onGeometryChange { self.layoutManager?.textContainerChangedGeometry(textContainer) }
+            }
+        })
     }
 
     /// Puts the view of each image and video near the screen where TextKit
@@ -628,7 +650,22 @@ final class MarkdownTextView: NSTextView {
 
     /// The place of a match is the place of its cell.
     override func rects(forCharacterRange range: NSRange) -> [NSValue]? {
-        super.rects(forCharacterRange: withMedia(range))
+        let rects = super.rects(forCharacterRange: withMedia(range))
+        // The highlights of Find do not go out of the room of a table.
+        guard let textStorage, range.location < textStorage.length,
+              let table = MarkdownTable.outermost(in: textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil)),
+              table.overflow > 0
+        else { return rects }
+        let left = textContainerOrigin.x + table.area.x
+        return rects?.compactMap {
+            let rect = $0.rectValue.intersection(NSRect(
+                x: left,
+                y: $0.rectValue.minY,
+                width: table.area.width,
+                height: $0.rectValue.height
+            ))
+            return rect.isEmpty ? nil : NSValue(rect: rect)
+        }
     }
 
     /// The bubble of a match on an image or a video shows the view of the

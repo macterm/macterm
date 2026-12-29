@@ -222,6 +222,22 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
 
     private var isMoving = false
 
+    /// A point beside a table is at the edge of its room, not on a hidden cell:
+    /// a press, a link and a tooltip.
+    override func glyphIndex(
+        for point: NSPoint, in container: NSTextContainer, fractionOfDistanceThroughGlyph fraction: UnsafeMutablePointer<CGFloat>?
+    ) -> Int {
+        let glyph = super.glyphIndex(for: point, in: container, fractionOfDistanceThroughGlyph: fraction)
+        guard let textStorage, glyph < numberOfGlyphs,
+              let table = MarkdownTable.outermost(in: textStorage.attribute(
+                  .paragraphStyle, at: characterIndexForGlyph(at: glyph), effectiveRange: nil
+              )),
+              !table.shows(x: point.x)
+        else { return glyph }
+        let edge = NSPoint(x: min(max(point.x, table.area.x), table.area.x + table.area.width), y: point.y)
+        return super.glyphIndex(for: edge, in: container, fractionOfDistanceThroughGlyph: fraction)
+    }
+
     /// The blocks of a paragraph that move with the table that scrolls: its
     /// cell, and the blocks in it.
     private static func movedBlocks(_ style: Any?) -> ArraySlice<NSTextBlock> {
@@ -248,7 +264,19 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     }
 
     override func setBoundsRect(_ rect: NSRect, for block: NSTextBlock, glyphRange glyphs: NSRange) {
-        super.setBoundsRect(rect.offsetBy(dx: -offset(at: glyphs, of: block), dy: 0), for: block, glyphRange: glyphs)
+        let offset = offset(at: glyphs, of: block)
+        guard offset > 0 else { return super.setBoundsRect(rect, for: block, glyphRange: glyphs) }
+        // A row that gets higher sets its blocks again, from the place that is
+        // already moved. The layout rectangle never moves.
+        var rect = rect
+        let sides: [NSTextBlock.Layer] = block is NSTextTableBlock ? [.padding, .border] : [.padding, .border, .margin]
+        func inset(_ edge: NSRectEdge) -> CGFloat {
+            sides.reduce(0) { $0 + block.width(for: $1, edge: edge) }
+        }
+        let content = layoutRect(for: block, glyphRange: glyphs)
+        rect.origin.x = content.minX - inset(.minX) - offset
+        rect.size.width = inset(.minX) + content.width + inset(.maxX)
+        super.setBoundsRect(rect, for: block, glyphRange: glyphs)
     }
 
     /// Where the text container draws now.

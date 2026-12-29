@@ -11,6 +11,16 @@ final class MarkdownTableScroller: NSScrollView {
     var onScroll: (CGFloat) -> Void = { _ in }
     private var isPlacing = false
 
+    /// How far a scroller goes under its table: into the space after it.
+    static let depth: CGFloat = 8
+
+    /// The space under the last row for a scroll bar that always shows. An
+    /// overlay scroll bar needs none.
+    static var room: CGFloat {
+        guard NSScroller.preferredScrollerStyle == .legacy else { return 0 }
+        return max(0, NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) - depth)
+    }
+
     init(_ table: MarkdownTable) {
         self.table = table
         super.init(frame: .zero)
@@ -19,6 +29,8 @@ final class MarkdownTableScroller: NSScrollView {
         horizontalScrollElasticity = .none
         verticalScrollElasticity = .none
         documentView = MarkdownTableDocument()
+        // The text view has the text of the table for VoiceOver.
+        setAccessibilityElement(false)
         contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: contentView
@@ -66,9 +78,6 @@ extension MarkdownTable {
 }
 
 extension MarkdownTextView {
-    /// How far a scroller goes under its table: into the space after it.
-    private static let scrollerDepth: CGFloat = 8
-
     /// Puts a scroller over each wide table near the screen. A table that goes
     /// over the ends of `characters` gets it on that part, because the height
     /// of the rest needs a layout.
@@ -98,7 +107,7 @@ extension MarkdownTextView {
                 x: origin.x + table.area.x,
                 y: origin.y + first.minY,
                 width: table.area.width,
-                height: last.maxY - first.minY + Self.scrollerDepth
+                height: last.maxY - first.minY + MarkdownTableScroller.depth
             ))
             if scroller.superview !== self { addSubview(scroller) }
             placed.append(scroller)
@@ -116,7 +125,8 @@ extension MarkdownTextView {
 
     /// Moves a table to the side. The page and its reading place stay.
     func scroll(_ table: MarkdownTable, to x: CGFloat) {
-        guard let layoutManager = layoutManager as? MarkdownLayoutManager,
+        // A pane with room for the table keeps the scroll for a narrow one.
+        guard table.overflow > 0, let layoutManager = layoutManager as? MarkdownLayoutManager,
               let range = tables.tables.first(where: { $0.table === table })?.range
         else { return }
         let old = table.offset
@@ -151,9 +161,13 @@ extension MarkdownTextView {
     }
 
     /// A selection drag past a side of a wide table scrolls it, faster when the
-    /// pointer is farther away.
+    /// pointer is farther away. A selection that goes out of the table does not.
     func dragTable(to point: NSPoint) -> Bool {
-        guard let scroller = tableScrollers.first(where: { ($0.frame.minY ..< $0.frame.maxY).contains(point.y) }) else { return false }
+        let selection = selectedRange()
+        guard let scroller = tableScrollers.first(where: { ($0.frame.minY ..< $0.frame.maxY).contains(point.y) }),
+              let range = tables.tables.first(where: { $0.table === scroller.table })?.range,
+              NSIntersectionRange(range, selection) == selection
+        else { return false }
         let past = min(point.x - scroller.frame.minX, 0) + max(point.x - scroller.frame.maxX, 0)
         let old = scroller.table.offset
         scroll(scroller.table, to: old + min(max(past, -40), 40))
@@ -199,7 +213,7 @@ extension MarkdownTextView {
     /// scrolls one of them.
     func tableScroller(for event: NSEvent) -> MarkdownTableScroller? {
         // The rest of a gesture goes to the view that has its start.
-        let isStart = event.phase.contains(.began) || (event.phase.isEmpty && event.momentumPhase.isEmpty)
+        let isStart = !event.phase.isDisjoint(with: [.mayBegin, .began]) || (event.phase.isEmpty && event.momentumPhase.isEmpty)
         guard isStart else { return wheelScroller }
         wheelScroller = nil
         let across = event.scrollingDeltaX

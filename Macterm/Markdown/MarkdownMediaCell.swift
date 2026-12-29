@@ -260,9 +260,15 @@ final class MarkdownPlayerView: AVPlayerView {
         layer?.masksToBounds = true
         // A new still is a new picture of the document (`MarkdownView.picture`).
         video.onStill = { [weak self] in
-            guard let self, let text = superview else { return }
-            text.setNeedsDisplay(frame)
+            guard let self, let textView else { return }
+            textView.setNeedsDisplay(textView.convert(bounds, from: self))
         }
+    }
+
+    /// The text around the video. In a wide table, the scroller of the table is
+    /// between them.
+    private var textView: MarkdownTextView? {
+        sequence(first: self as NSView) { $0.superview }.lazy.compactMap { $0 as? MarkdownTextView }.first
     }
 
     static let cornerRadius: CGFloat = 8
@@ -315,7 +321,7 @@ final class MarkdownPlayerView: AVPlayerView {
 
     /// The document scrolls, also over a video.
     override func scrollWheel(with event: NSEvent) {
-        enclosingScrollView?.scrollWheel(with: event)
+        textView?.scrollWheel(with: event)
     }
 }
 
