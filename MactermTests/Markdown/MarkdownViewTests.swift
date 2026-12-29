@@ -8,6 +8,9 @@ import Testing
 /// not active, so none of its windows is the key window.
 private final class KeyWindow: NSWindow {
     var saysKey = false
+    /// The pixels of a point. A CI runner has a 1x display.
+    var scale: CGFloat?
+    override var backingScaleFactor: CGFloat { scale ?? super.backingScaleFactor }
     override var isKeyWindow: Bool { saysKey || super.isKeyWindow }
 }
 
@@ -236,6 +239,40 @@ struct MarkdownViewTests {
         window.displayIfNeeded()
         #expect(table.offset == 200)
         #expect(try picture() == before)
+    }
+
+    /// On a 1x display, the text column of a wide pane can start on half a
+    /// pixel. The scroll stays through tab switches and previews there. One of
+    /// the two widths gives the half pixel, with each style of scroll bar.
+    @Test(arguments: [1500, 1501])
+    func aTableKeepsItsScrollOnA1xDisplay(width: CGFloat) async throws {
+        window.scale = 1
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\ntext\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let incubator = KeyWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: width, height: 500), styleMask: .borderless, backing: .buffered, defer: false
+        )
+        incubator.isReleasedWhenClosed = false
+        incubator.scale = 1
+        defer { incubator.close() }
+        let table = try table(view)
+        view.textView.scroll(table, to: 200)
+        let parent = try #require(view.superview)
+        let size = view.frame.size
+        for _ in 1 ... 3 {
+            view.removeFromSuperview()
+            view.setFrameSize(NSSize(width: width, height: 500))
+            incubator.contentView?.addSubview(view)
+            _ = view.picture()
+            #expect(table.offset == 200)
+            parent.addSubview(view)
+            view.setFrameSize(size)
+            window.displayIfNeeded()
+            _ = view.picture()
+            #expect(table.offset == 200)
+        }
     }
 
     /// AppKit moves a scroller by a part of a pixel to align it, on a 1x
