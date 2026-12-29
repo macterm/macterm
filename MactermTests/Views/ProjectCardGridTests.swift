@@ -186,8 +186,7 @@ struct ProjectCardGridTests {
         #expect(ExtensionCardStats.label(of: row, cardName: "Counts") == row.title)
     }
 
-    /// The error wraps, so a small card shows "Not a git repository" whole
-    /// (UI review 1073). The short errors of the GitHub cards (gh.sh) fit in
+    /// The error wraps, so a small card shows all of it (UI review 1073). The short errors of the GitHub cards (gh.sh) fit in
     /// the body's font, and a longer one in a smaller font (UI review 1380).
     @Test
     func a_small_card_shows_all_of_an_error() {
@@ -200,9 +199,10 @@ struct ProjectCardGridTests {
                     .frame(width: body.width)
             )
         }
-        #expect(height("Not a git repository", .body) > height("Not", .body), "it wraps to a second line")
+        #expect(height("Not a GitHub repository", .body) > height("Not", .body), "it wraps to a second line")
+        #expect(height("No git repository", .body) == height("No", .body), "it has one line (UI review 1403)")
         for text in [
-            "Not a git repository",
+            "No git repository",
             "Not a GitHub repository",
             "Not logged in to GitHub. Run gh auth login",
             "GitHub refused the login. Run gh auth login",
@@ -250,12 +250,20 @@ struct ProjectCardGridTests {
                 .padding(ExtensionCardRow.insets)
                 .frame(width: body.width, height: body.height)
         }
-        let short = "Not a git repository"
+        let short = "No git repository"
         #expect(try pixels(problem(short)) == pixels(line(short, .body)))
         #expect(try pixels(problem(Self.longError)) == pixels(line(Self.longError, .caption)))
         let tooLong = String(repeating: Self.longError + " ", count: 4)
         #expect(try pixels(problem(tooLong)) == pixels(problem(tooLong).clipped()), "nothing draws outside the body")
         #expect(try pixels(problem(tooLong)) != pixels(line(tooLong, .caption).clipped()), "it is cut")
+    }
+
+    /// A name that is too long keeps its end, and a title of words keeps its
+    /// start (UI review 1403).
+    @Test
+    func a_long_title_with_no_space_is_cut_in_the_middle() {
+        #expect(ExtensionCardRow.truncation(of: "feature/seasonal-menu-design") == .middle)
+        #expect(ExtensionCardRow.truncation(of: "#12 Fix the login of a remote host") == .tail)
     }
 
     /// The lines of the Git extension's Status card show whole on a small

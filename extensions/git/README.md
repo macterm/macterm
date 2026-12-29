@@ -7,7 +7,7 @@ Browse the branches and the worktrees of the project. The extension has two pale
 
 Each palette is muted outside a git repository.
 
-The extension also has three cards. Status and Branches are on the project screen only, because Project Insights already shows the Git state. Worktrees is on the project screen and in Project Insights. Status refreshes every 15 seconds, and the other cards every 60 seconds. A folder that is not a Git repository shows "Not a git repository".
+The extension also has three cards. Status and Branches are on the project screen only, because Project Insights already shows the Git state. Worktrees is on the project screen and in Project Insights. Status refreshes every 15 seconds, and the other cards every 60 seconds. A folder that is not a Git repository shows "No git repository".
 
 - **Status**: the branch, the number of commits ahead (↑) and behind (↓) of its upstream branch, and the number of changed files. It can be small or medium. Click a line to run `git status` in a split. A branch with no upstream branch shows "No upstream".
 - **Branches**: the rows of Git Branches. Click a row to open its actions in the palette.

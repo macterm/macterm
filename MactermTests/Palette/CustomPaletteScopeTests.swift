@@ -557,6 +557,38 @@ struct CustomPaletteScopeTests {
         #expect(pane.env?[CustomPaletteEnvironment.projectDirectoryKey] == "/tmp")
     }
 
+    /// A card runs its command while the window shows the project screen: the
+    /// window then shows the pane of the command, also for a split, which
+    /// shows no tab by itself (UI review 1403). A second click makes one more
+    /// split of the same tab, as a second pick in the palette does.
+    @Test(arguments: [
+        CustomPaletteAction.run(command: "git status", in: .split),
+        .run(command: "git status", in: .tab),
+        .run(command: nil, in: .split, cwd: "."),
+    ])
+    func a_command_on_the_project_screen_shows_its_pane(action: CustomPaletteAction) throws {
+        let (context, _, _) = try makeContext(files: [:])
+        let state = context.appState
+        let project = try #require(context.projectStore.projects.first)
+        let window = WindowState(activeProjectID: project.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        let before = try #require(state.selectedTab(for: project.id, in: window)).splitRoot.allPanes().count
+        for click in 1 ... 2 {
+            state.showProjectScreen(project, in: window)
+            #expect(state.selectedTab(for: project.id, in: window) == nil)
+            CustomPaletteActions.perform(
+                action, operand: "/tmp", exports: [:], appState: state, projects: context.projectStore.projects
+            )
+            #expect(!window.showsProjectScreen)
+            let shown = try #require(state.selectedTab(for: project.id, in: window))
+            #expect(shown.focusedPane?.id == state.focusedPane(for: project.id)?.id)
+            if case .run(_, .split, _) = action {
+                #expect(shown.splitRoot.allPanes().count == before + click)
+            }
+        }
+    }
+
     /// An extension's rows and exports are of this Mac, so a `run:` in a
     /// remote project opens no pane on the host.
     @Test(arguments: [CustomPaletteRunTarget.tab, .split])

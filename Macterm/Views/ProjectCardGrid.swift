@@ -632,7 +632,7 @@ private struct ExtensionCardView: View {
 
 /// The error of a card with no rows to keep, in the center of the body,
 /// as the palette's notice (Ethan, UI review 0967). It wraps, so a small
-/// card shows "Not a git repository" whole (UI review 1073). An error that
+/// card shows "Not a GitHub repository" whole (UI review 1073). An error that
 /// does not fit in the body's font draws in the first smaller font that
 /// shows all of it (UI review 1380). Only an error that is too long for
 /// the smallest one is cut, and the help text has all of it.
@@ -940,6 +940,14 @@ struct ExtensionCardRow: View {
     let style: Style
     let run: (PaletteItem) -> Void
 
+    /// Where a title that is too long is cut. A title with no space is a
+    /// name, such as a branch or a container: it keeps its end, which tells
+    /// two names apart (`feature/…design`, UI review 1403). A title of words
+    /// keeps its start.
+    static func truncation(of title: String) -> Text.TruncationMode {
+        title.contains(where: \.isWhitespace) ? .tail : .middle
+    }
+
     var body: some View {
         Button { run(item) } label: {
             // A small card has nothing after the title, so the title has the
@@ -948,6 +956,7 @@ struct ExtensionCardRow: View {
                 VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
                     Text(verbatim: item.title)
                         .lineLimit(1)
+                        .truncationMode(Self.truncation(of: item.title))
                     if style == .full, let subtitle = item.subtitle {
                         Text(verbatim: subtitle)
                             .font(.caption)

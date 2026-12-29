@@ -2,7 +2,7 @@
 name: Git Branches
 description: Switch to, log or diff a branch of the project
 requires: [git]
-when: { run: git rev-parse --git-dir, unavailable: Not a git repository }
+when: { run: git rev-parse --git-dir, unavailable: No git repository }
 root: branches
 nodes:
   branches:
@@ -35,7 +35,7 @@ nodes:
       - { title: Diff against HEAD, action: { run: git diff HEAD..."$BRANCH", in: split } }
   # The Status card (extension.yaml): the branch, ahead and behind of its
   # upstream, and the count of changed files, one JSON object per line. The
-  # lines are short, so that a small card cuts only a long branch name. A
+  # lines are short, so that a small card cuts only a long branch name, in the middle. A
   # detached HEAD shows its commit. An upstream branch
   # that is gone gives no counts, and reads as no upstream. The options keep
   # git from taking the index lock and from starting a file system monitor.

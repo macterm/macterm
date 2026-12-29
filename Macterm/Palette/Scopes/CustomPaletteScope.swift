@@ -739,7 +739,7 @@ enum CustomPaletteActions {
                 }
                 guard let directory = directory(operand, base: project.path, appState: appState) else { return }
                 if place == .split, let pane = appState.focusedPane(for: projectID) {
-                    appState.splitPane(
+                    let split = appState.splitPane(
                         pane.id,
                         direction: .auto(for: SurfaceRegistry.shared.view(of: pane)?.bounds.size ?? .zero),
                         projectID: projectID,
@@ -747,6 +747,7 @@ enum CustomPaletteActions {
                         env: env,
                         newPaneWorkingDirectory: directory
                     )
+                    show(split, appState: appState)
                 } else {
                     appState.createTab(projectID: projectID, projects: projects, workingDirectory: directory, command: start, env: env)
                 }
@@ -761,7 +762,7 @@ enum CustomPaletteActions {
                 appState.createTab(projectID: projectID, projects: projects, command: start, env: env)
             case .split:
                 if let pane = appState.focusedPane(for: projectID) {
-                    appState.splitPane(
+                    let split = appState.splitPane(
                         pane.id,
                         direction: .auto(for: SurfaceRegistry.shared.view(of: pane)?.bounds.size ?? .zero),
                         projectID: projectID,
@@ -769,6 +770,7 @@ enum CustomPaletteActions {
                         command: start,
                         env: env
                     )
+                    show(split, appState: appState)
                 } else {
                     appState.createTab(projectID: projectID, projects: projects, command: start, env: env)
                 }
@@ -785,6 +787,15 @@ enum CustomPaletteActions {
                 NSWorkspace.shared.open(fileURL(operand, appState: appState, projects: projects))
             }
         }
+    }
+
+    /// Shows the pane that a split made. A split shows no tab
+    /// (`AppState.splitPane`), so a command that a card or the palette ran on
+    /// the project screen went to a pane that the window did not show, and
+    /// nothing seemed to happen (UI review 1403). A new tab shows by itself.
+    private static func show(_ pane: UUID?, appState: AppState) {
+        guard let pane, appState.keyWindowShowsProjectScreen, let place = appState.model.locate(pane: pane) else { return }
+        appState.selectTab(place.tab.id, projectID: place.projectID)
     }
 
     /// An extension's lists, checks and exports are of this Mac. A remote
