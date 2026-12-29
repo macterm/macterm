@@ -30,14 +30,23 @@ struct MainWindow: View {
     private var initialSidebarVisibilityBeingApplied: Bool?
     private var sidebarPresentation: SidebarPresentationState { windowState.sidebar }
 
-    /// `sidebarVisible` is the window's sidebar at the quit
-    /// (`AppState.sidebarVisibleOfNextWindow`). Nil for a new window, which
-    /// shows the sidebar. The window state and the column start with it, so
-    /// a sidebar that was hidden never shows in the first frames, and the
-    /// panes never get the narrower size next to it (issue 1325).
-    init(sidebarVisible: Bool? = nil) {
+    /// The window starts with the sidebar of the quit, so the restore of
+    /// its sidebar needs no server (issue 1325).
+    private let startsWithSavedSidebar: Bool
+
+    /// `savedSidebar` is the window's sidebar at the quit
+    /// (`AppState.sidebarOfNextWindow`). Nil for a new window, which shows
+    /// the sidebar. The window state and the column start with it, and
+    /// `WindowAppearance` puts it on the split view before the window shows
+    /// (`armSidebarWidthRestore`). So the first frame has the sidebar of the
+    /// quit, and the panes get their size once (issue 1325).
+    init(savedSidebar: AppState.SavedSidebar? = nil) {
         let state = WindowState()
-        if let sidebarVisible { state.sidebarVisible = sidebarVisible }
+        if let savedSidebar {
+            state.sidebarVisible = savedSidebar.visible
+            if let width = savedSidebar.width { state.sidebarWidth = width }
+        }
+        startsWithSavedSidebar = savedSidebar != nil
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
     }
@@ -274,9 +283,10 @@ struct MainWindow: View {
                 // content-derived width over the stored value.
                 let resolved = appState.canonicalWindowState(for: window, proposed: windowState)
                 WindowAppearance.armSidebarWidthRestore(for: window) {
-                    // nil until the launch task has read the saved windows;
-                    // the restore retries until then.
-                    guard appState.hasRestoredWindows else { return nil }
+                    // nil until the launch task has read the saved windows,
+                    // unless the window started with its saved sidebar; the
+                    // restore retries until then.
+                    guard appState.hasRestoredWindows || startsWithSavedSidebar else { return nil }
                     return WindowAppearance.SidebarRestorePlan(
                         width: CGFloat(resolved.sidebarWidth),
                         visible: resolved.sidebarVisible
@@ -1710,6 +1720,9 @@ private struct WindowStyler: NSViewRepresentable {
         // button really closes it, which kills its surfaces.
         let view = WindowAttachmentView()
         let coordinator = context.coordinator
+        // The attach comes after AppKit shows the window, so the window
+        // stays hidden until its sidebar is in place (issue 1325).
+        view.onFirstWindow = { WindowAppearance.holdUntilSidebarRestored($0) }
         view.onAttach = { window in style(window: window, coordinator: coordinator) }
         return view
     }

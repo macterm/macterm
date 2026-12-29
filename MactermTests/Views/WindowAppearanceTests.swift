@@ -7,6 +7,34 @@ struct WindowAppearanceTests {
     private let dark = NSColor(srgbRed: 0.07, green: 0.07, blue: 0.08, alpha: 1)
     private let light = NSColor(srgbRed: 0.98, green: 0.98, blue: 0.97, alpha: 1)
 
+    /// A window that waits for its sidebar stays hidden for
+    /// `sidebarHoldLimit` at most, and then shows with the alpha that it
+    /// had (issue 1325). Its plan never comes here, as a server that does
+    /// not answer.
+    @Test
+    func a_window_held_for_its_sidebar_shows_at_the_limit() async throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 200),
+            styleMask: [.titled], backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0.5
+        defer {
+            WindowAppearance.forgetSidebarWidthRestore(for: window)
+            window.close()
+        }
+        WindowAppearance.holdUntilSidebarRestored(window)
+        WindowAppearance.armSidebarWidthRestore(for: window) { nil }
+        #expect(window.alphaValue == 0)
+        try await Task.sleep(for: .seconds(WindowAppearance.sidebarHoldLimit / 2))
+        #expect(window.alphaValue == 0)
+        let deadline = Date().addingTimeInterval(WindowAppearance.sidebarHoldLimit + 2)
+        while window.alphaValue == 0, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(window.alphaValue == 0.5)
+    }
+
     /// Where the titlebar shows the terminal, the title takes the scheme of
     /// the terminal background, as Ghostty.app's transparent titlebar does.
     @Test

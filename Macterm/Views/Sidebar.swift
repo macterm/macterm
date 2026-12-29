@@ -135,9 +135,9 @@ struct SidebarContent: View {
     private var showProjectNewTabButton: Bool
     /// True while the footer is in the bottom accessory of the sidebar's
     /// split view item (`SidebarFooterAccessory`), in place of the
-    /// SwiftUI bar.
+    /// SwiftUI bar. Nil until the accessory answers.
     @State
-    private var footerInAccessory = false
+    private var footerInAccessory: Bool?
     @Bindable
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
@@ -166,7 +166,7 @@ struct SidebarContent: View {
                 Color.clear.frame(height: SidebarLayoutMetrics.topStripHeight)
             }
             .sidebarSafeAreaBar(
-                isPresented: showNewProjectButton && !footerInAccessory,
+                isPresented: footerInBar,
                 paintsFallbackBackground: !isOverlay
             ) {
                 SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(from:))
@@ -223,6 +223,15 @@ struct SidebarContent: View {
     /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
     /// soft edge does not cover rows that a scroll view with no background
     /// draws.
+    /// The SwiftUI bar draws the footer before macOS 26, in the overlay,
+    /// and where the accessory did not take it. Not before the accessory
+    /// answers, so that no frame has two buttons (issue 1325).
+    private var footerInBar: Bool {
+        guard showNewProjectButton else { return false }
+        guard #available(macOS 26.0, *), !isOverlay else { return true }
+        return footerInAccessory == false
+    }
+
     private var rowsEndAtFooter: Bool {
         isOverlay && showNewProjectButton
     }

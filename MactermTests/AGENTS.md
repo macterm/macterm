@@ -20,7 +20,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `SidebarKeyResponderTests` hosts the real `SidebarContent` in a window that it does not show, because which view has the keys is a fact of AppKit. It clicks rows and sends keys through `NSApp.sendEvent` to a `KeyRouter` of its own.
   - Another exception: `CardEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
   - Another exception: `PaneAreasTests` hosts the real `WindowContentView` in a window off the screen, because the size that the content of a window gets is a fact of the laid-out view. It draws no tab.
-  - Another exception: `MainWindowTests` hosts the real `MainWindow` in a window off the screen, with no alpha, because the column of the sidebar in the first frames is a fact of SwiftUI and AppKit.
+  - Another exception: `MainWindowTests` hosts the real `MainWindow` in a window off the screen, because the column of the sidebar in the first frames is a fact of SwiftUI and AppKit. The window has no alpha, except in the test that reads when the window shows: it reads the alpha.
   - Another exception: `KeybindButtonTests` clicks the real `KeybindButton` in a window that it does not show, because which view takes a click on the clear badge is a fact of the laid-out view.
   - Another exception: `PaneMosaicTests` draws a mosaic of stored pictures in a hosting view, because the pixels of the card and their alpha are facts of SwiftUI.
   - Another exception: `StillCardTests` draws the parts of a card in a window that it does not show, because its pixels, its clicks and its accessibility elements are facts of SwiftUI.
