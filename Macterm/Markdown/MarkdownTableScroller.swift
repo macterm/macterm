@@ -44,7 +44,15 @@ final class MarkdownTableScroller: NSScrollView {
 
     @objc
     private func scrolled() {
-        if !isPlacing { onScroll(contentView.bounds.minX) }
+        if !isPlacing, !isAtOffset { onScroll(contentView.bounds.minX) }
+    }
+
+    /// Whether the scroller is at the table, to less than one pixel of the
+    /// screen. AppKit moves a clip view by a part of a pixel, to align it
+    /// with the pixels, when its frame starts between two of them. That is no
+    /// scroll of the user, which is one pixel or more.
+    private var isAtOffset: Bool {
+        abs(convertToBacking(NSSize(width: contentView.bounds.minX - table.offset, height: 0)).width) < 0.99
     }
 
     /// Follows the layout of the table. It is no scroll of the user.
@@ -54,7 +62,7 @@ final class MarkdownTableScroller: NSScrollView {
         if self.frame != frame { self.frame = frame }
         let size = NSSize(width: table.area.width + table.overflow, height: contentSize.height)
         if documentView?.frame.size != size { documentView?.setFrameSize(size) }
-        guard contentView.bounds.minX != table.offset else { return }
+        guard !isAtOffset else { return }
         contentView.scroll(to: NSPoint(x: table.offset, y: 0))
         reflectScrolledClipView(contentView)
     }
