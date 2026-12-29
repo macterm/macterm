@@ -396,7 +396,8 @@ struct ProjectCardMenuTests {
     private func makeHarness(cards: (AppState, Project, WindowState) -> Void = { _, _, _ in }) -> Harness {
         let state = TestModel.appState()
         let project = TestModel.project(state)
-        let size = CGSize(width: 900, height: 600)
+        // Lower than the cards, so the grid starts at the top with its padding.
+        let size = CGSize(width: 900, height: 170)
         let window = NSWindow(
             contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
             styleMask: [.borderless], backing: .buffered, defer: false
@@ -424,12 +425,10 @@ struct ProjectCardMenuTests {
         let screen = ProjectCardGrid.screen(for: harness.project, appState: harness.state, window: harness.windowState)
         let layout = ProjectScreenGrid.layout(screen.placed, width: harness.size.width)
         let frame = try #require(layout.frames.first { $0.card == card })
-        // The grid is centered, also in height when the window is higher
-        // than the cards. A scroller (a Mac with no trackpad) takes a few
-        // points of width, far less than half a card.
+        // The grid is centered. A scroller (a Mac with no trackpad) takes
+        // a few points of width, far less than half a card.
         let left = (harness.size.width - layout.size.width) / 2
-        let top = max(0, (harness.size.height - layout.size.height - 2 * ProjectScreenGrid.padding) / 2)
-        return CGPoint(x: left + frame.rect.midX, y: top + ProjectScreenGrid.padding + frame.rect.midY)
+        return CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
     }
 
     /// The menu that a right click at `point` (from the view's top left)
@@ -452,20 +451,34 @@ struct ProjectCardMenuTests {
         return nil
     }
 
-    /// The titles of the menu at `point`, read until `done` holds for them
-    /// or 5 seconds pass: SwiftUI draws the screen on a later turn of the
-    /// main loop.
-    private func titles(
-        at point: CGPoint,
-        in harness: Harness,
-        until done: ([String]?) -> Bool
-    ) async throws -> [String]? {
+    /// The rows of the menu at `point`: each title, and whether it is on.
+    private func rows(at point: CGPoint, in harness: Harness) -> [String]? {
+        menu(at: point, in: harness)?.items.map { "\($0.title) \($0.isEnabled ? "on" : "off")" }
+    }
+
+    /// Reads `read` until `done` holds for its answer or 5 seconds pass:
+    /// SwiftUI draws the screen on a later turn of the main loop.
+    private func poll<T>(_ read: () -> T, until done: (T) -> Bool) async throws -> T {
         let deadline = ContinuousClock.now + .seconds(5)
         while true {
-            let titles = menu(at: point, in: harness)?.items.map(\.title)
-            if done(titles) || ContinuousClock.now > deadline { return titles }
+            let value = read()
+            if done(value) || ContinuousClock.now > deadline { return value }
             try await Task.sleep(for: .milliseconds(100))
         }
+    }
+
+    /// Whether the accessibility tree of the screen has an element with
+    /// the label or the title `text`: what the screen drew.
+    private func shows(_ text: String, in harness: Harness) -> Bool {
+        func search(_ element: Any, depth: Int) -> Bool {
+            guard depth < 40 else { return false }
+            // AppKit's views and SwiftUI's elements answer the same
+            // accessibility methods, with no one type in common.
+            let object = element as AnyObject
+            if object.accessibilityLabel?() == text || object.accessibilityTitle?() == text { return true }
+            return (object.accessibilityChildren?() ?? []).contains { search($0, depth: depth + 1) }
+        }
+        return search(harness.view, depth: 0)
     }
 
     /// Puts the CPU card, which has three sizes, alone on the screen, so
@@ -484,19 +497,51 @@ struct ProjectCardMenuTests {
         defer { harness.window.close() }
         let point = try middle(of: CardOffer.cpu.id, in: harness)
 
-        let outside = try #require(try await titles(at: point, in: harness) { $0?.contains("Remove Card") == true })
+        let outside = try #require(try await poll {
+            rows(at: point, in: harness)
+        } until: {
+            $0?.contains("Remove Card on") == true
+        })
         for title in ["Small", "Medium", "Large", "Move Up", "Move Down", "Move Left", "Move Right", "Remove Card"] {
-            #expect(outside.contains(title), "\(title) in \(outside)")
+            #expect(outside.contains { $0.hasPrefix(title + " ") }, "\(title) in \(outside)")
         }
-        #expect(!outside.contains("Edit Cards"))
+        #expect(!outside.contains { $0.hasPrefix("Edit Cards") })
+        #expect(!shows("Done", in: harness))
 
         harness.state.beginEditingCards(in: harness.windowState)
-        #expect(harness.windowState.cardEdit != nil)
-        // The screen draws edit mode on a later turn: the menu is read again
-        // after it.
-        try await Task.sleep(for: .milliseconds(300))
-        let editing = try await titles(at: point, in: harness) { $0 != nil }
+        // The screen draws edit mode on a later turn: its Done button shows.
+        #expect(try await poll {
+            shows("Done", in: harness)
+        } until: {
+            $0
+        })
+        let editing = rows(at: point, in: harness)
         #expect(editing == outside)
+    }
+
+    /// A row of the menu runs outside edit mode: the size is stored, and
+    /// no edit starts.
+    @Test
+    func a_size_of_the_menu_outside_edit_mode_is_stored() async throws {
+        let harness = makeHarness(cards: Self.addCPU)
+        defer { harness.window.close() }
+        let point = try middle(of: CardOffer.cpu.id, in: harness)
+        _ = try await poll {
+            menu(at: point, in: harness)
+        } until: {
+            $0 != nil
+        }
+        let menu = try #require(menu(at: point, in: harness))
+        let small = try #require(menu.items.firstIndex { $0.title == "Small" })
+        menu.performActionForItem(at: small)
+
+        let size = try await poll {
+            harness.state.cardLayout.stored?.screen.first { $0.card == CardOffer.cpu.id }?.size
+        } until: {
+            $0 == .small
+        }
+        #expect(size == .small)
+        #expect(harness.windowState.cardEdit == nil)
     }
 
     @Test
@@ -504,11 +549,15 @@ struct ProjectCardMenuTests {
         let harness = makeHarness()
         defer { harness.window.close() }
         let card = try middle(of: CardOffer.project.id, in: harness)
-        // The card's menu draws first, so the screen is up.
-        _ = try await titles(at: card, in: harness) { $0 != nil }
-        // The padding above the cards, and the empty space under them.
+        // The card's menu answers first, so the screen is up.
+        #expect(try await poll {
+            menu(at: card, in: harness)
+        } until: {
+            $0 != nil
+        } != nil)
+        // The padding above the cards, and the margin beside them.
         #expect(menu(at: CGPoint(x: 2, y: 2), in: harness) == nil)
-        #expect(menu(at: CGPoint(x: harness.size.width / 2, y: harness.size.height - 4), in: harness) == nil)
+        #expect(menu(at: CGPoint(x: harness.size.width - 4, y: card.y), in: harness) == nil)
     }
 
     @Test
@@ -520,8 +569,12 @@ struct ProjectCardMenuTests {
         }
         defer { harness.window.close() }
         #expect(ProjectCardGrid.screen(for: harness.project, appState: harness.state).placed.isEmpty)
-        try await Task.sleep(for: .milliseconds(300))
-        harness.view.layoutSubtreeIfNeeded()
+        // "No Cards" and its Edit Cards button drew.
+        #expect(try await poll {
+            shows("Edit Cards", in: harness)
+        } until: {
+            $0
+        })
         #expect(menu(at: CGPoint(x: harness.size.width / 2, y: harness.size.height / 2), in: harness) == nil)
         #expect(menu(at: CGPoint(x: 2, y: 2), in: harness) == nil)
     }

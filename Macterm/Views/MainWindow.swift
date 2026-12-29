@@ -988,36 +988,32 @@ struct EmptyProjectView: View {
         let screen = ProjectCardGrid.screen(for: project, appState: appState, window: windowState)
         let isEditing = windowState.cardEdit?.projectID == project.id
         GeometryReader { geometry in
-            Group {
-                if screen.placed.isEmpty {
-                    // A `GeometryReader` puts its content at the top left, so
-                    // the view fills the screen to be in its center (UI review 0919).
-                    ContentUnavailableView {
-                        Label("No Cards", systemImage: "square.grid.2x2")
-                    } actions: {
-                        if !isEditing {
-                            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
-                        }
+            if screen.placed.isEmpty {
+                // A `GeometryReader` puts its content at the top left, so
+                // the view fills the screen to be in its center (UI review 0919).
+                ContentUnavailableView {
+                    Label("No Cards", systemImage: "square.grid.2x2")
+                } actions: {
+                    if !isEditing {
+                        Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
-                    ScrollView {
-                        ProjectCardGrid(
-                            project: project,
-                            layout: layout,
-                            extensionCards: screen.extensionCards,
-                            arrangement: screen.editable,
-                            isEditing: isEditing
-                        )
-                        .padding(ProjectScreenGrid.padding)
-                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
+                ScrollView {
+                    ProjectCardGrid(
+                        project: project,
+                        layout: layout,
+                        extensionCards: screen.extensionCards,
+                        arrangement: screen.forEdit,
+                        isEditing: isEditing
+                    )
+                    .padding(ProjectScreenGrid.padding)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            // No context menu beside the cards and on "No Cards" (Ethan,
-            // issue 1364): only a card has one (`ProjectCardGrid`).
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let buttons = appState.cardScreenButtons(for: project, in: windowState, hasCards: !screen.placed.isEmpty) {

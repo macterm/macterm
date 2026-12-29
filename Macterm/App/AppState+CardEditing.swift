@@ -35,12 +35,8 @@ extension AppState {
             )
             return
         }
-        // The draft starts with the rows that the screen draws: a card that
-        // draws nothing covers no row (`CardArrangement.closeEmptyRows`).
         let screen = ProjectCardGrid.screen(for: project, appState: self)
-        var editable = screen.editable
-        editable.closeEmptyRows(counting: screen.shown)
-        window.cardEdit = CardEditDraft(projectID: project.id, arrangement: editable)
+        window.cardEdit = CardEditDraft(projectID: project.id, arrangement: screen.forEdit)
     }
 
     /// Ends Edit Cards in `window`: Done, Escape, or a switch to another
@@ -69,21 +65,26 @@ extension AppState {
 
     /// A change of the context menu of a card: a size, a move or Remove
     /// Card. While `window` edits, it changes the draft. Else it writes
-    /// `cards.yaml` at once, from the arrangement that the screen of
-    /// `project` shows, and starts no edit (Ethan, issue 1364). An edit in
-    /// another window ends first and writes what it changed. `change` gets
-    /// the cards that the screen draws. A change that changes nothing
-    /// writes no file. A `cards.yaml` that does not read is not written
-    /// over: the toast with `failure` says so.
+    /// `cards.yaml` at once and starts no edit (Ethan, issue 1364). An edit
+    /// in another window ends first and writes what it changed, and the
+    /// change starts from the arrangement that the screen of `project` shows
+    /// after it (`ProjectCardGrid.Screen.forEdit`), as an edit does.
+    /// `change` gets the cards that the screen draws, and where each draws
+    /// in a window of `columns` columns, read after that end: the place of
+    /// the menu's draw can be old. A change that changes nothing writes no
+    /// file. A `cards.yaml` that does not read is not written over: the
+    /// toast with `failure` says so.
     func changeCards(
         of project: Project,
         in window: WindowState,
+        columns: Int? = nil,
         failure: String,
-        _ change: (inout CardArrangement, _ shown: Set<String>) -> Void
+        _ change: (inout CardArrangement, CardChange) -> Void
     ) {
         if window.cardEdit != nil {
-            let shown = ProjectCardGrid.screen(for: project, appState: self, window: window).shown
-            editCards(in: window) { change(&$0, shown) }
+            let screen = ProjectCardGrid.screen(for: project, appState: self, window: window)
+            let context = CardChange(screen: screen, columns: columns)
+            editCards(in: window) { change(&$0, context) }
             return
         }
         endEveryCardEdit()
@@ -93,16 +94,17 @@ extension AppState {
             return
         }
         let screen = ProjectCardGrid.screen(for: project, appState: self)
-        var arrangement = screen.editable
-        change(&arrangement, screen.shown)
-        guard arrangement != screen.editable else { return }
+        let start = screen.forEdit
+        var arrangement = start
+        change(&arrangement, CardChange(screen: screen, columns: columns))
+        guard arrangement != start else { return }
         writeCards(arrangement)
     }
 
     /// Remove Card (`changeCards`).
     func removeCard(_ id: String, of project: Project, in window: WindowState) {
         changeCards(of: project, in: window, failure: String(localized: "Cannot remove the card")) {
-            $0.removeFromScreen(id, shown: $1)
+            $0.removeFromScreen(id, shown: $1.shown)
         }
     }
 
@@ -114,6 +116,21 @@ extension AppState {
                 .error("cannot write \(CardLayoutStore.filename, privacy: .public): \(EnglishErrorText.describe(error), privacy: .public)")
             presentToast(String(localized: "Cannot save the cards"), subtitle: error.localizedDescription)
         }
+    }
+}
+
+/// What a change of the menu of a card reads from the screen
+/// (`AppState.changeCards`).
+struct CardChange {
+    /// The cards that the screen draws.
+    let shown: Set<String>
+    /// Where each card draws in the window, for a size and a move. Empty
+    /// with no number of columns (Remove Card).
+    let drawn: [String: CardLattice.Area]
+
+    init(screen: ProjectCardGrid.Screen, columns: Int?) {
+        shown = screen.shown
+        drawn = columns.map { screen.drawn(columns: $0) } ?? [:]
     }
 }
 

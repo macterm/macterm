@@ -13,7 +13,7 @@ struct ProjectCardGrid: View {
     /// The extension cards of the screen, by id.
     let extensionCards: [String: ExtensionCard]
     /// The arrangement that the context menu of a card changes
-    /// (`Screen.editable`).
+    /// (`Screen.forEdit`).
     let arrangement: CardArrangement
     /// Whether this window edits the cards (`WindowState.cardEdit`).
     let isEditing: Bool
@@ -28,6 +28,10 @@ struct ProjectCardGrid: View {
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
     private var drag: CardDrag?
+    /// Whether a size or a move of the menu of a card changes the places
+    /// now: the cards then move with the animation of a drag (issue 1364).
+    @State
+    private var menuChange = false
 
     private struct CardDrag: Equatable {
         let card: String
@@ -45,9 +49,9 @@ struct ProjectCardGrid: View {
         // places (issue 1047).
         let moved = dragRects
         let covered = layout.frames.map { moved[$0.card] ?? $0.rect }
-        // Only a drag animates: a change of the width moves no card with an
-        // animation.
-        let motion: Animation? = drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil
+        // Only a drag and a change of the menu of a card animate: a change
+        // of the width moves no card with an animation.
+        let motion: Animation? = (drag != nil || menuChange) && !reduceMotion ? .snappy(duration: 0.2) : nil
         ZStack(alignment: .topLeading) {
             if isEditing, layout.columns >= 2 {
                 // Down to the lowest card of a drag too. The frame keeps its
@@ -139,7 +143,7 @@ struct ProjectCardGrid: View {
         if sizes.count > 1 {
             Picker("Size", selection: Binding(
                 get: { frame.size },
-                set: { size in change { $0.resize(frame.card, to: size, columns: columns, drawn: drawn) } }
+                set: { size in change { $0.resize(frame.card, to: size, columns: columns, drawn: $1) } }
             )) {
                 ForEach(sizes, id: \.self) { size in
                     Text(size.title).tag(size)
@@ -150,7 +154,7 @@ struct ProjectCardGrid: View {
         }
         ForEach(CardMoveDirection.allCases, id: \.self) { direction in
             Button(direction.title) {
-                change { $0.move(frame.card, direction, columns: columns, drawn: drawn) }
+                change { $0.move(frame.card, direction, columns: columns, drawn: $1) }
             }
             .disabled(columns < 2 || arrangement.place(of: frame.card, moved: direction, columns: columns, drawn: drawn) == nil)
         }
@@ -158,11 +162,19 @@ struct ProjectCardGrid: View {
         Button("Remove Card") { remove(frame.card) }
     }
 
-    /// A size or a move from the menu of a card (`AppState.changeCards`).
-    private func change(_ edit: @escaping (inout CardArrangement) -> Void) {
-        appState.changeCards(of: project, in: windowState, failure: String(localized: "Cannot edit the cards")) { arrangement, _ in
-            edit(&arrangement)
+    /// A size or a move from the menu of a card (`AppState.changeCards`),
+    /// with the places where the cards draw when it runs.
+    private func change(_ edit: @escaping (inout CardArrangement, [String: CardLattice.Area]) -> Void) {
+        menuChange = true
+        appState.changeCards(
+            of: project,
+            in: windowState,
+            columns: layout.columns,
+            failure: String(localized: "Cannot edit the cards")
+        ) { arrangement, change in
+            edit(&arrangement, change.drawn)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { menuChange = false }
     }
 
     /// A local project with a folder. A remote project has no extension
@@ -188,6 +200,23 @@ struct ProjectCardGrid: View {
         /// The ids of the cards that draw: the cards that the rules of an
         /// edit count (`CardArrangement`, UI review 0970).
         var shown: Set<String> { Set(placed.map(\.card)) }
+
+        /// The arrangement that an edit and a change of the menu of a card
+        /// start from: `editable` with the rows that draw no card closed
+        /// (`CardArrangement.closeEmptyRows`), as the screen draws it.
+        var forEdit: CardArrangement {
+            var arrangement = editable
+            arrangement.closeEmptyRows(counting: shown)
+            return arrangement
+        }
+
+        /// Where each card draws in a window of `columns` lattice columns,
+        /// for the rules of an edit.
+        func drawn(columns: Int) -> [String: CardLattice.Area] {
+            let width = ProjectScreenGrid.length(columns) + 2 * ProjectScreenGrid.padding
+            let frames = ProjectScreenGrid.layout(placed, width: width).frames
+            return Dictionary(frames.compactMap { frame in frame.area.map { (frame.card, $0) } }) { first, _ in first }
+        }
     }
 
     /// The extension cards that draw: each card of a project that has
