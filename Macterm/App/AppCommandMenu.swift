@@ -17,11 +17,10 @@ struct AppCommandMenuItem: View {
     /// same command does not, so that one chord has one menu item.
     var carriesKeybind = true
 
-    /// The binding of this moment. A rebind bumps the version, so the body
-    /// runs again and SwiftUI keeps the new key at its next update of the
+    /// The binding of this moment. The body reads it from `Keybinds`, so it
+    /// runs again after a rebind and SwiftUI keeps the new key at its next update of the
     /// item (issue 1143).
     private var shortcut: KeyboardShortcut? {
-        _ = Preferences.shared.hotkeyVersion
         guard carriesKeybind, let action = command.hotkeyAction else { return nil }
         return menuShortcut(for: action)
     }

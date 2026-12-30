@@ -121,9 +121,9 @@ extension FilePreference where Value: SettingsWord {
     }
 }
 
-/// A `FilePreference` with no type, for the lists of them.
+/// A setting that an older Macterm kept in UserDefaults, for the copy.
 @MainActor
-struct AnyFilePreference {
+struct OldSetting {
     /// What UserDefaults has for a preference.
     enum Old {
         case none
@@ -133,10 +133,18 @@ struct AnyFilePreference {
     }
 
     let key: SettingsKey
+    /// `current` is what the file has for the key, or will have.
+    let value: (UserDefaults, _ current: SettingsValue) -> Old
+}
+
+/// A `FilePreference` with no type, for the lists of them.
+@MainActor
+struct AnyFilePreference {
+    let key: SettingsKey
     let oldName: String
     /// The default of the preference, as the file would have it.
     let defaultValue: SettingsValue?
-    let oldValue: (UserDefaults, _ current: SettingsValue) -> Old
+    let old: OldSetting
     /// Sets the property to the value of the file, if it is another one.
     let apply: (Preferences) -> Void
     /// Notes the value of now. The result writes a later value to
@@ -147,7 +155,7 @@ struct AnyFilePreference {
         key = preference.key
         oldName = preference.old.name
         defaultValue = preference.encode(preference.old.defaultValue, preference.key.defaultValue)
-        oldValue = { defaults, current in
+        old = OldSetting(key: preference.key) { defaults, current in
             guard let value = preference.old.readStored(defaults) else { return .none }
             let new = preference.encode(value, current)
             if let new, preference.key.checked(new).value == nil { return .notForTheFile }
@@ -193,6 +201,8 @@ final class PreferenceFile {
     /// UserDefaults of the user.
     @ObservationIgnored private var copied: Set<String>
     @ObservationIgnored private let record: URL
+    /// Every setting that the copy asks for.
+    @ObservationIgnored private let old: [OldSetting]
 
     private struct Change {
         let key: SettingsKey
@@ -210,6 +220,7 @@ final class PreferenceFile {
         store = SettingsFileStore(location: location)
         self.defaults = defaults
         record = location.copied
+        old = Preferences.InFile.all.map(\.old) + OldKeybinds.all(in: defaults)
         let paths = (try? Data(contentsOf: record)).flatMap { try? JSONDecoder().decode([String].self, from: $0) }
         copied = Set(paths ?? [])
         if case .bad = store.state { wasThereFirst = copied.isEmpty } else { wasThereFirst = copied.isEmpty && store.hasFile }
@@ -227,13 +238,14 @@ final class PreferenceFile {
         return store.value(for: key)
     }
 
+    /// The old value of UserDefaults is still in use, if there is one.
+    func usesOldValue(_ key: SettingsKey) -> Bool {
+        !copied.contains(key.path) && pending[key.path] == nil && !store.contents.written.contains(key)
+    }
+
     func value<Value>(of preference: FilePreference<Value>) -> Value {
         let key = preference.key
-        if !copied.contains(key.path), pending[key.path] == nil, !store.contents.written.contains(key),
-           let old = preference.old.readStored(defaults)
-        {
-            return old
-        }
+        if usesOldValue(key), let old = preference.old.readStored(defaults) { return old }
         return preference.decode(current(key)).map(preference.old.normalized) ?? preference.old.defaultValue
     }
 
@@ -244,7 +256,7 @@ final class PreferenceFile {
     /// paths of the keys that this call finished.
     @discardableResult
     func copyOnce() -> Set<String> {
-        let left = Preferences.InFile.all.filter { !copied.contains($0.key.path) }
+        let left = old.filter { !copied.contains($0.key.path) }
         // The old values are in use until the file reads, and until this
         // Macterm can write it.
         guard !left.isEmpty, isWritable else { return [] }
@@ -254,7 +266,7 @@ final class PreferenceFile {
             let path = preference.key.path
             let isWritten = store.contents.written.contains(preference.key)
             let current = batch[path]?.value ?? store.value(for: preference.key)
-            switch preference.oldValue(defaults, current) {
+            switch preference.value(defaults, current) {
             case .notForTheFile where !isWritten:
                 logger.info("\(path, privacy: .public) keeps its old value: the file has no form for it")
             case let .value(value) where !isWritten && !wasThereFirst:
@@ -313,6 +325,17 @@ final class PreferenceFile {
             return
         }
         add(Change(key: key, value: new))
+    }
+
+    /// A setting that is no `FilePreference`: a keybind. The default takes
+    /// the key out of the file.
+    func set(_ value: SettingsValue, for key: SettingsKey) {
+        copyOnce()
+        guard key.checked(value).value != nil else {
+            logger.error("\(key.path, privacy: .public) has a value that the settings file does not take")
+            return
+        }
+        add(Change(key: key, value: value == key.defaultValue ? nil : value))
     }
 
     /// Makes the file when there is none, for an editor to open. A file
@@ -378,8 +401,16 @@ final class PreferenceFile {
         writeError = error as? SettingsFileError ?? .unwritable(detail: EnglishErrorText.describe(error))
     }
 
-    /// In the order of `SettingsKey.all`, so that a new file has it too.
+    /// In the order of `SettingsKey.all`, so that a new file has it too. The
+    /// chords, which that list does not have, go before the other keys of
+    /// their group: the actions in their order, then the palettes by name.
     private static func ordered(_ changes: [String: Change]) -> [(key: SettingsKey, value: SettingsValue?)] {
-        SettingsKey.all.compactMap { key in changes[key.path].map { (key, $0.value) } }
+        let fixed = SettingsKey.all.map(\.path)
+        let split = SettingsKey.all.firstIndex { $0.group == SettingsKey.bindingsGroup } ?? fixed.count
+        let actions = HotkeyAction.allCases.map { "\(SettingsKey.bindingsGroup).\($0.rawValue)" }
+        let palettes = Set(changes.keys).subtracting(fixed).subtracting(actions).sorted()
+        return (fixed[..<split] + actions + palettes + fixed[split...]).compactMap { path in
+            changes[path].map { ($0.key, $0.value) }
+        }
     }
 }

@@ -9,8 +9,8 @@ struct GlobalHotkeysTests {
     /// read, so a leaked flag would follow a later test into a real Carbon
     /// registration attempt.
     private func withGlobal(_ action: HotkeyAction, _ body: () throws -> Void) rethrows {
-        HotkeyRegistry.setGlobal(true, for: action)
-        defer { HotkeyRegistry.setGlobal(false, for: action) }
+        Preferences.shared.keybinds.setGlobal(true, for: action.rawValue)
+        defer { Preferences.shared.keybinds.setGlobal(false, for: action.rawValue) }
         try body()
     }
 
@@ -32,15 +32,6 @@ struct GlobalHotkeysTests {
         #expect(!HotkeyRegistry.globalActions().contains(action))
     }
 
-    /// Its own defaults key, so flipping it can't disturb the binding or the
-    /// passthrough flag that live beside it.
-    @Test
-    func the_global_flag_has_its_own_key() {
-        #expect(HotkeyAction.newTab.globalDefaultsKey == "macterm.hotkey.new_tab.global")
-        #expect(HotkeyAction.newTab.globalDefaultsKey != HotkeyAction.newTab.defaultsKey)
-        #expect(HotkeyAction.newTab.globalDefaultsKey != HotkeyAction.newTab.passthroughDefaultsKey)
-    }
-
     /// The quick terminal has been a system-wide Carbon hot key since it
     /// shipped; the flag can't take that away, and it reads as on.
     @Test
@@ -48,9 +39,9 @@ struct GlobalHotkeysTests {
         #expect(HotkeyAction.toggleQuickTerminal.isAlwaysGlobal)
         #expect(HotkeyRegistry.isGlobal(.toggleQuickTerminal))
         #expect(HotkeyRegistry.globalActions().contains(.toggleQuickTerminal))
-        HotkeyRegistry.setGlobal(false, for: .toggleQuickTerminal)
+        Preferences.shared.keybinds.setGlobal(false, for: HotkeyAction.toggleQuickTerminal.rawValue)
         #expect(HotkeyRegistry.isGlobal(.toggleQuickTerminal))
-        #expect(!Preferences.defaults.bool(forKey: HotkeyAction.toggleQuickTerminal.globalDefaultsKey))
+        #expect(!Preferences.shared.keybinds.global.contains(HotkeyAction.toggleQuickTerminal.rawValue))
     }
 
     @Test

@@ -289,7 +289,7 @@ enum SidebarPeekStyle: String, CaseIterable, Identifiable {
 /// What the user chose, and what means the same on each Mac, is in
 /// `~/.config/macterm/settings.yaml` (`InFile`, design 022). The rest is in
 /// UserDefaults: what the app recorded, what belongs to one Mac, and trust
-/// answers. The keybinds and the passthrough programs are still there too.
+/// answers.
 @MainActor @Observable
 final class Preferences {
     static let shared = Preferences(defaults: defaults, location: .current)
@@ -672,21 +672,9 @@ final class Preferences {
 
     // MARK: - Hotkeys
 
-    /// Bumped by `HotkeyRegistry.setShortcutString` on every rebind. Hotkey
-    /// bindings live in raw UserDefaults keys (`macterm.hotkey.<action_id>`),
-    /// not in a `Preferences` property, so SwiftUI has nothing to observe when
-    /// one changes. Ordinary views that render a binding (the shortcut hints in
-    /// `WelcomeView`/`EmptyProjectView`) read this to register a dependency and
-    /// refresh on rebind.
-    ///
-    /// `AppCommandMenuItem` reads it too, so a menu bar item keeps a rebind
-    /// at SwiftUI's next update of the menu (`HotkeyMenuSync` sets it before).
-    private(set) var hotkeyVersion = 0
-
-    /// Not persisted — the version only orders rebuilds within a launch.
-    func bumpHotkeyVersion() {
-        hotkeyVersion &+= 1
-    }
+    /// The chords and their flags. `HotkeyRegistry` and `PaletteHotkeys` are
+    /// what the app asks.
+    let keybinds: Keybinds
 
     // MARK: - Toolbar
 
@@ -1200,15 +1188,15 @@ final class Preferences {
     }
 
     /// Programs a passthrough-flagged keybind yields to, as the user typed them
-    /// (`nvim, hx`). Stored raw so the Settings field round-trips their spacing
-    /// verbatim; `KeybindPassthrough.programNames` does the parsing and is the
+    /// (`nvim, hx`), so the Settings field keeps their spacing while they type.
+    /// The file has them as a list. `KeybindPassthrough.programNames` does the parsing and is the
     /// only thing that should read this for matching.
     ///
     /// Empty by default: a name list is the user's to author, and until they
     /// name something a flagged keybind simply keeps firing its action.
     var passthroughPrograms: String {
         didSet {
-            Keys.passthroughPrograms.write(passthroughPrograms, to: defaults)
+            save(InFile.passthroughPrograms, passthroughPrograms)
         }
     }
 
@@ -1418,6 +1406,7 @@ final class Preferences {
         _ = Self.readAppIconTheme(from: defaults)
         _ = Self.readDefaultProjectColor(from: defaults)
         file.copyOnce()
+        keybinds = Keybinds(file: file, defaults: defaults)
         autoTilingEnabled = file.value(of: InFile.autoTiling)
         smoothScrolling = file.value(of: InFile.smoothScrolling)
         snapScrollToRow = file.value(of: InFile.snapScrollToRow)
@@ -1455,7 +1444,7 @@ final class Preferences {
         appIconTheme = file.value(of: InFile.appIconTheme)
         hideTitleBar = file.value(of: InFile.hideTitleBar)
         ghosttyConfigSelection = Self.readGhosttyConfigSelection(from: defaults)
-        passthroughPrograms = Keys.passthroughPrograms.read(defaults)
+        passthroughPrograms = file.value(of: InFile.passthroughPrograms)
         quickTerminalWidthFraction = file.value(of: InFile.quickTerminalWidth)
         quickTerminalHeightFraction = file.value(of: InFile.quickTerminalHeight)
         quickTerminalPositionMode = file.value(of: InFile.quickTerminalPositionMode)
@@ -1524,6 +1513,7 @@ final class Preferences {
             preference.apply(self)
         }
         isApplyingFile = false
+        if (changed.map(\.path) + copied).contains(where: { $0.hasPrefix("\(SettingsKey.bindingsGroup).") }) { keybinds.reload() }
         // These have values that no property has.
         let hidden = InFile.styleFonts + [InFile.fallbackFonts, InFile.paddingX, InFile.paddingY]
         guard waitsForReload || !changed.isDisjoint(with: hidden) else { return }

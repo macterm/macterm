@@ -285,13 +285,14 @@ extension SettingsKey {
             // A key with no modifier would take that letter from each pane.
             let isChord = HotkeyRegistry.parseShortcut(text)?.modifiers.isEmpty == false
             return isUnbound || isChord ? Reading(value: value) : wrong
-        case let (.names, .list(names)),
-             let (.list, .list(names)):
+        case let (.names, .list(names)):
             return names.allSatisfy(Self.isName) ? Reading(value: value) : wrong
+        case let (.list, .list(names)):
+            return names.allSatisfy(Self.isPlain) ? Reading(value: value) : wrong
         case let (.words(words), .list(names)):
             return names.allSatisfy(words.contains) ? Reading(value: value) : wrong
         case let (.bindings, .list(names)):
-            guard names.allSatisfy(Self.isName) else { return wrong }
+            guard names.allSatisfy(Self.isPlain) else { return wrong }
             return Reading(value: value, problems: names.filter { !Self.isBinding($0) }.map { .unknownName($0) })
         default:
             return wrong
@@ -314,8 +315,12 @@ extension SettingsKey {
     /// A name goes on one line of the config that libghostty reads. A line
     /// break or a quote in it could add a line of its own there.
     private static func isName(_ text: String) -> Bool {
+        isPlain(text) && !text.contains("\"")
+    }
+
+    /// One line of text, for a name that libghostty does not read.
+    private static func isPlain(_ text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespaces).isEmpty
-            && !text.contains("\"")
             && !text.unicodeScalars.contains { CharacterSet.controlCharacters.union(.newlines).contains($0) }
     }
 }
