@@ -30,7 +30,7 @@ Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one t
 
 ## Screenshots
 
-The screenshots show the real pull requests and issues of macterm/macterm. The VM that took them has no git, so a small stand-in `git` told `gh` the repository.
+The palette screenshots show the real pull requests and issues of macterm/macterm. The VM that took them has no git, so a small stand-in `git` told `gh` the repository.
 
 ### GitHub Pull Requests
 
@@ -41,6 +41,8 @@ The screenshots show the real pull requests and issues of macterm/macterm. The V
 The Pull Requests and Issues cards on the project screen, with a made-up repository.
 
 ![Project Screen](screenshots/project-screen.png)
+
+### GitHub Pull Requests, Search and Light Theme
 
 The search "demo in the VM" finds closed and merged pull requests.
 

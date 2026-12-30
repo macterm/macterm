@@ -74,7 +74,7 @@ Then do these steps:
 
 ## Screenshots
 
-Take the screenshots with Macterm. Macterm frames the command palette in the same way each time:
+Take the screenshots of the palette with Macterm. Macterm frames the command palette in the same way each time:
 
 1. Put your extension folder in `~/.config/macterm/extensions/`. Open the screen that you want to show.
 2. Run **Capture Palette**. Bind it to a key in Settings → Keymaps, and press the key while the palette is open. If you run it from the menu (View), it opens the palette and captures the screen that the palette showed when it last closed.
@@ -92,12 +92,14 @@ The first time, macOS asks if Macterm can record the screen. The glass of the pa
 
 ### A picture of the cards
 
-An extension with `cards:` also shows its cards on the project screen. Make one picture of them, and put it second in the README, after the main screen of the palette. Macterm has no capture command for the project screen, so use the `screencapture` of macOS:
+An extension with `cards:` also shows its cards on the project screen. Make one picture of them, and put it second in the README, after the main screen of the palette. Macterm has no capture command for the project screen, so use the macOS command `screencapture`:
 
-1. Install your extension. Add its cards to the project screen from the card gallery, at the sizes that show a list. Put all the cards of the extension in the picture, and no other card. Use data that is not private: a test repository, made-up containers.
-2. Use a display with Retina scale (2×). Find the top-left corner of the area, in points from the top left of the screen. The area is 800 × 500 points, with the cards in its middle.
-3. Run `screencapture -x -R<x>,<y>,800,500 project-screen.png`. At 2×, the file is 1600 × 1000 pixels. Check the size with `sips -g pixelWidth -g pixelHeight project-screen.png`.
-4. Put the file in `screenshots/`, and show it in the README under `### Project Screen`.
+1. Install your extension. Add its cards to the project screen from the card gallery, at the sizes that show a list. Put all the cards of the extension in the picture, and no card of another extension. Use data that is not private: a test repository, made-up containers.
+2. Hide the other windows, and use a plain dark desktop picture. The glass of the cards shows what is behind the Macterm window.
+3. Use a main display with Retina scale (2×). Find the top-left corner of the area, in points from the top left of the main display: press ⇧⌘4, read the position next to the pointer, then press Escape. The area is 800 × 500 points, with the column of the project screen in its middle.
+4. In a terminal that has the Screen Recording permission, run `screencapture -x -T 5 -R<x>,<y>,800,500 project-screen.png`. In the 5 seconds before the capture, show the project screen.
+5. Check the file with `sips -g pixelWidth -g pixelHeight project-screen.png` and `ls -l project-screen.png`. At 2×, it is 1600 × 1000 pixels. It must be smaller than 500 KB.
+6. Put the file in `screenshots/`, and show it in the README under `### Project Screen`.
 
 ## What each palette needs
 
