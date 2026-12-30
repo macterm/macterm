@@ -95,6 +95,17 @@ final class RemoteServers {
         /// The host's server speaks a level under this app's lowest.
         case serverTooOld(level: UInt32)
 
+        /// The host answered, so plain shells still work there. False when
+        /// the link can be lost, and for Windows, where they never work.
+        var keepsLogin: Bool {
+            switch self {
+            case .attachFailed,
+                 .windowsHost: false
+            case let .installFailed(reason): reason != ServerInstallNotice.Code.stopped.rawValue
+            default: true
+            }
+        }
+
         var description: String {
             switch self {
             case .notBundled: "this build of Macterm has no server for hosts"
@@ -287,7 +298,7 @@ final class RemoteServers {
                 case let .unsupported(system, machine):
                     throw Failure.unsupported(system: system, machine: machine)
                 case let .missing(host):
-                    guard !installed else { throw Failure.installFailed("the server is not there after the install") }
+                    guard !installed else { throw Failure.installFailed(ServerInstallNotice.Code.notThere.rawValue) }
                     guard mayInstall else { throw Failure.notInstalled }
                     try await install(destination, key: key, host: host, asked: ask, step: step)
                     commands += 1
@@ -427,15 +438,19 @@ final class RemoteServers {
         do {
             file = try FileHandle(forReadingFrom: build.file)
         } catch {
-            throw Failure.installFailed(EnglishErrorText.describe(error))
+            logger.error("server: the build does not read: \(EnglishErrorText.describe(error), privacy: .public)")
+            throw Failure.installFailed(ServerInstallNotice.Code.unreadableBuild.rawValue)
         }
         defer { try? file.close() }
         step?(.installing)
         let outcome = try await connections.run(destination, command, input: file, timeout: .seconds(120))
         guard outcome.status == 0, let installedID = HostCheck.installedID(in: outcome.stdout) else {
-            let reason = HostCheck.clean(HostCheck.reason(in: outcome.stderr) ?? SSHControlPath.lastLine(of: outcome.stderr))
-            logger.error("server: host=\(destination, privacy: .public) install failed: \(reason, privacy: .public)")
-            throw Failure.installFailed(reason)
+            let text = HostCheck.clean(HostCheck.reason(in: outcome.stderr) ?? SSHControlPath.lastLine(of: outcome.stderr))
+            let status = outcome.status
+            logger.error(
+                "server: host=\(destination, privacy: .public) install failed: \(text, privacy: .public) status=\(status, privacy: .public)"
+            )
+            throw Failure.installFailed(Self.installReason(status: status, text: text))
         }
         var kept = host
         kept.hostID = installedID
@@ -448,6 +463,12 @@ final class RemoteServers {
             .info(
                 "server: host=\(destination, privacy: .public) installed \(key, privacy: .public) for \(target.rawValue, privacy: .public)"
             )
+    }
+
+    /// Why the install command failed. ssh's 255 is a lost link, and -1 a
+    /// kill or the time limit: the text is then not the host's.
+    nonisolated static func installReason(status: Int32, text: String) -> String {
+        text.isEmpty || status == 255 || status == -1 ? ServerInstallNotice.Code.stopped.rawValue : text
     }
 
     nonisolated static let proxyLine = Data("macterm-host proxy\n".utf8)
