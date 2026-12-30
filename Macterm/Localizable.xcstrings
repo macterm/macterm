@@ -128,22 +128,6 @@
         }
       }
     },
-    "%@ does not allow Shortcuts. Set macos-shortcuts = allow in your Ghostty config." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@에서 단축어를 허용하지 않습니다. Ghostty 설정에서 macos-shortcuts = allow를 설정하십시오."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 不允许快捷指令。请在 Ghostty 配置中设置 macos-shortcuts = allow。"
-          }
-        }
-      }
-    },
     "%@ failed with exit code %lld and has not succeeded since." : {
       "localizations" : {
         "en" : {
@@ -876,6 +860,23 @@
         }
       }
     },
+    "A line that Macterm does not show" : {
+      "comment" : "In the list of Ghostty config lines",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 표시하지 않는 줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不显示的一行"
+          }
+        }
+      }
+    },
     "A newer version of Macterm wrote the settings file. Update Macterm to change the settings." : {
       "localizations" : {
         "ko" : {
@@ -1164,6 +1165,22 @@
         }
       }
     },
+    "A theme gives only colors in Macterm." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm에서 테마는 색상만 지정합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Macterm 中，主题只提供颜色。"
+          }
+        }
+      }
+    },
     "A widget is a terminal on your desktop, next to the system widgets. Its shell keeps running when you quit Macterm." : {
       "localizations" : {
         "ko" : {
@@ -1245,22 +1262,6 @@
         }
       }
     },
-    "Add Config File" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "설정 파일 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加配置文件"
-          }
-        }
-      }
-    },
     "Add Password" : {
       "localizations" : {
         "ko" : {
@@ -1305,22 +1306,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加密码…"
-          }
-        }
-      }
-    },
-    "Add a config file" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "설정 파일 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加配置文件"
           }
         }
       }
@@ -1773,23 +1758,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要将布局应用到 %@ 吗？"
-          }
-        }
-      }
-    },
-    "Ask" : {
-      "comment" : "A value of the macos-shortcuts setting",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "묻기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "询问"
           }
         }
       }
@@ -2788,22 +2756,6 @@
         }
       }
     },
-    "Choose Files…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일 선택…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择文件…"
-          }
-        }
-      }
-    },
     "Clear" : {
       "comment" : "Liquid glass style: transparent",
       "localizations" : {
@@ -3218,22 +3170,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用时 %@ 完成"
-          }
-        }
-      }
-    },
-    "Config file path" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "설정 파일 경로"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置文件路径"
           }
         }
       }
@@ -4088,22 +4024,6 @@
         }
       }
     },
-    "Edit Path" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "경로 편집"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编辑路径"
-          }
-        }
-      }
-    },
     "Edit Widget" : {
       "localizations" : {
         "ko" : {
@@ -4164,22 +4084,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "结束旧会话"
-          }
-        }
-      }
-    },
-    "Enter Path…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "경로 입력…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "输入路径…"
           }
         }
       }
@@ -4381,39 +4285,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "失败，退出代码 %lld"
-          }
-        }
-      }
-    },
-    "File not found." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일이 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到文件。"
-          }
-        }
-      }
-    },
-    "File not found: %@" : {
-      "comment" : "A line of the Ghostty config alert. The argument is a file path.",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일을 찾을 수 없음: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到文件：%@"
           }
         }
       }
@@ -4933,7 +4804,7 @@
         }
       }
     },
-    "Ghostty Config" : {
+    "Ghostty config" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -4945,70 +4816,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ghostty 配置"
-          }
-        }
-      }
-    },
-    "Ghostty config not found" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정 파일을 찾을 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 Ghostty 配置文件"
-          }
-        }
-      }
-    },
-    "Ghostty config reloaded" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정을 다시 불러왔습니다"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已重新载入 Ghostty 配置"
-          }
-        }
-      }
-    },
-    "Ghostty configs not found" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정 파일을 찾을 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到 Ghostty 配置文件"
-          }
-        }
-      }
-    },
-    "Ghostty default" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 기본값"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 默认"
           }
         }
       }
@@ -5486,22 +5293,6 @@
         }
       }
     },
-    "Issues in your Ghostty config" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정의 문제"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的 Ghostty 配置存在问题"
-          }
-        }
-      }
-    },
     "Jump to Bottom" : {
       "localizations" : {
         "ko" : {
@@ -5930,6 +5721,23 @@
         }
       }
     },
+    "Line %lld" : {
+      "comment" : "The number of a line in a config file",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld번 줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 行"
+          }
+        }
+      }
+    },
     "Line %lld of the settings file has an error. Macterm uses the last good settings until you correct the file." : {
       "localizations" : {
         "ko" : {
@@ -6028,22 +5836,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在列出文件夹…"
-          }
-        }
-      }
-    },
-    "Load Ghostty's default config files" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty의 기본 설정 파일 불러오기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "载入 Ghostty 的默认配置文件"
           }
         }
       }
@@ -6445,6 +6237,22 @@
         }
       }
     },
+    "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령이 끝나거나 페인의 프로그램이 알림을 보내도 Macterm이 알려 드릴 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当命令完成或窗格中的程序发送通知时，Macterm 无法通知你。"
+          }
+        }
+      }
+    },
     "Macterm cannot type the path of that worktree." : {
       "localizations" : {
         "ko" : {
@@ -6505,6 +6313,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 每天检查更新并自动下载。"
+          }
+        }
+      }
+    },
+    "Macterm copied your settings from it to the Macterm settings file. Macterm did not change your Ghostty files." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 Ghostty 설정에서 Macterm 설정 파일로 설정을 복사했습니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 已将你的设置从中拷贝到 Macterm 设置文件。Macterm 没有更改你的 Ghostty 文件。"
+          }
+        }
+      }
+    },
+    "Macterm copied your settings from it to the Macterm settings file. These lines did not come over as they were. Macterm did not change your Ghostty files." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 Ghostty 설정에서 Macterm 설정 파일로 설정을 복사했습니다. 다음 줄은 그대로 가져오지 못했습니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 已将你的设置从中拷贝到 Macterm 设置文件。以下各行未能原样带过来。Macterm 没有更改你的 Ghostty 文件。"
           }
         }
       }
@@ -6605,6 +6445,22 @@
         }
       }
     },
+    "Macterm could not read this file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 이 파일을 읽을 수 없었습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取此文件。"
+          }
+        }
+      }
+    },
     "Macterm could not save the changes." : {
       "localizations" : {
         "ko" : {
@@ -6685,6 +6541,22 @@
         }
       }
     },
+    "Macterm did not find this theme. It shows its default theme." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 이 테마를 찾지 못했습니다. 기본 테마를 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 未找到此主题，显示其默认主题。"
+          }
+        }
+      }
+    },
     "Macterm did not save your last change." : {
       "localizations" : {
         "ko" : {
@@ -6745,6 +6617,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 不支持 Windows 主机。"
+          }
+        }
+      }
+    },
+    "Macterm has a setting for one part of this value only." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm에는 이 값의 일부에 해당하는 설정만 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 只有与此值的一部分对应的设置。"
           }
         }
       }
@@ -6832,6 +6720,38 @@
         }
       }
     },
+    "Macterm has no setting for this key." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm에는 이 키에 해당하는 설정이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 没有与此键对应的设置。"
+          }
+        }
+      }
+    },
+    "Macterm has no setting for this key. It asks you when Shortcuts first controls it after each start." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm에는 이 키에 해당하는 설정이 없습니다. 시작할 때마다 단축어가 처음으로 Macterm을 제어할 때 묻습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 没有与此键对应的设置。每次启动后，当快捷指令首次控制 Macterm 时，它会询问你。"
+          }
+        }
+      }
+    },
     "Macterm installed its server on %@" : {
       "localizations" : {
         "ko" : {
@@ -6880,22 +6800,6 @@
         }
       }
     },
-    "Macterm loads the files from top to bottom. A later file overrides an earlier file." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm은 위에서 아래 순서로 파일을 불러옵니다. 뒤에 있는 파일이 앞에 있는 파일보다 우선합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 从上到下载入这些文件。后面的文件会覆盖前面的文件。"
-          }
-        }
-      }
-    },
     "Macterm needs its server on the host to show this file." : {
       "localizations" : {
         "ko" : {
@@ -6908,6 +6812,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 需要主机上的服务器才能显示此文件。"
+          }
+        }
+      }
+    },
+    "Macterm no longer reads your Ghostty config" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 이제 Ghostty 설정을 읽지 않습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不再读取你的 Ghostty 配置"
           }
         }
       }
@@ -7026,6 +6946,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 可显示不超过 5 MB 的 Markdown 文件。"
+          }
+        }
+      }
+    },
+    "Macterm tried two times to copy your settings from it, and could not. Macterm uses its own settings now. Macterm did not change your Ghostty files." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 Ghostty 설정에서 설정을 복사하려고 두 번 시도했지만 복사할 수 없었습니다. 이제 Macterm은 자체 설정을 사용합니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 尝试了两次从中拷贝你的设置，但未能成功。Macterm 现在使用自己的设置。Macterm 没有更改你的 Ghostty 文件。"
           }
         }
       }
@@ -8345,22 +8281,6 @@
         }
       }
     },
-    "No additional config files." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "추가 설정 파일이 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有其他配置文件。"
-          }
-        }
-      }
-    },
     "No branches yet." : {
       "localizations" : {
         "ko" : {
@@ -8390,22 +8310,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无连接"
-          }
-        }
-      }
-    },
-    "No default config files found." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기본 설정 파일이 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到默认配置文件。"
           }
         }
       }
@@ -8865,22 +8769,6 @@
         }
       }
     },
-    "Not a file." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일이 아닙니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不是文件。"
-          }
-        }
-      }
-    },
     "Not available" : {
       "comment" : "Disk card: the card has nothing to show here (keep it short)",
       "localizations" : {
@@ -9298,22 +9186,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开命令面板"
-          }
-        }
-      }
-    },
-    "Open Ghostty Config" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정 열기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开 Ghostty 配置"
           }
         }
       }
@@ -10707,22 +10579,6 @@
         }
       }
     },
-    "Read your Ghostty config again. Click after you save an edit in another app." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정을 다시 읽습니다. 다른 앱에서 편집한 내용을 저장한 후 클릭하십시오."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新读取你的 Ghostty 配置。在其他 App 中存储编辑后点按此按钮。"
-          }
-        }
-      }
-    },
     "Read-Only" : {
       "localizations" : {
         "ko" : {
@@ -10964,22 +10820,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新载入"
-          }
-        }
-      }
-    },
-    "Reload Ghostty Config" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정 다시 불러오기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新载入 Ghostty 配置"
           }
         }
       }
@@ -11463,22 +11303,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "调整终端大小"
-          }
-        }
-      }
-    },
-    "Resolves to %@" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "실제 경로: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "实际路径：%@"
           }
         }
       }
@@ -12628,6 +12452,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示命令"
+          }
+        }
+      }
+    },
+    "Show List" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목록 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示列表"
           }
         }
       }
@@ -14393,6 +14233,22 @@
         }
       }
     },
+    "The setting cannot have this value. Macterm uses %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정에 이 값을 사용할 수 없습니다. Macterm은 %@을(를) 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该设置不能使用此值。Macterm 使用 %@。"
+          }
+        }
+      }
+    },
     "The settings file has an error. Macterm uses the last good settings until you correct the file." : {
       "localizations" : {
         "ko" : {
@@ -14633,6 +14489,22 @@
         }
       }
     },
+    "These lines are not in your Macterm settings. Macterm did not change your Ghostty files." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 줄은 Macterm 설정에 없습니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下各行不在你的 Macterm 设置中。Macterm 没有更改你的 Ghostty 文件。"
+          }
+        }
+      }
+    },
     "They continue to run on the host." : {
       "localizations" : {
         "ko" : {
@@ -14778,22 +14650,6 @@
         }
       }
     },
-    "This file is not in your config files. Add it in Settings → General → Ghostty Config." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 파일은 설정 파일 목록에 없습니다. 설정 → 일반 → Ghostty 설정에서 추가하십시오."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此文件不在你的配置文件中。请在“设置”→“通用”→“Ghostty 配置”中添加。"
-          }
-        }
-      }
-    },
     "This folder is not in a Git repository, or Git is not installed on the host." : {
       "localizations" : {
         "ko" : {
@@ -14822,6 +14678,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此文件夹不在 Git 仓库中，或者没有安装 Git。"
+          }
+        }
+      }
+    },
+    "This key never had an effect in Macterm." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 키는 Macterm에서 효과가 있었던 적이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此键在 Macterm 中从未起过作用。"
+          }
+        }
+      }
+    },
+    "This line is not correct. It had no effect." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "올바르지 않은 줄입니다. 효과가 없었습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此行不正确，没有起过作用。"
           }
         }
       }
@@ -15992,6 +15880,22 @@
         }
       }
     },
+    "What Macterm copied from your Ghostty config, and what could not come over." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 Ghostty 설정에서 복사한 내용과 가져올 수 없었던 내용입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 从你的 Ghostty 配置中拷贝的内容，以及无法带过来的内容。"
+          }
+        }
+      }
+    },
     "What's New" : {
       "comment" : "The name of the What's New tab in the sidebar.",
       "localizations" : {
@@ -16341,18 +16245,72 @@
         }
       }
     },
-    "Your Ghostty config asks for notifications." : {
+    "You did not allow Shortcuts to control %@. To get the question again, quit %@ and open it." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "You did not allow Shortcuts to control %1$@. To get the question again, quit %2$@ and open it."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ghostty 설정이 알림을 요청합니다."
+            "value" : "단축어가 %1$@을(를) 제어하도록 허용하지 않았습니다. 다시 묻게 하려면 %2$@을(를) 종료한 후 여십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的 Ghostty 配置请求了通知。"
+            "value" : "你未允许快捷指令控制 %1$@。若要再次收到询问，请退出 %2$@ 并重新打开。"
+          }
+        }
+      }
+    },
+    "Your Macterm settings file was there before, so Macterm uses it and copied nothing from your Ghostty config. Macterm did not change your Ghostty files." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 설정 파일이 이미 있었으므로 Macterm은 이 파일을 사용하며, Ghostty 설정에서 아무것도 복사하지 않았습니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Macterm 设置文件之前已经存在，因此 Macterm 使用该文件，没有从你的 Ghostty 配置中拷贝任何内容。Macterm 没有更改你的 Ghostty 文件。"
+          }
+        }
+      }
+    },
+    "Your Macterm settings have a different value, and it stays." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 설정에 다른 값이 있으며, 그 값을 유지합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 Macterm 设置中有不同的值，该值保持不变。"
+          }
+        }
+      }
+    },
+    "Your colors showed over your theme. They are in the new theme “%@” now, and Macterm uses it." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자의 색상이 테마 위에 표시되었습니다. 이제 색상은 새로운 테마 ‘%@’에 있으며 Macterm은 이 테마를 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的颜色之前叠加在主题之上显示。现在它们在新主题“%@”中，Macterm 使用该主题。"
           }
         }
       }
@@ -17415,54 +17373,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认"
-          }
-        }
-      }
-    },
-    "shortcutsAccess.allow" : {
-      "comment" : "A value of the macos-shortcuts setting: always allow Shortcuts",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Allow"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "허용"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "允许"
-          }
-        }
-      }
-    },
-    "shortcutsAccess.deny" : {
-      "comment" : "A value of the macos-shortcuts setting: always deny Shortcuts",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Deny"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "거부"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拒绝"
           }
         }
       }
