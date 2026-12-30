@@ -420,8 +420,8 @@ final class MarkdownTextContainer: NSTextContainer {
 
     /// The text of a block and each line in it have at least this width. AppKit
     /// starts the table row again when a line in it has no room, and the
-    /// layout then never ends. Compare it with `size.width`: `NSRect.width` has
-    /// no sign.
+    /// layout then never ends. Compare it with `size.width`: `NSRect.width` is
+    /// never negative.
     static let smallestLine: CGFloat = 1
 
     private(set) var columnWidth: CGFloat = 0
@@ -430,9 +430,10 @@ final class MarkdownTextContainer: NSTextContainer {
     /// much wider its short values can make it.
     func setWidth(column: CGFloat, table: CGFloat, comfort: CGFloat) {
         let column = max(column, Self.smallestRoom)
-        // Each column has at least its share of the text column too.
         // The padding at the two sides of the container is not room for a table.
-        let width = table > column - 2 * lineFragmentPadding ? column + table + comfort : column
+        let isWide = table > column - 2 * lineFragmentPadding
+        // Each column has at least its share of the text column too.
+        let width = isWide ? column + table + comfort : column
         guard column != columnWidth || size.width != width else { return }
         columnWidth = column
         // A new size makes a new layout. The size stays the same when only the
@@ -474,7 +475,9 @@ final class MarkdownTextContainer: NSTextContainer {
     static func room(for block: NSTextBlock, in rect: NSRect, of container: NSTextContainer, at index: Int) -> NSRect {
         guard let container = container as? MarkdownTextContainer, blocks(at: index, of: container).first === block else { return rect }
         var rect = rect
-        rect.size.width = min(rect.width, max(container.columnWidth - rect.minX, smallestRoom))
+        // The block starts after the padding of the container, and ends before
+        // it, also when the container is wider than the column.
+        rect.size.width = min(rect.width, max(container.columnWidth - container.lineFragmentPadding - rect.minX, smallestRoom))
         return rect
     }
 

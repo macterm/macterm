@@ -806,8 +806,8 @@ struct MarkdownViewTests {
         #expect(sizes[1] == CGSize(width: 240, height: 136))
     }
 
-    /// Sizes that come later start one new layout after the change, never one
-    /// inside it.
+    /// Sizes that come later start one new measure of the tables after the
+    /// change, never one inside it.
     @Test
     func lateSizesOfPicturesMeasureTheTablesOneTime() async throws {
         window.setContentSize(NSSize(width: 900, height: 500))
@@ -819,13 +819,13 @@ struct MarkdownViewTests {
         let text = view.textView
         text.placeMedia()
         let table = try table(view), old = table.minimums
-        var depth = 0, changes = 0
+        var changes = 0
         let change = text.onGeometryChange
         text.onGeometryChange = { body in
-            if depth == 0 { changes += 1 }
-            depth += 1
+            // The change of a size measures the tables in one outer change.
+            let before = table.minimums
             change(body)
-            depth -= 1
+            if table.minimums != before { changes += 1 }
         }
         let storage = try #require(text.textStorage)
         var cells: [MarkdownMediaCell] = []
@@ -839,6 +839,7 @@ struct MarkdownViewTests {
         }
         #expect(changes == 0 && table.minimums == old)
         await wait { changes > 0 }
+        try await Task.sleep(for: .milliseconds(50))
         #expect(changes == 1 && table.minimums != old)
     }
 

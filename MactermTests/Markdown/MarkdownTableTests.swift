@@ -71,8 +71,8 @@ struct MarkdownTableTests {
     // MARK: A line has room
 
     // AppKit starts a table row again when a line in a cell has no room, and
-    // the layout then never ends (UI review 1420). These tests ask for the
-    // rectangles only, because a layout with such a line holds the suite.
+    // the layout then never ends (UI review 1420). Most of these tests ask for
+    // the rectangles only.
 
     private func tableCell(_ text: NSAttributedString, at index: Int) throws -> NSTextTableBlock {
         let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
@@ -120,6 +120,34 @@ struct MarkdownTableTests {
             at: (view.string as NSString).range(of: "Default").location, writingDirection: .leftToRight, remaining: nil
         )
         #expect(line.size.width >= MarkdownTextContainer.smallestLine)
+    }
+
+    /// A whole layout ends in each pane, also in one that is a little too narrow
+    /// for the table. The short values make the columns wider than their words,
+    /// so the last cells start after the end of a container with no room for
+    /// them. AppKit then gave the text after the table no layout, or never ended.
+    @Test
+    func theLayoutEndsInEachPane() throws {
+        let row = "| " + (1 ... 6).map { "Column\($0) of six" }.joined(separator: " | ") + " |"
+        let source = row + "\n|" + String(repeating: " --- |", count: 6) + "\n" + row + "\n\n> One\n>\n> > Two\n> >\n> > > Three"
+        for width in Array(stride(from: 20.12, through: 120.12, by: 4)) + Array(stride(from: 380, through: 700, by: 3)) {
+            #expect(try rect(of: "Three", in: show(source, width: width)).height > 0)
+        }
+    }
+
+    /// The room of a block is the same in a container with room for a wide
+    /// table, so its right edge stays at the edge of the text.
+    @Test
+    func aWideTableDoesNotMoveTheRightEdgeOfABlock() throws {
+        let view = try show("> A quote", width: 600)
+        let container = try #require(view.textContainer as? MarkdownTextContainer)
+        let style = try #require(view.textStorage?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        let block = try #require(style.textBlocks.first), padding = container.lineFragmentPadding
+        let room = { (width: CGFloat) in
+            let rect = NSRect(x: padding, y: 0, width: width - 2 * padding, height: 1e7)
+            return MarkdownTextContainer.room(for: block, in: rect, of: container, at: 0).width
+        }
+        #expect(room(container.columnWidth) == room(container.columnWidth + 500))
     }
 
     /// The column has padding at its two sides, so a table that is a little
