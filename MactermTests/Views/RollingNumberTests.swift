@@ -151,8 +151,18 @@ struct RollingNumberTests {
     /// The pictures of a sampled number between its first reading and the
     /// last of `values`, with or without a time when the card did not show.
     private static func picturesOfSamples(_ values: [Double?], afterReturn: Bool) async throws -> Int {
+        try await picturesOfReads(Readings(values), count: values.count, afterReturn: afterReturn) { SampledNumber(sampler: $0) }
+    }
+
+    /// The same for the reads of any reader, which `card` draws.
+    private static func picturesOfReads<Reader: SystemReader>(
+        _ reader: Reader,
+        count: Int,
+        afterReturn: Bool = false,
+        card: (SystemSampler<Reader>) -> some View
+    ) async throws -> Int {
         let clock = SystemSamplerTests.FakeClock()
-        let sampler = SystemSampler(reader: Readings(values), cadence: .seconds(2), clock: clock, observesSystem: false)
+        let sampler = SystemSampler(reader: reader, cadence: .seconds(2), clock: clock, observesSystem: false)
         let open = LockedBox(true)
         let id = sampler.acquire { open.value }
         defer { sampler.release(id) }
@@ -170,13 +180,13 @@ struct RollingNumberTests {
             try await wait { sampler.isWaiting }
         }
         var steps: Task<Void, any Error>?
-        let between = try await picturesBetween(SampledNumber(sampler: sampler)) {
+        let between = try await picturesBetween(card(sampler)) {
             if afterReturn {
                 open.mutate { $0 = true }
                 sampler.gateMayHaveOpened()
             }
             steps = Task {
-                while sampler.reads < values.count {
+                while sampler.reads < count {
                     let reads = sampler.reads
                     try await wait { clock.sleeping == 1 || sampler.reads > reads }
                     if sampler.reads == reads { clock.advance(by: .seconds(2)) }
@@ -198,6 +208,65 @@ struct RollingNumberTests {
     @Test(arguments: [[0.12, 0.47], [0.12, nil, 0.47]] as [[Double?]])
     func the_first_sample_after_a_return_does_not_roll(values: [Double?]) async throws {
         #expect(try await Self.picturesOfSamples(values, afterReturn: true) <= 1)
+    }
+
+    private struct HostMemory: View {
+        let sampler: SystemSampler<HostStatsReader>
+        var body: some View {
+            let shown = HostStatsShown(sampler.history, at: sampler.shownAt, host: "box")
+            let used = shown.history.samples.last?.value.values?.memory?.used
+            SystemCardNumber(text: used.map { "\($0) GB" }, value: used.map(Double.init))
+        }
+    }
+
+    private struct HostDisk: View {
+        let sampler: SystemSampler<DiskReader>
+        var body: some View {
+            let place = DiskCardContent.Place.host(destination: "box", host: "box", directory: "/")
+            DiskCardContent(state: DiskCardContent.state(place, readings: sampler.recentReadings), layout: .small)
+        }
+    }
+
+    /// The used memory of a host at each read, in turn. Nil is a lost link.
+    private static func picturesOfHost(_ used: [UInt64?]) async throws -> Int {
+        var left = used
+        var time: Int64 = 0
+        let reader = HostStatsReader {
+            time += 2000
+            guard let used = left.count > 1 ? left.removeFirst() : left[0] else { return .unreachable }
+            return .stats(.init(timeMs: time, cpu: nil, memory: .init(total: 99, used: used), interfaces: []))
+        }
+        return try await picturesOfReads(reader, count: used.count) { HostMemory(sampler: $0) }
+    }
+
+    private static func picturesOfHostDisk(_ free: [Int64?]) async throws -> Int {
+        var left = free
+        let reader = DiskReader {
+            guard let free = left.count > 1 ? left.removeFirst() : left[0] else { return .unreachable }
+            return .space(.init(available: free * 1_000_000_000, total: 99_000_000_000, volumeName: "/"))
+        }
+        return try await picturesOfReads(reader, count: free.count) { HostDisk(sampler: $0) }
+    }
+
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    func a_number_of_a_host_rolls() async throws {
+        #expect(try await Self.picturesOfHost([12, 47]) >= 3)
+        #expect(try await Self.picturesOfHostDisk([12, 47]) >= 3)
+    }
+
+    /// A lost host keeps its last number for 2 minutes, so the number after
+    /// it can have the same shape.
+    @Test
+    func the_first_number_after_a_reconnect_does_not_roll() async throws {
+        #expect(try await Self.picturesOfHost([12, nil, 47]) <= 1)
+        #expect(try await Self.picturesOfHostDisk([12, nil, 47]) <= 1)
+    }
+
+    /// From "No server" to a number and back.
+    @Test
+    func the_line_of_a_host_with_no_server_does_not_roll() async throws {
+        #expect(try await Self.picturesOfHostDisk([nil, 47]) <= 1)
+        #expect(try await Self.picturesOfHost([nil, 47]) <= 1)
     }
 
     @Test

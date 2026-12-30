@@ -6,9 +6,11 @@ import SwiftUI
 ///
 /// It rolls only to a text of the same shape (`StatNumber.shape`), because
 /// SwiftUI draws a sign or a unit on the digits while it moves to its new
-/// place (UI review 1413). A first value, a text with no number and a view that shows for the first time only switch.
-/// `SystemSampler` and `ExtensionCardRuns` turn the animation off for the
-/// first values after a time when the card did not show.
+/// place (UI review 1413). A first value, a text with no number and a view
+/// that shows for the first time only switch. `SystemSampler` and
+/// `ExtensionCardRuns` turn the animation off for the first values after a
+/// time when the card did not show, and `SystemSampler` also for the first
+/// number after a lost host.
 private struct RollingNumber: ViewModifier {
     let text: String
     /// The value of `text`, which gives the direction. Nil for a text with

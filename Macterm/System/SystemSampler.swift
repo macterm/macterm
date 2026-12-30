@@ -18,11 +18,18 @@ protocol SystemReader: AnyObject {
     /// False for a value that says why a read gave nothing. The history
     /// keeps it apart from the samples (`SampleHistory.noteFailure`).
     static func isSample(_ value: Value) -> Bool
+    /// False for a value with no number for a card, such as a lost host. The
+    /// next number then only switches (`SystemSampler.catchUp`).
+    static func hasNumber(_ value: Value) -> Bool
 }
 
 extension SystemReader {
     static func isSample(_: Value) -> Bool {
         true
+    }
+
+    static func hasNumber(_ value: Value) -> Bool {
+        isSample(value)
     }
 }
 
@@ -202,7 +209,7 @@ final class SystemSampler<Reader: SystemReader> {
     }
 
     /// Shows the samples with animations off. Used for the samples of the
-    /// time when no card showed, and for the first value after a pause: they
+    /// time when no card showed, and for the first value after a pause or a lost host: they
     /// are not a change that the user sees, so the numbers do not roll
     /// (`View.rollingNumber`).
     private func catchUp() {
@@ -223,8 +230,8 @@ final class SystemSampler<Reader: SystemReader> {
     private func run() async {
         // The time of the last read. Nil after a closed gate.
         var lastRead: ContinuousClock.Instant?
-        // No value came since the last pause. The first read of a
-        // difference has none.
+        // The last read gave no number, or there was none since the last
+        // pause. The first read of a difference gives none.
         var isFirstValue = true
         while !Task.isCancelled, !users.isEmpty {
             guard users.values.contains(where: { $0?() ?? true }) else {
@@ -256,7 +263,7 @@ final class SystemSampler<Reader: SystemReader> {
             if isWatched {
                 if isFirstValue { catchUp() } else { show() }
             }
-            if value != nil { isFirstValue = false }
+            isFirstValue = !(value.map(Reader.hasNumber) ?? false)
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }
