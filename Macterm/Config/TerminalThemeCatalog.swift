@@ -119,6 +119,21 @@ struct TerminalThemeCatalog: Equatable {
         !name.contains(",") && !name.contains(where: \.isNewline)
     }
 
+    /// The colors of the theme file at `path`, or nil when it is not an
+    /// absolute path to a regular file that can be read, or has a color that
+    /// Macterm does not read. A build before `settings.yaml` could store a path
+    /// as the theme. As in ghostty (`src/config/theme.zig`), the
+    /// path must be absolute, and a symbolic link counts as the file that it
+    /// points to.
+    static func colors(ofFile path: String) -> Colors? {
+        guard path.hasPrefix("/") else { return nil }
+        let target = (path as NSString).resolvingSymlinksInPath
+        guard (try? FileManager.default.attributesOfItem(atPath: target)[.type] as? FileAttributeType) == .typeRegular,
+              let text = try? String(contentsOfFile: path, encoding: .utf8)
+        else { return nil }
+        return Colors(themeText: text)
+    }
+
     /// A color in the hex forms of ghostty's `RGB.parse`
     /// (`src/terminal/color.zig`), as `0xRRGGBB`: `#rgb`, `#rrggbb`,
     /// `#rrrgggbbb`, `#rrrrggggbbbb`, `rgb`, `rrggbb` and `rgb:r/g/b` with 1 to
