@@ -32,6 +32,12 @@ Markdown 文件会在终端旁边打开。
 
 <video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
 
+## 项目卡片
+
+项目屏幕显示由你添加和排列的卡片。
+
+<video src="../clips/08-project-cards.mp4" autoplay loop></video>
+
 ## 远程项目
 
 远程主机无需设置，只需登录一次。
