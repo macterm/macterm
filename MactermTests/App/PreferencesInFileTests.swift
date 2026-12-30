@@ -55,7 +55,6 @@ struct PreferencesInFileTests {
         ]),
         ("a copy or a migration that ran", [
             "macterm.closing.copiedGhosttyConfig",
-            "macterm.ghostty.addedMactermConfigFile",
             "macterm.terminal.copiedGhosttyConfig",
             "macterm.terminal.copiedGhosttyConfigFields",
             "macterm.terminal.copiedWholeGhosttyConfig",
@@ -302,11 +301,10 @@ struct PreferencesInFileTests {
         try preferences.take([
             (#require(key("terminal.dark-theme")), .text("Dracula")),
             (#require(key("terminal.font-family")), .list(["Menlo"])),
-            (#require(key("terminal.font-size")), .number(18)),
             (#require(key("terminal.padding-x")), .integer(3)),
             (#require(key("terminal.line-height")), .integer(120)),
         ])
-        #expect(launch().terminalFontSize == 18)
+        #expect(launch().terminalPaddingX == 3)
 
         let keys = Preferences.Keys.self
         #expect(defaults.bool(forKey: "macterm.terminal.copiedWholeGhosttyConfig"))
