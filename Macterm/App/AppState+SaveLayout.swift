@@ -68,7 +68,10 @@ struct LayoutPaneReading: Equatable {
         let program = name(of: argv)
         let words = [program] + argv.dropFirst()
         let text = typed.flatMap { $0.contains(program) ? $0 : nil } ?? words.joined(separator: " ")
-        let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        // A forged line can have control characters, which a terminal obeys.
+        let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+            .joined(separator: " ")
+            .filter { !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }
         return line.count > 40 ? line.prefix(39) + "…" : line
     }
 

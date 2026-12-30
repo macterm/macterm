@@ -5766,7 +5766,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "일부 명령 없이 레이아웃을 저장함"
+            "value" : "일부 명령 없이 레이아웃을 저장했습니다"
           }
         },
         "zh-Hans" : {
@@ -6512,18 +6512,18 @@
         }
       }
     },
-    "Macterm did not change the layout file, because it cannot write these commands so that they run the same again: %@. Quit them, then save again, or edit the file." : {
+    "Macterm did not change the layout file, because it cannot write these commands so that they run the same again: %@. Quit each one, then save again, or edit the file." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm이 똑같이 다시 실행되도록 적을 수 없는 명령: %@. 레이아웃 파일은 바꾸지 않았습니다. 각 명령을 종료한 다음 다시 저장하거나 파일을 편집하십시오."
+            "value" : "Macterm이 똑같이 다시 실행되도록 적을 수 없는 명령: %@. 레이아웃 파일은 변경하지 않았습니다. 각 명령을 종료한 다음 다시 저장하거나 파일을 편집하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以下命令无法写入为按原样再次运行的形式：%@。Macterm 未更改布局文件。请退出这些命令后再次存储，或编辑该文件。"
+            "value" : "Macterm 无法将以下命令写成能按原样再次运行的形式，因此未更改布局文件：%@。请逐一退出这些命令后再次存储，或编辑该文件。"
           }
         }
       }

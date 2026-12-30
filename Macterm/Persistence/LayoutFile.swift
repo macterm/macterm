@@ -283,7 +283,7 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
         case .unwritableCommands:
             """
             Macterm did not change the layout file, because it cannot write these commands so that they \
-            run the same again: \(list). Quit them, then save again, or edit the file.
+            run the same again: \(list). Quit each one, then save again, or edit the file.
             """
         case let .plainHost(host):
             """

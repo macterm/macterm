@@ -4088,7 +4088,12 @@ final class AppState {
             }
             return nil
         } catch {
-            logger.error("saveLayout failed: \(error, privacy: .public)")
+            // A command line can hold a secret, so the log has the count only.
+            if case let .unwritableCommands(left) = error as? LayoutFileError {
+                logger.error("saveLayout failed: \(left.count, privacy: .public) commands cannot be written")
+            } else {
+                logger.error("saveLayout failed: \(error, privacy: .public)")
+            }
             return error
         }
     }

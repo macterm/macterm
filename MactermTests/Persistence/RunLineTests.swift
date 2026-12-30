@@ -151,4 +151,52 @@ struct RunLineTests {
         #expect(line("tail -f *.txt | grep x", "*.txt") == nil)
         #expect(line("tail -f '*.md' | grep x", "a.md", "b.md") == nil)
     }
+
+    private nonisolated static let forged: [(String, [String])] = [
+        ("vim >&notes.md", ["vim", "notes.md"]),
+        ("diff a >& b", ["diff", "a", "b"]),
+        ("rm -rf build", ["watch", "rm", "-rf", "build"]),
+        ("rm web", ["docker", "rm", "web"]),
+        ("reboot .", ["grep", "-r", "reboot", "."]),
+        ("./deploy.sh", ["bash", "-n", "./deploy.sh"]),
+        ("./npm ci", ["node", "/opt/homebrew/bin/npm", "ci"]),
+        ("local/bin/node s.js", ["/usr/local/bin/node", "s.js"]),
+        ("git log --grep !important", ["git", "log", "--grep", "!important"]),
+        ("grep 'a\\\nb'", ["grep", "a\\\nb"]),
+        ("cat [^a]", ["cat", "a"]),
+        ("make '0'>&2", ["make"]),
+        ("repeat 5 sleep 1", ["sleep", "1"]),
+        ("noglob cat *.md", ["cat", "q.md"]),
+    ]
+
+    /// Lines that a program can forge, each for a job that does something else.
+    @Test(arguments: forged)
+    func aForgedLineIsNotTaken(typed: String, argv: [String]) {
+        let job = [RunLine.Process(argv: argv, onTerminal: true)]
+        #expect(RunLine.line(typed: typed, job: job, shell: .init(folder: "/tmp")) != typed)
+    }
+
+    @Test
+    func aPipelineCountsInItsOrderOnly() {
+        let job = [process("cat", "a", onTerminal: false), process("tee", "b", onTerminal: false)]
+        #expect(RunLine.line(typed: "cat a | tee b", job: job) == "cat a | tee b")
+        #expect(RunLine.line(typed: "tee b | cat a", job: job) == nil)
+    }
+
+    @Test(arguments: [
+        ("grep \"error$\"", "error$"), ("grep x$", "x$"), ("grep 'a$|b'", "a$|b"), ("grep @{u}", "@{u}"),
+        ("grep $HOME:/d", "/Users/x:/d"),
+    ])
+    func anOrdinaryWordStaysInAPipeline(typed: String, argument: String) {
+        let job = [process("tail", "a.log", onTerminal: false), process("grep", argument, onTerminal: false)]
+        let line = "tail a.log | " + typed
+        #expect(RunLine.line(typed: line, job: job, shell: .init(home: "/Users/x")) == line)
+    }
+
+    @Test
+    func aPythonOfAFrameworkIsTheTypedPython() {
+        let python = "/opt/x/Python.app/Contents/MacOS/Python"
+        #expect(RunLine.line(typed: "python3 a.py", job: [process(python, "a.py")]) == "python3 a.py")
+        #expect(RunLine.quoted([python, "a.py"]) == nil)
+    }
 }

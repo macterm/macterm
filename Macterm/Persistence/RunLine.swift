@@ -24,13 +24,13 @@ enum RunLine {
     /// neither value, a word that needs it matches nothing.
     struct Shell {
         var home: String?
-        /// The folder of the shell, on this Mac.
+        /// The folder of the job, on this Mac.
         var folder: String?
     }
 
     static func line(typed: String?, job: [Process], shell: Shell = Shell()) -> String? {
         guard !job.isEmpty else { return nil }
-        if let typed {
+        if let typed, !typed.contains(where: hidesASCII) {
             guard let commands = Command.parse(typed, home: shell.home), let first = commands.first, let last = commands.last,
                   last.next == nil, commands.dropLast().allSatisfy({ $0.next == "|" })
             else { return nil }
@@ -68,6 +68,8 @@ enum RunLine {
         if argv.count > 1, argv.dropFirst().allSatisfy(\.isEmpty) { return nil }
         // nushell does not run a quoted program.
         guard program.allSatisfy(isPlain) else { return nil }
+        // This path loses the virtual environment that started Python.
+        if program.hasSuffix(pythonApp) { return nil }
         var quoted: [String] = []
         for word in argv {
             if !word.isEmpty, word.allSatisfy(isPlain), !word.hasPrefix("="), !word.hasPrefix("~") {
@@ -96,7 +98,19 @@ enum RunLine {
         return first
     }
 
-    private static let keywords: Set<String> = ["for", "while", "until", "if", "case", "loop", "function", "{"]
+    private static let keywords: Set<String> = [
+        "for",
+        "while",
+        "until",
+        "if",
+        "case",
+        "loop",
+        "function",
+        "{",
+        "repeat",
+        "select",
+        "coproc",
+    ]
     /// Words before a command that become the command, or go away.
     private static let wrappers: Set<String> = ["command", "exec", "nice", "nohup", "noglob", "time"]
     /// The options that an alias of a system adds to `ls` and `grep`. No other
@@ -104,23 +118,27 @@ enum RunLine {
     /// harmless, such as `--dry-run`.
     private static let aliasOptions = ["--color", "--colour", "--exclude-dir"]
 
+    /// `job` is in the order of its process ids, which is the order in which a
+    /// shell starts the commands of a pipeline.
     private static func matches(_ commands: [Command], _ job: [Process], folder: String?) -> Bool {
         guard commands.count == job.count else { return false }
         // A command with no pipe whose process is not on the terminal has a
         // redirect that the line does not show.
         if commands.count == 1, !job[0].onTerminal { return false }
-        var unused = job
-        return commands.allSatisfy { command in
-            guard let index = unused.firstIndex(where: { matches(command.words, $0.argv, folder: folder) })
-            else { return false }
-            unused.remove(at: index)
-            return true
-        }
+        return zip(commands, job).allSatisfy { matches($0.words, $1.argv, folder: folder) }
+    }
+
+    /// A character that reads as one, such as `;` with a combining mark, while
+    /// the shell reads the ASCII character in it.
+    private static func hidesASCII(_ character: Character) -> Bool {
+        character.unicodeScalars.count > 1 && character.unicodeScalars.first?.isASCII == true && character != "\r\n"
     }
 
     /// Whether the words of a typed command are the arguments `argv`.
     private static func matches(_ typed: [Word], _ argv: [String], folder: String?) -> Bool {
         var words = typed[...]
+        // `noglob` hands a pattern to the program as it is.
+        if words.first?.text == "noglob", words.contains(where: \.isPattern) { return false }
         while let word = words.first, word.isLiteral, wrappers.contains(word.text) {
             words = words.dropFirst()
         }
@@ -142,17 +160,19 @@ enum RunLine {
             } else {
                 let files = folder.map { files(word.pattern, in: $0) } ?? []
                 if files.isEmpty { return false }
-                expected.append(files.sorted())
+                expected.append(files)
             }
         }
         for start in argv.indices {
-            // Words before the program are an interpreter and its options.
-            guard start < 2 || argv[1 ..< start].allSatisfy({ $0.hasPrefix("-") }) else { break }
-            guard isProgram(head, argv[start]) else { continue }
+            // The one word before a program is the interpreter of its script.
+            // With an option, such as `bash -n`, the script does not run as
+            // it does alone.
+            guard start == 0 || (start == 1 && isInterpreter(argv[0]) && argv[1].contains("/")) else { break }
+            guard isProgram(head, argv[start], folder: folder) else { continue }
             var rest = expected[...]
             var arguments = argv[(start + 1)...]
             while let argument = arguments.first {
-                if let next = rest.first, arguments.prefix(next.count).sorted() == next {
+                if let next = rest.first, Array(arguments.prefix(next.count)) == next {
                     rest = rest.dropFirst()
                     arguments = arguments.dropFirst(next.count)
                 } else if start == 0, aliasOptions.contains(where: argument.hasPrefix) {
@@ -187,11 +207,29 @@ enum RunLine {
         }
     }
 
-    private static func isProgram(_ word: String, _ argument: String) -> Bool {
+    private static func isProgram(_ word: String, _ argument: String, folder: String?) -> Bool {
         if word == argument { return true }
-        let path = word.hasPrefix("~/") || word.hasPrefix("./") ? String(word.dropFirst()) : "/" + word
-        return argument.hasSuffix(path)
+        // A name that the shell finds in `PATH`.
+        if !word.contains("/") {
+            // macOS runs a Python of a framework under another name.
+            if argument.hasSuffix(pythonApp) { return word.hasPrefix("python") }
+            return argument.hasSuffix("/" + word)
+        }
+        // A path is from the folder, so another program can have the same end.
+        guard let folder, !word.hasPrefix("/") else { return false }
+        return URL(fileURLWithPath: folder + "/" + word).standardized.path == argument
     }
+
+    private static let pythonApp = "/Python.app/Contents/MacOS/Python"
+
+    private static func isInterpreter(_ argument: String) -> Bool {
+        let name = URL(fileURLWithPath: argument).lastPathComponent
+        return interpreters.contains(name) || name.hasPrefix("python") || name == "Python"
+    }
+
+    private static let interpreters: Set<String> = [
+        "sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "node", "ruby", "perl", "deno", "bun",
+    ]
 
     private static func isAssignment(_ word: String) -> Bool {
         guard let equals = word.firstIndex(of: "="), equals != word.startIndex else { return false }
@@ -207,6 +245,8 @@ enum RunLine {
         var isPattern = false
         /// The shell changes it in a way that Macterm does not know.
         var isUnknown = false
+        /// A part of it was in quotes or after a backslash.
+        var isQuoted = false
 
         var isLiteral: Bool { !isPattern && !isUnknown }
 
@@ -242,8 +282,9 @@ enum RunLine {
                 if isTarget, word != nil {
                     isTarget = false
                 } else if let word {
-                    let isCommand = command.words.allSatisfy { wrappers.contains($0.text) }
-                    if isCommand, isAssignment(word.text) || word.text == "env" { command.assigns = true }
+                    let isCommand = command.words.allSatisfy { wrappers.contains($0.text) || $0.text == "env" }
+                    // `env` with words after it can set variables.
+                    if isCommand, isAssignment(word.text) || command.words.last?.text == "env" { command.assigns = true }
                     command.words.append(word)
                 }
                 word = nil
@@ -273,13 +314,26 @@ enum RunLine {
             func expandHome() {
                 if let home, !home.isEmpty { literal(home) } else { unknown("~") }
             }
+            func quoted() {
+                word = word ?? Word()
+                word?.isQuoted = true
+            }
+            /// An interactive shell replaces `!` with a line of its history.
+            func history() {
+                if peek().map({ " \t=\"".contains($0) }) ?? true { literal("!") } else { unknown("!") }
+            }
             /// A `$`. `$HOME` is the one variable whose value Macterm knows.
-            func variable() {
+            func variable(inQuotes: Bool) {
+                // A `$` that ends a word is itself. bash reads `$"…"` outside
+                // quotes as another string.
+                if peek().map({ " \t|&;<>\n".contains($0) || inQuotes && $0 == "\"" }) ?? true { return literal("$") }
                 let rest = line[index...]
                 for name in ["HOME", "{HOME}"] where rest.hasPrefix(name) {
                     let after = rest.dropFirst(name.count).first
                     // A longer name, or a zsh modifier such as `$HOME:t`.
-                    let goesOn = after.map { $0 == ":" || $0 == "[" } ?? false
+                    let modifier = rest.dropFirst(name.count + 1).first
+                    let isModified = after == ":" && (modifier.map { $0.isLetter || $0 == "&" } ?? false)
+                    let goesOn = isModified || after == "["
                     let isLonger = name == "HOME" && (after.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false)
                     if goesOn || isLonger { break }
                     index = line.index(index, offsetBy: name.count)
@@ -294,41 +348,51 @@ enum RunLine {
                      "\t":
                     endWord()
                 case "'":
-                    literal("")
+                    quoted()
                     while true {
-                        guard let next = take() else { return nil }
+                        // A line break in quotes does not stay as it is.
+                        guard let next = take(), !next.isNewline else { return nil }
                         if next == "'" { break }
                         literal(String(next))
                     }
                 case "\"":
-                    literal("")
+                    quoted()
                     while true {
-                        guard var next = take() else { return nil }
+                        guard var next = take(), !next.isNewline else { return nil }
                         if next == "\"" { break }
                         if next == "$" {
-                            variable()
+                            variable(inQuotes: true)
                             continue
                         }
                         if next == "`" { word?.isUnknown = true }
+                        if next == "!" {
+                            history()
+                            continue
+                        }
                         if next == "\\", let escaped = peek(), "\"\\$`".contains(escaped) { next = take() ?? next }
                         literal(String(next))
                     }
                 case "\\":
                     guard let next = take() else { return nil }
-                    if next != "\n" { literal(String(next)) }
+                    if next != "\n" {
+                        quoted()
+                        literal(String(next))
+                    }
                 case "<",
                      ">":
                     // `2>` names its stream in the word before.
-                    let isStream = word.map { !$0.text.isEmpty && $0.text.allSatisfy(\.isNumber) } ?? false
+                    let isStream = word.map { !$0.isQuoted && !$0.text.isEmpty && $0.text.allSatisfy(\.isNumber) } ?? false
                     if isStream { word = nil }
                     endWord()
                     if peek() == ">" { index = line.index(after: index) }
-                    if peek() == "&" {
-                        index = line.index(after: index)
-                        while let next = peek(), next.isNumber || next == "-" {
-                            index = line.index(after: index)
-                        }
+                    // `>&2` and `>&-` copy a stream. `>&name` writes a file.
+                    let rest = line[index...]
+                    let digits = rest.dropFirst().prefix { $0.isNumber || $0 == "-" }
+                    let end = rest.dropFirst(digits.count + 1).first
+                    if peek() == "&", !digits.isEmpty, end.map({ " \t|&;<>\n".contains($0) }) ?? true {
+                        index = line.index(index, offsetBy: digits.count + 1)
                     } else {
+                        if peek() == "&" { index = line.index(after: index) }
                         command.redirects = true
                         isTarget = true
                     }
@@ -355,7 +419,9 @@ enum RunLine {
                      ")":
                     return nil
                 case "$":
-                    variable()
+                    variable(inQuotes: false)
+                case "!":
+                    history()
                 case "~" where word == nil:
                     // `~name` and `~+` are other folders.
                     if peek().map({ "/ \t|&;<>\n".contains($0) }) ?? true { expandHome() } else { unknown("~") }
@@ -366,20 +432,30 @@ enum RunLine {
                     pattern(String(character))
                     if isDeep { word?.isUnknown = true }
                 case "[":
-                    // `[a-z]` is one pattern. A `[` alone is a word, the command `[`.
+                    // `[a-z]` is one pattern. A `[` alone is a word, the
+                    // command `[`. `[^a]` and `[[:digit:]]` are not the same
+                    // for `glob` and the shell.
                     let rest = line[index...]
-                    let set = rest.prefix { $0.isLetter || $0.isNumber || "-_.!^,".contains($0) }
+                    let set = rest.prefix { $0.isLetter || $0.isNumber || "-_.!,".contains($0) }
                     if !set.isEmpty, rest.dropFirst(set.count).first == "]" {
                         pattern("[\(set)]")
                         index = line.index(index, offsetBy: set.count + 1)
-                    } else {
+                    } else if peek().map({ " \t".contains($0) }) ?? true {
                         literal("[")
+                    } else {
+                        unknown("[")
                     }
-                case "{" where peek() == "}":
-                    literal("{}")
-                    index = line.index(after: index)
-                case "`",
-                     "{":
+                case "{":
+                    // With no `,` and no `..`, braces are themselves (`@{u}`).
+                    let rest = line[index...]
+                    let inside = rest.prefix { $0.isLetter || $0.isNumber || "-_.".contains($0) }
+                    if rest.dropFirst(inside.count).first == "}", !inside.contains("..") {
+                        literal("{\(inside)}")
+                        index = line.index(index, offsetBy: inside.count + 1)
+                    } else {
+                        unknown(character)
+                    }
+                case "`":
                     unknown(character)
                 case "=" where word == nil && !command.words.isEmpty:
                     // zsh's `=name` is the path of a program.
