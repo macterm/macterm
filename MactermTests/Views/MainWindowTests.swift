@@ -34,7 +34,7 @@ struct MainWindowTests {
     @Test
     func a_window_the_user_opens_before_the_restore_does_not_take_the_saved_sidebar() {
         let state = TestModel.appState(guiStateStore: savedStore([
-            WindowSnapshot(frame: "20 100 600 500 0 0 1440 870 ", sidebarVisible: false),
+            WindowSnapshot(sidebarVisible: false, frame: "20 100 600 500 0 0 1440 870 "),
         ]))
         #expect(state.sidebarOfNextWindow?.visible == false)
         #expect(state.frameOfNextWindow == "20 100 600 500 0 0 1440 870 ")
@@ -226,7 +226,7 @@ struct MainWindowTests {
     func restored_windows_open_one_after_the_other_each_with_its_own_sidebar() async throws {
         let widths: [Double] = [300, 400, 200, 350]
         let saved = widths.map { width in
-            var window = WindowSnapshot(frame: "\(Int(width)) 100 600 500 0 0 1440 870 ", sidebarVisible: false)
+            var window = WindowSnapshot(sidebarVisible: false, frame: "\(Int(width)) 100 600 500 0 0 1440 870 ")
             window.sidebarWidth = width
             return window
         }
