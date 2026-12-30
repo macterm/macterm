@@ -102,4 +102,56 @@ struct RunLineTests {
         let job = [process("make", onTerminal: false), process("tee", "build.log", onTerminal: false)]
         #expect(RunLine.line(typed: "make 2>&1 | tee build.log", job: job) == "make 2>&1 | tee build.log")
     }
+
+    @Test(arguments: [
+        ("tail -f ~/demo/a.md | grep x", "/Users/x/demo/a.md"),
+        ("tail -f \"$HOME/demo/a.md\" | grep x", "/Users/x/demo/a.md"),
+        ("tail -f ${HOME}/demo/a.md | grep x", "/Users/x/demo/a.md"),
+        ("tail -f ~ | grep x", "/Users/x"),
+    ])
+    func theHomeFolderIsExpandedAsTheShellDoes(typed: String, argument: String) {
+        let job = [process("tail", "-f", argument, onTerminal: false), process("grep", "x", onTerminal: false)]
+        #expect(RunLine.line(typed: typed, job: job, shell: .init(home: "/Users/x")) == typed)
+        #expect(RunLine.line(typed: typed, job: job, shell: .init(home: "/Users/y")) == nil)
+        #expect(RunLine.line(typed: typed, job: job) == nil)
+    }
+
+    /// Each of these can stand for any argument, or runs a command.
+    @Test(arguments: [
+        "tail -f $LOG | grep x", "tail -f $HOMEDIR | grep x", "tail -f $HOME:h | grep x", "tail -f ~x | grep x",
+        "tail -f `echo a.md` | grep x", "tail -f \"$(echo a.md)\" | grep x", "tail -f {a,b}.md | grep x",
+        "tail -f **/a.md | grep x", "tail -f =ls | grep x", "tail -f '~/a.md' | grep x",
+    ])
+    func aWordThatMactermCannotExpandMatchesNothing(typed: String) {
+        let job = [process("tail", "-f", "/Users/x/a.md", onTerminal: false), process("grep", "x", onTerminal: false)]
+        #expect(RunLine.line(typed: typed, job: job, shell: .init(home: "/Users/x", folder: "/")) == nil)
+    }
+
+    @Test
+    func aPatternCountsWhenItNamesTheArgumentsNow() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("run line [1] \(getpid())")
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["a.md", "b.md", ".c.md"] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        let shell = RunLine.Shell(folder: folder.path)
+        func line(_ typed: String, _ files: String...) -> String? {
+            let tail = RunLine.Process(argv: ["tail", "-f"] + files, onTerminal: false)
+            return RunLine.line(typed: typed, job: [tail, process("grep", "x", onTerminal: false)], shell: shell)
+        }
+        #expect(line("tail -f *.md | grep x", "a.md", "b.md") == "tail -f *.md | grep x")
+        #expect(line("tail -f ./?.md | grep x", "./a.md", "./b.md") == "tail -f ./?.md | grep x")
+        #expect(line(
+            let quoted = folder.path.replacingOccurrences(of: " ", with: "\\ ")
+                .replacingOccurrences(of: "[1]", with: "\\[1\\]")
+            #expect(line("tail -f \(quoted)/[a].md | grep x", folder.path + "/a.md") != nil)
+            folder.path + "/a.md"
+        ) != nil)
+        // The files changed, or the pattern names other files than the job has.
+        #expect(line("tail -f *.md | grep x", "a.md") == nil)
+        #expect(line("tail -f *.txt | grep x", "*.txt") == nil)
+        #expect(line("tail -f '*.md' | grep x", "a.md", "b.md") == nil)
+    }
 }

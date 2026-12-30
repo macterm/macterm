@@ -2199,6 +2199,7 @@ extension MactermProtocol {
         var busy: Bool?
         var exited: Bool = false
         var command: ProtocolBin?
+        var home: ProtocolBin?
         var job: [MactermProtocol.JobProcess]?
     }
 }
@@ -2216,6 +2217,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         var busy: Bool?
         var exited: Bool?
         var command: ProtocolBin?
+        var home: ProtocolBin?
         var job: [MactermProtocol.JobProcess]?
         try reader.readMap { key, reader in
             switch key {
@@ -2230,6 +2232,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
             case "busy": busy = try reader.readOptional(Bool.self)
             case "exited": exited = try Bool(from: &reader)
             case "command": command = try reader.readOptional(ProtocolBin.self)
+            case "home": home = try reader.readOptional(ProtocolBin.self)
             case "job": job = try reader.readOptional([MactermProtocol.JobProcess].self)
             default: return false
             }
@@ -2246,6 +2249,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         self.busy = busy
         self.exited = exited ?? false
         self.command = command
+        self.home = home
         self.job = job
     }
 
@@ -2255,6 +2259,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         if foregroundArgv != nil { keyCount += 1 }
         if busy != nil { keyCount += 1 }
         if command != nil { keyCount += 1 }
+        if home != nil { keyCount += 1 }
         if job != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("cols")
@@ -2286,6 +2291,10 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         if let command {
             writer.writeString("command")
             command.encode(to: &writer)
+        }
+        if let home {
+            writer.writeString("home")
+            home.encode(to: &writer)
         }
         if let job {
             writer.writeString("job")

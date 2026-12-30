@@ -514,6 +514,10 @@
                 "type": "string",
                 "description": "The command line that the shell ran and that goes on, from its OSC 133 marks. Null with no such mark. A program in the pane can write those marks, so check it against `job`."
               },
+              "home": {
+                "type": "string",
+                "description": "The home folder of the server's user, which `~` and `$HOME` in `command` stand for. Null when the server has none."
+              },
               "job": {
                 "type": "array",
                 "items": {

@@ -1269,6 +1269,7 @@ const Session = struct {
                 }
             }
             out.job = s.jobOf(arena, pgrp);
+            if (std.c.getenv("HOME")) |home| out.home = .{ .bytes = std.mem.span(home) };
         }
         return out;
     }

@@ -741,9 +741,10 @@ pub const TerminalState = struct {
         .busy = "A program other than the shell holds the pty. Null when the session cannot read it.",
         .exited = "The shell exited.",
         .command = "The command line that the shell ran and that goes on, from its OSC 133 marks. Null with no such mark. A program in the pane can write those marks, so check it against `job`.",
+        .home = "The home folder of the server's user, which `~` and `$HOME` in `command` stand for. Null when the server has none.",
         .job = "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all.",
     };
-    pub const field_since = .{ .command = 7, .job = 7 };
+    pub const field_since = .{ .command = 7, .home = 7, .job = 7 };
 
     cols: u16,
     rows: u16,
@@ -757,6 +758,7 @@ pub const TerminalState = struct {
     busy: ?bool = null,
     exited: bool = false,
     command: ?msgpack.Bin = null,
+    home: ?msgpack.Bin = null,
     job: ?[]const JobProcess = null,
 };
 

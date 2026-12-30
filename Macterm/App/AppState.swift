@@ -4044,7 +4044,7 @@ final class AppState {
     func saveLayout(
         project: Project,
         siblingProjects: [Project] = [],
-        leftOut: ([String]) -> Void = { _ in }
+        leftOut: ([LeftOutCommand]) -> Void = { _ in }
     ) async -> Error? {
         logger.info("saveLayout: project=\(project.name, privacy: .public)")
         do {
@@ -4074,16 +4074,14 @@ final class AppState {
             // directory isn't somewhere the user necessarily has in mind, so a
             // bare filename doesn't tell them where to go look. `~` keeps it
             // readable (and keeps the username out of a screenshot).
-            let unwritten = Set(panes(inProject: project.id).compactMap {
-                readings[$0.id]?.unwritten ?? readings[$0.id]?.hidden
-            }).sorted()
-            leftOut(unwritten)
+            let left = leftOutCommands(of: project, readings: readings)
+            leftOut(left)
             // What is missing shows also with a dialog up.
-            if !unwritten.isEmpty {
-                let names = unwritten.formatted(.list(type: .and))
+            if !left.isEmpty {
+                let list = left.map { String(localized: $0.resource) }.formatted(.list(type: .and))
                 presentToast(
                     String(localized: "Layout saved without all commands"),
-                    subtitle: String(localized: "Macterm cannot write the command of \(names).")
+                    subtitle: String(localized: "Not written: \(list)")
                 )
             } else if pendingDialog == nil {
                 presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))

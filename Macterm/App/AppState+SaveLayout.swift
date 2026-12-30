@@ -18,9 +18,9 @@ struct LayoutPaneReading: Equatable {
     /// The name of a process whose arguments do not read, such as `sudo`. The
     /// pane then counts as not read.
     var hidden: String?
-    /// The name of a process whose `command` Macterm cannot write so that it
-    /// runs the same again (`RunLine`). A save leaves its `run:` out, and
-    /// `command` is only what an apply matches.
+    /// A command that Macterm cannot write so that it runs the same again
+    /// (`RunLine`), as a message names it (`label`). A save leaves its `run:`
+    /// out, and `command` is only what an apply matches.
     var unwritten: String?
 
     /// A local pane from the shell of its session: what a pane reads that no
@@ -51,10 +51,25 @@ struct LayoutPaneReading: Equatable {
         let current = state?.foregroundPid == Int64(pid) ? state : nil
         let job = current?.job.flatMap(processes)
             ?? [RunLine.Process(argv: args, onTerminal: ProcessInspector.isOnTerminal(pid: pid))]
-        let line = RunLine.line(typed: typed(current), job: job)
+        let line = RunLine.line(typed: typed(current), job: job, shell: shell(current, folder: reading.folder))
         reading.command = line ?? args.joined(separator: " ")
-        if line == nil { reading.unwritten = reading.process ?? name(of: args) }
+        if line == nil { reading.unwritten = label(typed: typed(current), argv: args) }
         return reading
+    }
+
+    private static func shell(_ state: MactermProtocol.TerminalState?, folder: String?) -> RunLine.Shell {
+        RunLine.Shell(home: state?.home.map { String(decoding: $0.bytes, as: UTF8.self) }, folder: folder)
+    }
+
+    /// How a message names a command with no line: the line that the user
+    /// typed when it names the program in front, else the program with its
+    /// arguments. The line of a shell in a shell names the inner shell only.
+    static func label(typed: String?, argv: [String]) -> String {
+        let program = name(of: argv)
+        let words = [program] + argv.dropFirst()
+        let text = typed.flatMap { $0.contains(program) ? $0 : nil } ?? words.joined(separator: " ")
+        let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
+        return line.count > 40 ? line.prefix(39) + "…" : line
     }
 
     private static func typed(_ state: MactermProtocol.TerminalState?) -> String? {
@@ -104,14 +119,25 @@ struct LayoutPaneReading: Equatable {
         if reported == nil, state.busy == true, words.count == 1, ProcessInspector.isShellProcessName(words[0]) {
             return LayoutPaneReading()
         }
-        if let line = RunLine.line(typed: typed(state), job: state.job.flatMap(processes) ?? []) {
+        let job = state.job.flatMap(processes) ?? []
+        if let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
             return LayoutPaneReading(command: line)
         }
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
         guard let command = reported ?? arguments else { return nil }
         let argv = words.isEmpty ? command.split(separator: " ").map(String.init) : words
-        return LayoutPaneReading(command: command, unwritten: name(of: argv))
+        return LayoutPaneReading(command: command, unwritten: label(typed: typed(state), argv: argv))
+    }
+}
+
+/// A command that a save did not write, and the tab of its pane.
+struct LeftOutCommand: Equatable {
+    var command: String
+    var tab: String
+
+    var resource: LocalizedStringResource {
+        "\(command) in the tab “\(tab)”"
     }
 }
 
@@ -206,6 +232,17 @@ extension AppState {
         return readings
     }
 
+    /// The commands that a save of the project leaves out, one for each pane.
+    func leftOutCommands(of project: Project, readings: [UUID: LayoutPaneReading]) -> [LeftOutCommand] {
+        model.tabs(of: project.id).flatMap { tab in
+            tab.splitRoot.allPanes().compactMap { pane in
+                (readings[pane.id]?.unwritten ?? readings[pane.id]?.hidden).map {
+                    LeftOutCommand(command: $0, tab: tab.sidebarTitle)
+                }
+            }
+        }
+    }
+
     /// Throws when a save would write over `run` or `shell` lines of the
     /// project's file while a pane could not be read. A file that does not
     /// read can have such lines too.
@@ -230,7 +267,9 @@ extension AppState {
             logger.warning("saveLayout: the file does not read: \(EnglishErrorText.describe(error), privacy: .public)")
         }
         if let command = readings[unread.id]?.hidden { throw LayoutFileError.unreadCommand(command) }
-        if let command = readings[unread.id]?.unwritten { throw LayoutFileError.unwritableCommand(command) }
+        if readings[unread.id]?.unwritten != nil {
+            throw LayoutFileError.unwritableCommands(leftOutCommands(of: project, readings: readings))
+        }
         guard case let .remote(user, host, _)? = unread.remoteSpec else { throw LayoutFileError.unreadPanes(host: nil) }
         if isPlainHost(HostCommands.destination(user: user, host: host)) { throw LayoutFileError.plainHost(host) }
         throw LayoutFileError.unreadPanes(host: host)

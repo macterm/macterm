@@ -255,7 +255,7 @@ struct AppStateSaveLayoutTests {
         // not written.
         #expect(
             LayoutPaneReading.remote(terminal(busy: true, argv: ["sleep", "888"], job: false), reported: nil)
-                == LayoutPaneReading(command: "sleep 888", unwritten: "sleep")
+                == LayoutPaneReading(command: "sleep 888", unwritten: "sleep 888")
         )
         // Arguments that the host cut are not a command.
         let cut = terminal(busy: true, argv: ["java", String(repeating: "x", count: 1018)])
@@ -277,10 +277,10 @@ struct AppStateSaveLayoutTests {
         }
         var leftOut: [String] = []
 
-        let error = await f.state.saveLayout(project: f.project) { leftOut = $0 }
+        let error = await f.state.saveLayout(project: f.project) { leftOut = $0.map(\.command) }
 
         if fileHasRun {
-            guard case .unwritableCommand("tail") = error as? LayoutFileError else {
+            guard case let .unwritableCommands(left) = error as? LayoutFileError, left.map(\.command) == ["tail"] else {
                 Issue.record("\(String(describing: error))")
                 return
             }
@@ -290,6 +290,16 @@ struct AppStateSaveLayoutTests {
             #expect(leftOut == ["tail"])
             #expect(try f.saved().run == nil)
         }
+    }
+
+    @Test
+    func a_message_names_the_typed_line_or_the_script() {
+        let sh = ["sh", "a.sh", "x"]
+        #expect(LayoutPaneReading.label(typed: "sh a.sh x && echo done", argv: sh) == "sh a.sh x && echo done")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["/bin/sh", "a.sh"]) == "sh a.sh")
+        // The line of the outer shell does not name the job of a shell in it.
+        #expect(LayoutPaneReading.label(typed: "/bin/bash", argv: ["tail", "-f", "a.log"]) == "tail -f a.log")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["tail", String(repeating: "x", count: 60)]).count == 40)
     }
 
     // MARK: - Apply Layout (issue 1457)
