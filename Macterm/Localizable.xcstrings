@@ -13318,22 +13318,6 @@
         }
       }
     },
-    "The disk is full." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "디스크가 가득 찼습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "磁盘已满。"
-          }
-        }
-      }
-    },
     "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style." : {
       "localizations" : {
         "ko" : {
@@ -13554,6 +13538,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认为文件夹的名称。"
+          }
+        }
+      }
+    },
+    "The disk is full." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크가 가득 찼습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘已满。"
           }
         }
       }
