@@ -153,6 +153,11 @@ enum ProcessInspector {
         // save and apply stay symmetric.
         if pane.isRemote { return pane.remoteForegroundCommand }
         guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return runningCommand(pid: pid)
+    }
+
+    /// `runningCommand(forPane:)` for the leader of the foreground group.
+    static func runningCommand(pid: pid_t) -> String? {
         guard let args = argv(pid: pid), !args.isEmpty else { return nil }
         // Idle at a prompt: the foreground process is the shell itself. Nothing
         // worth recording as a `run` command.
@@ -685,6 +690,11 @@ enum ProcessInspector {
     @MainActor
     static func runningShell(forPane pane: Pane) -> String? {
         guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return runningShell(pid: pid)
+    }
+
+    /// `runningShell(forPane:)` for the leader of the foreground group.
+    static func runningShell(pid: pid_t) -> String? {
         guard let args = argv(pid: pid), let first = args.first, isShell(first) else { return nil }
         // Skip the user's default login shell — only a shell they switched to is
         // worth recording.

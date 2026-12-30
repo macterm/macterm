@@ -41,6 +41,17 @@ actor LocalSessions: ServerEndpoint {
         }
     }
 
+    /// The state of the terminal of a session, also of one on a host. nil
+    /// when the server, the session or the host does not answer.
+    func inspect(_ name: String) async -> MactermProtocol.TerminalState? {
+        do {
+            return try await call(MactermProtocol.SessionInspect.self, .init(id: name)).terminal
+        } catch {
+            logger.info("session inspect \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
     /// Ends a session and takes its exit status. A session that is not
     /// there is no error.
     func kill(_ name: String) async {

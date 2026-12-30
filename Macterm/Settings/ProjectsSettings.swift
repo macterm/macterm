@@ -369,12 +369,14 @@ private struct ProjectRow: View {
                 .disabled(!canApplyLayout)
 
                 Button("Save Layout") {
-                    appState.saveLayoutPresentingError(
-                        project,
-                        siblingProjects: projectStore.projects,
-                        host: .settings
-                    )
-                    appState.noteLayoutFilesChanged()
+                    // The save notes the change of the files itself.
+                    Task {
+                        await appState.saveLayoutPresentingError(
+                            project,
+                            siblingProjects: projectStore.projects,
+                            host: .settings
+                        )
+                    }
                 }
                 // A layout file matches a project by its folder.
                 .disabled(!project.hasFolder)

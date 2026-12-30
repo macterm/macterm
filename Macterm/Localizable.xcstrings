@@ -5962,6 +5962,44 @@
         }
       }
     },
+    "Macterm cannot read what runs in some panes on %@, so it did not change the layout file. Connect to %@, then save again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Macterm cannot read what runs in some panes on %1$@, so it did not change the layout file. Connect to %2$@, then save again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %1$@의 일부 페인에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@에 연결한 다음 다시 저장하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %1$@ 上部分窗格中正在运行的内容，因此未更改布局文件。请连接到 %2$@，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs in some panes, so it did not change the layout file. Show the project in a window, then save again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. 창에 프로젝트를 표시한 다음 다시 저장하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取部分窗格中正在运行的内容，因此未更改布局文件。请在窗口中显示该项目，然后重新存储。"
+          }
+        }
+      }
+    },
     "Macterm cannot type the path of that worktree." : {
       "localizations" : {
         "ko" : {
