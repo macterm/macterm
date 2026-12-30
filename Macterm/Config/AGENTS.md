@@ -99,3 +99,15 @@ The state of the UI of Macterm lives in `Preferences`. It never touches this pip
 - An accessory app has no menu bar. Settings, Quit, About and Check for Updates therefore lose their only route. Keybinds are not affected (`KeyRouter` handles them, not the menu bar).
 
 **Process locale (#370)**. `ghostty_init` calls `setlocale(LC_ALL, "")`. Under any locale with a comma as the decimal separator, the rendering of toolbar glyphs in SwiftUI asserts inside CoreUI on macOS 27. The result is SIGTRAP, with nothing on stderr. `ProcessLocale.pinNumericToC()` runs right after `ghostty_init`. It touches only `LC_NUMERIC`. To reproduce, unset `LANG` (a launch from the Dock). `OS_ACTIVITY_DT_MODE=enable ACTIVITY_LOG_STDERR=1` shows the text of the assertion.
+
+## The one-time move of the Ghostty config
+
+Macterm 2 moves the Ghostty config of the user into `settings.yaml` one time (design 022, issue 1432). `GhosttyMoveRun.runOnce` is the whole move. No launch calls it yet: the change that stops the reading of the Ghostty config will.
+
+- **The files of the user are only read.** `GhosttyConfigSource.files` gives each file and its `config-file` includes in libghostty's load order, and `GhosttyMoveLine.parse` splits a file into lines with the rules of libghostty.
+- `GhosttyMove` maps the lines to the keys of `settings.yaml`. `GhosttyMoveKeys` has each key of the pinned libghostty with what Macterm does with it, and `GhosttyMoveTests` compares the list with the library. A GhosttyKit pin that adds a key fails that test.
+- **A key that `settings.yaml` has is never changed.** The move writes all of its keys in one write (`Preferences.take`).
+- **Only a settings file that this Mac's Macterm made gets the missing keys.** `PreferenceFile` marks that (`SettingsFileLocation.origin`), beside the last good copy. A file that was there first (dotfiles of another Mac) gets nothing. An install from before the mark counts as made here, because nothing tells the two apart.
+- The color lines and the themes in use go to `~/.config/macterm/themes/` (`GhosttyMoveThemes`), with the color lines only. A name that is taken gets a number, unless the file has the same text.
+- `GhosttyMoveRecord` (`ghostty-move.json` in the data folder, only for the user to read) has the outcome and the list of what could not come over. A move that stops in the middle runs again at the next launch, two times at most.
+- **A value that can hold a secret is not in the list and not in the log** (`GhosttyMoveItem`): `env`, commands and input, a key that Macterm does not know, and a line that libghostty refuses.
