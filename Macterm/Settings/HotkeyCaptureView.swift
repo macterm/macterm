@@ -10,7 +10,8 @@ import SwiftUI
 /// bare Delete, the clear badge, Escape, a press outside the field in the same
 /// window, a window that is not the key window any more
 /// (another window or app, or a closed Settings window), and a row that goes
-/// away (another pane, a folded group, a search).
+/// away (another pane, a folded group, a search). A row that scrolls out of
+/// view keeps its recording while the lazy stack of the table keeps its view.
 struct HotkeyCaptureView: NSViewRepresentable {
     let binding: HotkeyBinding
     let isCapturing: Bool
@@ -60,6 +61,13 @@ struct HotkeyCaptureView: NSViewRepresentable {
         /// The field in front owns every click.
         override func hitTest(_: NSPoint) -> NSView? {
             nil
+        }
+
+        /// A lazy stack can take the view of a row that scrolled away out of
+        /// the window and keep it, and then it gets no more keys.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { endRecording() }
         }
 
         fileprivate func endRecording() {
