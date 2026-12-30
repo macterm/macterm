@@ -52,6 +52,12 @@ The release notes come from the generator of GitHub (`.github/release.yml`). A p
 - **The website's `/changelog` shows the notes of every stable release** (`releases.mjs` of macterm/website, rendered by its `build-docs.mjs`). The GitHub release is the only copy of the notes. An edit there reaches the page at the next site build. `website-dispatch.yml` starts that build for each release that a person publishes, edits or deletes. The page links `#123` and `@user` itself and drops HTML comments, so write the notes in the same Markdown as before.
 
 - **There are three Sparkle channels and one feed**. A prerelease item carries `<sparkle:channel>beta|tip</sparkle:channel>`. Settings → Updates → Channel opts in (`Preferences.updateChannel`, the raw values are the wire names). A channel on an item that is not a prerelease is a hard error in `publish-appcast.sh`. Homebrew stays stable-only.
+- **The app is for Apple silicon only, and no Intel Mac may get an update that does not open** (issue 1437). Each item of the appcast, tips too, has `<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>` (`publish-appcast.sh`).
+  - Sparkle 2.9.0 and later reads it, and each Macterm in the feed has 2.9.0 or later. On an Intel Mac, Sparkle then offers the newest item with no such limit, the last v1.
+  - An app under Rosetta on Apple silicon gets the update.
+  - The `v1` branch has its own scripts. Its builds are universal, and its items have no limit.
+  - The cask bump puts `depends_on arch: :arm64` in the cask. On an Intel Mac, `brew upgrade` then prints an error for Macterm before the download and keeps the installed app.
+  - The bundled server stays universal, because the same signed file goes to an Intel Mac that is a host (`scripts/embed-server.sh`).
 - **Read the prerelease flag live** (the job `flag`, through `gh release view`). Never read it from `github.event.release.prerelease`. The payload is frozen at dispatch, and an edit does not fire the event again. Job outputs are strings. Compare with `== 'false'`.
 - **Version ordering** (`sparkle_comparison_version` in `_lib.sh`):
   - `0.9.0-beta.1` becomes `0.9.0.1`.
