@@ -645,11 +645,16 @@ final class RemoteHost {
 
     private func connectLive(_ destination: String, prompts: Bool, step: @escaping @MainActor (Step) -> Void) async throws -> Opened {
         let route = try await owner.connections.connect(destination, prompts: prompts)
+        // The user's decline for this name holds at each connect, also when
+        // another name of the same host and user installed the server there
+        // (issue 1414). A quiet try fails, as for a host with no server.
+        if owner.declined.contains(destination) {
+            guard prompts else { throw RemoteServers.Failure.declined }
+            return .plain(route)
+        }
         step(.checking)
         do {
-            let link = try await owner.servers.connect(
-                destination, login: prompts, install: prompts && !owner.declined.contains(destination), step: step
-            )
+            let link = try await owner.servers.connect(destination, login: prompts, install: prompts, step: step)
             return .link(link)
         } catch let failure as RemoteServers.Failure {
             // A quiet try leaves the choice of plain shells to the user.

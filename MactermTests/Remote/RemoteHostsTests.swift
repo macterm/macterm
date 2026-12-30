@@ -934,6 +934,41 @@ struct RemoteHostsTests {
         }
     }
 
+    /// Issue 1414: two names of one host and user. The user declined the
+    /// server for one name, then installed it for the other. The declined
+    /// name stays plain at each connect after its connection is lost: a
+    /// background read, a sweep and a key do not use the other name's server.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_declined_name_never_uses_the_server_that_another_name_of_the_host_installed() async throws {
+        try await withSSHDHost(answer: false) { host in
+            try host.sshd.addName("alias")
+            let fixture = Fixture(host)
+            let declined = fixture.pane()
+            guard case .plain = try await fixture.ask(declined) else {
+                Issue.record("the declined name has no plain shell")
+                return
+            }
+            host.answer = true
+            _ = try await fixture.attach(fixture.pane(on: "alias"))
+            #expect(host.asked == ["box", "alias"])
+            #expect(fixture.hosts.declined == ["box"])
+
+            // The connection of the declined name is lost. Its master stays.
+            fixture.host.lost(declined.session, pane: declined)
+            #expect(await fixture.hosts.run(["/bin/sh", "-c", "true"], destination: "box", timeout: .seconds(5)) == nil)
+            await #expect(throws: (any Error).self) { try await fixture.ask(declined, prompts: false) }
+            #expect(fixture.host.link == nil)
+            let answer = try await fixture.ask(declined)
+            guard case .plain = answer else {
+                Issue.record("a key after the lost connection gave \(answer)")
+                return
+            }
+            #expect(fixture.host.link == nil)
+            #expect(fixture.hosts.plainDestinations.contains("box"))
+            #expect(host.asked == ["box", "alias"])
+        }
+    }
+
     /// Two windows show one pane on a host with no server. The first view
     /// runs the pane's one plain shell and keeps it: the second gets no
     /// output, and its keys and claims do nothing. When the first view goes,
@@ -1125,8 +1160,8 @@ struct RemoteHostsTests {
             hosts = RemoteHosts(connections: host.connections, servers: host.servers, configuration: configuration)
         }
 
-        func pane() -> Pane {
-            Pane(projectPath: "box:\(directory)", projectID: UUID())
+        func pane(on destination: String = "box") -> Pane {
+            Pane(projectPath: "\(destination):\(directory)", projectID: UUID())
         }
 
         /// What the pane runs, after the waits that a login or an install

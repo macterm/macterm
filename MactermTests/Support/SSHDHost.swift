@@ -11,7 +11,9 @@ final class SSHDHost {
     let runtime: URL
     let connections: SSHConnections
     let key: String
-    let answer: Bool
+    /// The user's answer to the install question. A test can change it
+    /// between two names of the host.
+    var answer: Bool
     private let builds: URL
     private(set) var asked: [String] = []
     /// The questions that the askpass answered (`passphrase`).
