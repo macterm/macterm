@@ -144,7 +144,11 @@ final class SystemSamplers {
         let reader = HostPortsReader(destination: destination) { [weak appState] in
             appState?.paneSessions(ofProject: projectID, on: destination) ?? []
         }
-        let sampler = SystemSampler(reader: reader, cadence: PortReader.cadence)
+        let sampler = SystemSampler(
+            reader: reader,
+            cadence: PortReader.cadence,
+            readsOnChangeOf: { HostLink.status(of: destination) }
+        )
         hostPorts[key] = sampler
         return sampler
     }

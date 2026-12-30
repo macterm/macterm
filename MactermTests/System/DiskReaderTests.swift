@@ -56,6 +56,17 @@ struct DiskReaderTests {
         #expect(first.cadence == .seconds(30))
     }
 
+    /// UI review 1487: the slow cards of a host read at once at each change
+    /// of its link. This Mac has no link.
+    @Test
+    func the_disk_and_the_ports_of_a_host_follow_its_link() async {
+        let samplers = SystemSamplers()
+        #expect(samplers.disk(destination: "me@box", directory: "~/app").hasTrigger)
+        #expect(samplers.hostPorts(of: UUID(), on: "me@box", in: TestModel.appState()).hasTrigger)
+        let local = await samplers.disk(for: FileManager.default.temporaryDirectory)
+        #expect(!local.hasTrigger)
+    }
+
     // MARK: - A host
 
     private static func result(_ output: String, code: UInt8?) -> MactermProtocol.CommandRun.Result {

@@ -149,6 +149,8 @@ final class SystemSampler<Reader: SystemReader> {
         recorded = SampleHistory(cadence: cadence)
     }
 
+    /// Whether a change of an observed value makes it read. For tests.
+    var hasTrigger: Bool { trigger != nil }
     /// Whether the sampler has a task. Not observed: for tests.
     var isRunning: Bool { task != nil }
     /// True while the sampler has users and every gate is closed. Not
