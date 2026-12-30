@@ -274,6 +274,7 @@ struct SidebarContent: View {
                     }
                 },
                 renameRequest: isInteractive ? presentation.renameRequest : nil,
+                renameTarget: isInteractive ? presentation.renameTarget : nil,
                 scrollPosition: presentation.scrollPosition,
                 onScroll: { top in
                     guard isInteractive else { return }

@@ -76,6 +76,118 @@ struct SidebarRenameTests {
         #expect(fixture.sidebar.isRenaming(fixture.target(of: row)))
     }
 
+    /// The row is clear of the edges, and the row of its project shows too
+    /// (UI review 1489).
+    @Test(arguments: [false, true])
+    func a_row_that_a_rename_scrolls_to_shows_with_its_project(isBelow: Bool) async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let others = try (0 ..< 80).map { try #require(fixture.store.create(name: "p\($0)", path: "")).id }
+        if isBelow { fixture.store.reorder(parent: nil, ids: others + [fixture.parent.id]) }
+        try await wait { (fixture.outline?.numberOfRows ?? 0) > 80 }
+        let outline = try #require(fixture.outline)
+        outline.scrollRowToVisible(isBelow ? 0 : outline.numberOfRows - 1)
+        let row = try #require(fixture.sidebar.orderedItems.firstIndex { $0.isTab })
+        try await wait { outline.view(atColumn: 0, row: row, makeIfNecessary: false) == nil }
+        try #require(outline.view(atColumn: 0, row: row, makeIfNecessary: false) == nil)
+
+        try await fixture.rename(.tab)
+        // The rows can get a new outline view.
+        let shown = try #require(fixture.outline)
+        let scroll = try #require(shown.enclosingScrollView)
+        let clip = scroll.contentView.bounds
+        let clear = clip.minY + scroll.contentInsets.top ... clip.maxY - scroll.contentInsets.bottom
+        #expect(clear.contains(shown.rect(ofRow: row - 1).minY))
+        #expect(clear.contains(shown.rect(ofRow: row).maxY))
+    }
+
+    /// The keys come before the field, some of them in the queue at the
+    /// request. The field gets them all, in their order (UI review 1489).
+    @Test(arguments: Row.allCases)
+    func the_field_gets_the_keys_typed_before_it_opens(row: Row) async throws {
+        let fixture = try Fixture(closed: true)
+        defer { fixture.window.close() }
+        let terminal = fixture.addTerminal()
+        try #require(fixture.window.makeFirstResponder(terminal))
+
+        fixture.request(row)
+        try fixture.type("touch x\r")
+        #expect(fixture.sidebar.renameTarget == nil, "the field is not there yet")
+        try await wait { fixture.name(of: row) == "touch x" }
+        #expect(fixture.name(of: row) == "touch x")
+        #expect(fixture.sidebar.renameTarget == nil)
+    }
+
+    @Test
+    func the_field_stays_open_with_the_letters_typed_before_it() async throws {
+        let fixture = try Fixture(closed: true)
+        defer { fixture.window.close() }
+        fixture.request(.project)
+        try fixture.type("ab")
+        try await fixture.waitForField()
+        try fixture.type("cd")
+        try await wait { fixture.sidebar.renameText == "abcd" }
+        #expect(fixture.sidebar.renameText == "abcd")
+        #expect(fixture.sidebar.isRenaming(.project(fixture.project.id)))
+    }
+
+    /// What comes after the Escape goes to no other view.
+    @Test
+    func an_escape_typed_before_the_field_cancels_the_rename() async throws {
+        let fixture = try Fixture(closed: true)
+        defer { fixture.window.close() }
+        fixture.request(.project)
+        try fixture.type("ab\u{1B}cd")
+        try await wait { fixture.sidebar.renameTarget == nil && fixture.sidebar.renameRequest == nil }
+        #expect(fixture.sidebar.renameTarget == nil)
+        #expect(fixture.name(of: .project) == "admin")
+    }
+
+    /// The menu of a row in a window behind: the keys can still name the
+    /// window that was key before.
+    @Test
+    func a_key_that_names_the_other_window_goes_to_the_field_of_the_key_window() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let hold = fixture.state.renameKeys
+        let other = fixture.host(WindowState())
+        defer { other.close() }
+        let key = try #require(fixture.key("a", in: other))
+        #expect(hold.handle(key) == .passThrough)
+        fixture.request(.tab)
+        #expect(try hold.handle(#require(fixture.key("a"))) == .handled)
+        #expect(hold.handle(key) == .passThrough, "a window that is not key keeps its own keys")
+        #expect(try hold.handle(#require(fixture.key("w", modifiers: .command))) == .passThrough)
+    }
+
+    /// The first field ends with its own text, and the keys go to the second.
+    @Test
+    func a_second_rename_gets_its_own_keys() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        try await fixture.rename(.project)
+        fixture.request(.tab)
+        try fixture.type("second\r")
+        try await wait { fixture.name(of: .tab) == "second" }
+        #expect(fixture.name(of: .tab) == "second")
+        #expect(fixture.name(of: .project) == "admin")
+    }
+
+    /// No field opens: the keys go, and later keys are not kept.
+    @Test
+    func keys_with_no_field_go_at_the_limit() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let hold = RenameKeyHold()
+        let missing = SidebarRenameTarget.tab(UUID())
+        hold.begin(missing, of: fixture.sidebar, in: fixture.window, wait: 0.1)
+        fixture.sidebar.requestRename(missing, wait: 60)
+        let key = try #require(fixture.key("a"))
+        #expect(hold.handle(key) == .handled)
+        try await wait { hold.handle(key) == .passThrough }
+        #expect(hold.handle(key) == .passThrough)
+    }
+
     /// The field comes some frames after the key. What the user types in that
     /// time must not go to the shell.
     @Test
@@ -178,6 +290,7 @@ struct SidebarRenameTests {
     @MainActor
     private struct Fixture {
         let state = TestModel.appState()
+        let router = KeyRouter()
         let store: ProjectStore
         let windowState = WindowState()
         let project: Project
@@ -196,6 +309,8 @@ struct SidebarRenameTests {
         /// `requested`: a row whose rename is asked for before the sidebar is there.
         /// `closed`: the project and its parent are closed.
         init(requested: Row? = nil, closed: Bool = false) throws {
+            state.renameKeys.router = router
+            router.register(state.renameKeys)
             store = TestModel.projectStore(state)
             parent = try #require(store.create(name: "parent", path: ""))
             let project = try #require(store.create(name: "admin", path: "/tmp", parent: parent.id))
@@ -244,6 +359,37 @@ struct SidebarRenameTests {
             return terminal
         }
 
+        func request(_ row: Row) {
+            switch row {
+            case .project: state.requestProjectRename(project.id, in: windowState)
+            case .tab: state.requestTabRename(tab.id, in: windowState)
+            }
+        }
+
+        /// Presses the key of each character. The test host has no key
+        /// window, so `NSApp.sendEvent` does not reach the window.
+        func type(_ text: String) throws {
+            for character in text {
+                let key = try #require(key(String(character)))
+                if !router.dispatch(key) { window.sendEvent(key) }
+            }
+        }
+
+        func key(_ characters: String, modifiers: NSEvent.ModifierFlags = [], in other: NSWindow? = nil) -> NSEvent? {
+            NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: (other ?? window).windowNumber,
+                context: nil,
+                characters: characters,
+                charactersIgnoringModifiers: characters,
+                isARepeat: false,
+                keyCode: characters == "\r" ? 36 : characters == "\u{1B}" ? 53 : 0
+            )
+        }
+
         func target(of row: Row) -> SidebarRenameTarget {
             switch row {
             case .project: .project(project.id)
@@ -254,10 +400,7 @@ struct SidebarRenameTests {
         /// Opens the field of the row and waits until it has the focus.
         func rename(_ row: Row) async throws {
             try await wait { (outline?.numberOfRows ?? 0) > 0 }
-            switch row {
-            case .project: state.requestProjectRename(project.id, in: windowState)
-            case .tab: state.requestTabRename(tab.id, in: windowState)
-            }
+            request(row)
             try await waitForField()
         }
 

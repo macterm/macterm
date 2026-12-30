@@ -1175,6 +1175,10 @@ final class AppState {
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
 
+    /// Keeps the keys of a window while the field of a rename opens.
+    @ObservationIgnored
+    let renameKeys = RenameKeyHold()
+
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
     lazy var sidebarTabPreview = SidebarTabPreview(tabCycler: tabCycler) { [weak self] in self }

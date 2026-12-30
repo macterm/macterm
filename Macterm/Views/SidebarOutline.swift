@@ -40,6 +40,8 @@ struct SidebarOutline: NSViewRepresentable {
     /// The row that a rename waits for. The outline view scrolls to it: a
     /// row out of view has no cell, so it cannot open its field.
     var renameRequest: SidebarRenameTarget?
+    /// The row whose rename field is open.
+    var renameTarget: SidebarRenameTarget?
     /// The row at the top of the visible rows (`presentation.scrollPosition`).
     /// The outline view writes it when the user scrolls, and scrolls to it
     /// when it changes from another place.
@@ -215,10 +217,11 @@ struct SidebarOutline: NSViewRepresentable {
             syncSelection(config.selection)
             // A diff or a reload moves the rows: the row that was at the top
             // comes back, also in a window that is not on screen.
-            if rowsChanged || insetsChanged || restorePending || config.scrollPosition != shownTop {
-                scrollToTop(config.scrollPosition)
-            }
-            if config.renameRequest != nil {
+            let restoresTop = rowsChanged || insetsChanged || restorePending || config.scrollPosition != shownTop
+            if restoresTop { scrollToTop(config.scrollPosition) }
+            // The row of an open field stays in view when the rows or the
+            // insets change (the footer of a sidebar that opened).
+            if config.renameRequest != nil || (restoresTop && config.renameTarget != nil) {
                 // After this update: the scroll is then a scroll of the
                 // user, and the model gets the new top row.
                 DispatchQueue.main.async { [weak self] in self?.revealRenameRow() }
@@ -227,15 +230,34 @@ struct SidebarOutline: NSViewRepresentable {
 
         // MARK: Scroll position
 
-        /// Scrolls to the row that a rename waits for, as little as it takes.
+        /// Scrolls to the row of a rename, as little as it takes.
+        /// The insets cover the edges of the clip, so the row stays clear of
+        /// them. The row of its project shows too when both fit (UI review
+        /// 1489).
         private func revealRenameRow() {
-            guard let request = config?.renameRequest,
+            guard let request = config?.renameRequest ?? config?.renameTarget,
                   let entry = entries.first(where: { request.isRow($0.key) })?.value
             else { return }
             let row = outline.row(forItem: entry)
             guard row >= 0 else { return }
             outline.layoutSubtreeIfNeeded()
-            outline.scrollRowToVisible(row)
+            let clip = scroll.contentView
+            let insets = scroll.contentInsets
+            let height = clip.bounds.height - insets.top - insets.bottom
+            var target = outline.rect(ofRow: row)
+            let parent = outline.row(forItem: outline.parent(forItem: entry))
+            if parent >= 0 {
+                let both = target.union(outline.rect(ofRow: parent))
+                if both.height <= height { target = both }
+            }
+            // The first row shows with the space above it, as at the start.
+            if target.minY <= outline.rect(ofRow: 0).minY { target = target.union(NSRect(origin: .zero, size: target.size)) }
+            let top = clip.bounds.minY + insets.top
+            let y = min(max(top, target.maxY - height), target.minY)
+            guard y != top else { return }
+            let origin = NSPoint(x: 0, y: y - insets.top)
+            clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin)
+            scroll.reflectScrolledClipView(clip)
         }
 
         /// Puts `item`'s row at the top of the visible rows, as far as the

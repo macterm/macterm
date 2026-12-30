@@ -18,13 +18,15 @@ extension AppState {
 
     /// Shows the sidebar and asks the row to open its field. The field comes
     /// some frames later, so a terminal gives up the keys now: what the user
-    /// types must never reach the shell (issue 1472). The window becomes key,
+    /// types must never reach the shell (issue 1472). The field gets it when
+    /// it opens (`RenameKeyHold`). The window becomes key,
     /// because a right click in a window that is not key can leave the keys
     /// in another one. When no field opens, the pane gets the keys back.
     private func requestRename(_ target: SidebarRenameTarget, in window: WindowState) {
         window.sidebarVisible = true
         let nsWindow = nsWindow(for: window)
         if let nsWindow {
+            renameKeys.begin(target, of: window.sidebar, in: nsWindow)
             FocusRestoration.keepKeysForRename(of: window.sidebar, in: nsWindow)
             if !nsWindow.isKeyWindow { nsWindow.makeKey() }
             if nsWindow.firstResponder is GhosttyTerminalNSView { nsWindow.makeFirstResponder(nil) }
