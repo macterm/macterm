@@ -183,6 +183,14 @@ extension Preferences {
             old: Keys.passwordManagerEnabled
         )
 
+        static let passthroughPrograms = FilePreference(
+            "keys.passthrough-programs",
+            \.passthroughPrograms,
+            old: Keys.passthroughPrograms,
+            decode: { if case let .list(names) = $0 { names.joined(separator: ", ") } else { nil } },
+            encode: { text, _ in .list(KeybindPassthrough.typedNames(in: text)) }
+        )
+
         static let all: [AnyFilePreference] = [
             AnyFilePreference(autoTiling),
             AnyFilePreference(tabIconSymbol),
@@ -244,6 +252,7 @@ extension Preferences {
             AnyFilePreference(quickTerminalFixedY),
             AnyFilePreference(projectMemory),
             AnyFilePreference(passwordManagerEnabled),
+            AnyFilePreference(passthroughPrograms),
         ]
 
         /// The font names and the paddings that the properties do not hold

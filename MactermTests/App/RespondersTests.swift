@@ -76,8 +76,8 @@ struct MainAppResponderTests {
     func a_files_chord_in_a_remote_project_says_so_instead_of_reaching_the_terminal() throws {
         let fx = makeFixture()
         let action = HotkeyAction.files
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
-        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
+        defer { HotkeyRegistry.setShortcutString(prior, for: action) }
         HotkeyRegistry.setShortcutString("cmd+opt+ctrl+shift+k", for: action)
 
         // Set directly, not selected: selecting a remote project starts ssh.
@@ -166,9 +166,9 @@ struct PaletteResponderTests {
     /// Binds `action` to `chord` for the test. The closure restores the
     /// user's own binding.
     private func bind(_ action: HotkeyAction, to chord: String) -> () -> Void {
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
         HotkeyRegistry.setShortcutString(chord, for: action)
-        return { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
+        return { HotkeyRegistry.setShortcutString(prior, for: action) }
     }
 
     @Test

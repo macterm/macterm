@@ -15,10 +15,9 @@ struct AppCommandMenuTests {
     /// check reads the live item.
     @Test(arguments: [("Password Manager", HotkeyAction.passwordManager), ("Close Window", .closeWindow)])
     func a_menu_bar_item_follows_a_rebind_and_a_clear(title: String, action: HotkeyAction) async throws {
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
-            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+            HotkeyRegistry.setShortcutString(prior, for: action)
         }
         _ = try await menuBarItem(titled: title)
 

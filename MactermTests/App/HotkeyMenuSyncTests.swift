@@ -71,10 +71,9 @@ struct ContextMenuKeybindTests {
     @Test
     func a_context_menu_item_shows_the_binding_of_the_moment() {
         let action = HotkeyAction.newScratchTab
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
-            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+            HotkeyRegistry.setShortcutString(prior, for: action)
         }
         HotkeyRegistry.setShortcutString("cmd+opt+k", for: action)
         let bound = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}

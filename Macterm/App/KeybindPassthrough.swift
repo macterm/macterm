@@ -40,12 +40,12 @@ enum KeybindPassthrough {
     /// punctuation. Entries are lowercased basenames, so a pasted
     /// `/opt/homebrew/bin/nvim` matches the `nvim` the process table reports.
     static func programNames(from raw: String) -> Set<String> {
-        let separators = CharacterSet(charactersIn: ",").union(.whitespacesAndNewlines)
-        return Set(
-            raw.components(separatedBy: separators)
-                .map(normalized)
-                .filter { !$0.isEmpty }
-        )
+        Set(typedNames(in: raw).map(normalized).filter { !$0.isEmpty })
+    }
+
+    /// The names as the user typed them, for `settings.yaml`.
+    static func typedNames(in raw: String) -> [String] {
+        raw.components(separatedBy: CharacterSet(charactersIn: ",").union(.whitespacesAndNewlines)).filter { !$0.isEmpty }
     }
 
     /// Lowercased basename, so both sides of the comparison agree whether the

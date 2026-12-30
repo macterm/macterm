@@ -32,15 +32,6 @@ struct GlobalHotkeysTests {
         #expect(!HotkeyRegistry.globalActions().contains(action))
     }
 
-    /// Its own defaults key, so flipping it can't disturb the binding or the
-    /// passthrough flag that live beside it.
-    @Test
-    func the_global_flag_has_its_own_key() {
-        #expect(HotkeyAction.newTab.globalDefaultsKey == "macterm.hotkey.new_tab.global")
-        #expect(HotkeyAction.newTab.globalDefaultsKey != HotkeyAction.newTab.defaultsKey)
-        #expect(HotkeyAction.newTab.globalDefaultsKey != HotkeyAction.newTab.passthroughDefaultsKey)
-    }
-
     /// The quick terminal has been a system-wide Carbon hot key since it
     /// shipped; the flag can't take that away, and it reads as on.
     @Test
@@ -50,7 +41,7 @@ struct GlobalHotkeysTests {
         #expect(HotkeyRegistry.globalActions().contains(.toggleQuickTerminal))
         HotkeyRegistry.setGlobal(false, for: .toggleQuickTerminal)
         #expect(HotkeyRegistry.isGlobal(.toggleQuickTerminal))
-        #expect(!Preferences.defaults.bool(forKey: HotkeyAction.toggleQuickTerminal.globalDefaultsKey))
+        #expect(!Preferences.shared.keybinds.global.contains(HotkeyAction.toggleQuickTerminal.rawValue))
     }
 
     @Test

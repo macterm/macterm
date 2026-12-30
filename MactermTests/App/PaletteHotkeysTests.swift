@@ -22,7 +22,6 @@ struct PaletteHotkeysTests {
         #expect(hotkeys.matchingPaletteID(for: k) == nil)
 
         hotkeys.setShortcutString("cmd+shift+k", paletteID: "k8s")
-        #expect(hotkeys.defaults.string(forKey: PaletteHotkeys.defaultsKey(paletteID: "k8s")) == "cmd+shift+k")
         #expect(hotkeys.matchingPaletteID(for: k) == "k8s")
         #expect(hotkeys.matchingPaletteID(for: keyDown("k", keyCode: 40, flags: [.command])) == nil, "the modifiers must match")
         #expect(hotkeys.shortcutStringsByRowID() == ["palette:k8s": "cmd+shift+k", "palette:docker": "none"])
@@ -55,7 +54,6 @@ struct PaletteHotkeysTests {
         hotkeys.setShortcutString("ctrl+k", paletteID: "k8s")
         hotkeys.setPassesThrough(true, paletteID: "k8s")
         #expect(hotkeys.passthroughPaletteIDs() == ["k8s"])
-        #expect(hotkeys.defaults.bool(forKey: PaletteHotkeys.passthroughDefaultsKey(paletteID: "k8s")))
         let k = keyDown("k", keyCode: 40, flags: [.control])
         #expect(
             KeybindPassthrough.matchedBinding(for: k, palettes: hotkeys) == .palette("k8s"),

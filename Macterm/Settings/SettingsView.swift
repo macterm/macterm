@@ -1969,15 +1969,11 @@ private struct KeymapSettings: View {
     @Environment(AppState.self)
     private var appState
 
-    /// Every binding's chord by row id: `HotkeyAction.id`s and the custom
+    /// The chords and flags by row id: `HotkeyAction.id`s and the custom
     /// palettes' `PaletteHotkeys.rowID`s together, so the conflict check
     /// sees both tables.
-    @State
-    private var values: [String: String]
-    @State
-    private var passthrough: [String: Bool]
-    @State
-    private var global: [String: Bool]
+    private let keybinds = Preferences.shared.keybinds
+
     @State
     private var query = ""
     /// The blocks the user folded. A search folds in its own set, cleared
@@ -2067,12 +2063,12 @@ private struct KeymapSettings: View {
     private func bindingsByChord() -> [String: [(rowID: String, title: String)]] {
         var table: [String: [(rowID: String, title: String)]] = [:]
         for action in HotkeyAction.allCases {
-            guard let key = HotkeyRegistry.conflictKey(for: values[action.id] ?? "disabled") else { continue }
+            guard let key = HotkeyRegistry.conflictKey(for: keybinds.chord(action.id)) else { continue }
             table[key, default: []].append((action.id, action.title))
         }
         for entry in appState.customPalettes.entries {
             let rowID = PaletteHotkeys.rowID(paletteID: entry.id)
-            guard let key = HotkeyRegistry.conflictKey(for: values[rowID] ?? "disabled") else { continue }
+            guard let key = HotkeyRegistry.conflictKey(for: keybinds.chord(rowID)) else { continue }
             table[key, default: []].append((rowID, entry.pill.title))
         }
         return table
@@ -2084,7 +2080,7 @@ private struct KeymapSettings: View {
         forRow rowID: String,
         in table: [String: [(rowID: String, title: String)]]
     ) -> [String] {
-        guard let key = HotkeyRegistry.conflictKey(for: values[rowID] ?? "disabled") else { return [] }
+        guard let key = HotkeyRegistry.conflictKey(for: keybinds.chord(rowID)) else { return [] }
         return (table[key] ?? []).filter { $0.rowID != rowID }.map(\.title)
     }
 
@@ -2094,7 +2090,7 @@ private struct KeymapSettings: View {
     private var matchingCustomPalettes: [CustomPaletteStore.Entry] {
         Search.rank(appState.customPalettes.entries, by: query) { entry in
             let rowID = PaletteHotkeys.rowID(paletteID: entry.id)
-            let shortcut = values[rowID] ?? "disabled"
+            let shortcut = keybinds.chord(rowID)
             var fields = [entry.pill.title, Self.extensionsTitle, HotkeyRegistry.displayString(for: shortcut)]
             if !HotkeyRegistry.displaySymbols(for: shortcut).isEmpty { fields.append(shortcut) }
             return fields
@@ -2112,7 +2108,7 @@ private struct KeymapSettings: View {
         var order: [AppCommand.Category] = []
         var grouped: [AppCommand.Category: [HotkeyAction]] = [:]
         let matching = Search.rank(HotkeyAction.inCommandOrder, by: query) {
-            $0.searchFields(shortcut: values[$0.id] ?? $0.defaultShortcut)
+            $0.searchFields(shortcut: keybinds.chord($0.id))
         }
         for action in matching {
             let category = action.appCommand.category
@@ -2123,40 +2119,6 @@ private struct KeymapSettings: View {
     }
 
     private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    /// Loads the stored bindings before the first render, so that the table
-    /// does not render once with no chords and again with them.
-    init() {
-        let stored = Self.storedBindings()
-        _values = State(initialValue: stored.values)
-        _passthrough = State(initialValue: stored.passthrough)
-        _global = State(initialValue: stored.global)
-    }
-
-    /// Every binding's stored chord and flags, by row id.
-    private struct StoredBindings {
-        let values: [String: String]
-        let passthrough: [String: Bool]
-        let global: [String: Bool]
-    }
-
-    private static func storedBindings() -> StoredBindings {
-        var map: [String: String] = [:]
-        var flags: [String: Bool] = [:]
-        var globals: [String: Bool] = [:]
-        for action in HotkeyAction.allCases {
-            map[action.id] = HotkeyRegistry.selectedShortcutString(for: action)
-            flags[action.id] = HotkeyRegistry.passesThroughToPrograms(for: action)
-            globals[action.id] = HotkeyRegistry.isGlobal(action)
-        }
-        for paletteID in PaletteHotkeys.shared.paletteIDs {
-            let rowID = PaletteHotkeys.rowID(paletteID: paletteID)
-            flags[rowID] = PaletteHotkeys.shared.passesThrough(paletteID: paletteID)
-            globals[rowID] = PaletteHotkeys.shared.isGlobal(paletteID: paletteID)
-        }
-        let values = map.merging(PaletteHotkeys.shared.shortcutStringsByRowID()) { _, palette in palette }
-        return StoredBindings(values: values, passthrough: flags, global: globals)
-    }
 
     var body: some View {
         let context = rowContext()
@@ -2184,15 +2146,7 @@ private struct KeymapSettings: View {
         }
         .formStyle(.grouped)
         .onChange(of: query) { collapsedInSearch = [] }
-        .onAppear {
-            appState.customPalettes.reloadIfChanged()
-            // A reload can add palettes and their stored chords. Assign only
-            // a change, so the usual open renders the table once.
-            let stored = Self.storedBindings()
-            if stored.values != values { values = stored.values }
-            if stored.passthrough != passthrough { passthrough = stored.passthrough }
-            if stored.global != global { global = stored.global }
-        }
+        .onAppear { appState.customPalettes.reloadIfChanged() }
     }
 
     /// A row of the table: the header of a block, or one keybind.
@@ -2262,8 +2216,8 @@ private struct KeymapSettings: View {
     private func tableRow(_ row: TableRow, context: RowContext) -> some View {
         switch row {
         case let .header(group, title): groupHeader(title, isExpanded: isExpanded(group))
-        case let .action(action): hotkeyRow(action, context: context).padding(.leading, Self.groupIndent)
-        case let .palette(entry): customPaletteRow(entry, context: context).padding(.leading, Self.groupIndent)
+        case let .action(action): keymapRow(title: action.title, binding: .action(action), context: context)
+        case let .palette(entry): keymapRow(title: entry.pill.title, binding: .palette(entry.id), context: context)
         }
     }
 
@@ -2302,6 +2256,7 @@ private struct KeymapSettings: View {
                 Text("A keybind with Pass to TUI selected goes to these programs. The action does not run. Separate the names with commas.")
                     .settingsDescription()
             }
+            .inSettingsFile()
         } header: {
             DocsSectionHeader("Passthrough Programs", docs: .keybinds)
         }
@@ -2346,86 +2301,23 @@ private struct KeymapSettings: View {
         )
     }
 
-    private func passthroughBinding(_ action: HotkeyAction) -> Binding<Bool> {
-        Binding(
-            get: { passthrough[action.id] ?? false },
-            set: { enabled in
-                passthrough[action.id] = enabled
-                HotkeyRegistry.setPassesThroughToPrograms(enabled, for: action)
-            }
-        )
-    }
-
-    private func globalBinding(_ action: HotkeyAction) -> Binding<Bool> {
-        Binding(
-            get: { action.isAlwaysGlobal || global[action.id] == true },
-            set: { enabled in
-                global[action.id] = enabled
-                HotkeyRegistry.setGlobal(enabled, for: action)
-            }
-        )
-    }
-
-    private func palettePassthroughBinding(_ paletteID: String) -> Binding<Bool> {
-        let rowID = PaletteHotkeys.rowID(paletteID: paletteID)
+    private func globalBinding(_ binding: HotkeyBinding) -> Binding<Bool> {
+        let isAlwaysGlobal = if case let .action(action) = binding { action.isAlwaysGlobal } else { false }
         return Binding(
-            get: { passthrough[rowID] ?? false },
-            set: { enabled in
-                passthrough[rowID] = enabled
-                PaletteHotkeys.shared.setPassesThrough(enabled, paletteID: paletteID)
-            }
+            get: { isAlwaysGlobal || keybinds.global.contains(binding.id) },
+            set: { keybinds.setGlobal($0, for: binding.id) }
         )
     }
 
-    private func paletteGlobalBinding(_ paletteID: String) -> Binding<Bool> {
-        let rowID = PaletteHotkeys.rowID(paletteID: paletteID)
-        return Binding(
-            get: { global[rowID] ?? false },
-            set: { enabled in
-                global[rowID] = enabled
-                PaletteHotkeys.shared.setGlobal(enabled, paletteID: paletteID)
-            }
+    private func passthroughBinding(_ binding: HotkeyBinding) -> Binding<Bool> {
+        Binding(
+            get: { keybinds.passthrough.contains(binding.id) },
+            set: { keybinds.setPassthrough($0, for: binding.id) }
         )
-    }
-
-    /// A custom palette's row, its flags kept by `PaletteHotkeys`.
-    private func customPaletteRow(
-        _ entry: CustomPaletteStore.Entry,
-        context: RowContext
-    ) -> some View {
-        keymapRow(
-            title: entry.pill.title,
-            binding: .palette(entry.id),
-            global: paletteGlobalBinding(entry.id),
-            passthrough: palettePassthroughBinding(entry.id),
-            context: context
-        )
-    }
-
-    private func hotkeyRow(_ action: HotkeyAction, context: RowContext) -> some View {
-        keymapRow(
-            title: action.title,
-            binding: .action(action),
-            global: globalBinding(action),
-            passthrough: passthroughBinding(action),
-            context: context
-        )
-    }
-
-    private func setShortcut(_ shortcut: String, for binding: HotkeyBinding) {
-        values[binding.id] = shortcut
-        switch binding {
-        case let .action(action): HotkeyRegistry.setShortcutString(shortcut, for: action)
-        case let .palette(paletteID): PaletteHotkeys.shared.setShortcutString(shortcut, paletteID: paletteID)
-        }
     }
 
     private func clearShortcut(_ binding: HotkeyBinding) {
-        values[binding.id] = "disabled"
-        switch binding {
-        case let .action(action): HotkeyRegistry.setShortcutString("disabled", for: action)
-        case let .palette(paletteID): PaletteHotkeys.shared.clearShortcut(paletteID: paletteID)
-        }
+        keybinds.setChord("none", for: binding.id)
         if HotkeyCaptureState.shared.recording == binding { HotkeyCaptureState.shared.recording = nil }
     }
 
@@ -2438,15 +2330,15 @@ private struct KeymapSettings: View {
     private func keymapRow(
         title: String,
         binding: HotkeyBinding,
-        global: Binding<Bool>,
-        passthrough: Binding<Bool>,
         context: RowContext
     ) -> some View {
         let rowID = binding.id
+        let global = globalBinding(binding)
+        let passthrough = passthroughBinding(binding)
         let isAlwaysGlobal = if case let .action(action) = binding { action.isAlwaysGlobal } else { false }
         let partners = conflictPartners(forRow: rowID, in: context.chords)
         let isCapturing = HotkeyCaptureState.shared.recording == binding
-        let isUnmapped = HotkeyRegistry.displaySymbols(for: values[rowID] ?? "disabled").isEmpty
+        let isUnmapped = HotkeyRegistry.displaySymbols(for: keybinds.chord(rowID)).isEmpty
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: Self.columnGap) {
                 Text(title)
@@ -2460,7 +2352,7 @@ private struct KeymapSettings: View {
                 Spacer(minLength: 0)
 
                 KeybindButton(
-                    shortcut: values[rowID] ?? "disabled",
+                    shortcut: keybinds.chord(rowID),
                     isCapturing: isCapturing,
                     isUnmapped: isUnmapped,
                     onRecord: { HotkeyCaptureState.shared.recording = binding },
@@ -2472,7 +2364,7 @@ private struct KeymapSettings: View {
                     isCapturing: isCapturing,
                     overhang: KeybindButton.badgeOverhang,
                     onClear: { clearShortcut(binding) },
-                    onCapture: { setShortcut($0, for: binding) }
+                    onCapture: { keybinds.setChord($0, for: rowID) }
                 ))
 
                 KeymapRowMenu(
@@ -2511,6 +2403,8 @@ private struct KeymapSettings: View {
                 .font(.system(size: 11))
             }
         }
+        .padding(.leading, Self.groupIndent)
+        .inSettingsFile()
     }
 
     /// The flags that are on, as small gray glyphs after the title: with the
@@ -2552,6 +2446,8 @@ struct KeybindButton: View {
     let onRecord: () -> Void
     let onClear: () -> Void
 
+    @Environment(\.isEnabled)
+    private var isEnabled
     @State
     private var isHovered = false
     @State
@@ -2600,7 +2496,7 @@ struct KeybindButton: View {
     static let badgeWidth: CGFloat = 15
 
     private var showsBadge: Bool {
-        (isHovered || isCapturing) && !isUnmapped
+        (isHovered || isCapturing) && !isUnmapped && isEnabled
     }
 }
 
@@ -2624,8 +2520,9 @@ struct ClearBadgeButton: NSViewRepresentable {
         PressButton()
     }
 
-    func updateNSView(_ button: PressButton, context _: Context) {
+    func updateNSView(_ button: PressButton, context: Context) {
         button.isHidden = isHidden
+        button.isEnabled = context.environment.isEnabled
         (button.cell as? PressCell)?.onHighlight = { isPressed = $0 }
         button.onPress = action
     }
@@ -2724,8 +2621,9 @@ private struct KeymapRowMenu: NSViewRepresentable {
         return button
     }
 
-    func updateNSView(_: NSPopUpButton, context: Context) {
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.parent = self
+        button.isEnabled = context.environment.isEnabled
     }
 
     @MainActor

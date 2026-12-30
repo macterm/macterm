@@ -38,19 +38,6 @@ struct HotkeysTests {
         #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
     }
 
-    @Test
-    func a_close_tab_keybind_saved_before_still_matches() throws {
-        let action = HotkeyAction.closeTab
-        let prior = Preferences.defaults.string(forKey: "macterm.hotkey.close_tab")
-        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
-        // A keybind saved by an earlier build, under the old key.
-        Preferences.defaults.set("cmd+shift+k", forKey: "macterm.hotkey.close_tab")
-        HotkeyRegistry.setShortcutString("cmd+shift+k", for: action)
-        #expect(HotkeyRegistry.selectedShortcutString(for: action) == "cmd+shift+k")
-        let chord = try keyEvent("K", [.command, .shift], keyCode: 40)
-        #expect(HotkeyRegistry.matches(chord, action: .closeTab))
-    }
-
     // MARK: - parseShortcut
 
     @Test
@@ -962,9 +949,9 @@ struct HotkeysTests {
         // Rebinding must invalidate the cached parse so the next match uses the
         // new binding. Save/restore the (test-suite) defaults to avoid leakage.
         let action = HotkeyAction.splitRight
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            HotkeyRegistry.setShortcutString(prior, for: action)
         }
 
         // Prime the cache with the default (cmd+d).
@@ -980,14 +967,13 @@ struct HotkeysTests {
 
     @Test
     func rebinding_bumps_the_observable_hotkey_version() {
-        // Hotkey bindings live in raw defaults keys, invisible to SwiftUI, so
-        // the shortcut hints in WelcomeView/EmptyProjectView only refresh when
-        // this version bumps. The menu bar items read it too
+        // The shortcut hints in WelcomeView/EmptyProjectView refresh when this
+        // version bumps. The menu bar items read it too
         // (AppCommandMenuTests).
         let action = HotkeyAction.splitRight
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            HotkeyRegistry.setShortcutString(prior, for: action)
         }
 
         let before = Preferences.shared.hotkeyVersion
