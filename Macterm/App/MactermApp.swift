@@ -270,7 +270,7 @@ struct MactermApp: App {
 
         Settings {
             SettingsView()
-                // The Layout Files section lists files and creates projects,
+                // The Layouts section lists files and creates projects,
                 // so the settings window needs the state the main window has.
                 .environment(appState)
                 .environment(projectStore)

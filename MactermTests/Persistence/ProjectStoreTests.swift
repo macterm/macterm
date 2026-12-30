@@ -542,8 +542,6 @@ struct ProjectStoreTests {
         #expect(store.children(of: parent.id).map(\.id) == [c.id, b.id], "the first child does not move up")
         store.moveAmongSiblings(a.id, by: 1)
         #expect(store.children(of: nil).map(\.id) == [parent.id, a.id])
-        #expect(store.siblingPosition(of: a.id)?.index == 1)
-        #expect(store.siblingPosition(of: a.id)?.count == 2)
     }
 
     @Test

@@ -10,7 +10,6 @@ import Testing
 struct SettingsInfoPanelTests {
     /// The glyph of each info panel and of the General banners.
     static let symbols = [
-        "folder", // Projects
         "rectangle.bottomthird.inset.filled", // Quick Terminal
         "widget.small", // Widgets
         "key", // Password Manager

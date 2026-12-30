@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings → General → Layout Files: the layout files on disk, each
+/// Settings → General → Layouts: the layout files on disk, each
 /// manageable without the CLI.
 ///
 /// The sidebar shows the projects, and a file is not one: the server's model
@@ -52,7 +52,7 @@ struct LayoutFilesSection: View {
             }
             folderRow
         } header: {
-            DocsSectionHeader("Layout Files", docs: .layouts)
+            DocsSectionHeader("Layouts", docs: .layouts)
         }
     }
 
@@ -278,11 +278,11 @@ private struct LayoutRow: View {
             return String(localized: "No path declared.")
         }
         return switch layout.tabCount {
-        case 0: String(localized: "\(path) — no tabs", comment: "Settings → General → Layout Files: a layout file's path and tab count")
-        case 1: String(localized: "\(path) — 1 tab", comment: "Settings → General → Layout Files: a layout file's path and tab count")
+        case 0: String(localized: "\(path) — no tabs", comment: "Settings → General → Layouts: a layout file's path and tab count")
+        case 1: String(localized: "\(path) — 1 tab", comment: "Settings → General → Layouts: a layout file's path and tab count")
         default: String(
                 localized: "\(path) — \(layout.tabCount) tabs",
-                comment: "Settings → General → Layout Files: a layout file's path and tab count"
+                comment: "Settings → General → Layouts: a layout file's path and tab count"
             )
         }
     }

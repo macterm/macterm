@@ -365,7 +365,7 @@ What's New is a Markdown file of the app in a pane (`WhatsNew`, `AppState+WhatsN
 
 - **No stripes. No indicator in the titlebar**. We tried each alternative and rejected it. A tab row with no glyph (Tab icon: None) shows the tag only through the project row.
 - The colors are fixed system colors (`ProjectColor.color`). They are deliberately not derived from the ghostty palette.
-- The picker is `.pickerStyle(.palette)` (`ProjectColorMenu`). It is the only menu form that renders.
+- The picker is AppKit's own palette menu (`SidebarOutlineMenu.colorItem`).
 - Macterm stores the color as a String, so that an unknown value becomes untagged.
 - `iconStyle` wraps both arms in `AnyShapeStyle`. Without it, `tagColor ?? .secondary` coerces to `Color.secondary` in silence and restyles every untagged row.
 - `Preferences.autoAssignProjectColors` (default off) is read only at creation, through a closure that you can inject on `ProjectStore`.
