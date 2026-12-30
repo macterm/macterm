@@ -29,8 +29,9 @@ struct GhosttyMove {
     }
 
     private(set) var settings: [(key: SettingsKey, value: SettingsValue)] = []
-    /// The paths of the settings that win over a value in the file
-    /// (`Before.isFromVersion1`).
+    /// The paths of the settings that win over a value in the file: an
+    /// animation (`Before.isFromVersion1`), and a theme with the user's
+    /// colors (`GhosttyMoveItem.Reason.newTheme`).
     private(set) var replaced: Set<String> = []
     private(set) var items: [GhosttyMoveItem] = []
     /// The theme files to make, by name.
@@ -159,8 +160,13 @@ struct GhosttyMove {
             set(path, .text(name), from: line)
             return
         }
-        // The value in the file stays, so the user must choose the new file.
-        if name != theme { add(colors.last ?? line, .themeToChoose(name: name)) }
+        // The terminal must look the same after the move, and the color
+        // lines showed over the theme of Settings. So the new theme takes its
+        // place, and the list says so.
+        guard name != theme else { return }
+        settings.append((key, .text(name)))
+        replaced.insert(path)
+        add(colors.last ?? line, .newTheme(name: name))
     }
 
     /// The two sides of a `theme` value (`Theme.parseCLI`). One name gives

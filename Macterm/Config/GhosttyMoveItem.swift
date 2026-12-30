@@ -24,9 +24,9 @@ struct GhosttyMoveItem: Codable, Equatable {
         case noTheme
         /// A theme file gives colors only.
         case notAColor
-        /// The colors are in a new theme file, and the setting of the theme
-        /// had a value, which stays. The user can choose the theme.
-        case themeToChoose(name: String)
+        /// Settings had a theme, and the colors showed over it. They are in
+        /// a new theme file now, and Settings has that theme.
+        case newTheme(name: String)
     }
 
     let file: String

@@ -593,15 +593,15 @@ struct GhosttyMoveTests {
     }
 
     @Test
-    func a_theme_in_the_file_stays_and_the_list_names_the_new_one() throws {
+    func colors_over_the_theme_of_settings_select_a_new_theme() throws {
         let home = try Home()
         defer { home.remove() }
         home.defaults.set(true, forKey: "macterm.terminal.copiedWholeGhosttyConfig")
         home.defaults.set("Day", forKey: "macterm.terminal.lightTheme")
         home.defaults.set("Day", forKey: "macterm.terminal.darkTheme")
         let record = try move("foreground = #000000", in: home)
-        #expect(settingLines(home) == ["light-theme: Day", "dark-theme: Day"])
-        #expect(record.items.map(Entry.init) == [Entry(1, "foreground", "#000000", .themeToChoose(name: "Day (my colors)"))])
+        #expect(settingLines(home) == ["light-theme: Day (my colors)", "dark-theme: Day (my colors)"])
+        #expect(record.items.map(Entry.init) == [Entry(1, "foreground", "#000000", .newTheme(name: "Day (my colors)"))])
         #expect(home.read("macterm/themes/Day (my colors)") != nil)
     }
 
@@ -721,6 +721,38 @@ struct GhosttyMoveTests {
             for key in Set(before.keys).union(after.keys).sorted() where after[key] != before[key] {
                 #expect(listed.contains(key) || changed.contains(key), "\(key) changed, and is not on the list")
             }
+        }
+    }
+
+    /// A user of a build before the move has a theme in Settings, and the
+    /// color lines of the Ghostty config show over it. The colors are the
+    /// same after the move, and the lines are what made the difference.
+    @Test
+    func the_colors_over_the_theme_of_settings_are_the_same_after_the_move() throws {
+        let home = try Home()
+        defer { home.remove() }
+        let bundled = try #require(TerminalThemeCatalog.directories.last)
+        home.defaults.set(true, forKey: "macterm.terminal.copiedWholeGhosttyConfig")
+        home.defaults.set("Catppuccin Latte", forKey: "macterm.terminal.lightTheme")
+        home.defaults.set("Catppuccin Mocha", forKey: "macterm.terminal.darkTheme")
+        let config = "background = #123456\npalette = 3=#ffcc00\ncursor-color = #ff0000\nselection-background = #334455"
+        try home.write(config, to: "xdg/ghostty/config")
+        let preferences = home.launch()
+        #expect(preferences.terminalLightTheme == "Catppuccin Latte")
+        let themes = "theme = light:\(bundled)/Catppuccin Latte,dark:\(bundled)/Catppuccin Mocha"
+        #expect(home.run(preferences, bundled: bundled).runOnce().outcome == .done)
+        #expect(preferences.terminalLightTheme == "Catppuccin Latte (my colors)")
+        #expect(preferences.terminalDarkTheme == "Catppuccin Mocha (my colors)")
+        let own = home.ownThemes.path
+        let moved = "theme = light:\(own)/\(preferences.terminalLightTheme),dark:\(own)/\(preferences.terminalDarkTheme)"
+        for isDark in [false, true] {
+            func colors(_ layers: [String]) throws -> [String: [UInt8]] {
+                try values(of: layers, isDark: isDark, in: home).filter { GhosttyMoveKeys.colors.contains($0.key) }
+            }
+            // The theme is the last layer, as in Macterm's overrides.
+            let before = try colors([config, themes])
+            #expect(try colors([moved]) == before)
+            #expect(try colors([themes]) != before)
         }
     }
 
