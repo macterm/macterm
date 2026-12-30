@@ -26,8 +26,9 @@ enum FocusRestoration {
     /// project that no window showed yet, a pinned tab rebuilt from its declaration) — the
     /// retry resolves several ticks later and takes first responder back off
     /// the caret. The field stays on screen while the keystrokes go to the
-    /// shell. Rename commit and cancel both call `restoreFocusToActivePane()`,
-    /// so the terminal gets focus the moment editing ends.
+    /// shell. Return and Escape call `restoreFocusToActivePane()`, so the
+    /// terminal gets focus the moment editing ends. A rename that ends because
+    /// the focus went to another place does not.
     static var isEditingInlineName = false
 
     /// For each window, the pane of the tab that the user selected in its

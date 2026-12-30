@@ -948,10 +948,17 @@ private struct SidebarProjectRow: View {
     @Environment(\.controlActiveState)
     private var activeState
 
-    /// The untagged folder, as a sidebar `List` draws the icon of a
-    /// `Label`: the system accent color (System Settings →
-    /// Appearance) while the window is active, dim while it is not, and the
-    /// row's own color on a selected row of a focused outline view.
+    /// The project's own color, else the fixed default color
+    /// (`Preferences.defaultProjectColor`), also in an inactive window.
+    private var folderColor: Color? {
+        let defaultColor = isOutlineRow ? Preferences.shared.defaultProjectColor : .system
+        return defaultColor.folderColor(own: project.color, onProminentSelection: backgroundProminence == .increased)
+    }
+
+    /// The folder with no `folderColor`, as a sidebar `List` draws the icon
+    /// of a `Label`: the row's own color on a selected row of a focused
+    /// outline view, else the accent color of the system, which is dim in an
+    /// inactive window.
     private var outlineFolderStyle: AnyShapeStyle {
         if backgroundProminence == .increased { return AnyShapeStyle(.primary) }
         return activeState == .inactive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint)
@@ -1019,6 +1026,9 @@ private struct SidebarProjectRow: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
+                .onChange(of: focused) { _, focused in
+                    if !focused, isInteractive { commit(restoresFocus: false) }
+                }
                 .onAppear { focused = true }
         } else {
             HStack(spacing: 4) {
@@ -1043,11 +1053,11 @@ private struct SidebarProjectRow: View {
         Label {
             titleContent
         } icon: {
-            // Only when tagged: forcing a color on an untagged row
-            // would flatten the styling AppKit gives a selected row.
-            if let color = project.color {
+            // Only with a color: forcing one on another row would flatten
+            // the styling AppKit gives a selected row.
+            if let folderColor {
                 TabRowIcon(symbol: "folder", index: 1)
-                    .foregroundStyle(color.color)
+                    .foregroundStyle(folderColor)
             } else if isOutlineRow {
                 TabRowIcon(symbol: "folder", index: 1)
                     .foregroundStyle(outlineFolderStyle)
@@ -1064,16 +1074,22 @@ private struct SidebarProjectRow: View {
         guard isInteractive else { return }
         presentation.beginRename(
             renameTarget,
-            text: project.name
+            text: project.name,
+            originalCustomTitle: project.name,
+            commit: { commit(restoresFocus: false) }
         )
         appState.renamingProjectID = nil
     }
 
-    private func commit() {
+    /// Return, or a focus that goes to another place, ends the rename with
+    /// the typed text. That place keeps the focus.
+    private func commit(restoresFocus: Bool = true) {
         guard let draft = presentation.completeRename(renameTarget) else { return }
         let text = draft.text.trimmingCharacters(in: .whitespaces)
-        if !text.isEmpty { onRename(text) }
-        appState.restoreFocusToActivePane()
+        // An unchanged text writes nothing: the CLI can have renamed the
+        // project while the field was open.
+        if !text.isEmpty, text != draft.originalCustomTitle { onRename(text) }
+        if restoresFocus { appState.restoreFocusToActivePane() }
     }
 
     private func cancelRename() {
@@ -1097,6 +1113,8 @@ private struct SidebarTabRow: View {
     /// the pinned rows, which belong to none.
     var projectColor: ProjectColor?
     let onRename: (String) -> Void
+    @Environment(\.backgroundProminence)
+    private var backgroundProminence
     @Environment(AppState.self)
     private var appState
     @AppStorage(Preferences.Keys.tabIconSymbol)
@@ -1114,6 +1132,9 @@ private struct SidebarTabRow: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
+                .onChange(of: focused) { _, focused in
+                    if !focused, isInteractive { commit(restoresFocus: false) }
+                }
                 .onAppear { focused = true }
         } else {
             TabRowTitle(tab: tab)
@@ -1135,7 +1156,7 @@ private struct SidebarTabRow: View {
     /// brand colors included.
     @MainActor
     private var tagColor: Color? {
-        projectColor.map(\.color)
+        projectColor?.iconColor(onProminentSelection: backgroundProminence == .increased)
     }
 
     /// The icon's style: the tag when tagged, else the hierarchical
@@ -1176,8 +1197,10 @@ private struct SidebarTabRow: View {
         // The title is only the name of the file, so a file on a host says
         // where it is.
         .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
-        .onChange(of: appState.renamingTabID) { _, id in
-            if id == tab.id { beginRename() }
+        // Not `onChange`: the request can come before the row is there (a
+        // rename with the sidebar hidden).
+        .task(id: appState.renamingTabID) {
+            if appState.renamingTabID == tab.id { beginRename() }
         }
     }
 
@@ -1186,19 +1209,22 @@ private struct SidebarTabRow: View {
         presentation.beginRename(
             renameTarget,
             text: tab.customTitle ?? "",
-            originalCustomTitle: tab.customTitle
+            originalCustomTitle: tab.customTitle,
+            commit: { commit(restoresFocus: false) }
         )
         appState.renamingTabID = nil
     }
 
-    private func commit() {
+    /// Return, or a focus that goes to another place, ends the rename with
+    /// the typed text. That place keeps the focus.
+    private func commit(restoresFocus: Bool = true) {
         guard let draft = presentation.completeRename(renameTarget) else { return }
         let text = draft.text.trimmingCharacters(in: .whitespaces)
         let newCustomTitle: String? = text.isEmpty ? nil : text
         if newCustomTitle != draft.originalCustomTitle {
             onRename(text)
         }
-        appState.restoreFocusToActivePane()
+        if restoresFocus { appState.restoreFocusToActivePane() }
     }
 
     private func cancelRename() {

@@ -468,6 +468,23 @@ struct RemoteHostTests {
         #expect(!host.connectionEnded && !host.isReconnectingFiles)
     }
 
+    /// Issue 1435: the notice comes only when the connect started an install.
+    @Test(arguments: [false, true])
+    func a_first_connect_from_a_file_pane_reports_a_failure_after_the_install_started(installs: Bool) async {
+        let hosts = RemoteHosts(connections: .shared, servers: .shared, configuration: .init(key: "k", declines: .memory()))
+        hosts.configuration.open = { _, _, step in
+            if installs {
+                step(.installing)
+                step(.checking)
+            }
+            throw RemoteServers.Failure.attachFailed("fake")
+        }
+        var failures: [RemoteServers.Failure?] = []
+        hosts.onInstallFailed = { failures.append($1 as? RemoteServers.Failure) }
+        await hosts.host("box").connectForFiles()
+        #expect(failures == (installs ? [.attachFailed("fake")] : []))
+    }
+
     @Test
     func more_file_panes_leave_a_live_link_alone() async throws {
         try await withFakeHost { fake in
