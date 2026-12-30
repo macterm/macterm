@@ -4,7 +4,7 @@ import Foundation
 /// Do not edit. Run `mise run protocol` after a change to the Zig schema.
 enum MactermProtocol {
     /// The level that this build speaks. It counts additions to the protocol.
-    static let level: UInt32 = 4
+    static let level: UInt32 = 5
     /// The lowest level that this build accepts from a peer.
     static let minLevel: UInt32 = 1
 
@@ -748,6 +748,14 @@ extension MactermProtocol {
     enum FileOpen: ProtocolMethod {
         static let name = "file.open"
         static let since: UInt32 = 4
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum SystemStats: ProtocolMethod {
+        static let name = "system.stats"
+        static let since: UInt32 = 5
         static let senders: [MactermProtocol.Trust] = [.local]
     }
 }
@@ -8626,6 +8634,191 @@ extension MactermProtocol.FileOpen.Result: ProtocolValue {
         writer.writeMapHeader(1)
         writer.writeString("id")
         id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.SystemStats {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.SystemStats.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.SystemStats {
+    struct Result: Equatable {
+        var timeMs: Int64
+        var cpu: MactermProtocol.CpuTicks?
+        var memory: MactermProtocol.MemoryUse?
+        var interfaces: [MactermProtocol.InterfaceCounters] = []
+    }
+}
+
+extension MactermProtocol.SystemStats.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var timeMs: Int64?
+        var cpu: MactermProtocol.CpuTicks?
+        var memory: MactermProtocol.MemoryUse?
+        var interfaces: [MactermProtocol.InterfaceCounters]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "time_ms": timeMs = try Int64(from: &reader)
+            case "cpu": cpu = try reader.readOptional(MactermProtocol.CpuTicks.self)
+            case "memory": memory = try reader.readOptional(MactermProtocol.MemoryUse.self)
+            case "interfaces": interfaces = try [MactermProtocol.InterfaceCounters](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.timeMs = try MessagePackReader.required(timeMs, "time_ms")
+        self.cpu = cpu
+        self.memory = memory
+        self.interfaces = interfaces ?? []
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if cpu != nil { keyCount += 1 }
+        if memory != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("time_ms")
+        timeMs.encode(to: &writer)
+        if let cpu {
+            writer.writeString("cpu")
+            cpu.encode(to: &writer)
+        }
+        if let memory {
+            writer.writeString("memory")
+            memory.encode(to: &writer)
+        }
+        writer.writeString("interfaces")
+        interfaces.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct CpuTicks: Equatable {
+        var cores: UInt32
+        var busy: UInt64
+        var total: UInt64
+    }
+}
+
+extension MactermProtocol.CpuTicks: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var cores: UInt32?
+        var busy: UInt64?
+        var total: UInt64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "cores": cores = try UInt32(from: &reader)
+            case "busy": busy = try UInt64(from: &reader)
+            case "total": total = try UInt64(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.cores = try MessagePackReader.required(cores, "cores")
+        self.busy = try MessagePackReader.required(busy, "busy")
+        self.total = try MessagePackReader.required(total, "total")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("cores")
+        cores.encode(to: &writer)
+        writer.writeString("busy")
+        busy.encode(to: &writer)
+        writer.writeString("total")
+        total.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct MemoryUse: Equatable {
+        var total: UInt64
+        var used: UInt64
+    }
+}
+
+extension MactermProtocol.MemoryUse: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var total: UInt64?
+        var used: UInt64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "total": total = try UInt64(from: &reader)
+            case "used": used = try UInt64(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.total = try MessagePackReader.required(total, "total")
+        self.used = try MessagePackReader.required(used, "used")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("total")
+        total.encode(to: &writer)
+        writer.writeString("used")
+        used.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct InterfaceCounters: Equatable {
+        var index: UInt32
+        var received: UInt64
+        var sent: UInt64
+        var packetsIn: UInt64
+        var packetsOut: UInt64
+    }
+}
+
+extension MactermProtocol.InterfaceCounters: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var index: UInt32?
+        var received: UInt64?
+        var sent: UInt64?
+        var packetsIn: UInt64?
+        var packetsOut: UInt64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "index": index = try UInt32(from: &reader)
+            case "received": received = try UInt64(from: &reader)
+            case "sent": sent = try UInt64(from: &reader)
+            case "packets_in": packetsIn = try UInt64(from: &reader)
+            case "packets_out": packetsOut = try UInt64(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.index = try MessagePackReader.required(index, "index")
+        self.received = try MessagePackReader.required(received, "received")
+        self.sent = try MessagePackReader.required(sent, "sent")
+        self.packetsIn = try MessagePackReader.required(packetsIn, "packets_in")
+        self.packetsOut = try MessagePackReader.required(packetsOut, "packets_out")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(5)
+        writer.writeString("index")
+        index.encode(to: &writer)
+        writer.writeString("received")
+        received.encode(to: &writer)
+        writer.writeString("sent")
+        sent.encode(to: &writer)
+        writer.writeString("packets_in")
+        packetsIn.encode(to: &writer)
+        writer.writeString("packets_out")
+        packetsOut.encode(to: &writer)
     }
 }
 

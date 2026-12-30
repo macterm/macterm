@@ -6335,6 +6335,23 @@
         }
       }
     },
+    "Macterm's server on %@ is too old for this card. Macterm updates it at the next connection." : {
+      "comment" : "System card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 Macterm 서버가 이 카드에는 너무 오래된 버전입니다. 다음에 연결할 때 Macterm이 업데이트합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上的 Macterm 服务器版本太旧，无法用于此卡片。下次连接时，Macterm 会更新它。"
+          }
+        }
+      }
+    },
     "Make Macterm the default app for text files?" : {
       "localizations" : {
         "ko" : {
@@ -6401,7 +6418,7 @@
       }
     },
     "Memory" : {
-      "comment" : "Name of the card of the memory of this Mac",
+      "comment" : "Name of the card of the memory use",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6980,7 +6997,7 @@
       }
     },
     "Network" : {
-      "comment" : "Name of the card of the network rate of this Mac",
+      "comment" : "Name of the card of the network rate",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8377,6 +8394,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭时只读取屏幕上的文本。"
+          }
+        }
+      }
+    },
+    "Old server" : {
+      "comment" : "System card of a remote project (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 버전 서버"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器版本旧"
           }
         }
       }

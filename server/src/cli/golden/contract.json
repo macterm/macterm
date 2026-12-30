@@ -2558,6 +2558,7 @@
 
       ],
       "debug" : false,
+      "discussion" : "It always needs --pane or --session. It never uses $MACTERM_SESSION, so a bare `macterm pane close` inside a pane closes nothing. To close the pane that you are in, give its session name, the value of $MACTERM_SESSION, to --session.",
       "hidden" : false,
       "options" : [
         {

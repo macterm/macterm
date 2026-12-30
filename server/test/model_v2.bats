@@ -607,6 +607,47 @@ assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
   [ "$output" = "" ]
 }
 
+@test "model: a bare pane close inside a pane closes nothing (issue 1395)" {
+  unset MACTERM_SESSION
+  "$ZMX" _internal server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+for s in ("a", "b"):
+    c.call("session.create", id="macterm-in-" + s, command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-in-a"}})
+c.call("pane.split", tab="t1", target="a", new={"id": "b", "session": "macterm-in-b"}, split_id="s1", dir="horizontal")
+c.call("select.set", project="p1", tab="t1")
+PY
+  # Typed in the shell of pane b, with the environment of a Macterm pane.
+  local env="MACTERM_SESSION=macterm-in-b MACTERM_RUNTIME_DIR=$MACTERM_RUNTIME_DIR"
+  run "$ZMX" pane run --session macterm-in-b -- "$env $ZMX pane close --force; echo bare=\$?"
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane run --session macterm-in-b -- "$env $ZMX pane close --project One --force; echo project=\$?"
+  [ "$status" -eq 0 ]
+  run "$ZMX" api call session.wait --args '{"id": "macterm-in-b", "text": "project=", "timeout_ms": 10000}'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *matched* ]]
+  run "$ZMX" pane dump --session macterm-in-b
+  [[ "$output" == *"bare=1"* ]]
+  [[ "$output" == *"project=1"* ]]
+  [[ "$output" == *"pane close requires --pane or --session"* ]]
+  [[ "$output" == *'hint: run `macterm pane list` for targets'* ]]
+  run "$ZMX" pane list --json
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["panes"]))')" = "2" ]
+  # An explicit --session closes the pane that the shell runs in.
+  run "$ZMX" pane run --session macterm-in-b -- "$env $ZMX pane close --session \"\$MACTERM_SESSION\" --force"
+  [ "$status" -eq 0 ]
+  for _ in $(seq 50); do
+    run "$ZMX" pane list --json
+    [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["panes"]))')" = "1" ] && break
+    sleep 0.1
+  done
+  [[ "$output" == *macterm-in-a* ]]
+  [[ "$output" != *macterm-in-b* ]]
+}
+
 @test "model: the verbs that make panes ask the app, and print the rows of the model" {
   unset MACTERM_SESSION
   "$ZMX" _internal server

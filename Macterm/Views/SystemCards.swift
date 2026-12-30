@@ -2,8 +2,8 @@ import Charts
 import SwiftUI
 
 // The CPU, Memory and Network cards of the project screen (design 021 §1
-// and §4, issue 1075). They show this Mac, also in a remote project, where
-// the title says "This Mac". Each card reads a shared sampler of
+// and §4, issues 1075 and 1370). They show this Mac, and in a remote project
+// the host (`SystemCardPlace`). Each card reads a shared sampler of
 // `SystemSamplers`, which also runs for a placed card that nobody sees
 // (`SystemSamplers.follow`). A chart draws the sampler's 2-minute history
 // (`SampleHistory.unbroken`): after a pause it starts again, and a reading
@@ -14,7 +14,8 @@ enum SystemCardText {
     /// The text in place of a value that the sampler does not have yet.
     static let noValue = "—"
 
-    /// A system card in a remote project shows this Mac, not the host.
+    /// A preview in a remote project whose host does not answer shows this
+    /// Mac.
     static var thisMac: String {
         String(localized: "This Mac", comment: "A system card in a remote project: it shows this Mac, not the host")
     }
@@ -97,6 +98,73 @@ enum SystemCardText {
             localized: "Last 2 minutes: lowest \(format(low)), highest \(format(high))",
             comment: "The text value of the chart of a system card"
         )
+    }
+}
+
+/// Whose values a system card shows.
+enum SystemCardPlace: Equatable {
+    /// This Mac. `isRemote`: in a remote project, so the title says so.
+    case thisMac(isRemote: Bool)
+    case host(destination: String, name: String)
+
+    /// The place of a card of a project. A remote project shows its host. A
+    /// preview of the gallery shows the host when `hostAnswers`, else this
+    /// Mac.
+    @MainActor
+    init(path: String, isPreview: Bool, hostAnswers: @MainActor (String) -> Bool = SystemCardPlace.hasServer) {
+        guard case let .remote(user, host, _)? = ProjectPath.parse(path) else {
+            self = .thisMac(isRemote: false)
+            return
+        }
+        let destination = HostCommands.destination(user: user, host: host)
+        self = isPreview && !hostAnswers(destination) ? .thisMac(isRemote: true) : .host(destination: destination, name: host)
+    }
+
+    @MainActor
+    private static func hasServer(_ destination: String) -> Bool {
+        guard let link = RemoteHosts.shared.hosts[destination]?.link else { return false }
+        return link.connection.serverHello.level >= MactermProtocol.SystemStats.since
+    }
+}
+
+/// What a system card draws.
+struct SystemCardReading<Value> {
+    var latest: Value?
+    var points: [SystemChart.Point]
+    /// Why a card of a host has no value.
+    var unavailable: HostUnavailable?
+
+    /// From the sampler of this Mac, or from that of `place`'s host. `lines`
+    /// gives the lines of the chart.
+    @MainActor
+    init<Local: SystemReader>(
+        _ place: SystemCardPlace,
+        local: SystemSampler<Local>,
+        value: (HostStatsReader.Values) -> Value?,
+        lines: [(Value) -> Double?]
+    ) where Local.Value == Value {
+        switch place {
+        case .thisMac:
+            latest = local.latest
+            points = Self.points(local.history, at: local.shownAt, lines: lines) { $0 }
+        case let .host(destination, name):
+            let sampler = SystemSamplers.shared.host(destination)
+            let shown = HostStatsShown(sampler.history, at: sampler.shownAt, host: name)
+            latest = shown.history.latest(at: shown.at).flatMap { $0.value.values.flatMap(value) }
+            points = Self.points(shown.history, at: shown.at, lines: lines) { $0.values.flatMap(value) }
+            unavailable = shown.unavailable
+        }
+    }
+
+    private static func points<Sample>(
+        _ history: SampleHistory<Sample>,
+        at now: ContinuousClock.Instant,
+        lines: [(Value) -> Double?],
+        value: (Sample) -> Value?
+    ) -> [SystemChart.Point] {
+        lines.enumerated().flatMap { index, line in
+            SystemChart.points(history, at: now, line: index) { value($0).flatMap(line) }
+        }
     }
 }
 
@@ -231,8 +299,8 @@ struct SystemLineChart: View {
 
 /// The box of a system card: the look of an extension card (a `GroupBox`
 /// with its title inside, `ExtensionCardMetrics`), with the reading's
-/// symbol and name. In a remote project the title says "This Mac", because
-/// the card shows this Mac and not the host.
+/// symbol and name. `isRemote`: the card shows this Mac in a remote project,
+/// so the title says "This Mac".
 struct SystemCardBox<Content: View>: View {
     let title: String
     let symbol: String
@@ -396,25 +464,28 @@ struct CPUCard: View {
     let project: Project
     let size: CardSize
     let onLattice: Bool
+    var isPreview = false
 
     var body: some View {
-        let samplers = SystemSamplers.shared
+        let place = SystemCardPlace(path: project.path, isPreview: isPreview)
         let layout = SystemCardLayout(size: size, onLattice: onLattice)
-        let load = samplers.cpu.latest
+        let sampler = SystemSamplers.shared.cpu
+        let reading = SystemCardReading(place, local: sampler, value: \.cpu, lines: [{ $0.usage * 100 }])
         SystemCardBox(
             title: CardNames.title(of: CardOffer.cpu.id, extensionCard: nil),
             symbol: "cpu",
-            isRemote: project.isRemote,
+            isRemote: place == .thisMac(isRemote: true),
             layout: layout,
-            accessibilityLabel: SystemCardText.cpuLabel(load)
+            accessibilityLabel: reading.unavailable == nil
+                ? SystemCardText.cpuLabel(reading.latest) : CardNames.title(of: CardOffer.cpu.id, extensionCard: nil)
         ) {
-            CPUCardContent(
-                load: load,
-                points: SystemChart.points(samplers.cpu.history, at: samplers.cpu.shownAt) { $0.usage * 100 },
-                layout: layout
-            )
+            if let reason = reading.unavailable {
+                CardReasonView(line: reason.line, text: reason.text)
+            } else {
+                CPUCardContent(load: reading.latest, points: reading.points, layout: layout)
+            }
         }
-        .sampling(samplers.cpu)
+        .sampling(sampler, at: place)
     }
 }
 
@@ -487,25 +558,28 @@ struct MemoryCard: View {
     let project: Project
     let size: CardSize
     let onLattice: Bool
+    var isPreview = false
 
     var body: some View {
-        let sampler = SystemSamplers.shared.memory
-        let use = sampler.latest
+        let place = SystemCardPlace(path: project.path, isPreview: isPreview)
         let layout = SystemCardLayout(size: size, onLattice: onLattice)
+        let sampler = SystemSamplers.shared.memory
+        let reading = SystemCardReading(place, local: sampler, value: \.memory, lines: [MemoryCardContent.usedPercent])
         SystemCardBox(
             title: CardNames.title(of: CardOffer.memory.id, extensionCard: nil),
             symbol: "memorychip",
-            isRemote: project.isRemote,
+            isRemote: place == .thisMac(isRemote: true),
             layout: layout,
-            accessibilityLabel: SystemCardText.memoryLabel(use)
+            accessibilityLabel: reading.unavailable == nil
+                ? SystemCardText.memoryLabel(reading.latest) : CardNames.title(of: CardOffer.memory.id, extensionCard: nil)
         ) {
-            MemoryCardContent(
-                use: use,
-                points: SystemChart.points(sampler.history, at: sampler.shownAt) { MemoryCardContent.usedPercent($0) },
-                layout: layout
-            )
+            if let reason = reading.unavailable {
+                CardReasonView(line: reason.line, text: reason.text)
+            } else {
+                MemoryCardContent(use: reading.latest, points: reading.points, layout: layout)
+            }
         }
-        .sampling(sampler)
+        .sampling(sampler, at: place)
     }
 }
 
@@ -590,26 +664,28 @@ struct NetworkCard: View {
     let project: Project
     let size: CardSize
     let onLattice: Bool
+    var isPreview = false
 
     var body: some View {
-        let sampler = SystemSamplers.shared.network
-        let rate = sampler.latest
+        let place = SystemCardPlace(path: project.path, isPreview: isPreview)
         let layout = SystemCardLayout(size: size, onLattice: onLattice)
+        let sampler = SystemSamplers.shared.network
+        let reading = SystemCardReading(place, local: sampler, value: \.network, lines: [{ $0.received }, { $0.sent }])
         SystemCardBox(
             title: CardNames.title(of: CardOffer.network.id, extensionCard: nil),
             symbol: "network",
-            isRemote: project.isRemote,
+            isRemote: place == .thisMac(isRemote: true),
             layout: layout,
-            accessibilityLabel: SystemCardText.networkLabel(rate)
+            accessibilityLabel: reading.unavailable == nil
+                ? SystemCardText.networkLabel(reading.latest) : CardNames.title(of: CardOffer.network.id, extensionCard: nil)
         ) {
-            NetworkCardContent(
-                rate: rate,
-                points: SystemChart.points(sampler.history, at: sampler.shownAt) { $0.received }
-                    + SystemChart.points(sampler.history, at: sampler.shownAt, line: 1) { $0.sent },
-                layout: layout
-            )
+            if let reason = reading.unavailable {
+                CardReasonView(line: reason.line, text: reason.text)
+            } else {
+                NetworkCardContent(rate: reading.latest, points: reading.points, layout: layout)
+            }
         }
-        .sampling(sampler)
+        .sampling(sampler, at: place)
     }
 }
 
@@ -718,6 +794,17 @@ extension View {
     func sampling(_ sampler: SystemSampler<some SystemReader>) -> some View {
         modifier(SamplingModifier(sampler: sampler))
     }
+
+    /// Makes this card a user of the sampler of its place: `local` for this
+    /// Mac, else the host's.
+    @MainActor
+    @ViewBuilder
+    func sampling(_ local: SystemSampler<some SystemReader>, at place: SystemCardPlace) -> some View {
+        switch place {
+        case .thisMac: sampling(local)
+        case let .host(destination, _): sampling(SystemSamplers.shared.host(destination))
+        }
+    }
 }
 
 extension SystemSampler {
@@ -740,7 +827,8 @@ private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
     private var windowState: WindowState?
 
     func body(content: Content) -> some View {
-        content.task {
+        // Another sampler (another host) is another use.
+        content.task(id: ObjectIdentifier(sampler)) {
             await sampler.use(appState: appState, windowState: windowState)
         }
     }
