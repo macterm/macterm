@@ -276,6 +276,9 @@ final class V1TabsStore {
     }
 
     func load() -> Loaded {
+        // The launch window reads the file before the import does
+        // (`AppState.sidebarOfNextWindow`): each read has its own result.
+        loadFailed = false
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return Loaded() }
         let data: Data
         do {

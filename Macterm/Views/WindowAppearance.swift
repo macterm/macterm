@@ -519,15 +519,18 @@ enum WindowAppearance {
         var plan: (() -> SidebarRestorePlan?)?
         /// The restore stopped trying (`retrySidebarRestore`).
         var gaveUp = false
+        /// Whether the window has the project that it shows
+        /// (`armSidebarWidthRestore`).
+        var hasContent: () -> Bool = { true }
         /// The alpha of the window while the restore holds it hidden
-        /// (`holdUntilSidebarRestored`). Nil when it holds nothing.
+        /// (`holdUntilRestored`). Nil when it holds nothing.
         var heldAlpha: CGFloat?
     }
 
-    /// The longest time that a window waits hidden for its sidebar
-    /// (`holdUntilSidebarRestored`). A window whose split view is not ready
-    /// then shows with the sidebar that it has.
-    static let sidebarHoldLimit: TimeInterval = 0.5
+    /// The longest time that a window waits hidden for its restore
+    /// (`holdUntilRestored`). It then shows with what it has: on a slow
+    /// launch, its saved frame and sidebar with no project yet. Tests set it.
+    static var restoreHoldLimit: TimeInterval = 0.5
 
     private static let sidebarRecords = NSMapTable<NSWindow, SidebarRecord>.weakToStrongObjects()
 
@@ -554,10 +557,19 @@ enum WindowAppearance {
     /// it". Bounded, so a window that never lays out cannot spin.
     ///
     /// The first try is at once, at the attach, so that a window that
-    /// `holdUntilSidebarRestored` hides shows with its sidebar.
-    static func armSidebarWidthRestore(for window: NSWindow, plan: @escaping () -> SidebarRestorePlan?) {
+    /// `holdUntilRestored` hides shows with its sidebar.
+    ///
+    /// `hasContent` says whether the window has the project that it shows. A
+    /// window with its sidebar and no content stays hidden until
+    /// `contentRestored`.
+    static func armSidebarWidthRestore(
+        for window: NSWindow,
+        hasContent: @escaping () -> Bool = { true },
+        plan: @escaping () -> SidebarRestorePlan?
+    ) {
         let record = sidebarRecord(for: window)
         guard !record.restored else { return }
+        record.hasContent = hasContent
         record.plan = plan
         record.gaveUp = false
         restoreSidebarWidth(window: window)
@@ -565,21 +577,34 @@ enum WindowAppearance {
         retrySidebarRestore(window, remaining: 80)
     }
 
-    /// Keep `window` hidden until its sidebar is restored, for
-    /// `sidebarHoldLimit` at most. Called when the window's view moves into
+    /// Keep `window` hidden until its frame, its sidebar and its content are
+    /// restored, for `restoreHoldLimit` at most. Called when the window's view moves into
     /// it, before AppKit shows it. The restore needs the attach, which comes
     /// after AppKit shows the window, so the first frames had SwiftUI's own
-    /// sidebar (issue 1325).
-    static func holdUntilSidebarRestored(_ window: NSWindow) {
+    /// sidebar (issue 1325). The content needs the server, so without the
+    /// wait for it the window showed with no project first (issue 1447).
+    static func holdUntilRestored(_ window: NSWindow) {
         let record = sidebarRecord(for: window)
         guard !record.restored, record.heldAlpha == nil else { return }
         record.heldAlpha = window.alphaValue
         window.alphaValue = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + sidebarHoldLimit) { [weak window] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + restoreHoldLimit) { [weak window] in
             guard let window, let record = sidebarRecords.object(forKey: window) else { return }
-            if record.heldAlpha != nil { logger.info("sidebar not restored in time: the window shows") }
+            if record.heldAlpha != nil { logger.info("window not restored in time: it shows") }
             release(window, record: record)
         }
+    }
+
+    /// The window's content is in place (`AppState.hasRestoredWindows`): show
+    /// the window, unless its sidebar still waits.
+    static func contentRestored(in window: NSWindow) {
+        guard let record = sidebarRecords.object(forKey: window) else { return }
+        releaseIfRestored(window, record: record)
+    }
+
+    private static func releaseIfRestored(_ window: NSWindow, record: SidebarRecord) {
+        guard record.restored || record.gaveUp, record.hasContent() else { return }
+        release(window, record: record)
     }
 
     private static func release(_ window: NSWindow, record: SidebarRecord) {
@@ -610,7 +635,7 @@ enum WindowAppearance {
             logger.warning("sidebar restore gave up: split view never became ready")
             if let record = sidebarRecords.object(forKey: window) {
                 record.gaveUp = true
-                release(window, record: record)
+                releaseIfRestored(window, record: record)
             }
             return
         }
@@ -686,7 +711,7 @@ enum WindowAppearance {
             sidebar.isCollapsed = true
             record.restored = true
             record.plan = nil
-            release(window, record: record)
+            releaseIfRestored(window, record: record)
             return
         }
         // Visible by record but collapsed on screen: SwiftUI mid-uncollapse.
@@ -700,7 +725,7 @@ enum WindowAppearance {
         record.restored = true
         record.plan = nil
         split.setPosition(plan.width, ofDividerAt: 0)
-        release(window, record: record)
+        releaseIfRestored(window, record: record)
         logger.info("sidebar width restored to \(plan.width, privacy: .public)")
     }
 
