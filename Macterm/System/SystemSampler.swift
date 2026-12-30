@@ -209,8 +209,9 @@ final class SystemSampler<Reader: SystemReader> {
     }
 
     /// Shows the samples with animations off. Used for the samples of the
-    /// time when no card showed, and for the first value after a pause or a lost host: they
-    /// are not a change that the user sees, so the numbers do not roll
+    /// time when no card showed, and for the first number after a pause or
+    /// after a read that gave none (a lost host, a failed read): they are not
+    /// a change that the user sees, so the numbers do not roll
     /// (`View.rollingNumber`).
     private func catchUp() {
         var transaction = Transaction()

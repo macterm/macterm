@@ -10,7 +10,7 @@ import SwiftUI
 /// that shows for the first time only switch. `SystemSampler` and
 /// `ExtensionCardRuns` turn the animation off for the first values after a
 /// time when the card did not show, and `SystemSampler` also for the first
-/// number after a lost host.
+/// number after a read that gave none, such as from a lost host.
 private struct RollingNumber: ViewModifier {
     let text: String
     /// The value of `text`, which gives the direction. Nil for a text with

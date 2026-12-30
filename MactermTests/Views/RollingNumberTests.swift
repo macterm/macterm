@@ -215,7 +215,11 @@ struct RollingNumberTests {
         var body: some View {
             let shown = HostStatsShown(sampler.history, at: sampler.shownAt, host: "box")
             let used = shown.history.samples.last?.value.values?.memory?.used
-            SystemCardNumber(text: used.map { "\($0) GB" }, value: used.map(Double.init))
+            if let reason = shown.unavailable {
+                CardReasonView(line: reason.line, text: reason.text)
+            } else {
+                SystemCardNumber(text: used.map { "\($0) GB" }, value: used.map(Double.init))
+            }
         }
     }
 
@@ -262,7 +266,7 @@ struct RollingNumberTests {
         #expect(try await Self.picturesOfHostDisk([12, nil, 47]) <= 1)
     }
 
-    /// From "No server" to a number and back.
+    /// From "No server" to a number.
     @Test
     func the_line_of_a_host_with_no_server_does_not_roll() async throws {
         #expect(try await Self.picturesOfHostDisk([nil, 47]) <= 1)
