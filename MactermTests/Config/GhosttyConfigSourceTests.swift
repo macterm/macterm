@@ -316,10 +316,13 @@ struct GhosttyConfigSourceTests {
     @Test
     func a_tilde_include_starts_at_the_home_directory() throws {
         let home = try #require(ProcessInfo.processInfo.environment["HOME"])
-        var includes: [String] = []
+        var includes: [GhosttyConfigSource.Include] = []
         let text = "config-file = ~/x.ghostty\nconfig-file = ?\nconfig-file = ?\"../y z\""
         GhosttyConfigSource.addIncludes(of: text, in: "/c/d/root", to: &includes)
-        #expect(includes == [(home as NSString).appendingPathComponent("x.ghostty"), "/c/y z"])
+        #expect(includes == [
+            .init(path: (home as NSString).appendingPathComponent("x.ghostty"), isOptional: false),
+            .init(path: "/c/y z", isOptional: true),
+        ])
     }
 
     /// A clear in an include stops the loading: the entries after it go

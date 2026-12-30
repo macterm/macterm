@@ -42,22 +42,18 @@ struct MarkdownPane: View {
                                 title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
                                 systemImage: "pencil",
                                 help: String(localized: "Open the file in the editor")
-                            ) { [weak document] in
-                                document?.markdownView?.edit()
-                            }
+                            ) { act { document.markdownView?.edit() } }
                         }
                         if document.canGoBack {
                             ModePill(
                                 title: String(localized: "Back", comment: "Pill of a Markdown pane after a link"),
                                 systemImage: "chevron.backward",
                                 help: String(localized: "Go back to the earlier file")
-                            ) { [weak document] in
-                                document?.markdownView?.goBack()
-                            }
-                            .transition(.opacity)
+                            ) { act { document.markdownView?.goBack() } }
+                                .transition(.opacity)
                         }
                         if isZoomed {
-                            ZoomIndicator(onExit: onZoomRequest)
+                            ZoomIndicator { act(onZoomRequest) }
                                 .transition(.opacity)
                         }
                         if let badge = pane.remoteLinkBadge {
@@ -80,6 +76,15 @@ struct MarkdownPane: View {
         } else {
             MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
         }
+    }
+
+    /// The action of a pill. A click on a SwiftUI button over the document
+    /// takes the keys from it and gives them to no view, so ⌘F then did nothing
+    /// (issue 1292). The document gets them back before the action, because
+    /// the action can give them to another pane (the editor).
+    private func act(_ action: () -> Void) {
+        document.markdownView?.focus()
+        action()
     }
 }
 
