@@ -31,13 +31,8 @@ import Foundation
 /// (`server/src/cli/ssh.zig`) has its own copy of the rules, and the shared
 /// fixture `server/src/cli/fixtures/ssh.json` keeps the two equal.
 ///
-/// The remote-project counterpart is `RemoteTerminfo`, which installs the
-/// same entry for panes whose ssh connection Macterm itself owns; this type
-/// serves the `ssh` the *user* types into a local pane's shell. The two share
-/// `entryName` so they can never promise different entries.
 enum SSHWrapper {
-    /// The terminfo entry installed and promised via `SetEnv=TERM=`. Single
-    /// source of truth — `RemoteTerminfo.entryName` delegates here.
+    /// The terminfo entry installed and promised via `SetEnv=TERM=`.
     static let entryName = "xterm-ghostty"
 
     /// TERM promised when the entry isn't known to resolve on the host: a
@@ -101,8 +96,7 @@ enum SSHWrapper {
         return "\(user)@\(host)"
     }
 
-    /// The install command that `installScript` and
-    /// `RemoteTerminfo.installArgv` send, before each wraps it.
+    /// The install command that `installScript` wraps.
     static func installCommand(verbose: Bool) -> String {
         verbose
             ? "tic -x -o ~/.terminfo - && infocmp -x \(entryName) >/dev/null"

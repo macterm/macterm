@@ -216,8 +216,8 @@ extension MactermPaneEntity {
     /// Apple Intelligence can resolve "this pane" to the pane on the screen.
     ///
     /// Only the identifier, never the pane's text: the entity does not adopt
-    /// `Transferable`, because the system would read the text without the
-    /// `macos-shortcuts` gate, and terminal text can hold secrets. Get Pane
+    /// `Transferable`, because the system would read the text without
+    /// `IntentPermissionGate`, and terminal text can hold secrets. Get Pane
     /// Contents stays the one way to read it.
     /// `addressable` is false for a pane that the pane entities cannot name:
     /// a pane of the quick terminal or of a desktop widget, whose host is

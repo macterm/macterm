@@ -118,7 +118,7 @@ final class GhosttyApp {
         // before the first window can build its toolbar, i.e. here.
         let numericLocale = ProcessLocale.pinNumericToC()
         logger.info("LC_NUMERIC pinned to C (libghostty had set \(numericLocale, privacy: .public))")
-        copyTerminalSettingsOnce()
+        moveGhosttyConfigOnce()
         let loaded = loadConfig()
         disabledCursorConfig = loaded.disabledCursor
         guard let cfg = loaded.config else {
@@ -311,24 +311,13 @@ final class GhosttyApp {
 
     // MARK: - Config
 
-    /// Result of a config (re)load. `missingUserConfigPaths` is populated when
-    /// the user pointed to paths that don't exist on disk — useful to
-    /// surface from the Settings reload button. `diagnostics` are libghostty's
-    /// parse warnings/errors (unknown keys, bad values, etc.). Both are
-    /// empty on a clean reload.
-    struct ReloadResult {
-        var missingUserConfigPaths: [String] = []
-        var diagnostics: [String]
-    }
-
-    @discardableResult
-    func reloadConfig() -> ReloadResult {
-        guard let app else { return ReloadResult(diagnostics: []) }
+    func reloadConfig() {
+        guard let app else { return }
         let loaded = loadConfig()
-        let (newConfig, newDisabledCursor, result) = (loaded.config, loaded.disabledCursor, loaded.result)
+        let (newConfig, newDisabledCursor) = (loaded.config, loaded.disabledCursor)
         guard let newConfig else {
             if let newDisabledCursor { ghostty_config_free(newDisabledCursor) }
-            return result
+            return
         }
         let oldScheme = terminalScheme
         // The new config goes to every surface, so a preview ends here.
@@ -427,7 +416,8 @@ final class GhosttyApp {
         let oldScheme = terminalScheme
         let previous = themePreview
         if let theme {
-            let layer = "theme = \(TerminalSettings.themeValue(light: theme, dark: theme))\n"
+            let file = TerminalThemeFiles.shared.path(of: theme) ?? theme
+            let layer = "theme = \(TerminalSettings.themeValue(light: file, dark: file))\n"
             guard let previewConfig = self.config(withLastLayer: layer) else {
                 // The preview in use, if any, stays as it is.
                 logger.warning("cannot build the config of the theme preview")
@@ -455,40 +445,11 @@ final class GhosttyApp {
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
     }
 
-    /// The first launch with Macterm's terminal settings copies the theme,
-    /// the font family, the font size and the padding of the user's ghostty config into them
-    /// (`TerminalSettings.copied`), so the look does not change at the
-    /// update. Then the same for `confirm-close-surface`
-    /// (`ConfirmCloseSurface.copied`), with a flag of its own, so a user who
-    /// set it to ask keeps the question, and for the cursor, the Option key,
-    /// the bell and the split dim (`TerminalBehavior.copied`). One time for
-    /// this install each, never under a hermetic run.
-    private func copyTerminalSettingsOnce() {
+    /// The first launch of version 2 moves the user's Ghostty config into the
+    /// settings, before the first config load (`GhosttyMoveRun`).
+    private func moveGhosttyConfigOnce() {
         guard !MactermConfig.isHermetic else { return }
-        // Its init adds `~/.config/macterm/config.ghostty` to the custom
-        // files on the first launch, so the copies read that file too.
-        _ = MactermConfig.shared
-        Preferences.shared.copyTerminalSettingsOnce {
-            var ignored: [String] = []
-            let userLayers = buildConfig(missingPaths: &ignored, mactermLayers: false)
-            defer { userLayers.map(ghostty_config_free) }
-            let theme = userLayers.flatMap { Keys.theme.read(from: $0) }
-            let settings = TerminalSettings.copied(theme: theme, userConfigText: MactermConfig.userGhosttyConfigText())
-            let summary = "theme \(settings.themeValue), font family \(settings.fontFamily), "
-                + "font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
-            logger.info("copied the terminal settings: \(summary, privacy: .public)")
-            return settings
-        }
-        Preferences.shared.copyConfirmCloseSurfaceOnce {
-            let value = ConfirmCloseSurface.copied(userConfigText: MactermConfig.userGhosttyConfigText())
-            logger.info("copied confirm-close-surface: \(value?.rawValue ?? "none", privacy: .public)")
-            return value
-        }
-        Preferences.shared.copyTerminalBehaviorOnce {
-            let behavior = TerminalBehavior.copied(userConfigText: MactermConfig.userGhosttyConfigText())
-            logger.info("copied the terminal behavior: \(behavior.overrideLines(), privacy: .public)")
-            return behavior
-        }
+        GhosttyMoveRun.live.runOnce()
     }
 
     /// The config for a surface: the app's, or the one with the disabled
@@ -507,44 +468,6 @@ final class GhosttyApp {
     private func liveSurfaces() -> [(surface: ghostty_surface_t, cursorDisabled: Bool)] {
         GhosttyTerminalNSView.allLiveViews().compactMap { view in view.surface.map { ($0, view.isCursorDisabled) } }
             + PreviewSurfaceView.allLiveViews().compactMap { view in view.surface.map { ($0, false) } }
-    }
-
-    /// Reload and surface any user-visible errors (missing file, parse errors)
-    /// as a modal alert. Used by both the Settings reload button and the
-    /// rebindable "Reload Ghostty config" hotkey.
-    ///
-    /// Returns whether the reload was clean. A successful reload is invisible
-    /// unless the config happened to change a color, so the command path uses
-    /// this to confirm with a toast; Settings ignores it (its own window is
-    /// front, and an alert already covers the failure case).
-    @discardableResult
-    func reloadAndReport() -> Bool {
-        let result = reloadConfig()
-        var lines: [String] = []
-        for missing in result.missingUserConfigPaths {
-            lines.append(String(
-                localized: "File not found: \(missing)",
-                comment: "A line of the Ghostty config alert. The argument is a file path."
-            ))
-        }
-        if !result.diagnostics.isEmpty {
-            lines.append(contentsOf: result.diagnostics)
-        }
-        guard !lines.isEmpty else { return true }
-
-        let alert = NSAlert()
-        alert.messageText = if result.missingUserConfigPaths.count > 1 {
-            String(localized: "Ghostty configs not found")
-        } else if result.missingUserConfigPaths.count == 1 {
-            String(localized: "Ghostty config not found")
-        } else {
-            String(localized: "Issues in your Ghostty config")
-        }
-        alert.informativeText = lines.joined(separator: "\n\n")
-        alert.alertStyle = result.missingUserConfigPaths.isEmpty ? .informational : .warning
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.runModal()
-        return false
     }
 
     /// The background when no config gives one.
@@ -637,8 +560,7 @@ final class GhosttyApp {
     }
 
     /// Keys read only here. Keys a Macterm type interprets live on that
-    /// type (`MacosHidden.key`, `ShortcutsAccess.key`, `WindowTheme.key`,
-    /// `ConfirmCloseSurface.key`, `CommandFinishNotification.conditionKey`).
+    /// type (`WindowTheme.key`, `ConfirmCloseSurface.key`, `CommandFinishNotification.conditionKey`).
     private enum Keys {
         static let background = GhosttyConfigKey.color("background")
         static let foreground = GhosttyConfigKey.color("foreground")
@@ -698,26 +620,20 @@ final class GhosttyApp {
         read(Keys.secureInputIndication) ?? true
     }
 
+    /// The color lines of the theme in use: of the preview, else of the side
+    /// that the terminal shows. For the colors that the C API does not give.
+    var themeColorLines: String? {
+        let settings = Preferences.shared.terminalSettings.onThisMac()
+        let name = themePreview?.theme ?? (terminalScheme == .light ? settings.lightTheme : settings.darkTheme)
+        return TerminalThemeFiles.shared.colorLines(of: name)
+    }
+
     /// `background-opacity-cells`: whether the renderer paints explicitly
     /// colored cell backgrounds at `background-opacity` rather than opaque.
     /// Read by the adaptive chrome, which has to know the alpha a TUI's paint
     /// arrives at — a reported OSC 11 color says nothing about it.
     var backgroundOpacityCells: Bool {
         read(Keys.backgroundOpacityCells) ?? false
-    }
-
-    /// `macos-hidden`: whether the app runs as an accessory (no Dock tile, no
-    /// menu bar, no ⌘-Tab entry). Applied by `AppDelegate.applyActivationPolicy`.
-    var macosHidden: MacosHidden {
-        MacosHidden.resolve(configValue: read(MacosHidden.key))
-    }
-
-    /// `macos-shortcuts`: whether Shortcuts, Spotlight and the `shortcuts` CLI
-    /// may drive the app through its App Intents. Read live by
-    /// `IntentPermissionGate` on every authorize, so a config reload takes
-    /// effect on the next intent.
-    var shortcutsAccess: ShortcutsAccess {
-        ShortcutsAccess.resolve(configValue: read(ShortcutsAccess.key))
     }
 
     /// `tab-inherit-working-directory`: a new tab starts in the focused pane's
@@ -775,84 +691,37 @@ final class GhosttyApp {
     private struct Loaded {
         var config: ghostty_config_t?
         var disabledCursor: ghostty_config_t?
-        var result: ReloadResult
     }
 
     private func loadConfig() -> Loaded {
-        var result = ReloadResult(diagnostics: [])
-
-        // Recompute the wrapper files against the user's config as it exists
-        // right now: the overrides' shell-integration-features line merges the
-        // user's own value (#75), which may have changed since the last load.
         MactermConfig.shared.regenerate()
+        guard let cfg = buildConfig() else { return Loaded() }
+        let disabledCursor = buildConfig(last: MactermConfig.shared.disabledCursorURL.path)
 
-        guard let cfg = buildConfig(missingPaths: &result.missingUserConfigPaths) else {
-            return Loaded(config: nil, disabledCursor: nil, result: result)
-        }
-        var ignored: [String] = []
-        let disabledCursor = buildConfig(missingPaths: &ignored, last: MactermConfig.shared.disabledCursorURL.path)
-
-        // Collect ghostty's diagnostics (parse errors, unknown keys, bad
-        // values). Log them and surface to the caller so the Settings reload
-        // button can show them in an alert.
-        let diagCount = ghostty_config_diagnostics_count(cfg)
-        for i in 0 ..< diagCount {
-            let diag = ghostty_config_get_diagnostic(cfg, i)
-            let s = String(cString: diag.message)
-            logger.warning("config: \(s, privacy: .public)")
-            result.diagnostics.append(s)
+        // Macterm writes each line, so a message is a mistake of Macterm or
+        // a wrong color in a theme file.
+        for i in 0 ..< ghostty_config_diagnostics_count(cfg) {
+            logger.warning("config: \(String(cString: ghostty_config_get_diagnostic(cfg, i).message), privacy: .public)")
         }
 
         // A value that the C API cannot answer, with the config that it
         // belongs to.
         mouseScrollMultiplier = Preferences.shared.terminalBehavior.mouseScrollMultiplier
 
-        return Loaded(config: cfg, disabledCursor: disabledCursor, result: result)
+        return Loaded(config: cfg, disabledCursor: disabledCursor)
     }
 
-    /// One finalized config from the layers. `last`: one more file, after
-    /// every other layer.
-    /// `mactermLayers` false: the user's files and their includes alone, for
-    /// the copy of their settings (`copyTerminalSettingsOnce`).
-    private func buildConfig(missingPaths: inout [String], mactermLayers: Bool = true, last: String? = nil) -> ghostty_config_t? {
+    /// One finalized config from the files of `MactermConfig`. Never a config
+    /// file of Ghostty: no `ghostty_config_load_default_files` (it also
+    /// writes a template when there is no config) and no
+    /// `ghostty_config_load_recursive_files`. `last`: one more file, after
+    /// every other one.
+    private func buildConfig(last: String? = nil) -> ghostty_config_t? {
         guard let cfg = ghostty_config_new() else { return nil }
-        // Three-layer ghostty config:
-        //   1. Macterm defaults — Macterm's values where they depart from
-        //      ghostty's.
-        //   2. User's Ghostty config files, overriding any default. In automatic
-        //      mode, libghostty loads its default roots; the custom files
-        //      follow, among them `~/.config/macterm/config.ghostty`
-        //      (`MactermConfigFile`) unless the user removed it. Then the
-        //      `config-file` includes of those files.
-        //   3. Macterm overrides — keys Macterm absolutely needs to control
-        //      (the window-level translucency contract) and the settings of
-        //      Settings → Appearance → Terminal (`TerminalSettings`). Loaded
-        //      after the includes so it overrides the user.
-        // libghostty merges last-wins, so this ordering produces:
-        //   Macterm defaults < user's Ghostty config < Macterm overrides
-        if mactermLayers {
-            MactermConfig.shared.defaultsPath.withCString { ghostty_config_load_file(cfg, $0) }
+        let files = [MactermConfig.shared.defaultsPath, MactermConfig.harnessConfigPath, MactermConfig.shared.overridesPath, last]
+        for file in files.compactMap(\.self) {
+            ghostty_config_load_file(cfg, file)
         }
-        let source = GhosttyConfigSource(selection: MactermConfig.userConfigSelection)
-        missingPaths = source.load(
-            loadDefaultFiles: { ghostty_config_load_default_files(cfg) },
-            loadCustomFile: { path in
-                guard FileManager.default.fileExists(atPath: path) else {
-                    if last == nil { logger.info("user Ghostty config not found at \(path, privacy: .public); skipping") }
-                    return false
-                }
-                path.withCString { ghostty_config_load_file(cfg, $0) }
-                return true
-            }
-        )
-        // The `config-file` includes of the user's files, then the overrides,
-        // so that an include cannot win over a locked key or a setting of
-        // Settings → Appearance → Terminal either.
-        ghostty_config_load_recursive_files(cfg)
-        if mactermLayers {
-            MactermConfig.shared.overridesPath.withCString { ghostty_config_load_file(cfg, $0) }
-        }
-        last?.withCString { ghostty_config_load_file(cfg, $0) }
         ghostty_config_finalize(cfg)
         return cfg
     }
@@ -900,23 +769,10 @@ final class GhosttyApp {
         setenv("GHOSTTY_RESOURCES_DIR", resourcesDir, 1)
     }
 
-    /// Our bundled compiled terminfo DB, for callers that need to read the
-    /// `xterm-ghostty` entry with a tool of their own (`RemoteTerminfo` pipes
-    /// `infocmp` output to a remote `tic`). nil before `resolveResources` has
-    /// run or when no candidate qualified.
-    var bundledTerminfoDirectory: String? {
-        resourcesDir.map { GhosttyResourceResolver.terminfoDirectory(forResourcesDir: $0) }
-    }
-
-    /// The bundle's themes folder (`TerminalThemeCatalog`).
-    var themesDirectory: String? {
-        resourcesDir.map { ($0 as NSString).appendingPathComponent("themes") }
-    }
-
     // MARK: - Theme split resolution (issue #38)
 
     /// The two sides of the `theme` value that libghostty merged, from the
-    /// app's config. Nil when no config file sets a theme.
+    /// app's config.
     private var themeSides: ThemeResolver.Sides? {
         read(Keys.theme)
     }
@@ -947,8 +803,7 @@ final class GhosttyApp {
     }
 
     private func computeSplitSides() -> SplitSides? {
-        var ignored: [String] = []
-        guard let baseline = buildConfig(missingPaths: &ignored) else { return nil }
+        guard let baseline = buildConfig() else { return nil }
         defer { ghostty_config_free(baseline) }
         // The sides of the baseline, not of the app's config: the files can
         // change after the last reload, and the side layers load them now.
@@ -978,8 +833,7 @@ final class GhosttyApp {
             logger.warning("cannot write the probe layer: \(EnglishErrorText.describe(error), privacy: .public)")
             return nil
         }
-        var ignored: [String] = []
-        return buildConfig(missingPaths: &ignored, last: layer.path)
+        return buildConfig(last: layer.path)
     }
 
     /// The colors of the config with `side` as its last layer, and its
@@ -996,8 +850,7 @@ final class GhosttyApp {
             logger.warning("cannot write the theme side layer: \(EnglishErrorText.describe(error), privacy: .public)")
             return nil
         }
-        var ignored: [String] = []
-        guard let cfg = buildConfig(missingPaths: &ignored, last: layer.path) else { return nil }
+        guard let cfg = buildConfig(last: layer.path) else { return nil }
         defer { ghostty_config_free(cfg) }
         guard let colors = Self.readThemeSideColors(from: cfg, baseline: baseline) else { return nil }
         return (colors, WindowTheme.resolve(configValue: WindowTheme.key.read(from: cfg)))

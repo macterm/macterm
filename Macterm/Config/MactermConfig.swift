@@ -3,23 +3,17 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "MactermConfig")
 
-/// Generates the two ghostty config files Macterm wraps around the user's
-/// own Ghostty config. The user is normally the source of truth for every
-/// Ghostty setting; Macterm provides first-launch defaults that the user
-/// overrides, and a minimal must-win overrides file for keys Macterm needs to
-/// control. That includes background opacity/blur, compatibility fixes, and
-/// the terminal background only when the user explicitly selects Macterm's
-/// custom-color mode in Settings.
+/// Generates the ghostty config that Macterm gives libghostty. Macterm reads
+/// no config file of Ghostty: the settings of `settings.yaml` are the only
+/// ones that a user can change (design 022).
 ///
-/// `GhosttyApp.loadConfig` loads them in this order:
-///   defaults → user's Ghostty config files → overrides
-/// libghostty does last-wins merge, so the user wins over our defaults and
-/// our overrides win over the user. `~/.config/macterm/config.ghostty`
-/// (`MactermConfigFile`) is one of the user's files: seeded here at first
-/// launch and added to their custom config files, last, one time.
+/// `GhosttyApp.loadConfig` loads the files in this order:
+///   defaults → overrides
+/// The defaults have the keys with one fixed value, where it is not
+/// ghostty's default. The overrides have the settings and the keys that
+/// Macterm itself needs. A hermetic run can load a file of the harness
+/// between the two (`harnessConfigPath`).
 ///
-/// See the README for the full list of Ghostty config settings Macterm honors
-/// and the small set it ignores or overrides.
 /// `@Observable` isn't applied: all stored state is `let` (nothing to observe),
 /// and no view tracks this type. `@MainActor` isolation is kept for the singleton.
 @MainActor
@@ -42,32 +36,20 @@ final class MactermConfig {
         disabledCursorURL = dir.appendingPathComponent("macterm-disabled-cursor.conf")
         themeSideURL = dir.appendingPathComponent("macterm-theme-side.conf")
         regenerate()
-        // The user's own file, seeded here so it exists before the first
-        // load, and added to the custom config files one time per install.
-        // Never under a hermetic run, which loads no user config at all.
-        if !Self.isHermetic {
-            let url = MactermConfigFile.defaultURL()
-            MactermConfigFile.seedIfMissing(at: url)
-            Preferences.shared.addMactermConfigFileOnce(MactermConfigFile.listedPath(for: url))
-        }
     }
 
-    /// True under unit tests and the benchmark and e2e harnesses. The user's
-    /// config files are neither loaded nor read as text then, so a run is
-    /// reproducible on any Mac. A scripted run can name a config file of its
-    /// own (`BenchmarkControl.configPath`). To verify a user-config feature live, use a
-    /// throwaway `HOME` with `MACTERM_BENCHMARK_DATA_DIR` and no
-    /// `MACTERM_BENCHMARK`.
+    /// True under unit tests and the benchmark and e2e harnesses. The Ghostty
+    /// config is not moved then (`GhosttyMoveRun`), so a run is the same on
+    /// any Mac. To see the move live, use a throwaway `HOME` with
+    /// `MACTERM_BENCHMARK_DATA_DIR` and no `MACTERM_BENCHMARK`.
     static var isHermetic: Bool {
         Preferences.isTestRun || BenchmarkControl.isEnabled
     }
 
-    /// The files of the user layer. A hermetic run has only the file that
-    /// the harness names, or none.
-    static var userConfigSelection: GhosttyConfigSelection {
-        guard isHermetic else { return Preferences.shared.ghosttyConfigSelection }
-        guard let path = BenchmarkControl.configPath else { return .disabled }
-        return GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: [path])
+    /// A config file of the harness (`MACTERM_BENCHMARK_CONFIG`), so that a
+    /// test can change a key with a fixed value. In a hermetic run only.
+    static var harnessConfigPath: String? {
+        isHermetic ? BenchmarkControl.configPath : nil
     }
 
     var defaultsPath: String { defaultsURL.path }
@@ -87,19 +69,15 @@ final class MactermConfig {
 
     """
 
-    /// Rewrite both wrapper config files. Cheap and idempotent; safe to call
-    /// on launch and whenever Macterm-side state changes that's reflected in
-    /// either file. The overrides also depend on the *user's* config content
-    /// (the shell-integration-features merge), so `GhosttyApp.loadConfig`
-    /// calls this before every load to pick up user edits.
+    /// Rewrite the config files. Cheap and idempotent; safe to call on launch
+    /// and at each change of a setting. `GhosttyApp.loadConfig` calls this
+    /// before every load, so that a changed theme file applies too.
     func regenerate() {
         write(Data(Self.defaultsBody.utf8), to: defaultsURL)
         write(Data(Self.disabledCursorBody.utf8), to: disabledCursorURL)
 
-        let userConfigText = userGhosttyConfigText()
         let body = Self.overridesBody(
             windowOpacity: Preferences.shared.windowOpacity,
-            userConfigText: userConfigText,
             shimDirectory: Self.sshShimDirectory,
             animations: .init(
                 smoothScrolling: Preferences.shared.smoothScrolling,
@@ -108,7 +86,7 @@ final class MactermConfig {
                 cursorMorph: Preferences.shared.cursorMorph,
                 trail: Preferences.shared.cursorTrail
             ),
-            terminal: Preferences.shared.terminalSettings.onThisMac(),
+            terminal: Preferences.shared.terminalSettings.onThisMac().withThemeFiles(TerminalThemeFiles.shared),
             behavior: Preferences.shared.terminalBehavior,
             confirmCloseSurface: BenchmarkControl.confirmCloseSurface ?? Preferences.shared.confirmCloseSurface
         )
@@ -118,7 +96,7 @@ final class MactermConfig {
     /// The Settings → Animations toggles that are ghostty-side switches the
     /// overrides file flips, each a fork key the renderer reads. Smooth
     /// scrolling and its snap to whole row ship on; the two cursor effects are
-    /// opt-in, so a user who never opens the pane gets the user-config cursor
+    /// opt-in, so a user who never opens the pane gets the plain cursor
     /// behavior.
     ///
     /// - Smooth scrolling is `smooth-scroll`: libghostty already accumulates
@@ -179,91 +157,32 @@ final class MactermConfig {
         }
     }
 
-    /// One line of the defaults layer, with the note that
-    /// `MactermConfigFile.template` prints above its commented copy. The note
-    /// is user-facing text: it says what the key does and why Macterm's
-    /// default differs from ghostty's, in Simplified Technical English.
-    struct Default: Equatable {
-        let line: String
-        let note: String
-    }
-
-    /// The defaults layer, line by line: the one table behind both
-    /// `macterm-defaults.conf` (`defaultsBody`, loaded first) and the
-    /// commented template of `~/.config/macterm/config.ghostty`
-    /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
-    /// config overrides any line here without needing to know it exists. Two
-    /// kinds of line live in it (the theme, the font, the font size, the
-    /// padding, the keys of `TerminalBehavior` and `confirm-close-surface`
-    /// are Macterm's settings, in the overrides:
-    /// `TerminalSettings`, `TerminalBehavior`, `Preferences.confirmCloseSurface`):
+    /// The first config layer, `macterm-defaults.conf`: the keys that have
+    /// one fixed value which is not ghostty's default (design 022, "Ghostty
+    /// keys"). A key at ghostty's default needs no line. The keys of the
+    /// settings are in the overrides.
     ///
-    /// - **Macterm's default for a ghostty key Macterm itself applies**, where
-    ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
-    ///   and the notification keys for its own behavior and has no Settings
-    ///   UI for them; when its
-    ///   behavior should differ from ghostty's by default, the difference is a
-    ///   line here — never a fallback in `Preferences` — so the user changes
-    ///   it the same way as any other key.
-    /// - Macterm's default for a key that libghostty applies, where it departs
-    ///   from ghostty's (the scrollback limit, the paste protection). The
-    ///   scrollback has a limit, because a program that prints without pause
-    ///   otherwise fills the memory until macOS kills the app.
-    ///
-    /// Anything we'd set to ghostty's own default (e.g. `scrollbar = system`)
-    /// isn't listed — libghostty
-    /// already does the right thing. The one exception is
-    /// `desktop-notifications = true`: the template shows the notification
-    /// keys together. `MactermConfigTests` pins the departures.
-    static let defaults: [Default] = [
-        // Secure input still engages at a password prompt; the per-pane lock
-        // badge doesn't draw. The password bubble already marks the prompt,
-        // and the badge sat over the pane's content.
-        .init(
-            line: "macos-secure-input-indication = false",
-            note: "The lock badge that Ghostty draws on a pane at a password prompt. Secure input itself stays on.\n"
-                + "The password bubble of Macterm already marks the prompt."
-        ),
-        // A TUI's painted cell backgrounds follow the window opacity, so a
-        // translucent window stays translucent inside helix or vim. Ghostty
-        // paints them opaque by default, which turns a full-screen program
-        // into a solid block in an otherwise see-through window.
-        .init(
-            line: "background-opacity-cells = true",
-            note: "The backgrounds that a program paints follow the window opacity. Set false to paint them opaque, as Ghostty does."
-        ),
-        .init(
-            line: "desktop-notifications = true",
-            note: "A program in a pane can show a notification. Set false to stop these notifications."
-        ),
-        .init(
-            line: "notify-on-command-finish = unfocused",
-            note: "Macterm tells you when a command finishes in a pane that is not focused.\n"
-                + "Set never to stop this, as Ghostty does. Set always to include the focused pane.\n"
-                + "Macterm ignores a command that ran for less than 5 seconds. notify-on-command-finish-after sets this time."
-        ),
-        // The flags start from ghostty's defaults, which have `bell` on, so
-        // `notify` alone would also ring the bell.
-        .init(
-            line: "notify-on-command-finish-action = no-bell,notify",
-            note: "A finished command shows a notification and rings no bell. Set bell,notify to get both."
-        ),
-        .init(
-            line: "scrollback-limit-bytes = 500000000",
-            note: "A pane keeps at most 500 MB of scrollback. When it is full, the oldest lines are removed.\n"
-                + "The default of Ghostty is 50000000. Set unlimited to keep all output:\n"
-                + "a program that prints without pause can then fill the memory of the Mac.\n"
-                + "After a restart of Macterm, a pane has its last 10000 lines."
-        ),
-        .init(
-            line: "clipboard-paste-protection = false",
-            note: "Macterm pastes text with no question, also text that can run a command. Set true to ask first."
-        ),
-    ]
+    /// - The password bubble marks a password prompt, so the lock badge of
+    ///   `macos-secure-input-indication` does not draw over the pane. Secure
+    ///   input itself stays on.
+    /// - `background-opacity-cells`: a program's painted backgrounds follow
+    ///   the window opacity, so a translucent window stays translucent.
+    /// - `desktop-notifications` is ghostty's default. It is here with the
+    ///   other notification keys.
+    /// - The flags of `notify-on-command-finish-action` start from ghostty's
+    ///   defaults, which have `bell` on, so the line has `no-bell`.
+    /// - The scrollback has a limit, because a program that prints without
+    ///   pause otherwise fills the memory until macOS kills the app.
+    static let defaultsBody = """
+    macos-secure-input-indication = false
+    background-opacity-cells = true
+    desktop-notifications = true
+    notify-on-command-finish = unfocused
+    notify-on-command-finish-action = no-bell,notify
+    scrollback-limit-bytes = 500000000
+    clipboard-paste-protection = false
 
-    /// The full text of `macterm-defaults.conf`, the first config layer: the
-    /// lines of `defaults`, nothing else.
-    static let defaultsBody: String = defaults.map(\.line).joined(separator: "\n") + "\n"
+    """
 
     /// The full text of `macterm-overrides.conf`. Pure — live inputs are
     /// passed in — so the wire contract with libghostty (most importantly the
@@ -271,7 +190,6 @@ final class MactermConfig {
     /// touching disk.
     static func overridesBody(
         windowOpacity: Double,
-        userConfigText: String?,
         shimDirectory: String,
         animations: Animations = .none,
         terminal: TerminalSettings = .defaults,
@@ -286,9 +204,8 @@ final class MactermConfig {
             // glass styles use) while leaving `background-opacity`
             // meaningful for everything else.
             "background-default-transparent = true",
-            // The real window opacity, so the user's own
-            // `background-opacity-cells` flag works as ghostty documents it:
-            // TUI-painted cell backgrounds become translucent at the window
+            // The real window opacity, so `background-opacity-cells` works as
+            // ghostty documents it: TUI-painted cell backgrounds become translucent at the window
             // opacity. Before the fork key existed this was pinned to 0 —
             // which that flag multiplies into every painted cell, turning
             // them invisible instead of translucent. Kept current by the
@@ -309,33 +226,17 @@ final class MactermConfig {
         // exists.
         overrides.append("env = GHOSTTY_BIN_DIR=\(shimDirectory)")
 
-        // `path` is always forced off: its sole effect is putting
-        // GHOSTTY_BIN_DIR on PATH, and the shim answers nothing but `+ssh` —
-        // exposing it as a bare `ghostty` would impersonate the real CLI.
-        // `cursor` belongs to the cursor shape setting
-        // (`TerminalBehavior.shellCursorFlag`).
-        let forcedFeatures = ["no-path", behavior.shellCursorFlag]
-        // A bare `shell-integration-features = no-path` would replace the
-        // user's own value entirely — libghostty re-parses the key from
-        // defaults on every occurrence — wiping user flags like `no-sudo`.
-        // Re-emit the user's effective value with our forced flags appended
-        // so only those change. (#75)
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: userConfigText,
-            forced: forcedFeatures
-        )
-        if let value {
-            overrides.append("shell-integration-features = \(value)")
-        }
+        // `path` is off: its sole effect is putting GHOSTTY_BIN_DIR on PATH,
+        // and the shim answers nothing but `+ssh` — exposing it as a bare
+        // `ghostty` would impersonate the real CLI. `cursor` belongs to the
+        // cursor shape setting (`TerminalBehavior.shellCursorFlag`). Each
+        // other flag has ghostty's default.
+        overrides.append("shell-integration-features = no-path,\(behavior.shellCursorFlag)")
 
         overrides.append(contentsOf: animations.overrideLines)
-        // Settings → General → Closing: the setting wins over the ghostty
-        // config, as the terminal settings do.
         overrides.append("confirm-close-surface = \(confirmCloseSurface.rawValue)")
-        // Settings → Appearance → Terminal: Macterm's settings win over the
-        // ghostty config for these keys, with no state where they are not set.
         overrides.append(contentsOf: terminal.overrideLines)
-        overrides.append(contentsOf: behavior.overrideLines(userConfigText: userConfigText))
+        overrides.append(contentsOf: behavior.overrideLines)
 
         return overrides.joined(separator: "\n") + "\n"
     }
@@ -363,20 +264,5 @@ final class MactermConfig {
     static var sshShimDirectory: String {
         (Bundle.main.resourceURL ?? Bundle.main.bundleURL)
             .appendingPathComponent("ssh-bridge", isDirectory: true).path
-    }
-
-    /// The text of the user's Ghostty config in load order: the root files
-    /// and their `config-file` includes (`GhosttyConfigSource.mergedText`).
-    /// nil when no file is selected or none of the selected files is readable.
-    ///
-    /// Static so anything else that must consult the user's *stated* config
-    /// reads it the same way — `RemoteTerminfo`'s gate deliberately reads this
-    /// raw text rather than the effective post-override value.
-    static func userGhosttyConfigText() -> String? {
-        GhosttyConfigSource(selection: userConfigSelection).mergedText()
-    }
-
-    private func userGhosttyConfigText() -> String? {
-        Self.userGhosttyConfigText()
     }
 }

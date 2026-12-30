@@ -61,15 +61,14 @@ struct TerminalThemePopUp: NSViewRepresentable {
             self.parent = parent
         }
 
-        /// The items: the selection when no folder has it (a theme path, with
-        /// a swatch when its file can be read), then the themes of this side,
+        /// The items: the selection when no folder has it, then the themes of this side,
         /// then the others, each part under its header.
         func fill(_ button: NSPopUpButton) {
             guard let menu = button.menu else { return }
             menu.removeAllItems()
             let themes = parent.catalog.grouped(lightFirst: parent.isLightSide)
             if !parent.catalog.themes.contains(where: { $0.name == parent.selection }) {
-                menu.addItem(item(parent.selection, colors: TerminalThemeCatalog.colors(ofFile: parent.selection)))
+                menu.addItem(item(parent.selection, colors: nil))
                 menu.addItem(.separator())
             }
             let lightHeader = String(localized: "Light Themes", comment: "A header in the theme menus of Settings.")

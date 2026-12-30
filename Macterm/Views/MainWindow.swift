@@ -332,6 +332,14 @@ struct MainWindow: View {
             onDismiss: { appState.restoreFocusToActivePane() },
             content: { PasswordEditorSheet(request: $0, vault: .shared) }
         )
+        .sheet(
+            item: $windowState.ghosttyMove,
+            onDismiss: {
+                GhosttyMoveRecord.markSeen(at: GhosttyMoveRecord.url())
+                appState.restoreFocusToActivePane()
+            },
+            content: { GhosttyMoveSheet(record: $0) { appState.openSettingsFile() } }
+        )
         .environment(windowState)
         // Applied here rather than in the scene so each copy knows WHICH
         // window it is: they stay grouped in these three modifiers, which is
@@ -367,6 +375,7 @@ struct MainWindow: View {
             appState.restoreWindows(adopting: windowState)
             appState.presentUpdateNoticeIfNeeded()
             appState.openWhatsNewAtLaunchIfNeeded()
+            appState.presentGhosttyMoveIfNeeded(in: windowState)
         }
         .onContinuousHover(coordinateSpace: .local) { phase in
             handleSidebarPeekHover(phase)

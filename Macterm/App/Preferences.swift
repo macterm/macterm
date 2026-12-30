@@ -392,10 +392,8 @@ final class Preferences {
     // MARK: - Closing
 
     /// When a close, a quit or a session restart asks first: ghostty's
-    /// `confirm-close-surface`. Macterm's setting wins over the ghostty
-    /// config: it is a line of the overrides at every load
-    /// (`MactermConfig.overridesBody`), so a line in the ghostty config does
-    /// nothing. Every close guard reads the loaded config
+    /// `confirm-close-surface`, a line of the overrides at every load
+    /// (`MactermConfig.overridesBody`). Every close guard reads the loaded config
     /// (`GhosttyApp.confirmCloseSurface`), which this line sets, because
     /// libghostty applies the same key to the surface's own reading. The
     /// default, `false`, never asks; ghostty's default is `true`.
@@ -403,22 +401,6 @@ final class Preferences {
         didSet {
             save(InFile.confirmCloseSurface, confirmCloseSurface)
             terminalSettingDidChange()
-        }
-    }
-
-    /// Copies the `confirm-close-surface` of the user's ghostty config into
-    /// the setting, one time for this install, before the first config load
-    /// (`GhosttyApp`). A user who set it to ask keeps the question. With no
-    /// value, the setting keeps its default. Returns true when it copied.
-    @discardableResult
-    func copyConfirmCloseSurfaceOnce(_ copied: () -> ConfirmCloseSurface?) -> Bool {
-        guard !defaults.bool(forKey: Keys.hasCopiedConfirmCloseSurface) else { return false }
-        return copyFromGhosttyConfig {
-            guard let value = copied() else { return false }
-            confirmCloseSurface = value
-            return true
-        } whenSaved: {
-            defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
         }
     }
 
@@ -843,9 +825,8 @@ final class Preferences {
 
     // MARK: - Terminal
 
-    /// The theme in light mode (Settings → Appearance → Terminal). With the
-    /// other terminal settings, it wins over the ghostty config
-    /// (`TerminalSettings`).
+    /// The theme in light mode (Settings → Appearance → Terminal). See
+    /// `TerminalSettings`.
     var terminalLightTheme: String {
         didSet {
             save(InFile.terminalLightTheme, terminalLightTheme)
@@ -895,8 +876,7 @@ final class Preferences {
         }
     }
 
-    /// The shape of the cursor. With the other values of `TerminalBehavior`,
-    /// it wins over the ghostty config.
+    /// The shape of the cursor (`TerminalBehavior`).
     var terminalCursorShape: CursorShape {
         didSet {
             save(InFile.terminalCursorShape, terminalCursorShape)
@@ -1039,67 +1019,7 @@ final class Preferences {
         )
     }
 
-    /// Copies the values of `TerminalBehavior` from the user's ghostty config into the settings before the first config load
-    /// (`GhosttyApp`). Each setting is copied one time for this install:
-    /// the names of the copied settings are stored
-    /// (`Keys.copiedTerminalBehaviorFields`), so a setting that a later
-    /// version adds is copied at its first launch, and the others keep the
-    /// user's choices. Returns true when it copied a setting.
-    @discardableResult
-    func copyTerminalBehaviorOnce(_ copied: () -> TerminalBehavior) -> Bool {
-        let done = Set(defaults.stringArray(forKey: Keys.copiedTerminalBehaviorFields) ?? [])
-        let names = TerminalBehavior.fields.map(\.name)
-        guard !Set(names).isSubset(of: done) else { return false }
-        return copyFromGhosttyConfig {
-            let behavior = terminalBehavior.filling(from: copied(), except: done)
-            terminalCursorShape = behavior.cursorShape
-            terminalCursorBlink = behavior.cursorBlink
-            terminalOptionAsAlt = behavior.optionAsAlt
-            terminalBellAttention = behavior.bellAttention
-            terminalBellSound = behavior.bellSound
-            terminalDimsUnfocusedSplits = behavior.dimsUnfocusedSplits
-            terminalNewTabFolder = behavior.newTabFolder
-            terminalNewSplitFolder = behavior.newSplitFolder
-            terminalCopiesOnSelect = behavior.copiesOnSelect
-            terminalTrackpadScrollSpeed = behavior.trackpadScrollSpeed
-            terminalWheelScrollSpeed = behavior.wheelScrollSpeed
-            terminalLineHeight = behavior.lineHeight
-            terminalFontLigatures = behavior.fontLigatures
-            terminalFocusFollowsMouse = behavior.focusFollowsMouse
-            terminalDisplayP3Colors = behavior.displayP3Colors
-            return true
-        } whenSaved: {
-            defaults.set(Array(done.union(names)).sorted(), forKey: Keys.copiedTerminalBehaviorFields)
-        }
-    }
-
-    /// Runs one copy from the ghostty config, with no config reload, because
-    /// it is before the first load. The copy counts as done only when its
-    /// values are in the settings file, so a file that does not read for now
-    /// loses none. A settings file that was there first wins: nothing is
-    /// copied (design 022, "The move").
-    ///
-    /// The copied values also go to UserDefaults. An older Macterm reads
-    /// them there, and it does not copy again: the flag is set.
-    private func copyFromGhosttyConfig(_ copy: () -> Bool, whenSaved: () -> Void) -> Bool {
-        if file.wasThereFirst {
-            if file.isWritable { whenSaved() }
-            return false
-        }
-        isCopyingTerminalSettings = true
-        defer { isCopyingTerminalSettings = false }
-        let writers = InFile.all.map { $0.noteForOldBuild(self) }
-        let didCopy = copy()
-        if file.flush() {
-            for write in writers {
-                write(defaults)
-            }
-            whenSaved()
-        }
-        return didCopy
-    }
-
-    /// True while `copyTerminalSettingsOnce` sets the values, which happens
+    /// True while `take(_:)` sets the values of the move, which happens
     /// before the first config load: no reload then.
     @ObservationIgnored private var isCopyingTerminalSettings = false
 
@@ -1123,37 +1043,6 @@ final class Preferences {
                 secondPaddingY: { if case let .pair(_, second) = file.current(InFile.paddingY) { second } else { nil } }()
             )
         )
-    }
-
-    /// Copies the theme, the font family, the font size and the padding of
-    /// the user's ghostty config into the terminal settings, one time for
-    /// this install, before the first config load (`GhosttyApp`). From then
-    /// on, those lines of the ghostty config do nothing. Returns true when it
-    /// copied.
-    ///
-    /// Only a setting that still has Macterm's default takes the copied
-    /// value (`TerminalSettings.filling`). On a new install, that is every
-    /// setting. On an install where the earlier copy ran (flag
-    /// `macterm.terminal.copiedGhosttyConfig`), the copy adds the values that
-    /// the earlier copy did not read: the font family and the values in
-    /// includes. A value that the user changed in Settings stays. The
-    /// earlier flag stays set, so an earlier build does not copy again.
-    @discardableResult
-    func copyTerminalSettingsOnce(_ copied: () -> TerminalSettings) -> Bool {
-        guard !defaults.bool(forKey: Keys.hasCopiedTerminalSettings) else { return false }
-        return copyFromGhosttyConfig {
-            let settings = terminalSettings.filling(from: copied())
-            // Only a change: a padding with two values stays as it is.
-            if settings.lightTheme != terminalLightTheme { terminalLightTheme = settings.lightTheme }
-            if settings.darkTheme != terminalDarkTheme { terminalDarkTheme = settings.darkTheme }
-            if settings.fontFamily != terminalFontFamily { terminalFontFamily = settings.fontFamily }
-            if settings.fontSize != terminalFontSize { terminalFontSize = settings.fontSize }
-            if settings.paddingX != terminalPaddingX { terminalPaddingX = settings.paddingX }
-            if settings.paddingY != terminalPaddingY { terminalPaddingY = settings.paddingY }
-            return true
-        } whenSaved: {
-            defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
-        }
     }
 
     /// What the one-time move of the Ghostty config must know (`GhosttyMove`).
@@ -1199,34 +1088,9 @@ final class Preferences {
 
     // MARK: - Ghostty config
 
-    /// The selected source for the user's Ghostty config.
-    private(set) var ghosttyConfigSelection: GhosttyConfigSelection
-
-    func setGhosttyConfig(loadsDefaultFiles: Bool, customPaths: [String]) {
-        ghosttyConfigSelection = GhosttyConfigSelection(
-            loadsDefaultFiles: loadsDefaultFiles,
-            customPaths: customPaths
-        )
-        defaults.set(loadsDefaultFiles, forKey: Keys.loadsDefaultGhosttyConfigFiles)
-        defaults.set(customPaths, forKey: Keys.customGhosttyConfigPaths)
-        defaults.removeObject(forKey: Keys.userGhosttyConfigPath)
-    }
-
-    /// Appends `path` — `~/.config/macterm/config.ghostty`
-    /// (`MactermConfigFile`) — to the custom config files, one time for this
-    /// install, on the launch that seeds the file. From then on the row is
-    /// the user's like any other: they can move it or remove it, and
-    /// Macterm never puts it back on its own. A path already in the list
-    /// is left where it is. Returns true when the list changed.
-    @discardableResult
-    func addMactermConfigFileOnce(_ path: String) -> Bool {
-        guard !defaults.bool(forKey: Keys.hasAddedMactermConfigFile) else { return false }
-        defaults.set(true, forKey: Keys.hasAddedMactermConfigFile)
-        let selection = ghosttyConfigSelection.adding(customPath: path)
-        guard selection != ghosttyConfigSelection else { return false }
-        setGhosttyConfig(loadsDefaultFiles: selection.loadsDefaultFiles, customPaths: selection.customPaths)
-        return true
-    }
+    /// The files that the Ghostty Config section of version 1 named, for the
+    /// one-time move (`GhosttyMoveRun`). Nothing writes them.
+    let ghosttyConfigSelection: GhosttyConfigSelection
 
     /// Programs a passthrough-flagged keybind yields to, as the user typed them
     /// (`nvim, hx`), so the Settings field keeps their spacing while they type.
@@ -1597,8 +1461,7 @@ final class Preferences {
     }
 
     /// Pre-v2 builds stored theme/font/option-as-alt in UserDefaults. Those
-    /// settings now live entirely in the user's Ghostty config, so the keys
-    /// are dead. Drop them so `defaults read com.thdxg.macterm` is clean
+    /// keys are dead: the settings have other keys now. Drop them so `defaults read com.thdxg.macterm` is clean
     /// and there's no risk of resurrecting the old values if someone wires
     /// them back up later.
     static func runOneTimeMigrations(defaults: UserDefaults) {
@@ -1866,8 +1729,6 @@ final class Preferences {
 
         static let loadsDefaultGhosttyConfigFiles = "macterm.ghostty.loadsDefaultConfigFiles"
         static let customGhosttyConfigPaths = "macterm.ghostty.customConfigPaths"
-        /// Set once `addMactermConfigFileOnce` has run for this install.
-        static let hasAddedMactermConfigFile = "macterm.ghostty.addedMactermConfigFile"
         /// Legacy single-path key. Read only for migration.
         static let userGhosttyConfigPath = "macterm.ghostty.userConfigPath"
         static let hasSeededFirstRun = "macterm.firstRun.seeded"

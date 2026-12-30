@@ -14,7 +14,7 @@ struct MactermConfigTests {
 
     /// The folders of a new tab and a new split are settings now
     /// (`TerminalBehavior`), lines of the overrides, so the defaults layer
-    /// and the template do not have them.
+    /// does not have them.
     @Test
     func the_folder_keys_are_not_defaults() {
         #expect(!MactermConfig.defaultsBody.contains("tab-inherit-working-directory"))
@@ -22,16 +22,15 @@ struct MactermConfigTests {
     }
 
     /// Secure input at a password prompt stays on; only ghostty's lock badge
-    /// is off by default, and the user's config can turn it back on.
+    /// is off.
     @Test
     func secure_input_badge_is_off_by_default() {
         #expect(MactermConfig.defaultsBody.contains("macos-secure-input-indication = false\n"))
         #expect(!MactermConfig.defaultsBody.contains("macos-auto-secure-input"))
     }
 
-    /// Cell backgrounds that a program paints follow the window opacity by
-    /// default, so a translucent window stays translucent inside a TUI. The
-    /// user's config can turn it back to ghostty's opaque paint.
+    /// Cell backgrounds that a program paints follow the window opacity, so a
+    /// translucent window stays translucent inside a TUI.
     @Test
     func painted_cell_backgrounds_follow_window_opacity_by_default() {
         #expect(MactermConfig.defaultsBody.contains("background-opacity-cells = true\n"))
@@ -48,18 +47,17 @@ struct MactermConfigTests {
             "scrollback-limit-bytes = 500000000",
             "clipboard-paste-protection = false",
         ] {
-            #expect(MactermConfig.defaults.contains { $0.line == line }, "missing: \(line)")
+            #expect(MactermConfig.defaultsBody.contains("\(line)\n"), "missing: \(line)")
         }
     }
 
     /// libghostty takes each default line, so no key is unknown or renamed
-    /// and no value is bad. The theme is not here: it needs the resources.
+    /// and no value is bad.
     @Test
     func libghostty_reads_every_default_with_no_diagnostic() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-defaults-\(UUID().uuidString).conf")
-        let lines = MactermConfig.defaults.map(\.line).filter { !$0.hasPrefix("theme = ") }
-        try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        try MactermConfig.defaultsBody.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         let config = try #require(ghostty_config_new())
         defer { ghostty_config_free(config) }
@@ -68,13 +66,24 @@ struct MactermConfigTests {
         #expect(ghostty_config_diagnostics_count(config) == 0)
     }
 
-    /// The Settings banner asks if the user wants notifications. A hermetic
-    /// run has no user config, so Macterm's own lines must not answer yes.
+    /// Macterm loads its own files only. The Ghostty config of the user, here
+    /// in the places where libghostty looks, changes nothing.
     @Test
-    func the_defaults_are_not_the_users_text() {
-        #expect(MactermConfig.userGhosttyConfigText() == nil)
-        #expect(NotificationConfigIntent.wantsNotifications(inConfigText: MactermConfigFile.template) == false)
+    func a_ghostty_config_changes_nothing() throws {
+        let body = MactermConfig.defaultsBody + MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x")
+        #expect(!body.contains("config-file"))
+        #expect(!body.contains("config-default-files"))
+        let sources = try ["Macterm/Ghostty/GhosttyApp.swift", "Macterm/Config/MactermConfig.swift"].map { path in
+            try String(contentsOf: Self.repository.appendingPathComponent(path), encoding: .utf8)
+                .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
+        }
+        for name in ["ghostty_config_load_default_files", "ghostty_config_load_recursive_files", "ghostty_config_open_path"] {
+            #expect(!sources.contains { $0.contains(name) }, "\(name)")
+        }
     }
+
+    private static let repository = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     /// Scrolling is libghostty's on every path (the #102 accumulator is gone),
     /// so `mouse-scroll-multiplier` keeps ghostty's own default — and
@@ -89,13 +98,13 @@ struct MactermConfigTests {
 
     @Test
     func never_paints_default_background() {
-        let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim")
+        let body = MactermConfig.overridesBody(windowOpacity: 1.0, shimDirectory: "/tmp/shim")
         #expect(body.contains("background-default-transparent = true"))
     }
 
     @Test
     func window_opacity_is_the_real_background_opacity() {
-        let body = MactermConfig.overridesBody(windowOpacity: 0.85, userConfigText: nil, shimDirectory: "/tmp/shim")
+        let body = MactermConfig.overridesBody(windowOpacity: 0.85, shimDirectory: "/tmp/shim")
         #expect(body.contains("background-opacity = 0.85"))
     }
 
@@ -104,7 +113,7 @@ struct MactermConfigTests {
         // The pre-fork contract pinned `background-opacity = 0`, which
         // `background-opacity-cells` multiplies into every painted cell —
         // turning them invisible. The pin must never resurface.
-        let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim")
+        let body = MactermConfig.overridesBody(windowOpacity: 1.0, shimDirectory: "/tmp/shim")
         #expect(body.contains("background-opacity = 1.0"))
         #expect(!body.contains("background-opacity = 0\n"))
     }
@@ -113,7 +122,7 @@ struct MactermConfigTests {
     func ghostty_blur_stays_off() {
         // Macterm calls the CGS blur SPI itself; ghostty's blur would
         // compose on top of it.
-        let body = MactermConfig.overridesBody(windowOpacity: 0.5, userConfigText: nil, shimDirectory: "/tmp/shim")
+        let body = MactermConfig.overridesBody(windowOpacity: 0.5, shimDirectory: "/tmp/shim")
         #expect(body.contains("background-blur = 0"))
     }
 
@@ -121,30 +130,19 @@ struct MactermConfigTests {
 
     @Test
     func shim_directory_feeds_ghostty_bin_dir_and_keeps_ssh_features() {
-        let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim")
+        let body = MactermConfig.overridesBody(windowOpacity: 1.0, shimDirectory: "/tmp/shim")
         #expect(body.contains("env = GHOSTTY_BIN_DIR=/tmp/shim"))
         #expect(body.contains("shell-integration-features = no-path,cursor\n"))
         #expect(!body.contains("no-ssh-env"))
     }
 
-    @Test
-    func user_features_survive_the_merge() {
-        let user = "shell-integration-features = no-title\n"
-        let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: user, shimDirectory: "/tmp/shim")
-        #expect(body.contains("shell-integration-features = no-title,no-path,cursor\n"))
-    }
-
-    /// The cursor shape setting owns the `cursor` flag: the user's
-    /// `no-cursor` does nothing with the default shape, and a chosen shape
-    /// turns the prompt's bar off.
+    /// The cursor shape setting owns the `cursor` flag: a chosen shape turns
+    /// the prompt's bar off.
     @Test
     func the_cursor_shape_owns_the_cursor_flag() {
-        let user = "shell-integration-features = no-cursor\n"
-        let fallback = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: user, shimDirectory: "/tmp/shim")
-        #expect(fallback.contains("shell-integration-features = no-cursor,no-path,cursor\n"))
         var behavior = TerminalBehavior.defaults
         behavior.cursorShape = .underline
-        let chosen = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim", behavior: behavior)
+        let chosen = MactermConfig.overridesBody(windowOpacity: 1.0, shimDirectory: "/tmp/shim", behavior: behavior)
         #expect(chosen.contains("shell-integration-features = no-path,no-cursor\n"))
         #expect(chosen.contains("cursor-style = \"underline\"\n"))
     }
@@ -154,7 +152,7 @@ struct MactermConfigTests {
     @Test
     func smooth_scrolling_is_the_fork_key() {
         let body = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothScrolling: true)
         )
         #expect(body.contains("smooth-scroll = true\n"))
@@ -164,14 +162,14 @@ struct MactermConfigTests {
     @Test
     func snap_to_whole_row_is_the_forks_rows_mode_of_smooth_scrolling() {
         let body = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothScrolling: true, smoothScrollRows: true)
         )
         #expect(body.contains("smooth-scroll = true\n"))
         #expect(body.contains("smooth-scroll-rows = true\n"))
-        // Pixel smooth scrolling alone leaves the rows key to the user.
+        // Pixel smooth scrolling alone writes no rows key.
         let pixels = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothScrolling: true)
         )
         #expect(!pixels.contains("smooth-scroll-rows"))
@@ -180,22 +178,22 @@ struct MactermConfigTests {
     @Test
     func snap_to_whole_row_without_smooth_scrolling_writes_nothing() {
         let body = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothScrolling: false, smoothScrollRows: true)
         )
         #expect(!body.contains("smooth-scroll"))
     }
 
     @Test
-    func smooth_scrolling_off_writes_no_key_so_the_user_config_decides() {
-        let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim")
+    func smooth_scrolling_off_writes_no_key() {
+        let body = MactermConfig.overridesBody(windowOpacity: 1.0, shimDirectory: "/tmp/shim")
         #expect(!body.contains("smooth-scroll"))
     }
 
     @Test
     func cursor_effects_off_emit_nothing() {
         let body = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: false, trail: false)
         )
         #expect(!body.contains("smooth-cursor"))
@@ -207,7 +205,7 @@ struct MactermConfigTests {
     @Test
     func smooth_cursor_is_the_forks_key_and_touches_no_shader_or_opacity() {
         let body = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: true, trail: false)
         )
         #expect(body.contains("smooth-cursor = true\n"))
@@ -219,12 +217,12 @@ struct MactermConfigTests {
     @Test
     func cursor_trail_is_the_forks_key_with_or_without_the_glide() {
         let both = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: true, trail: true)
         )
         #expect(both.contains("smooth-cursor = true\ncursor-trail = true\n"))
         let alone = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: false, trail: true)
         )
         #expect(alone.contains("cursor-trail = true\n"))
@@ -235,13 +233,13 @@ struct MactermConfigTests {
     @Test
     func cursor_morph_is_the_forks_mode_of_smooth_cursor() {
         let both = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: true, cursorMorph: true)
         )
         #expect(both.contains("smooth-cursor = true\ncursor-morph = true\n"))
-        // The glide alone leaves the morph key to the user.
+        // The glide alone writes no morph key.
         let glide = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: true)
         )
         #expect(!glide.contains("cursor-morph"))
@@ -250,7 +248,7 @@ struct MactermConfigTests {
     @Test
     func cursor_morph_without_smooth_cursor_writes_nothing() {
         let body = MactermConfig.overridesBody(
-            windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim",
+            windowOpacity: 1.0, shimDirectory: "/tmp/shim",
             animations: .init(smoothCursor: false, cursorMorph: true, trail: true)
         )
         #expect(!body.contains("cursor-morph"))

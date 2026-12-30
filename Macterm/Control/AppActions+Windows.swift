@@ -23,11 +23,6 @@ extension AppActions {
 
     func windowNew() {
         appState.requestNewWindow()
-        // Under `macos-hidden` there is no Dock tile and no ⌘-Tab entry, so a
-        // new window that is not active cannot get keys. Only this request
-        // activates: the restore of windows does not, because a launch at
-        // login must not take the focus.
-        MacosHidden.activateForWindowRequest()
     }
 
     /// Make a window key, as a click on it does, so that the leadership and

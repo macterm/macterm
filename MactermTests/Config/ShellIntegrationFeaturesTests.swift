@@ -44,8 +44,6 @@ struct ShellIntegrationFeaturesTests {
         #expect(ShellIntegrationFeatures.userValue(inConfigText: "shell-integration = zsh\n") == nil)
     }
 
-    // MARK: - overrideValue(userConfigText:disabled:)
-
     // MARK: - isEnabled(_:inConfigText:)
 
     @Test

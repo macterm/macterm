@@ -300,10 +300,8 @@ final class GhosttyCallbacks: @unchecked Sendable {
             }
             return true
         case GHOSTTY_ACTION_OPEN_CONFIG:
-            // The `open_config` keybind. Macterm's source of truth is the
-            // user's own ghostty config file, so open that — created empty
-            // first if it doesn't exist yet, matching Ghostty.app.
-            DispatchQueue.main.async { Self.openUserConfig() }
+            // The `open_config` keybind: Macterm's config is `settings.yaml`.
+            DispatchQueue.main.async { NotificationHandler.shared.appState?.openSettingsFile() }
             return true
         case GHOSTTY_ACTION_SET_WINDOW_THEME:
             // `set_window_theme:config|system|light|dark`, an app action. A
@@ -429,36 +427,6 @@ final class GhosttyCallbacks: @unchecked Sendable {
         if features.contains(.attention) {
             NSApp.requestUserAttention(.informationalRequest)
         }
-    }
-
-    /// Open the highest-precedence user config. With no additional file, ask
-    /// libghostty for its preferred default edit path.
-    @MainActor
-    private static func openUserConfig() {
-        let path: String
-        let selection = Preferences.shared.ghosttyConfigSelection
-        if let customPath = selection.customPaths.last {
-            path = (customPath as NSString).expandingTildeInPath
-        } else if selection.loadsDefaultFiles {
-            let value = ghostty_config_open_path()
-            defer { ghostty_string_free(value) }
-            guard let pointer = value.ptr, value.len > 0 else { return }
-            let bytes = UnsafeBufferPointer(start: pointer, count: Int(value.len)).map { UInt8(bitPattern: $0) }
-            guard let resolved = String(bytes: bytes, encoding: .utf8), !resolved.isEmpty else { return }
-            path = resolved
-        } else {
-            return
-        }
-
-        if !FileManager.default.fileExists(atPath: path) {
-            let url = URL(fileURLWithPath: path)
-            try? FileManager.default.createDirectory(
-                at: url.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            FileManager.default.createFile(atPath: path, contents: nil)
-        }
-        openURL(path, kind: GHOSTTY_ACTION_OPEN_URL_KIND_TEXT)
     }
 
     // MARK: - Open URL (GHOSTTY_ACTION_OPEN_URL)

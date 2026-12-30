@@ -2,8 +2,7 @@ import SwiftUI
 
 /// A transient confirmation for actions whose success leaves no visible trace.
 ///
-/// Save Layout, Apply Layout (when the live tree already matches the file) and
-/// Reload Ghostty Config all used to succeed in total silence — the failure
+/// Save Layout and Apply Layout (when the live tree already matches the file) used to succeed in total silence — the failure
 /// paths raise alerts, so a quiet outcome was ambiguous between "worked" and
 /// "the keybind didn't fire". This is the success-side counterpart, deliberately
 /// *not* an alert: these outcomes carry no decision, so they must not take focus

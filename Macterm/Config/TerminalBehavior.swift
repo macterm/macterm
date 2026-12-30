@@ -10,8 +10,7 @@ import AppKit
 /// `window-colorspace`.
 ///
 /// Macterm writes them in `macterm-overrides.conf` at every load
-/// (`MactermConfig.overridesBody`), as `TerminalSettings`, so a line for one
-/// of these keys in the ghostty config does nothing. Each default is the
+/// (`MactermConfig.overridesBody`), as `TerminalSettings`. Each default is the
 /// behavior that Macterm had before the settings, so an update changes no
 /// terminal: a bar at the prompt and a block in programs, a cursor that
 /// blinks, both Option keys as Alt, a Dock bounce and badge with no sound,
@@ -99,21 +98,13 @@ struct TerminalBehavior: Equatable {
     static let dimmedSplitOpacity = 0.7
 
     /// The lines of the overrides layer. An empty value resets a key of
-    /// libghostty to its default, so the default shape and blink make the
-    /// user's lines do nothing too.
-    ///
-    /// libghostty parses each `bell-features` line from its defaults, so
-    /// the line starts with the user's last value: the user's `audio`,
-    /// `title` and `border` stay, and the two flags of the settings come
-    /// last and win.
-    func overrideLines(userConfigText: String? = nil) -> [String] {
-        let ours = "\(bellAttention ? "attention" : "no-attention"),\(bellSound ? "system" : "no-system")"
-        let bell = Self.userBellValue(in: userConfigText).map { "\($0),\(ours)" } ?? ours
-        return [
+    /// libghostty to its default.
+    var overrideLines: [String] {
+        [
             "cursor-style = \"\(cursorShape.configValue ?? "")\"",
             "cursor-style-blink = \"\(cursorBlink.configValue ?? "")\"",
             "macos-option-as-alt = \(optionAsAlt.rawValue)",
-            "bell-features = \(bell)",
+            "bell-features = \(bellAttention ? "attention" : "no-attention"),\(bellSound ? "system" : "no-system")",
             "unfocused-split-opacity = \(dimsUnfocusedSplits ? TerminalSettings.format(Self.dimmedSplitOpacity) : "1")",
             "tab-inherit-working-directory = \(newTabFolder == .pane)",
             "split-inherit-working-directory = \(newSplitFolder == .pane)",
@@ -121,7 +112,6 @@ struct TerminalBehavior: Equatable {
             "mouse-scroll-multiplier = precision:\(TerminalSettings.format(trackpadScrollSpeed))"
                 + ",discrete:\(TerminalSettings.format(wheelScrollSpeed))",
             "adjust-cell-height = \(lineHeight == 100 ? "\"\"" : "\(lineHeight - 100)%")",
-            // `font-feature` adds to a list, so the user's other features stay.
             "font-feature = \(fontLigatures ? "calt" : "-calt")",
             "focus-follows-mouse = \(focusFollowsMouse)",
             "window-colorspace = \(displayP3Colors ? "display-p3" : "srgb")",
@@ -146,8 +136,7 @@ struct TerminalBehavior: Equatable {
     /// The `cursor` flag of `shell-integration-features`. Shell integration
     /// sets a bar at the prompt of bash, zsh, fish and elvish, over
     /// `cursor-style`. A chosen shape turns that off, so the prompt shows the
-    /// shape too. The default turns it on, so a `no-cursor` of the user
-    /// does nothing.
+    /// shape too. The default turns it on.
     var shellCursorFlag: String {
         cursorShape == .default ? "cursor" : "no-cursor"
     }
@@ -187,19 +176,9 @@ struct TerminalBehavior: Equatable {
         Field("displayP3Colors", \.displayP3Colors),
     ]
 
-    /// This behavior with the copied value of each field that `names` does
-    /// not have.
-    func filling(from copied: TerminalBehavior, except names: Set<String>) -> TerminalBehavior {
-        var result = self
-        for field in Self.fields where !names.contains(field.name) {
-            field.take(&result, copied)
-        }
-        return result
-    }
-
     /// The settings that keep the behavior of the user's ghostty config (its
-    /// files and their `config-file` includes), over the defaults. Macterm
-    /// does this one time for each field (`Preferences.copyTerminalBehaviorOnce`).
+    /// files and their `config-file` includes), over the defaults, for the
+    /// one-time move (`GhosttyMove`).
     ///
     /// - The shape: with the `cursor` flag of shell integration off, the
     ///   `cursor-style` of the user, else Block. With the flag on, a bar or

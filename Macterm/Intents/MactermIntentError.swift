@@ -10,7 +10,7 @@ import AppIntents
 /// `.busy` rather than staging a confirmation dialog: a shortcut can run with
 /// nobody watching, and a modal nobody answers hangs the whole automation.
 enum MactermIntentError: Error, CustomLocalizedStringResourceConvertible {
-    /// `macos-shortcuts` is `deny`, or the user answered the ask.
+    /// The user did not allow Shortcuts in this launch.
     case accessDenied
     /// The app never became ready — no state objects within the deadline.
     case appUnavailable
@@ -32,7 +32,7 @@ enum MactermIntentError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .accessDenied:
-            "\(appDisplayName) does not allow Shortcuts. Set macos-shortcuts = allow in your Ghostty config."
+            "You did not allow Shortcuts to control \(appDisplayName). To get the question again, quit \(appDisplayName) and open it."
         case .appUnavailable:
             "\(appDisplayName) is not ready yet."
         case .notFound:

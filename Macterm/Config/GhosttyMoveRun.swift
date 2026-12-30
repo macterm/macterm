@@ -6,7 +6,7 @@ private let logger = Logger(subsystem: appBundleID, category: "GhosttyMove")
 /// What Macterm keeps about the one-time move of the Ghostty config: whether
 /// it is done, and the list for the user. It is a file of this Mac, in the
 /// app's data folder, and only the user can read it.
-struct GhosttyMoveRecord: Codable, Equatable {
+struct GhosttyMoveRecord: Codable, Equatable, Identifiable {
     enum Outcome: String, Codable {
         /// The move started, and it did not end.
         case started
@@ -26,6 +26,9 @@ struct GhosttyMoveRecord: Codable, Equatable {
     /// The user saw the list.
     var isSeen = false
 
+    /// There is one move.
+    var id: String { "ghostty-move" }
+
     var isOver: Bool { outcome != .started }
 
     /// The user has something to know: a setting was copied, or a line did
@@ -39,6 +42,16 @@ struct GhosttyMoveRecord: Codable, Equatable {
     /// A file that does not read counts as no move.
     static func read(from url: URL) -> GhosttyMoveRecord? {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(GhosttyMoveRecord.self, from: $0) }
+    }
+
+    static func markSeen(at url: URL) {
+        guard var record = read(from: url), !record.isSeen else { return }
+        record.isSeen = true
+        do {
+            try record.write(to: url)
+        } catch {
+            logger.error("cannot save that the list was seen: \(EnglishErrorText.describe(error), privacy: .public)")
+        }
     }
 
     func write(to url: URL) throws {
@@ -75,6 +88,22 @@ struct GhosttyMoveRun {
     /// The starts of a move that does not end, before Macterm gives up. A
     /// config that breaks the move must not break each launch.
     static let mostAttempts = 2
+
+    /// The move of this app: the choices of the old Ghostty Config section,
+    /// the themes folder of Ghostty, the bundle and Macterm's themes folder.
+    static var live: GhosttyMoveRun {
+        GhosttyMoveRun(
+            source: GhosttyConfigSource(selection: Preferences.shared.ghosttyConfigSelection),
+            preferences: Preferences.shared,
+            themes: GhosttyMoveThemes(
+                userDirectory: GhosttyConfigSource.userThemesDirectory,
+                bundledDirectory: TerminalThemeCatalog.bundledDirectory,
+                ownDirectory: TerminalThemeCatalog.ownDirectory,
+                rejectedLines: GhosttyMoveLine.rejectedLines
+            ),
+            record: GhosttyMoveRecord.url()
+        )
+    }
 
     /// The record after this launch.
     @discardableResult

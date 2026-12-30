@@ -10,7 +10,7 @@ struct TerminalBehaviorTests {
     /// Alt, the Dock bounce and badge with no sound, and a dim of 0.7.
     @Test
     func the_defaults_are_macterms_behavior_of_before() {
-        #expect(TerminalBehavior.defaults.overrideLines() == [
+        #expect(TerminalBehavior.defaults.overrideLines == [
             #"cursor-style = """#,
             #"cursor-style-blink = """#,
             "macos-option-as-alt = true",
@@ -33,7 +33,7 @@ struct TerminalBehaviorTests {
         let behavior = TerminalBehavior(
             cursorShape: .bar, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
         )
-        #expect(behavior.overrideLines().prefix(5) == [
+        #expect(behavior.overrideLines.prefix(5) == [
             #"cursor-style = "bar""#,
             #"cursor-style-blink = "false""#,
             "macos-option-as-alt = left",
@@ -41,7 +41,7 @@ struct TerminalBehaviorTests {
             "unfocused-split-opacity = 1",
         ])
         #expect(behavior.shellCursorFlag == "no-cursor")
-        #expect(Self.changed.overrideLines().suffix(8) == [
+        #expect(Self.changed.overrideLines.suffix(8) == [
             "tab-inherit-working-directory = true",
             "split-inherit-working-directory = false",
             "copy-on-select = none",
@@ -53,7 +53,7 @@ struct TerminalBehaviorTests {
         ])
         var shorter = TerminalBehavior.defaults
         shorter.lineHeight = 90
-        #expect(shorter.overrideLines().contains("adjust-cell-height = -10%"))
+        #expect(shorter.overrideLines.contains("adjust-cell-height = -10%"))
     }
 
     /// Each of the later settings away from its default.
@@ -71,27 +71,10 @@ struct TerminalBehaviorTests {
         return behavior
     }()
 
-    /// libghostty parses each bell line from its defaults, so the line keeps
-    /// the user's flags in front, and the two flags of the settings win.
+    /// The overrides are the last layer, so earlier lines for these keys do
+    /// nothing. Each value goes through libghostty with no diagnostic.
     @Test
-    func the_bell_line_keeps_the_users_other_flags() {
-        func bell(_ text: String?) -> String? {
-            TerminalBehavior.defaults.overrideLines(userConfigText: text).first { $0.hasPrefix("bell-features") }
-        }
-        #expect(bell(nil) == "bell-features = attention,no-system")
-        #expect(bell("bell-features = audio,system,no-attention\n") == "bell-features = audio,system,no-attention,attention,no-system")
-        #expect(bell("bell-features = audio\nbell-features =\n") == "bell-features = attention,no-system")
-        #expect(bell("bell-features = true\n") == "bell-features = system,audio,attention,title,border,attention,no-system")
-        #expect(bell("bell-features = false\n") == "bell-features = no-system,no-audio,no-attention,no-title,no-border,attention,no-system")
-        // libghostty refuses a line with an unknown flag, so the user's line
-        // set nothing, and it must not refuse the line of the settings.
-        #expect(bell("bell-features = audio,bell\n") == "bell-features = attention,no-system")
-    }
-
-    /// The overrides are the last layer, so the user's lines for these keys
-    /// do nothing. Each value goes through libghostty with no diagnostic.
-    @Test
-    func the_lines_win_over_the_users_lines_in_libghostty() throws {
+    func the_lines_win_over_earlier_lines_in_libghostty() throws {
         let user = """
         cursor-style = underline
         cursor-style-blink = false
@@ -107,7 +90,7 @@ struct TerminalBehaviorTests {
         font-feature = -calt
 
         """
-        let defaults = try load(user + TerminalBehavior.defaults.overrideLines().joined(separator: "\n"))
+        let defaults = try load(user + TerminalBehavior.defaults.overrideLines.joined(separator: "\n"))
         defer { ghostty_config_free(defaults) }
         #expect(ghostty_config_diagnostics_count(defaults) == 0)
         #expect(GhosttyConfigKey.tag("cursor-style").read(from: defaults) == "block")
@@ -121,7 +104,7 @@ struct TerminalBehaviorTests {
         #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "clipboard")
         #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: defaults) == false)
 
-        let changed = try load(user + Self.changed.overrideLines().joined(separator: "\n"))
+        let changed = try load(user + Self.changed.overrideLines.joined(separator: "\n"))
         defer { ghostty_config_free(changed) }
         #expect(ghostty_config_diagnostics_count(changed) == 0)
         #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: changed) == true)
@@ -136,7 +119,7 @@ struct TerminalBehaviorTests {
                         cursorShape: shape, cursorBlink: blink, optionAsAlt: option,
                         bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
                     )
-                    let config = try load(user + behavior.overrideLines().joined(separator: "\n"))
+                    let config = try load(user + behavior.overrideLines.joined(separator: "\n"))
                     defer { ghostty_config_free(config) }
                     #expect(ghostty_config_diagnostics_count(config) == 0)
                     #expect(GhosttyConfigKey.tag("cursor-style").read(from: config) == shape.rawValue)
@@ -342,49 +325,6 @@ struct TerminalBehaviorTests {
         #expect(copied.bellSound)
     }
 
-    /// The copy runs one time, and sets every value from the copy.
-    @Test
-    func the_copy_runs_one_time() throws {
-        let preferences = Preferences.shared
-        let store = Preferences.defaults
-        try #require(preferences.terminalBehavior == .defaults)
-        let before = store.stringArray(forKey: Preferences.Keys.copiedTerminalBehaviorFields)
-        defer {
-            preferences.copyTerminalBehaviorRestoring(.defaults)
-            store.set(before, forKey: Preferences.Keys.copiedTerminalBehaviorFields)
-        }
-        store.removeObject(forKey: Preferences.Keys.copiedTerminalBehaviorFields)
-        var copied = Self.changed
-        copied.cursorShape = .underline
-        copied.cursorBlink = .off
-        copied.optionAsAlt = .left
-        copied.bellAttention = false
-        copied.bellSound = true
-        copied.dimsUnfocusedSplits = false
-        #expect(preferences.copyTerminalBehaviorOnce { copied })
-        #expect(preferences.terminalBehavior == copied)
-        #expect(!preferences.copyTerminalBehaviorOnce { .defaults })
-        #expect(preferences.terminalBehavior == copied)
-    }
-
-    /// A setting that a later version adds is copied at its first launch,
-    /// and the settings that were copied before keep the user's choices.
-    @Test
-    func a_new_setting_is_copied_alone() {
-        let user = TerminalBehavior(
-            cursorShape: .bar, cursorBlink: .on, optionAsAlt: .right, bellAttention: true, bellSound: false, dimsUnfocusedSplits: true
-        )
-        let copied = TerminalBehavior(
-            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true,
-            dimsUnfocusedSplits: false
-        )
-        let done = Set(TerminalBehavior.fields.map(\.name)).subtracting(["dimsUnfocusedSplits"])
-        var expected = user
-        expected.dimsUnfocusedSplits = false
-        #expect(user.filling(from: copied, except: done) == expected)
-        #expect(user.filling(from: copied, except: []) == copied)
-    }
-
     /// Each stored value of the struct has a field, so the copy fills it.
     @Test
     func every_setting_has_a_field() {
@@ -399,14 +339,6 @@ struct TerminalBehaviorTests {
         defaults.set("sometimes", forKey: Preferences.Keys.terminalOptionAsAlt.name)
         #expect(Preferences.Keys.terminalCursorShape.read(defaults) == .default)
         #expect(Preferences.Keys.terminalOptionAsAlt.read(defaults) == .both)
-    }
-}
-
-private extension Preferences {
-    /// Puts the values back with no config reload, through the copy.
-    func copyTerminalBehaviorRestoring(_ behavior: TerminalBehavior) {
-        Preferences.defaults.removeObject(forKey: Keys.copiedTerminalBehaviorFields)
-        copyTerminalBehaviorOnce { behavior }
     }
 }
 

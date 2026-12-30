@@ -310,7 +310,7 @@ final class SurfaceScrollView: NSScrollView {
         showsSearchTicks = true
         searchTicksAreStale = true
         guard searchTickReads == nil else { return }
-        // These read the ghostty config file of the user.
+        // These read the theme file.
         searchTicks.tickColor = MactermTheme.nsSearchTick
         searchTicks.selectedColor = MactermTheme.nsSearchTickSelected
         searchTickReads = Task { [weak self] in

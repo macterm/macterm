@@ -202,11 +202,6 @@ struct PreferencesInFileTests {
         #expect(preferences.terminalFontFamily.isEmpty)
         #expect(!preferences.autoTilingEnabled)
         #expect(text() == "terminal:\n  font-size: 20\n")
-        var copied = TerminalSettings.defaults
-        copied.paddingX = 3
-        #expect(!preferences.copyTerminalSettingsOnce { copied })
-        #expect(preferences.terminalPaddingX == 12)
-        #expect(defaults.bool(forKey: Preferences.Keys.hasCopiedTerminalSettings))
     }
 
     @Test
@@ -297,6 +292,41 @@ struct PreferencesInFileTests {
 
     /// The ghostty config can name a theme by its path. The file has no form
     /// for it, so the old value stays in use.
+    /// The names are of the build before, which has the flags and does not
+    /// copy again. It also reads each value as its own type.
+    @Test
+    func an_older_macterm_keeps_the_moved_look() throws {
+        defer { removeFolder() }
+        defaults.set(14, forKey: "macterm.terminal.fontSize")
+        let preferences = launch()
+        try preferences.take([
+            (#require(key("terminal.dark-theme")), .text("Dracula")),
+            (#require(key("terminal.font-family")), .list(["Menlo"])),
+            (#require(key("terminal.font-size")), .number(18)),
+            (#require(key("terminal.padding-x")), .integer(3)),
+            (#require(key("terminal.line-height")), .integer(120)),
+        ])
+        #expect(launch().terminalFontSize == 18)
+
+        let keys = Preferences.Keys.self
+        #expect(defaults.bool(forKey: "macterm.terminal.copiedWholeGhosttyConfig"))
+        #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
+        #expect(keys.terminalFontFamily.readStored(defaults) == "Menlo")
+        #expect(keys.terminalFontSize.readStored(defaults) == 14, "the user's own value stays")
+        #expect(keys.terminalPaddingX.readStored(defaults) == 3)
+        #expect(keys.terminalLineHeight.readStored(defaults) == 120)
+
+        // It is the look of the day of the move: a later change is not in it.
+        preferences.terminalDarkTheme = "Nord"
+        #expect(preferences.file.flush())
+        #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
+        #expect(launch().terminalDarkTheme == "Nord")
+    }
+
+    private func key(_ path: String) -> SettingsKey? {
+        SettingsKey.all.first { $0.path == path }
+    }
+
     @Test
     func a_theme_that_is_a_path_stays_until_the_user_picks_another() {
         defer { removeFolder() }
@@ -308,63 +338,6 @@ struct PreferencesInFileTests {
         preferences.terminalDarkTheme = "Dracula"
         #expect(preferences.file.flush())
         #expect(launch().terminalDarkTheme == "Dracula")
-    }
-
-    @Test
-    func the_copy_from_the_ghostty_config_goes_in_the_file() {
-        defer { removeFolder() }
-        let preferences = launch()
-        var copied = TerminalSettings.defaults
-        copied.darkTheme = "/tmp/my-theme"
-        copied.fontFamily = "Menlo"
-        #expect(preferences.copyTerminalSettingsOnce { copied })
-        var behavior = TerminalBehavior.defaults
-        behavior.lineHeight = 120
-        #expect(preferences.copyTerminalBehaviorOnce { behavior })
-        let next = launch()
-        #expect(next.terminalSettings == copied)
-        #expect(next.terminalBehavior == behavior)
-        #expect(!next.copyTerminalSettingsOnce { .defaults })
-    }
-
-    /// The names are of the build before, which has the flags and does not
-    /// copy again. It also reads each value as its own type.
-    @Test
-    func an_older_macterm_keeps_the_copied_look() {
-        defer { removeFolder() }
-        defaults.set(14, forKey: "macterm.terminal.fontSize")
-        let preferences = launch()
-        var look = TerminalSettings.defaults
-        look.lightTheme = "Alabaster"
-        look.darkTheme = "Dracula"
-        look.fontFamily = "Menlo"
-        look.fontSize = 18
-        look.paddingX = 3
-        look.paddingY = 4
-        #expect(preferences.copyTerminalSettingsOnce { look })
-        #expect(preferences.copyConfirmCloseSurfaceOnce { .always })
-        var behavior = TerminalBehavior.defaults
-        behavior.lineHeight = 120
-        behavior.copiesOnSelect.toggle()
-        #expect(preferences.copyTerminalBehaviorOnce { behavior })
-
-        let keys = Preferences.Keys.self
-        #expect(defaults.bool(forKey: "macterm.terminal.copiedWholeGhosttyConfig"))
-        #expect(keys.terminalLightTheme.readStored(defaults) == "Alabaster")
-        #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
-        #expect(keys.terminalFontFamily.readStored(defaults) == "Menlo")
-        #expect(keys.terminalFontSize.readStored(defaults) == 14, "the user's own value stays")
-        #expect(keys.terminalPaddingX.readStored(defaults) == 3)
-        #expect(keys.terminalPaddingY.readStored(defaults) == 4)
-        #expect(defaults.string(forKey: "macterm.closing.confirmCloseSurface") == "always")
-        #expect(keys.terminalLineHeight.readStored(defaults) == 120)
-        #expect(keys.terminalCopiesOnSelect.readStored(defaults) == behavior.copiesOnSelect)
-
-        // It is the look of the day of the move: a later change is not in it.
-        preferences.terminalDarkTheme = "Nord"
-        #expect(preferences.file.flush())
-        #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
-        #expect(launch().terminalDarkTheme == "Nord")
     }
 
     /// The names are of the two builds before: one with the toggle, and one

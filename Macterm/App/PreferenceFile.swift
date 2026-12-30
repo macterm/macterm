@@ -343,7 +343,7 @@ final class PreferenceFile {
         let key = preference.key
         let new = preference.encode(value, current(key))
         if let new, key.checked(new).value == nil {
-            // A theme that is a path, from the ghostty config. The file has
+            // A theme that is a path, which an earlier build stored. The file has
             // no form for it, so it stays in UserDefaults.
             remove(key)
             flush()

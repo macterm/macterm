@@ -1,9 +1,8 @@
 import AppKit
 
 /// The themes that the theme menus of Settings → Appearance → Terminal list:
-/// the theme files of the user's ghostty themes folder and of the bundle,
-/// where libghostty looks for a theme name, in its order (`src/config/theme.zig`).
-/// A name in both folders is the user's, as libghostty loads it.
+/// the theme files of `~/.config/macterm/themes/` and of the bundle. A name
+/// in both folders is the user's (`TerminalThemeFiles`).
 ///
 /// Each theme is light or dark by the `background` line of its file, the
 /// same test as `window-theme = auto` (`prefersDarkForeground`). A file with
@@ -120,21 +119,6 @@ struct TerminalThemeCatalog: Equatable {
         !name.contains(",") && !name.contains(where: \.isNewline)
     }
 
-    /// The colors of the theme file at `path`, or nil when it is not an
-    /// absolute path to a regular file that can be read, or has a color that
-    /// Macterm does not read. A `theme` value can be the path of a file that
-    /// is in no themes folder. As in ghostty (`src/config/theme.zig`), the
-    /// path must be absolute, and a symbolic link counts as the file that it
-    /// points to.
-    static func colors(ofFile path: String) -> Colors? {
-        guard path.hasPrefix("/") else { return nil }
-        let target = (path as NSString).resolvingSymlinksInPath
-        guard (try? FileManager.default.attributesOfItem(atPath: target)[.type] as? FileAttributeType) == .typeRegular,
-              let text = try? String(contentsOfFile: path, encoding: .utf8)
-        else { return nil }
-        return Colors(themeText: text)
-    }
-
     /// A color in the hex forms of ghostty's `RGB.parse`
     /// (`src/terminal/color.zig`), as `0xRRGGBB`: `#rgb`, `#rrggbb`,
     /// `#rrrgggbbb`, `#rrrrggggbbbb`, `rgb`, `rrggbb` and `rgb:r/g/b` with 1 to
@@ -183,12 +167,20 @@ struct TerminalThemeCatalog: Equatable {
         )
     }
 
-    /// The folders where libghostty looks for a theme name, user first.
-    /// The bundle's folder comes from the variable that libghostty reads too
-    /// (`GhosttyApp.resolveResources`): the first config load, in the init of
-    /// `GhosttyApp.shared`, asks for the folders.
+    /// The folders with themes, the user's first.
     static var directories: [String] {
-        let bundled = getenv("GHOSTTY_RESOURCES_DIR").map { (String(cString: $0) as NSString).appendingPathComponent("themes") }
-        return [GhosttyConfigSource.userThemesDirectory] + (bundled.map { [$0] } ?? [])
+        [ownDirectory] + (bundledDirectory.map { [$0] } ?? [])
+    }
+
+    /// The user's own themes: `themes/` beside `settings.yaml`.
+    static var ownDirectory: String {
+        SettingsFileLocation.current.file.deletingLastPathComponent().appendingPathComponent("themes").path
+    }
+
+    /// From the variable that libghostty reads too
+    /// (`GhosttyApp.resolveResources`): the first config load, in the init of
+    /// `GhosttyApp.shared`, asks for it.
+    static var bundledDirectory: String? {
+        getenv("GHOSTTY_RESOURCES_DIR").map { (String(cString: $0) as NSString).appendingPathComponent("themes") }
     }
 }

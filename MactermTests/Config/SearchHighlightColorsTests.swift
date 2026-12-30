@@ -4,9 +4,9 @@ import Testing
 struct SearchHighlightColorsTests {
     @Test
     func defaults_match_ghosttys_documented_values() {
-        #expect(SearchHighlightColors.matchBackground(inConfigText: nil)
+        #expect(SearchHighlightColors.matchBackground(inThemeText: nil)
             == SearchHighlightColors.RGB(r: 0xFF, g: 0xE0, b: 0x82))
-        #expect(SearchHighlightColors.selectedBackground(inConfigText: nil)
+        #expect(SearchHighlightColors.selectedBackground(inThemeText: nil)
             == SearchHighlightColors.RGB(r: 0xF2, g: 0xA5, b: 0x7E))
     }
 
@@ -16,9 +16,9 @@ struct SearchHighlightColorsTests {
         search-background = #102030
         search-selected-background = A0B0C0
         """
-        #expect(SearchHighlightColors.matchBackground(inConfigText: text)
+        #expect(SearchHighlightColors.matchBackground(inThemeText: text)
             == SearchHighlightColors.RGB(r: 0x10, g: 0x20, b: 0x30))
-        #expect(SearchHighlightColors.selectedBackground(inConfigText: text)
+        #expect(SearchHighlightColors.selectedBackground(inThemeText: text)
             == SearchHighlightColors.RGB(r: 0xA0, g: 0xB0, b: 0xC0))
     }
 
@@ -28,7 +28,7 @@ struct SearchHighlightColorsTests {
         search-background = #111111
         search-background = #222222
         """
-        #expect(SearchHighlightColors.matchBackground(inConfigText: text)
+        #expect(SearchHighlightColors.matchBackground(inThemeText: text)
             == SearchHighlightColors.RGB(r: 0x22, g: 0x22, b: 0x22))
     }
 
@@ -39,14 +39,14 @@ struct SearchHighlightColorsTests {
         search-selected-background = #333333
         background = #444444
         """
-        #expect(SearchHighlightColors.matchBackground(inConfigText: text)
+        #expect(SearchHighlightColors.matchBackground(inThemeText: text)
             == SearchHighlightColors.defaultMatch)
     }
 
     @Test
     func quoted_values_are_unwrapped() {
         let text = "search-background = \"#555555\""
-        #expect(SearchHighlightColors.matchBackground(inConfigText: text)
+        #expect(SearchHighlightColors.matchBackground(inThemeText: text)
             == SearchHighlightColors.RGB(r: 0x55, g: 0x55, b: 0x55))
     }
 
@@ -58,7 +58,7 @@ struct SearchHighlightColorsTests {
         // occurrence is what ghostty renders.
         for value in ["cell-foreground", "goldenrod", ""] {
             let text = "search-background = #111111\nsearch-background = \(value)"
-            #expect(SearchHighlightColors.matchBackground(inConfigText: text)
+            #expect(SearchHighlightColors.matchBackground(inThemeText: text)
                 == SearchHighlightColors.defaultMatch)
         }
     }

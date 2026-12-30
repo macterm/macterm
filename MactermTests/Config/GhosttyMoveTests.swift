@@ -584,7 +584,7 @@ struct GhosttyMoveTests {
         terminal.darkTheme = path(terminal.darkTheme)
         let old = [Self.defaultsOf1_33_2(theme: "\(bundled)/eyesclosed"), named(config) { "\(bundled)/\($0)" }, Self.overridesOf1_33_2]
         let new = [MactermConfig.defaultsBody, MactermConfig.overridesBody(
-            windowOpacity: 0.8, userConfigText: nil, shimDirectory: "/shim",
+            windowOpacity: 0.8, shimDirectory: "/shim",
             animations: .init(
                 smoothScrolling: preferences.smoothScrolling, smoothScrollRows: preferences.snapScrollToRow,
                 smoothCursor: preferences.smoothCursor, cursorMorph: preferences.cursorMorph, trail: preferences.cursorTrail

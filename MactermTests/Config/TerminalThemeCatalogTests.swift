@@ -94,28 +94,7 @@ struct TerminalThemeCatalogTests {
         #expect(isLight("background = #fdf6e3\nforeground = blue\n"))
     }
 
-    /// A theme path that is in no folder has the colors of its file, and
-    /// none when the file cannot be read.
-    @Test
-    func a_theme_path_has_the_colors_of_its_file() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
-        let user = try folder("user", ["Mine": "background = #fdf6e3\n"])
-        let path = (user as NSString).appendingPathComponent("Mine")
-        #expect(TerminalThemeCatalog.colors(ofFile: path)?.background == 0xFDF6E3)
-        #expect(TerminalThemeCatalog.colors(ofFile: path + "-missing") == nil)
-        #expect(TerminalThemeCatalog.colors(ofFile: "Mine") == nil)
-        // A symbolic link is the file that it points to, as in ghostty.
-        let link = (user as NSString).appendingPathComponent("link")
-        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: path)
-        #expect(TerminalThemeCatalog.colors(ofFile: link)?.background == 0xFDF6E3)
-        // A folder or a FIFO is not read: a FIFO would block.
-        #expect(TerminalThemeCatalog.colors(ofFile: user) == nil)
-        let fifo = (user as NSString).appendingPathComponent("fifo")
-        try #require(mkfifo(fifo, 0o600) == 0)
-        #expect(TerminalThemeCatalog.colors(ofFile: fifo) == nil)
-    }
-
-    /// The user's folder comes first in libghostty's search, so its file
+    /// The user's folder comes first, so its file
     /// wins for a name that is in both folders.
     @Test
     func a_name_in_both_folders_is_the_users() throws {
@@ -153,7 +132,7 @@ struct TerminalThemeCatalogTests {
     /// The bundle has its themes and eyesclosed, the default, among them.
     @Test
     func the_bundle_has_the_default_theme() throws {
-        let directory = try #require(GhosttyApp.shared.themesDirectory)
+        let directory = try #require(TerminalThemeCatalog.bundledDirectory)
         let catalog = TerminalThemeCatalog.load(directories: [directory])
         try #require(catalog.themes.count > 100, "the bundle has no themes before setup")
         #expect(catalog.themes.contains { $0.name == "eyesclosed" && !$0.isLight })
