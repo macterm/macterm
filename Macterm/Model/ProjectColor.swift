@@ -1,10 +1,11 @@
+import AppKit
 import SwiftUI
 
 /// A project's optional color tag, drawn as a tint on the sidebar icons of
 /// the project and of each of its tabs — and nowhere else, so a row with no
 /// icon shows no tag.
 ///
-/// Fixed system colors, not the ghostty palette: an identity color is the
+/// Fixed colors, not the ghostty palette: an identity color is the
 /// same in every theme (root `AGENTS.md`, UI principles). Deriving them from the user's theme was tried
 /// and is a trap: a theme puts any color in any ANSI slot (Rose Pine's "cyan"
 /// is a rosy beige), and Rose Pine aliases its bright slots onto its base ones
@@ -45,18 +46,39 @@ enum ProjectColor: String, CaseIterable, Codable {
         }
     }
 
-    /// The system color of the tag.
-    var color: Color {
+    var color: Color { Color(nsColor: nsColor) }
+
+    /// The accent color of macOS with this name, in light and in dark.
+    ///
+    /// These are not the system colors (`systemPurple`, `systemPink`): those
+    /// are brighter, and their pink and red look the same (ui-review 1464).
+    /// AppKit has no public name for an accent color that is not the chosen
+    /// one. The values are those of `NSColor.controlAccentColor` in sRGB on
+    /// macOS 27.3, read with each accent color set (`-AppleAccentColor <n>`,
+    /// and for Graphite also `-AppleAquaColorVariant 6`).
+    var nsColor: NSColor {
         switch self {
-        case .graphite: .gray
-        case .red: .red
-        case .orange: .orange
-        case .yellow: .yellow
-        case .green: .green
-        case .cyan: .cyan
-        case .blue: .blue
-        case .purple: .purple
-        case .pink: .pink
+        case .blue: Self.accent(light: 0x007AFF, dark: 0x007AFF)
+        case .purple: Self.accent(light: 0x953D96, dark: 0xA550A7)
+        case .pink: Self.accent(light: 0xF74F9E, dark: 0xF74F9E)
+        case .red: Self.accent(light: 0xE0383E, dark: 0xFF5257)
+        case .orange: Self.accent(light: 0xF7821B, dark: 0xF7821B)
+        case .yellow: Self.accent(light: 0xFFC726, dark: 0xFFC600)
+        case .green: Self.accent(light: 0x62BA46, dark: 0x62BA46)
+        case .graphite: Self.accent(light: 0x989898, dark: 0x8C8C8C)
+        case .cyan: .systemCyan
+        }
+    }
+
+    private static func accent(light: Int, dark: Int) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(
+                srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255,
+                green: CGFloat(rgb >> 8 & 0xFF) / 255,
+                blue: CGFloat(rgb & 0xFF) / 255,
+                alpha: 1
+            )
         }
     }
 }

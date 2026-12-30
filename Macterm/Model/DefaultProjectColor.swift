@@ -46,8 +46,8 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
     var swatch: NSImage {
         let colors: [NSColor] = switch self {
         case .system: [.controlAccentColor]
-        case .random: ProjectColor.choices.filter { $0 != .graphite }.map { NSColor($0.color) }
-        default: color.map { [NSColor($0.color)] } ?? []
+        case .random: ProjectColor.choices.filter { $0 != .graphite }.map(\.nsColor)
+        default: color.map { [$0.nsColor] } ?? []
         }
         let image = NSImage(size: NSSize(width: Self.swatchSize, height: Self.swatchSize), flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)

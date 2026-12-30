@@ -947,14 +947,14 @@ private struct SidebarProjectRow: View {
     private var activeState
 
     /// The untagged folder, as a sidebar `List` draws the icon of a
-    /// `Label`: the default color (`Preferences.defaultProjectColor`, the
-    /// system accent color if the user chose none) while the window is
-    /// active, dim while it is not, and the row's own color on a selected
-    /// row of a focused outline view.
+    /// `Label`: the row's own color on a selected row of a focused outline
+    /// view, else the default color (`Preferences.defaultProjectColor`).
+    /// A fixed default color stays in an inactive window, as a project's own
+    /// color does. The accent color of the system is dim there.
     private var outlineFolderStyle: AnyShapeStyle {
         if backgroundProminence == .increased { return AnyShapeStyle(.primary) }
-        if activeState == .inactive { return AnyShapeStyle(.secondary) }
-        return Preferences.shared.defaultProjectColor.color.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.tint)
+        if let color = Preferences.shared.defaultProjectColor.color { return AnyShapeStyle(color.color) }
+        return activeState == .inactive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint)
     }
 
     private var renameTarget: SidebarRenameTarget { .project(project.id) }

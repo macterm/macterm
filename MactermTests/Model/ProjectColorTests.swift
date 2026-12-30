@@ -53,15 +53,26 @@ struct ProjectColorTests {
         // proved nothing — Rose Pine aliases slot 9 onto 1 and 13 onto 5, so
         // "Orange" drew exactly "Red". Compare the resolved values, in a
         // single color space so the comparison is meaningful.
-        let colors = ProjectColor.allCases.compactMap {
-            NSColor($0.color).usingColorSpace(.sRGB)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let values = ProjectColor.allCases.compactMap { rgb($0, in: appearance) }
+            #expect(values.count == ProjectColor.allCases.count)
+            #expect(Set(values).count == values.count)
         }
-        #expect(colors.count == ProjectColor.allCases.count)
+    }
 
-        let components = colors.map {
-            [$0.redComponent, $0.greenComponent, $0.blueComponent].map { Int(($0 * 255).rounded()) }
+    @Test
+    func a_color_is_the_accent_color_of_the_appearance_that_draws_it() {
+        #expect(rgb(.purple, in: .aqua) == [0x95, 0x3D, 0x96])
+        #expect(rgb(.purple, in: .darkAqua) == [0xA5, 0x50, 0xA7])
+    }
+
+    /// The color that a view with this appearance draws.
+    private func rgb(_ color: ProjectColor, in name: NSAppearance.Name) -> [Int]? {
+        var resolved: NSColor?
+        NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+            resolved = NSColor(color.color).usingColorSpace(.sRGB)
         }
-        #expect(Set(components).count == components.count)
+        return resolved.map { [$0.redComponent, $0.greenComponent, $0.blueComponent].map { Int(($0 * 255).rounded()) } }
     }
 
     @Test
