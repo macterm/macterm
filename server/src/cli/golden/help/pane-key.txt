@@ -21,7 +21,7 @@ Option chords stay on the raw encoding path — their character is a
 keyboard-layout translation this path can't resolve — so use `pane run` when
 you need the literal text Option would compose.
 
-With no pane/tab/session selector it targets the current pane via
+With no project/pane/tab/session selector it targets the current pane via
 $MACTERM_SESSION.
 
 USAGE: macterm pane key <chord> [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]

@@ -1350,6 +1350,7 @@ struct MarkdownViewTests {
         window.isReleasedWhenClosed = false
         window.toolbar = NSToolbar(identifier: "MarkdownViewTests")
         window.alphaValue = 0
+        window.keepOffTiling()
         let split = NSSplitViewController()
         let sidebar = NSViewController()
         sidebar.view = NSView(frame: NSRect(x: 0, y: 0, width: 250, height: 800))
@@ -1368,6 +1369,26 @@ struct MarkdownViewTests {
         await view.waitForLoad()
         try? await Task.sleep(for: .milliseconds(100))
         return (view, item, window)
+    }
+
+    /// Hides or shows the sidebar with its animation, and waits for its end:
+    /// the animation is complete, and the window's layout gave the text view
+    /// the width of the clip view (issue 1415). In a full suite, other tests
+    /// hold the main thread: after a fixed wait of 450 ms the pane was 1137
+    /// of 1200 points wide. The last 200 ms let a late scroll of AppKit
+    /// show.
+    private func toggle(_ sidebar: NSSplitViewItem, collapsed: Bool, _ view: MarkdownView) async throws {
+        await withCheckedContinuation { done in
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.25
+                sidebar.animator().isCollapsed = collapsed
+            } completionHandler: {
+                done.resume()
+            }
+        }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        await wait { view.textView.frame.width == clip.frame.width }
+        try? await Task.sleep(for: .milliseconds(200))
     }
 
     /// A wheel event over the scroll view, in points: a negative `dy`
@@ -1429,11 +1450,7 @@ struct MarkdownViewTests {
         let start = try readingPlace(view)
         let width = view.bounds.width
         for step in 0 ..< 4 {
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.25
-                sidebar.animator().isCollapsed = step.isMultiple(of: 2)
-            }, completionHandler: nil)
-            try? await Task.sleep(for: .milliseconds(450))
+            try await toggle(sidebar, collapsed: step.isMultiple(of: 2), view)
             #expect(step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width)
             #expect(try readingPlace(view) == start, "toggle \(step)")
         }
@@ -1461,11 +1478,7 @@ struct MarkdownViewTests {
         try? await Task.sleep(for: .milliseconds(200))
         let start = try readingPlace(view)
         for collapsed in [true, false, true, false] {
-            NSAnimationContext.runAnimationGroup({ context in
-                context.duration = 0.25
-                sidebar.animator().isCollapsed = collapsed
-            }, completionHandler: nil)
-            try? await Task.sleep(for: .milliseconds(450))
+            try await toggle(sidebar, collapsed: collapsed, view)
         }
         #expect(try readingPlace(view) == start)
     }

@@ -20,7 +20,7 @@ Both forms ride the terminal's paste path. Reach for `pane key` instead when
 you need a real key *event* — a control byte (`ctrl+c`) or a named key
 (`escape`, `up`) — which no text can express.
 
-With no pane/tab/session selector it targets the current pane via
+With no project/pane/tab/session selector it targets the current pane via
 $MACTERM_SESSION.
 
 USAGE: macterm pane run [<options>] [--] <command> ...

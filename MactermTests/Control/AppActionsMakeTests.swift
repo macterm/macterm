@@ -663,6 +663,10 @@ struct AppActionsMakeTests {
         #expect(homeTab.splitRoot.findPane(id: newID) != nil)
         #expect(homeTab.splitRoot.allPanes().count == 2)
 
+        // An empty project selector names no project (`--project ""`).
+        _ = try actions.splitPane(.init(project: "", session: pane.sessionName))
+        #expect(homeTab.splitRoot.allPanes().count == 3)
+
         // A project selector still limits the search to that project.
         let scoped = await failure {
             try actions.splitPane(.init(project: "elsewhere", session: pane.sessionName))
@@ -806,8 +810,14 @@ struct AppActionsMakeTests {
         #expect(sideways?.message == "direction must be right, left, down, up, or auto")
         #expect(appState.model.tabs(of: project.id).isEmpty)
 
-        // The CLI's own session, in another project, does not stop it.
-        let id = try actions.openFile(.init(file: file, project: project.name, session: "macterm-elsewhere-000000000000"))
+        // A session that is not in the project is an error, as for `pane split`.
+        let elsewhere = await failure {
+            try actions.openFile(.init(file: file, project: project.name, session: "macterm-elsewhere-000000000000"))
+        }
+        #expect(elsewhere?.code == "not_found")
+        #expect(appState.model.tabs(of: project.id).isEmpty)
+
+        let id = try actions.openFile(.init(file: file, project: project.name))
         let tabs = appState.model.tabs(of: project.id)
         #expect(tabs.count == 1)
         #expect(tabs.first?.splitRoot.allPanes().map(\.id) == [id])
@@ -977,7 +987,7 @@ struct AppActionsMakeTests {
         let refused = await failure { try actions.openFile(.init(file: file, session: session)) }
         #expect(refused?.code == "invalid_args")
         #expect(refused?.message == "a desktop widget has no place for a second pane")
-        #expect(refused?.hint == "use --project and --tab to name a tab")
+        #expect(refused?.hint == "use --project to name a project of the sidebar")
         #expect(appState.model.tabs(of: widget.id).flatMap { $0.splitRoot.allPanes() }.count == 1)
     }
 
