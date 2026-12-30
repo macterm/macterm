@@ -165,10 +165,10 @@ extension AppActions {
     /// `layout apply`. A change that closes panes waits for a click in the
     /// GUI. Here `force` confirms it, and without `force` the dialog goes
     /// away and the action answers `busy`: no person is there to click it.
-    func layoutApply(_ args: MactermProtocol.LayoutApply.Args) throws {
+    func layoutApply(_ args: MactermProtocol.LayoutApply.Args) async throws {
         let project = try resolveProject(args.project)
         try requireFolder(project, verb: "layout apply")
-        if let error = appState.applyLayout(project: project) {
+        if let error = await appState.applyLayout(project: project) {
             throw Failure(code: "not_found", message: EnglishErrorText.describe(error))
         }
         if appState.isLayoutApplyPending {

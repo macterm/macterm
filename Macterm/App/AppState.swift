@@ -3918,8 +3918,10 @@ final class AppState {
     /// staged as a `pendingDialog` for confirmation. Returns an error to
     /// surface when no file matches, the file is unparseable, or it declares
     /// no tabs (an empty declaration must never plan "close every tab").
+    /// What runs is read as for a save (`layoutReadings`): a pane that cannot
+    /// be read is not an idle one, so the apply asks before it closes it.
     @discardableResult
-    func applyLayout(project: Project) -> Error? {
+    func applyLayout(project: Project) async -> Error? {
         logger.info("applyLayout: project=\(project.name, privacy: .public)")
         let layout: LayoutFile
         do {
@@ -3932,11 +3934,26 @@ final class AppState {
             logger.error("applyLayout: no full path for \(markdown, privacy: .public)")
             return LayoutFileError.markdownPath(markdown)
         }
+        let readings = await layoutReadings(of: panes(inProject: project.id))
+        // The project can go while the server is asked.
+        guard model.project(project.id) != nil else { return nil }
+        // A pane that came while the server was asked has no reading.
+        let unread = panes(inProject: project.id).filter { $0.sessionName != nil && readings[$0.id] == nil }
         let plan = LayoutReconciler.plan(
             layout: layout,
             tabs: model.tabs(of: project.id),
             projectRoot: project.path,
-            projectID: project.id
+            projectID: project.id,
+            liveCommand: { readings[$0.id]?.command },
+            liveShellName: { readings[$0.id]?.process },
+            liveCwd: { pane in
+                // A remote pane's identity is its `projectPath`, which the
+                // save records.
+                LayoutBuilder.canonicalizeLocal(
+                    pane.isRemote ? pane.projectPath : (readings[pane.id]?.folder ?? pane.projectPath)
+                )
+            },
+            unread: Set(unread.map(\.id))
         )
         let planDesc = "tabs=\(plan.tabs.count) destroy=\(plan.panesToDestroy.count) closeTabs=\(plan.tabsToClose.count)"
         logger.info("applyLayout plan: \(planDesc, privacy: .public)")
@@ -3965,8 +3982,8 @@ final class AppState {
     /// `pendingDialog` as a layout notice. The shared entry
     /// point for the palette/menu command and the sidebar menu — every
     /// caller is user-invoked, so a clean apply gets a success toast.
-    func applyLayoutPresentingError(_ project: Project) {
-        if let error = applyLayout(project: project) {
+    func applyLayoutPresentingError(_ project: Project) async {
+        if let error = await applyLayout(project: project) {
             presentLayoutError(verb: .apply, message: error.localizedDescription)
             return
         }

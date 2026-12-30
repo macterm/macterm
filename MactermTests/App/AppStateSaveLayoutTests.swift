@@ -211,4 +211,70 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.remote(terminal(busy: nil), reported: nil) == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: true), reported: nil) == nil)
     }
+
+    // MARK: - Apply Layout (issue 1457)
+
+    @Test
+    func apply_keeps_a_never_shown_pane_that_runs_the_declared_command() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun()
+        let session = f.session
+        let pane = try #require(f.state.panes(inProject: f.project.id).first?.id)
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.state.panes(inProject: f.project.id).map(\.id) == [pane])
+    }
+
+    @Test(arguments: [true, false])
+    func apply_does_not_take_a_busy_or_unread_pane_as_idle(serverAnswers: Bool) async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        let session = f.session
+        f.state.sessionClient.listSessions = { serverAnswers ? [SessionInfo(name: session, shellPID: 4242)] : nil }
+        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.isLayoutApplyPending)
+    }
+
+    @Test
+    func apply_takes_a_pane_with_no_session_as_idle() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        let pane = try #require(f.state.panes(inProject: f.project.id).first?.id)
+        f.state.sessionClient.listSessions = { [] }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.state.panes(inProject: f.project.id).map(\.id) == [pane])
+    }
+
+    @Test
+    func apply_keeps_a_never_shown_remote_pane_that_runs_the_declared_command() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun()
+        let state = terminal(busy: true, argv: ["sleep", "888"])
+        f.state.sessionClient.inspectSession = { _ in state }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+    }
+
+    @Test
+    func apply_with_no_connection_asks_before_it_replaces_a_remote_pane() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.inspectSession = { _ in nil }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.isLayoutApplyPending)
+    }
 }

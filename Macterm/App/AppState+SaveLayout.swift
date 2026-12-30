@@ -9,6 +9,12 @@ struct LayoutPaneReading: Equatable {
     var shell: String?
     /// The folder of a local pane, nil for the folder where it was made.
     var folder: String?
+    /// The name of the process in front, which Apply Layout matches with a
+    /// declared `shell:`. A save does not use it.
+    var process: String?
+    /// The server lists no session for the pane. A save does not know what
+    /// it lost, and an apply has nothing to end.
+    var hasSession = true
 
     /// A local pane from the shell of its session: what a pane reads that no
     /// window drew since the launch, so it has no view and no link. nil when
@@ -26,7 +32,8 @@ struct LayoutPaneReading: Equatable {
         return LayoutPaneReading(
             command: ProcessInspector.runningCommand(pid: pid),
             shell: ProcessInspector.runningShell(pid: pid),
-            folder: ProcessInspector.workingDirectory(pid: pid)
+            folder: ProcessInspector.workingDirectory(pid: pid),
+            process: ProcessInspector.runningProcessName(pid: pid)
         )
     }
 
@@ -55,9 +62,8 @@ struct LayoutPaneReading: Equatable {
 
 extension AppState {
     /// What each terminal pane of `panes` runs. A pane that is not in the
-    /// result could not be read: its session is not there, its server or
-    /// host did not answer, or its command does not show. A pane that shows a
-    /// file runs nothing.
+    /// result could not be read: its server or host did not answer, or its
+    /// command does not show. A pane that shows a file runs nothing.
     func layoutReadings(of panes: [Pane]) async -> [UUID: LayoutPaneReading] {
         var readings: [UUID: LayoutPaneReading] = [:]
         var unshown: [(pane: UUID, session: String)] = []
@@ -93,7 +99,10 @@ extension AppState {
         }
         guard !unshown.isEmpty, let listed = await sessionClient.listSessions() else { return readings }
         for (id, name) in unshown {
-            guard let session = listed.first(where: { $0.name == name }) else { continue }
+            guard let session = listed.first(where: { $0.name == name }) else {
+                readings[id] = LayoutPaneReading(hasSession: false)
+                continue
+            }
             if !session.isRunning {
                 readings[id] = LayoutPaneReading()
             } else if let shell = session.shellPID {
@@ -107,7 +116,8 @@ extension AppState {
     /// project's file while a pane could not be read. A file that does not
     /// read can have such lines too.
     func refuseLossySave(of project: Project, readings: [UUID: LayoutPaneReading]) throws {
-        guard let unread = panes(inProject: project.id).first(where: { $0.sessionName != nil && readings[$0.id] == nil })
+        guard let unread = panes(inProject: project.id)
+            .first(where: { $0.sessionName != nil && readings[$0.id]?.hasSession != true })
         else { return }
         do {
             let file = try layoutFiles.layout(for: project)
