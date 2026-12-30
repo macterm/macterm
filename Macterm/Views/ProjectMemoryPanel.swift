@@ -95,11 +95,13 @@ struct ProjectMemoryPanel: View {
         }
     }
 
-    /// The project's row icon in the sidebar: the folder, in the color tag,
-    /// at the sidebar's icon size.
+    /// The project's row icon in the sidebar: the folder, in the color tag
+    /// or the default color, at the sidebar's icon size. With System or
+    /// Random as the default, the folder is gray here.
     private var projectIcon: some View {
         TabRowIcon(symbol: "folder", index: 1)
-            .foregroundStyle(project.color.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
+            .foregroundStyle((project.color ?? Preferences.shared.defaultProjectColor.color)
+                .map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
     }
 
     // MARK: - Content
