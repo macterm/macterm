@@ -56,6 +56,7 @@ struct PreferencesInFileTests {
         ("a copy or a migration that ran", [
             "macterm.closing.copiedGhosttyConfig",
             "macterm.ghostty.addedMactermConfigFile",
+            "macterm.terminal.copiedGhosttyConfig",
             "macterm.terminal.copiedGhosttyConfigFields",
             "macterm.terminal.copiedWholeGhosttyConfig",
             "macterm.migration.retired_auto_name_tabs",

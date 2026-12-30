@@ -195,6 +195,17 @@ final class PreferenceFile {
     /// dotfiles of another Mac. It wins: nothing of this Mac goes into it.
     @ObservationIgnored private(set) var wasThereFirst = false
 
+    /// The file was there before Macterm on this Mac wrote one, also at an
+    /// earlier launch. False when the build that made it kept no mark.
+    var cameFromElsewhere: Bool { wasThereFirst || (try? Data(contentsOf: origin)) == Data(Self.foundMark.utf8) }
+
+    /// Beside the record of the copied keys: whether the first copy of this
+    /// Mac found the file or made it. It is not in the file, which the user
+    /// can sync.
+    @ObservationIgnored private let origin: URL
+    private static let foundMark = "found"
+    private static let madeMark = "made"
+
     @ObservationIgnored private let defaults: UserDefaults
     /// The paths of the copied keys. The record is beside the app's data and
     /// not in UserDefaults, because a scripted run has its own file and the
@@ -220,10 +231,17 @@ final class PreferenceFile {
         store = SettingsFileStore(location: location)
         self.defaults = defaults
         record = location.copied
+        origin = location.origin
         old = Preferences.InFile.all.map(\.old) + OldKeybinds.all(in: defaults)
         let paths = (try? Data(contentsOf: record)).flatMap { try? JSONDecoder().decode([String].self, from: $0) }
         copied = Set(paths ?? [])
-        if case .bad = store.state { wasThereFirst = copied.isEmpty } else { wasThereFirst = copied.isEmpty && store.hasFile }
+        // A first copy that stopped after its write has the mark only.
+        let madeIt = (try? Data(contentsOf: origin)) == Data(Self.madeMark.utf8)
+        if case .bad = store.state {
+            wasThereFirst = copied.isEmpty && !madeIt
+        } else {
+            wasThereFirst = copied.isEmpty && !madeIt && store.hasFile
+        }
     }
 
     /// The user can change a setting: the file reads, and no newer Macterm
@@ -278,6 +296,8 @@ final class PreferenceFile {
         }
         guard !done.isEmpty else { return [] }
         do {
+            // A record of copied keys with no mark is from an earlier build.
+            if copied.isEmpty { try markOrigin() }
             try store.set(Self.ordered(batch))
             markCopied(done)
             writeError = nil
@@ -288,6 +308,14 @@ final class PreferenceFile {
             note(error)
             return []
         }
+    }
+
+    /// The mark goes before the first write, so that a copy that stops there
+    /// does not make this Mac's own file a file of another Mac.
+    private func markOrigin() throws {
+        guard !FileManager.default.fileExists(atPath: origin.path) else { return }
+        try FileManager.default.createDirectory(at: origin.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data((wasThereFirst ? Self.foundMark : Self.madeMark).utf8).write(to: origin, options: .atomic)
     }
 
     /// A value from the file is the user's, so the old value is over.
@@ -345,6 +373,19 @@ final class PreferenceFile {
         copyOnce()
         if isWritable, copied.isEmpty { throw writeError ?? .readOnly }
         try store.makeFile()
+    }
+
+    /// Writes some values at once, all of them or none.
+    func take(_ values: [(key: SettingsKey, value: SettingsValue)]) throws {
+        guard flush() else { throw writeError ?? .readOnly }
+        do {
+            try store.set(values.map { ($0.key, $0.value) })
+        } catch {
+            note(error)
+            throw error
+        }
+        markCopied(Set(values.map(\.key.path)))
+        writeError = nil
     }
 
     func remove(_ key: SettingsKey) {

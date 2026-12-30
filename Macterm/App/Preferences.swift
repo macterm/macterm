@@ -1156,6 +1156,47 @@ final class Preferences {
         }
     }
 
+    /// What the one-time move of the Ghostty config must know (`GhosttyMove`).
+    var beforeGhosttyMove: GhosttyMove.Before {
+        let hasCopiedTerminal = defaults.bool(forKey: Keys.hasCopiedTerminalSettings)
+        let hasCopiedConfirmClose = defaults.bool(forKey: Keys.hasCopiedConfirmCloseSurface)
+        let behavior = Set(defaults.stringArray(forKey: Keys.copiedTerminalBehaviorFields) ?? [])
+        let hasEarlierCopy = defaults.bool(forKey: Keys.hasFirstTerminalCopy)
+        return GhosttyMove.Before(
+            copiedTerminalSettings: hasCopiedTerminal,
+            copiedConfirmClose: hasCopiedConfirmClose,
+            copiedBehavior: behavior,
+            isFromVersion1: !hasCopiedTerminal && !hasCopiedConfirmClose && !hasEarlierCopy && behavior.isEmpty,
+            written: file.store.contents.written,
+            lightTheme: terminalLightTheme,
+            darkTheme: terminalDarkTheme,
+            current: { [file] in file.current($0) }
+        )
+    }
+
+    /// Takes the settings that the move of the Ghostty config gives, all of
+    /// them or none, with no config reload: it is before the first load. The
+    /// values also go to UserDefaults, and the flags of the earlier copies
+    /// are set, so that an older build has them and does not copy again.
+    func take(_ values: [(key: SettingsKey, value: SettingsValue)]) throws {
+        let writers = InFile.all.map { $0.noteForOldBuild(self) }
+        try file.take(values)
+        isApplyingFile = true
+        isCopyingTerminalSettings = true
+        for preference in InFile.all where values.contains(where: { $0.key == preference.key }) {
+            preference.apply(self)
+        }
+        isCopyingTerminalSettings = false
+        isApplyingFile = false
+        waitsForReload = false
+        for write in writers {
+            write(defaults)
+        }
+        defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
+        defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
+        defaults.set(TerminalBehavior.fields.map(\.name).sorted(), forKey: Keys.copiedTerminalBehaviorFields)
+    }
+
     // MARK: - Ghostty config
 
     /// The selected source for the user's Ghostty config.
@@ -1741,6 +1782,8 @@ final class Preferences {
             "macterm.terminal.displayP3Colors", default: TerminalBehavior.defaults.displayP3Colors
         )
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
+        /// The first copy of version 2, which copied only some settings.
+        static let hasFirstTerminalCopy = "macterm.terminal.copiedGhosttyConfig"
         static let copiedTerminalBehaviorFields = "macterm.terminal.copiedGhosttyConfigFields"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
