@@ -899,10 +899,21 @@ enum WindowAppearance {
     /// leaves 1pt showing), and that is the frame the move reports. A restored
     /// frame with too little of itself on any screen keeps its size and is
     /// centered on the main screen instead.
+    ///
+    /// AppKit keeps a width from a wider display. A window wider than all
+    /// displays together gets their width. One that spans two displays keeps
+    /// its own.
     static func restoreFrame(_ descriptor: String, window: NSWindow) {
         guard !window.styleMask.contains(.fullScreen) else { return }
         window.setFrame(from: descriptor)
         let visibleFrames = NSScreen.screens.map(\.visibleFrame)
+        let displays = visibleFrames.reduce(CGRect.null) { $0.union($1) }
+        if !displays.isNull, window.frame.width > displays.width {
+            var fitted = window.frame
+            fitted.origin.x = displays.minX
+            fitted.size.width = displays.width
+            window.setFrame(fitted, display: false)
+        }
         if !DesktopWidgetGrid.isReachable(window.frame, on: visibleFrames),
            let screen = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
         {

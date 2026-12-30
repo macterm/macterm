@@ -56,6 +56,18 @@ struct WindowAppearanceTests {
         #expect(WindowAppearance.restoredFrame(of: "") == nil)
     }
 
+    /// A window saved on a wider display is not wider than the displays that
+    /// are there now.
+    @Test
+    func a_frame_from_a_wider_display_gets_the_width_of_the_displays() throws {
+        let displays = NSScreen.screens.map(\.visibleFrame).reduce(CGRect.null) { $0.union($1) }
+        let width = Int(displays.width) + 900
+        let descriptor = "\(Int(displays.minX)) \(Int(displays.minY)) \(width) 420 0 0 \(width) 1300 "
+        let frame = try #require(WindowAppearance.restoredFrame(of: descriptor))
+        #expect(frame.minX == displays.minX)
+        #expect(frame.width == displays.width)
+    }
+
     /// A window that waits for its sidebar stays hidden for
     /// `restoreHoldLimit` at most, and then shows with the alpha that it
     /// had (issue 1325). Its plan never comes here, as a server that does
