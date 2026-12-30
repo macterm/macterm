@@ -118,6 +118,24 @@ struct SidebarRenameTests {
         #expect(fixture.sidebar.renameTarget == nil)
     }
 
+    /// ghostty's `prompt_surface_title`: the next key can come before the
+    /// next turn of the main queue, and must not reach the shell.
+    @Test
+    func a_key_right_after_the_keybind_goes_to_the_field() async throws {
+        let fixture = try Fixture(closed: true)
+        defer { fixture.window.close() }
+        let terminal = fixture.addTerminal()
+        try #require(fixture.window.makeFirstResponder(terminal))
+        let paneID = try #require(fixture.tab.focusedPaneID)
+
+        fixture.state.renameTab(containing: paneID, projectID: fixture.project.id, in: fixture.window)
+        #expect(fixture.window.firstResponder === terminal, "libghostty still handles the key")
+        #expect(try fixture.router.dispatch(#require(fixture.key("t"))))
+        try fixture.type("ouch x\r")
+        try await wait { fixture.tab.customTitle != nil }
+        #expect(fixture.tab.customTitle == "touch x")
+    }
+
     @Test
     func the_field_stays_open_with_the_letters_typed_before_it() async throws {
         let fixture = try Fixture(closed: true)

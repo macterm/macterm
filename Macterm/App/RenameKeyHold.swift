@@ -38,7 +38,8 @@ final class RenameKeyHold: KeyResponder {
 
     /// Keeps the keys of `window` from now until the field of `target` has
     /// them. It drops them when no field takes them in `wait` seconds.
-    /// Call it before the request.
+    /// Call it before the request, in the same turn or the turn before. A
+    /// second call for the same row keeps the keys of the first.
     func begin(
         _ target: SidebarRenameTarget,
         of sidebar: SidebarPresentationState,
@@ -47,7 +48,8 @@ final class RenameKeyHold: KeyResponder {
     ) {
         check?.cancel()
         let otherField = sidebar.isRenaming(target) ? nil : Self.field(in: window)
-        hold = Hold(window: window, sidebar: sidebar, target: target, otherField: otherField)
+        let events = hold?.window === window && hold?.target == target ? hold?.events ?? [] : []
+        hold = Hold(window: window, sidebar: sidebar, target: target, otherField: otherField, events: events)
         let deadline = ContinuousClock.now + .seconds(wait)
         check = Task { [weak self] in
             while ContinuousClock.now < deadline {

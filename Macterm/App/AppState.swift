@@ -4224,7 +4224,13 @@ final class AppState {
               let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) }),
               let window = nsWindow.flatMap({ windowRegistry.state(for: $0) }) ?? keyOrFirstWindow
         else { return }
-        requestTabRename(tab.id, in: window)
+        // libghostty still handles the key that asked, so the focus of its
+        // surface must not change yet. The keys that follow are kept from now
+        // on, because they can come before the next turn.
+        if let nsWindow = self.nsWindow(for: window) {
+            renameKeys.begin(.tab(tab.id), of: window.sidebar, in: nsWindow)
+        }
+        DispatchQueue.main.async { [weak self] in self?.requestTabRename(tab.id, in: window) }
     }
 
     /// Set (or, with nil, clear) the custom title of the tab containing
