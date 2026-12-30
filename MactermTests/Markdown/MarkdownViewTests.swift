@@ -720,21 +720,26 @@ struct MarkdownViewTests {
     }
 
     /// An icon has its own size in a narrow column, so it does not make the
-    /// screenshot beside it smaller.
+    /// screenshot beside it smaller, also at a text size where the edges of the
+    /// columns are not on whole points by themselves.
     @Test
     func anIconIsNoLimitForAPicture() async throws {
         window.setContentSize(NSSize(width: 800, height: 500))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
-        try MarkdownMediaTests.writePNG(folder.appending(path: "icon.png"), size: CGSize(width: 16, height: 16))
-        let view = try await view("| The screenshot of the garden | Icon |\n| --- | --- |\n| ![a](pot.png) | ![b](icon.png) |")
+        try MarkdownMediaTests.writePNG(folder.appending(path: "icon.png"), size: CGSize(width: 100, height: 20))
+        let view = try await view("| Icon | The screenshot of the garden |\n| --- | --- |\n| ![b](icon.png) | ![a](pot.png) |")
         defer { close() }
-        let sizes = try mediaSizes(view)
-        #expect(sizes[0].width > 400 && sizes[1] == CGSize(width: 16, height: 16))
+        for _ in 0 ..< 4 {
+            let sizes = try mediaSizes(view)
+            #expect(sizes[1].width > 400 && abs(sizes[0].width - 100 * view.scale) <= 1)
+            #expect(view.perform(.zoomIn))
+        }
     }
 
-    /// A picture in a section of a cell counts only while the section is open,
-    /// also when a long word keeps the columns as they are.
+    /// A picture in a section of a cell is a limit only while the section is
+    /// open, also for a picture in another row, and also when a long word keeps
+    /// the columns as they are.
     @Test
     func aPictureInASectionLimitsItsTableWhileItIsOpen() async throws {
         window.setContentSize(NSSize(width: 800, height: 500))
@@ -742,9 +747,9 @@ struct MarkdownViewTests {
         try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
         let picture = "<img src=\"pot.png\" alt=\"a\">"
         let view = try await view("""
-        <table><tr><td>\(picture)</td><td><details><summary>More</summary>\(picture)</details></td></tr>
-        <tr><td>A cell with a long text, so that its column is wider than the other column</td>
-        <td>InternationalizationInternationalizationWords</td></tr></table>
+        <table><tr><td>A cell with a long text, so that its column is wider than the other column</td>
+        <td><details><summary>More</summary>\(picture)</details></td></tr>
+        <tr><td>\(picture)</td><td>InternationalizationInternationalizationWords</td></tr></table>
         """)
         defer { close() }
         let text = view.textView
@@ -776,10 +781,10 @@ struct MarkdownViewTests {
         #expect(sizes[0].width > sizes[1].width + 50 && sizes[1].width >= 239)
     }
 
-    /// A video that arrives small is no limit any more, so the picture beside
-    /// it gets a new size too.
+    /// A video that arrives small is no limit any more, so a picture in another
+    /// row gets a new size too, while the columns stay the same.
     @Test
-    func aSmallVideoGivesThePictureBesideItMoreRoom() async throws {
+    func aSmallVideoGivesAPictureInAnotherRowMoreRoom() async throws {
         window.setContentSize(NSSize(width: 1000, height: 500))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
@@ -787,7 +792,8 @@ struct MarkdownViewTests {
         let view = try await view("""
         | A long header of the picture | Clip |
         | --- | --- |
-        | ![a](pot.png) | <video src="clip.mp4"></video> |
+        | ![a](pot.png) | none |
+        | none | <video src="clip.mp4"></video> |
         """)
         defer { close() }
         let first = try mediaSizes(view)

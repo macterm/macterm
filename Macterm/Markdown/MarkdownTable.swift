@@ -65,14 +65,15 @@ final class MarkdownTable: NSTextTable {
     /// The images and videos of a table have one width limit, so that two equal
     /// screenshots have one size when the text beside them gives their columns
     /// different widths (UI review 1416). It is the smallest room of a column
-    /// that is too narrow for its own image. A column of icons is no limit.
-    /// The limit is not under `MarkdownMediaCell.tableWidth`, because each column
-    /// has that width for a larger image.
+    /// that is too narrow for its own image. A column of icons is no limit, also
+    /// when the whole points of its edges cut a part of a point. Each column has
+    /// `MarkdownMediaCell.tableWidth` (times the text scale) for a larger image,
+    /// so the limit is not smaller.
     var mediaLimit: CGFloat {
         guard let edges = columns?.edges else { return .greatestFiniteMagnitude }
         return media.reduce(.greatestFiniteMagnitude) { limit, media in
             let room = edges[media.key.column + media.key.span] - edges[media.key.column] - media.key.padding
-            return media.value > room ? min(limit, room) : limit
+            return media.value > room + 1 ? min(limit, room) : limit
         }
     }
 
@@ -284,8 +285,8 @@ final class MarkdownTable: NSTextTable {
             let old = (table.minimums, table.comforts)
             table.setMinimums(cells[ObjectIdentifier(table)] ?? [])
             if (table.minimums, table.comforts) != old { result.changed = true }
-            // A section that opens in a cell can change the limit of the images
-            // while the columns stay the same.
+            // A video that loads can change the limit of the images in the other
+            // rows while the columns stay the same.
             let own = media[ObjectIdentifier(table)] ?? [:]
             if table.media != own {
                 table.media = own
