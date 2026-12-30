@@ -50,4 +50,28 @@ struct PlainShellTests {
         let host = RecordingPaneHost(grid: PaneGrid(cols: 80, rows: 24))
         #expect(PlainShell(arguments: ["/nonexistent/ssh"], grid: host.paneGrid(), host: host) { _ in } == nil)
     }
+
+    /// The pty is in canonical mode until ssh sets raw mode, so the kernel
+    /// makes a signal of Ctrl-C.
+    @Test
+    func ctrl_c_before_raw_mode_does_not_end_the_child() async throws {
+        let host = RecordingPaneHost(grid: PaneGrid(cols: 80, rows: 24))
+        let shell = try #require(PlainShell(
+            arguments: ["/usr/bin/perl", "-e", "$| = 1; print qq(ready;); while (<STDIN>) { print qq(got $_) }"],
+            grid: host.paneGrid(), host: host
+        ) { _ in })
+        defer { shell.terminate() }
+        try await host.waitFor { $0.screen.contains("ready;") }
+        shell.sendInput(Data([0x03, 0x1C]))
+        shell.sendInput(Data("line\n".utf8))
+        try await host.waitFor { $0.screen.contains("got line") }
+    }
+
+    @Test
+    func a_signal_that_ends_ssh_is_a_lost_connection() {
+        #expect(RemotePaneDriver.connectionStopped(SIGKILL))
+        #expect(RemotePaneDriver.connectionStopped(255 << 8))
+        #expect(!RemotePaneDriver.connectionStopped(0))
+        #expect(!RemotePaneDriver.connectionStopped(130 << 8))
+    }
 }

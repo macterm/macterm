@@ -1065,7 +1065,9 @@ private struct SidebarProjectRow: View {
         guard isInteractive else { return }
         presentation.beginRename(
             renameTarget,
-            text: project.name
+            text: project.name,
+            originalCustomTitle: project.name,
+            commit: { commit(restoresFocus: false) }
         )
         appState.renamingProjectID = nil
     }
@@ -1075,7 +1077,9 @@ private struct SidebarProjectRow: View {
     private func commit(restoresFocus: Bool = true) {
         guard let draft = presentation.completeRename(renameTarget) else { return }
         let text = draft.text.trimmingCharacters(in: .whitespaces)
-        if !text.isEmpty { onRename(text) }
+        // An unchanged text writes nothing: the CLI can have renamed the
+        // project while the field was open.
+        if !text.isEmpty, text != draft.originalCustomTitle { onRename(text) }
         if restoresFocus { appState.restoreFocusToActivePane() }
     }
 
@@ -1192,7 +1196,8 @@ private struct SidebarTabRow: View {
         presentation.beginRename(
             renameTarget,
             text: tab.customTitle ?? "",
-            originalCustomTitle: tab.customTitle
+            originalCustomTitle: tab.customTitle,
+            commit: { commit(restoresFocus: false) }
         )
         appState.renamingTabID = nil
     }

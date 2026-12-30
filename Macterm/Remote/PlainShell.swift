@@ -39,7 +39,11 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
     /// arguments). An open by `posix_spawn` does not make the pty the
     /// controlling tty of the new session, but an open by the process itself
     /// does. `$0` is the name of the pty.
-    private static let openTTYScript = #"exec 0<>"$0" 1>&0 2>&0 && exec "$@""#
+    ///
+    /// The program ignores SIGINT and SIGQUIT. ssh sets raw mode only when
+    /// the host answers. Before that, Ctrl-C would end ssh and with it the
+    /// pane. After it, Ctrl-C is a byte that goes to the host.
+    private static let openTTYScript = #"trap "" INT QUIT; exec 0<>"$0" 1>&0 2>&0 && exec "$@""#
 
     /// Starts `/usr/bin/ssh` (or the first argument, when it is a path)
     /// with `arguments` on a new pty of size `grid`. nil when it cannot.
