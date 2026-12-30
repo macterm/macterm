@@ -601,7 +601,7 @@ final class Preferences {
 
     /// The ssh destinations where the user declined the install of the
     /// server (0057): their remote panes are plain ssh shells until
-    /// Settings → Projects installs it. `RemoteHosts.declined` mirrors it.
+    /// Install Server on Host… of the sidebar menu installs it. `RemoteHosts.declined` mirrors it.
     var remoteServerDeclines: [String] {
         get { defaults.stringArray(forKey: Keys.remoteServerDeclines) ?? [] }
         set { defaults.set(newValue, forKey: Keys.remoteServerDeclines) }

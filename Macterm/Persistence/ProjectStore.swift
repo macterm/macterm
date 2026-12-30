@@ -193,13 +193,6 @@ final class ProjectStore {
         reorder(parent: parent, ids: siblings)
     }
 
-    /// The place of `id` among the rows of its parent, and their count.
-    func siblingPosition(of id: UUID) -> (index: Int, count: Int)? {
-        guard let parent = row(id).map(\.parent) else { return nil }
-        let siblings = children(of: parent)
-        return siblings.firstIndex { $0.id == id }.map { ($0, siblings.count) }
-    }
-
     /// Whether `id` is nil (the top level) or a project of the tree: the two
     /// places a project can be.
     private func isPlace(_ id: UUID?) -> Bool {

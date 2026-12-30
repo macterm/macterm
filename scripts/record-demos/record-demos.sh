@@ -1353,8 +1353,8 @@ for b in blocks:
 # to make Macterm forget the last take's entry without a relaunch (which
 # would lock autofill behind Touch ID again). The window is titled after its
 # pane and its sidebar rows carry no labels, so the pane goes by position —
-# SettingsPane's order, Password Manager eighth.
-SETTINGS_PANES='{"General", "Projects", "Appearance", "Animations", "Quick Terminal", "Widgets", "Keymaps", "Password Manager", "Updates"}'
+# SettingsPane's order, Password Manager seventh.
+SETTINGS_PANES='{"General", "Appearance", "Animations", "Intelligence", "Quick Terminal", "Widgets", "Password Manager", "Extensions", "Keymaps", "Updates"}'
 vault_reload() {
   focus_app; sleep 0.3; kc 43 "$CMD"; sleep 1.5          # ⌘,
   # by index, not by name: the window's title changes with the pane
@@ -1364,7 +1364,7 @@ vault_reload() {
            if (name of window i as text) is in $SETTINGS_PANES then set n to i
          end repeat
          if n is 0 then error \"no Settings window\"
-         select row 8 of outline 1 of scroll area 1 of group 1 of splitter group 1 of group 1 of window n
+         select row 7 of outline 1 of scroll area 1 of group 1 of splitter group 1 of group 1 of window n
          delay 1.2
          if (name of window n as text) is not \"Password Manager\" then error \"Password Manager pane did not open\"
          select row 1 of outline 1 of scroll area 1 of group 1 of splitter group 1 of group 1 of window n
