@@ -1154,7 +1154,7 @@ final class AppState {
             )
         }
         guard let sentence = ServerInstallNotice.sentence(for: failure) else { return nil }
-        return Toast(title: String(localized: "Macterm cannot install its server on \(destination)"), subtitle: sentence)
+        return Toast(title: ServerInstallNotice.title(on: destination), subtitle: sentence)
     }
 
     /// Show `toast`, replacing any toast already up (the newest outcome is the

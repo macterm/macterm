@@ -139,8 +139,7 @@ final class RemoteHosts {
         didSet { if pane != nil { paneInstalled.fire(()) } }
     }
 
-    /// An install of the server failed in a connect (a pane, or the check of
-    /// a new project's folder) or after a request of a pane with a file
+    /// An install of the server failed in a connect for a pane or after a request of a pane with a file
     /// (`RemoteHost.connectForFiles`): the destination and the error.
     @ObservationIgnored var onInstallFailed: (@MainActor (String, Error) -> Void)?
 
@@ -269,6 +268,26 @@ final class RemoteHosts {
         case notDirectory
         /// No connection, or the check did not run to its end.
         case unreachable
+        /// The login works, and the install of the server failed.
+        case installFailed(InstallFailure)
+
+        /// Only the host can change: a path that is wrong stays wrong.
+        var isRetryable: Bool {
+            switch self {
+            case .unreachable,
+                 .installFailed: true
+            case .exists,
+                 .missing,
+                 .notDirectory: false
+            }
+        }
+    }
+
+    struct InstallFailure: Equatable {
+        /// The sentence of the notice (`ServerInstallNotice`).
+        let sentence: String
+        /// The reason in English, for the CLI.
+        let reason: String
     }
 
     /// Whether `directory` is on the host, before a remote project for it is
@@ -279,7 +298,8 @@ final class RemoteHosts {
     /// for a folder that is there, the host connects as a new pane does: the
     /// server install may ask, and the connection stays for the project's
     /// panes. Fail closed: anything other than the script's own answer is
-    /// `unreachable`, and the log says why.
+    /// `unreachable`, and the log says why. The caller shows an install that
+    /// failed, so no notice shows for it.
     func checkFolder(_ directory: String, destination: String) async -> FolderCheck {
         guard SSHConnections.isValidDestination(destination) else {
             logger.info("folder check: \(destination, privacy: .public) is not a valid host")
@@ -305,12 +325,15 @@ final class RemoteHosts {
         // question for it.
         guard !Task.isCancelled else { return .unreachable }
         let host = host(destination)
-        await host.connectAsking()
+        await host.connectAsking(showsFailure: true)
         switch host.state {
         case .ready,
              .plain:
             return .exists
         default:
+            if let failure = host.installFailure, let sentence = ServerInstallNotice.sentence(for: failure) {
+                return .installFailed(.init(sentence: sentence, reason: EnglishErrorText.describe(failure)))
+            }
             // The host logged the reason.
             logger.info("folder check: \(destination, privacy: .public): no connection after the check")
             return .unreachable
@@ -399,13 +422,15 @@ final class RemoteHosts {
     }
 
     /// The line for an answer of `checkFolder`, nil when the folder is
-    /// there. Pure.
+    /// there. The palette shows more for an install that failed
+    /// (`PaletteFailure.init(_:directory:destination:)`). Pure.
     nonisolated static func refusal(_ check: FolderCheck, directory: String, destination: String) -> String? {
         switch check {
         case .exists: nil
         case .missing: PathProblem.missing.notice(for: directory)
         case .notDirectory: PathProblem.notDirectory.notice(for: directory)
         case .unreachable: String(localized: "Macterm cannot connect to \(destination).")
+        case let .installFailed(failure): failure.sentence
         }
     }
 

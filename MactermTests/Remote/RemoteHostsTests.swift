@@ -1035,6 +1035,74 @@ struct RemoteHostsTests {
         }
     }
 
+    /// Review 1485: the check of a new project's folder gives the reason to
+    /// its caller, and no notice shows. Retry asks for the install again.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_new_project_gets_the_reason_of_a_failed_install_and_no_notice() async throws {
+        try await withSSHDHost { host in
+            let blocker = host.home.appending(path: ".local")
+            try Data().write(to: blocker)
+            let fixture = Fixture(host)
+            var failures: [RemoteServers.Failure?] = []
+            fixture.hosts.onInstallFailed = { failures.append($1 as? RemoteServers.Failure) }
+            for asks in 1 ... 2 {
+                guard case let .installFailed(failure) = await fixture.hosts.checkFolder("~", destination: "box") else {
+                    Issue.record("no reason")
+                    return
+                }
+                #expect(failure.sentence == ServerInstallNotice.sentence(for: RemoteServers.Failure.installFailed("no-home")))
+                #expect(failure.reason.contains("no-home"))
+                #expect(host.asked.count == asks)
+            }
+            #expect(failures.isEmpty)
+
+            // The user closed the palette while the question was up: the
+            // notice says what came of it.
+            let answer = AsyncSignal<Bool>()
+            host.answerLater = { await (try? answer.wait()) ?? false }
+            let check = Task { await fixture.hosts.checkFolder("~", destination: "box") }
+            try await waitUntil { host.asked.count == 3 }
+            check.cancel()
+            _ = await check.value
+            answer.fire(true)
+            try await waitUntil { !failures.isEmpty }
+            #expect(failures == [.installFailed("no-home")])
+
+            host.answerLater = nil
+            try FileManager.default.removeItem(at: blocker)
+            #expect(await fixture.hosts.checkFolder("~", destination: "box") == .exists)
+        }
+    }
+
+    /// Issue 1477: Back and Forward in a Markdown pane ask as Connect does.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func back_and_forward_ask_for_the_install_on_a_declined_name_with_no_connection() async throws {
+        try await withSSHDHost { host in
+            let fixture = Fixture(host)
+            await fixture.host.connectForFiles()
+            for (name, text) in [("a.md", "[b](b.md)"), ("b.md", "# B")] {
+                try text.write(to: host.home.appending(path: name), atomically: true, encoding: .utf8)
+            }
+            let folder = host.home.path(percentEncoded: false)
+            let first = RemoteFile(destination: "box", path: (folder as NSString).appendingPathComponent("a.md")).url
+            let view = MarkdownView(url: first, hosts: fixture.hosts)
+            await view.waitForLoad()
+            view.follow(MarkdownLink("b.md", from: view.url))
+            try await waitUntil { view.canGoBack }
+            let second = view.url
+
+            for (step, page) in [(view.goBack, first), (view.goForward, second)] {
+                fixture.hosts.decline("box")
+                fixture.host.drop()
+                let asked = host.asked.count
+                step()
+                try await waitUntil { view.url == page }
+                #expect(host.asked.count == asked + 1)
+                #expect(fixture.hosts.declined.isEmpty)
+            }
+        }
+    }
+
     /// The host keeps the user's consent, so a new build installs with no
     /// question. The panes of a launch start one after another.
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))

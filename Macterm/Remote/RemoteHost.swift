@@ -176,6 +176,11 @@ final class RemoteHost {
 
     /// The connect that runs has started to install the server.
     @ObservationIgnored private var installStarted = false
+    /// Why the last connect failed, when it had started the install.
+    @ObservationIgnored private(set) var installFailure: Error?
+    /// The caller of `connectAsking` shows the reason of a failed install
+    /// itself, so the connect that runs shows no notice.
+    @ObservationIgnored private var callerShowsFailure = false
     /// The connect that runs asked the user for the install.
     @ObservationIgnored private var askedConsent = false
     @ObservationIgnored private unowned let owner: RemoteHosts
@@ -608,6 +613,8 @@ final class RemoteHost {
         opening = (token, prompts)
         installStarted = false
         askedConsent = false
+        installFailure = nil
+        callerShowsFailure = false
         state = .loggingIn
         let destination = destination
         let step: @MainActor (Step) -> Void = { [weak self] step in
@@ -725,7 +732,10 @@ final class RemoteHost {
             let reason = String(describing: error)
             failure = reason
             // Every pane that waits shares this connect and its notice.
-            if installStarted { reportConnectInstallFailure(error) }
+            if installStarted {
+                installFailure = error
+                if !callerShowsFailure { reportConnectInstallFailure(error) }
+            }
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
@@ -742,8 +752,10 @@ final class RemoteHost {
     }
 
     /// Waits for a connect that may ask the user (a new project's folder
-    /// check). The state after it says what came of it.
-    func connectAsking() async {
+    /// check). The state after it says what came of it. `showsFailure`: the
+    /// caller shows `installFailure` itself. When its task is cancelled, the
+    /// notice shows.
+    func connectAsking(showsFailure: Bool = false) async {
         installNoticeAt = nil
         switch state {
         case .idle,
@@ -760,8 +772,14 @@ final class RemoteHost {
         }
         // Another step (an install from Settings) can replace this connect:
         // wait for the one that is current.
+        if showsFailure { callerShowsFailure = true }
         while opening != nil {
-            do { _ = try await opened.wait() } catch { return }
+            do {
+                _ = try await opened.wait()
+            } catch {
+                if showsFailure { callerShowsFailure = false }
+                return
+            }
         }
     }
 

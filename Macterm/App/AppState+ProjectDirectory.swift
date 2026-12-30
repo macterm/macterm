@@ -108,9 +108,7 @@ extension AppState {
                         title: String(localized: "Change to \"\(folder)\""),
                         check: PaletteInputCheckStep(message: message) {
                             let answer = await checkFolder(folder, destination)
-                            guard let reason = RemoteHosts.refusal(answer, directory: folder, destination: destination) else { return nil }
-                            // Only no connection can change on a retry.
-                            return PaletteFailure(title: reason, retryable: answer == .unreachable)
+                            return PaletteFailure(answer, directory: folder, destination: destination)
                         },
                         run: { [self] in setProjectDirectory(projectID, to: folder, projectStore: projectStore) }
                     ))
