@@ -104,9 +104,10 @@ struct MainWindowTests {
         #expect(sidebar(of: window).width == 333)
     }
 
-    /// A sidebar that was hidden at the quit opens at its saved width from
-    /// its first frame. Without the restore's minimum thickness it opened at
-    /// 144 pt and then grew. After the open the user can drag it narrower.
+    /// A sidebar that was hidden at the quit slides to its saved width from
+    /// its first frame. The width of its view is the width that the slide
+    /// goes to. Without the column's ideal width, the slide went to 144 pt,
+    /// and then the sidebar jumped (UI review 1426).
     @Test
     func a_sidebar_hidden_at_the_quit_opens_at_its_saved_width() async throws {
         var saved = WindowSnapshot(sidebarVisible: false)
@@ -116,21 +117,13 @@ struct MainWindowTests {
         // SwiftUI collapses its own column some frames after the restore.
         try await Task.sleep(for: .milliseconds(500))
         try #require(state.windows.first).sidebarVisible = true
-        let item = try #require(window.contentView?.firstSplitView?.owningSplitViewController?.splitViewItems.first)
         var widths: Set<CGFloat> = []
-        // The first minimum of the open sidebar is SwiftUI's own: the window
-        // hands the width over only after the animation.
-        var firstMinimum: CGFloat?
         let start = Date()
         while Date().timeIntervalSince(start) < 1.5 {
-            if let width = sidebar(of: window).width {
-                widths.insert(width)
-                firstMinimum = firstMinimum ?? item.minimumThickness
-            }
+            if let width = sidebar(of: window).width { widths.insert(width) }
             try await Task.sleep(for: .milliseconds(2))
         }
         #expect(widths == [300])
-        #expect(firstMinimum == CGFloat(Preferences.sidebarWidthRange.lowerBound))
     }
 
     /// At launch the window has no pane when it first orders front, so

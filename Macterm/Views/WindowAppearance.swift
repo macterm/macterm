@@ -674,15 +674,9 @@ enum WindowAppearance {
         // hidden sidebar here: SwiftUI's column starts hidden, but SwiftUI
         // collapses the item only some frames after the window shows.
         //
-        // The minimum thickness makes the item open at the saved width. An
-        // item that never showed opens at SwiftUI's 144 pt, and grows when
-        // `MainWindow` hands it the width. To move the divider of a
-        // collapsed item, the item must open, and that gives the panes a
-        // narrower size. SwiftUI sets its own minimum again when the item
-        // opens, and `setSidebarWidth` does too.
+        // `MainWindow.openingColumnWidth` makes it open at the saved width.
         if !plan.visible {
             sidebar.isCollapsed = true
-            sidebar.minimumThickness = plan.width
             record.restored = true
             record.plan = nil
             release(window, record: record)
@@ -719,7 +713,6 @@ enum WindowAppearance {
 
         let range = Preferences.sidebarWidthRange
         let clamped = min(max(width, CGFloat(range.lowerBound)), CGFloat(range.upperBound))
-        sidebar.minimumThickness = CGFloat(range.lowerBound)
         sidebar.maximumThickness = CGFloat(range.upperBound)
         split.setPosition(clamped, ofDividerAt: 0)
         return true
@@ -741,7 +734,6 @@ enum WindowAppearance {
     /// Only the maximum is enforced. While the sidebar shows, the minimum is
     /// SwiftUI's to manage: a drag-to-collapse legitimately passes below it,
     /// and pinning `minimumThickness` would fight that animation.
-    /// `restoreSidebarWidth` raises it only for a sidebar that is hidden.
     private struct SidebarClamp {
         // A struct field, not a `static weak var` — the swiftformat and
         // swiftlint configs disagree on that modifier order and reject each

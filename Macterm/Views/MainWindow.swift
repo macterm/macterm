@@ -43,6 +43,7 @@ struct MainWindow: View {
         }
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
+        _openingColumnWidth = State(initialValue: CGFloat(state.sidebarWidth))
         _sidebarWidthHandoff = State(initialValue: SidebarWidthHandoff(width: CGFloat(state.sidebarWidth)))
     }
 
@@ -70,6 +71,13 @@ struct MainWindow: View {
     /// reopening. This end just records the value.
     @State
     private var sidebarWidthHandoff: SidebarWidthHandoff
+    /// The width that SwiftUI gives the sidebar column at its first open: the
+    /// saved width of the window. Without it, a sidebar that was hidden at the
+    /// quit slid to 144 pt and then jumped (UI review 1426).
+    /// SwiftUI ignores a later change, so the view must be built with the
+    /// width of its own window (`AppState.sidebarOfNextWindow`).
+    @State
+    private var openingColumnWidth: CGFloat
     /// When the running peek expand animation will have settled; a retraction
     /// requested before this waits (see `endPeek`).
     @State
@@ -154,16 +162,6 @@ struct MainWindow: View {
             // Innermost, before `ignoresSafeArea`, so the padding insets
             // the rows while the sidebar surface still reaches the edge.
             .safeAreaPadding(.top, chromeHidden ? 8 : 0)
-            .navigationSplitViewColumnWidth(
-                min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
-                // Measured to be ignored (the column comes up at its
-                // content width regardless): `restoreSidebarWidth` sets it.
-                ideal: CGFloat(Preferences.defaultSidebarWidth),
-                // Also ignored — a drag sails straight past it. The cap
-                // that holds is `WindowAppearance.enforceSidebarWidthLimit`
-                // (NSSplitViewItem.maximumThickness, re-asserted per drag).
-                max: CGFloat(Preferences.sidebarWidthRange.upperBound)
-            )
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
@@ -175,6 +173,15 @@ struct MainWindow: View {
             // titlebar safe-area inset reserved; ignoring it is what lets
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
+            // The outermost modifier of the column: under another one, SwiftUI
+            // ignores it.
+            .navigationSplitViewColumnWidth(
+                min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
+                ideal: openingColumnWidth,
+                // A drag goes past it. The cap that holds is
+                // `WindowAppearance.enforceSidebarWidthLimit`.
+                max: CGFloat(Preferences.sidebarWidthRange.upperBound)
+            )
         } detail: {
             WindowContentView()
                 // Project memory: a floating glass panel over the terminal, on
