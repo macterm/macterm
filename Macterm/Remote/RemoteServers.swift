@@ -201,7 +201,7 @@ final class RemoteServers {
     /// With `ask`, the user is asked first, before any command reaches the
     /// host's server, also when the host has this build already: a name
     /// where the user declined the server (issue 1414). A No throws
-    /// `declined`, and nothing connects.
+    /// `declined`, and nothing connects to the server.
     ///
     /// `step` hears when the connect waits for the user's consent to the
     /// install, installs, and checks again: the host's state shows it

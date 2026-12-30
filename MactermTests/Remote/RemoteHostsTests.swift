@@ -998,6 +998,7 @@ struct RemoteHostsTests {
             host.answer = true
             _ = try await fixture.attach(fixture.pane(on: "alias"))
             let proxies = try host.proxyCount()
+            #expect(proxies > 0)
 
             let answer = AsyncSignal<Bool>()
             host.answerLater = { await (try? answer.wait()) ?? false }
@@ -1011,9 +1012,9 @@ struct RemoteHostsTests {
             }
             try await waitUntil { host.asked == ["box", "alias", "box"] }
             #expect(fixture.hosts.declined == ["box"])
-            #expect(await fixture.hosts.run(["/bin/sh", "-c", "true"], destination: "box", timeout: .seconds(5)) == nil)
             #expect(box.link == nil)
             #expect(try host.proxyCount() == proxies)
+            #expect(await fixture.hosts.run(["/bin/sh", "-c", "true"], destination: "box", timeout: .seconds(5)) == nil)
             answer.fire(false)
             _ = await ask.result
             #expect(fixture.hosts.declined == ["box"])

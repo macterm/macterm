@@ -750,10 +750,10 @@ final class RemoteHost {
     /// link is open, so no background read uses the server while the
     /// question is up (issue 1414).
     func installServer() async throws {
-        let wasDeclined = owner.declined.contains(destination)
         while opening != nil {
             _ = try await opened.wait()
         }
+        let wasDeclined = owner.declined.contains(destination)
         // The user's install drops the connection, which did not end.
         let ended = connectionEnded
         drop()
