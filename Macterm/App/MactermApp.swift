@@ -867,6 +867,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // this) and every one created from here on.
         DesktopWidgetWindows.shared.attach(appState: appState)
         ToolbarMenu.shared.attach(appState: appState)
+        appState.renameKeys.router = .shared
+        KeyRouter.shared.register(appState.renameKeys)
         KeyRouter.shared.register(PaletteResponder(appState: appState, projectStore: projectStore))
         KeyRouter.shared.register(QuickTerminalResponder())
         let mainResponder = MainAppResponder(appState: appState, projectStore: projectStore)

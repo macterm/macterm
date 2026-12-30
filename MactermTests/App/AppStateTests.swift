@@ -1536,42 +1536,31 @@ struct AppStateTests {
     // MARK: - Rename state
 
     @Test
-    func renamingTabID_defaults_to_nil() {
-        let state = makeAppState()
-        #expect(state.renamingTabID == nil)
-    }
-
-    @Test
-    func renamingTabID_can_be_set_and_cleared() {
-        let state = makeAppState()
-        let id = UUID()
-        state.renamingTabID = id
-        #expect(state.renamingTabID == id)
-        state.renamingTabID = nil
-        #expect(state.renamingTabID == nil)
-    }
-
-    @Test
     func renameTabContaining_targets_the_panes_tab() async throws {
         let state = makeAppState()
         let p = seedProject(state)
+        let window = WindowState(activeProjectID: p.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
         let tab = try #require(state.liveTabs[p.id]?.activeTab)
         let paneID = try #require(tab.splitRoot.allPanes().first?.id)
-        state.sidebarVisible = false
+        window.sidebarVisible = false
+        window.expandedRows = []
 
+        // No key asked and no window is on screen: the request comes all the
+        // same, one turn later.
         state.renameTab(containing: paneID, projectID: p.id)
-
-        #expect(state.sidebarVisible)
-        // The rename target lands a runloop tick later (the sidebar row's
-        // TextField must exist before it's asked to edit) — poll with sleeps.
-        for _ in 0 ..< 100 where state.renamingTabID == nil {
-            try await Task.sleep(nanoseconds: 10_000_000)
+        for _ in 0 ..< 250 where window.sidebar.renameRequest == nil {
+            try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(state.renamingTabID == tab.id)
+
+        #expect(window.sidebarVisible)
+        #expect(window.expandedRows == [p.id])
+        #expect(window.sidebar.renameRequest == .tab(tab.id))
     }
 
     @Test
-    func renameTabContaining_unknown_pane_is_noop() {
+    func renameTabContaining_unknown_pane_is_noop() async throws {
         let state = makeAppState()
         let p = seedProject(state)
         // Sidebar visibility is per window (#345); the app-wide property is a
@@ -1581,7 +1570,9 @@ struct AppStateTests {
         state.noteKeyWindow(window)
         state.sidebarVisible = false
         state.renameTab(containing: UUID(), projectID: p.id)
+        try await Task.sleep(for: .milliseconds(50))
         #expect(!state.sidebarVisible)
+        #expect(window.sidebar.renameRequest == nil)
     }
 
     @Test
@@ -1598,22 +1589,6 @@ struct AppStateTests {
         // ghostty keybind.
         state.setTabTitle(containing: paneID, projectID: p.id, title: nil)
         #expect(tab.customTitle == nil)
-    }
-
-    @Test
-    func renamingProjectID_defaults_to_nil() {
-        let state = makeAppState()
-        #expect(state.renamingProjectID == nil)
-    }
-
-    @Test
-    func renamingProjectID_can_be_set_and_cleared() {
-        let state = makeAppState()
-        let id = UUID()
-        state.renamingProjectID = id
-        #expect(state.renamingProjectID == id)
-        state.renamingProjectID = nil
-        #expect(state.renamingProjectID == nil)
     }
 
     @Test
