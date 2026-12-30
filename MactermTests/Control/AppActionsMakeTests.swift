@@ -251,7 +251,11 @@ struct AppActionsMakeTests {
     func project_new_refuses_a_remote_folder_that_is_missing_or_a_host_that_does_not_answer() async {
         // 0358: nothing is added when the folder is not on the host, or when
         // the host does not answer.
-        for (check, code) in [(RemoteHosts.FolderCheck.missing, "not_found"), (.unreachable, "unavailable")] {
+        for (check, code) in [
+            (RemoteHosts.FolderCheck.missing, "not_found"),
+            (.unreachable, "unavailable"),
+            (.installFailed(.init(sentence: "s", reason: "no-home")), "unavailable"),
+        ] {
             let (actions, _, projectStore) = makeActions { _, _ in check }
             #expect(await failure { try await actions.createProject(.init(path: "host:/srv/none")) }?.code == code)
             #expect(projectStore.projects.isEmpty)

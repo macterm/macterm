@@ -8,6 +8,9 @@ import Testing
 /// not active, so none of its windows is the key window.
 private final class KeyWindow: NSWindow {
     var saysKey = false
+    /// The pixels of a point. A CI runner has a 1x display.
+    var scale: CGFloat?
+    override var backingScaleFactor: CGFloat { scale ?? super.backingScaleFactor }
     override var isKeyWindow: Bool { saysKey || super.isKeyWindow }
 }
 
@@ -56,8 +59,8 @@ struct MarkdownViewTests {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    private func wait(until condition: () -> Bool) async {
-        for _ in 0 ..< 100 where !condition() {
+    private func wait(_ tries: Int = 100, until condition: () -> Bool) async {
+        for _ in 0 ..< tries where !condition() {
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -105,6 +108,877 @@ struct MarkdownViewTests {
             try drag(text, from: NSPoint(x: rect.minX + 1, y: rect.midY), to: NSPoint(x: rect.maxX - 1, y: rect.midY))
             #expect(selected(text) == word)
         }
+    }
+
+    private static let wideTable: String = {
+        let names = (1 ... 16).map { "Column\($0)x" }
+        let row = { (cells: [String]) in "| " + cells.joined(separator: " | ") + " |" }
+        return [row(names), row(names.map { _ in "---" }), row((1 ... 16).map { "Value\($0)x" })].joined(separator: "\n")
+    }()
+
+    /// The right edge of the text column. A Mac that always shows its scroll
+    /// bars has a narrower column.
+    private func columnEnd(_ view: MarkdownView) throws -> CGFloat {
+        try #require(view.textView.enclosingScrollView).contentSize.width - MarkdownTextView.margin
+    }
+
+    private func table(_ view: MarkdownView) throws -> MarkdownTable {
+        try #require(view.textView.tables.tables.first?.table)
+    }
+
+    /// A press in a table that is scrolled to the side selects the text under
+    /// the pointer, at 1x and zoomed, and the page does not move (issue 1239).
+    @Test(arguments: [300, 900], [1, 2])
+    func aWideTableScrollsAndItsTextCanBeSelected(width: CGFloat, zoom: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 600))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n## Two\n\ntext")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        view.pinch(by: zoom - 1, at: CGPoint(x: text.textContainerInset.width, y: 0))
+        let table = try table(view)
+        let place = clip.bounds
+        for word in ["Column1x", "Value16x"] {
+            text.showInTable((text.string as NSString).range(of: word))
+            text.displayIfNeeded()
+            #expect((table.offset > 0) == (word == "Value16x"))
+            #expect(clip.bounds == place)
+            // The column can be past the right edge of a zoomed page.
+            let rect = try rect(of: word, in: text)
+            text.byUser { _ = text.scrollToVisible(rect) }
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            try drag(text, from: NSPoint(x: rect.minX + 1, y: rect.midY), to: NSPoint(x: rect.maxX - 1, y: rect.midY))
+            #expect(selected(text) == word)
+            clip.scroll(to: place.origin)
+        }
+    }
+
+    @Test
+    func aDragPastTheEdgeOfAWideTableScrollsIt() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        text.placeMedia()
+        let table = try table(view)
+        let start = try rect(of: "Value1x", in: text)
+        try drag(text, from: NSPoint(x: start.minX + 1, y: start.midY), to: NSPoint(x: 330, y: start.midY))
+        #expect(table.offset > 0)
+        #expect(selected(text).hasPrefix("Value1x"))
+    }
+
+    /// A wheel event at a place of the text view, which goes to `target`.
+    private func wheel(_ text: MarkdownTextView, at point: NSPoint, dx: Int32 = 0, dy: Int32 = 0, to target: NSView? = nil) throws {
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
+        // With no window, the event gives its place on the screen, with y up,
+        // as its place in the window.
+        let place = text.convert(point, to: nil)
+        event.location = try CGPoint(x: place.x, y: #require(NSScreen.screens.first).frame.maxY - place.y)
+        let wheel = try #require(NSEvent(cgEvent: event))
+        try #require(abs(wheel.locationInWindow.x - place.x) < 2 && abs(wheel.locationInWindow.y - place.y) < 2)
+        (target ?? text).scrollWheel(with: wheel)
+    }
+
+    /// The scroll bar of a table takes the events over it first (UI review 1384).
+    @Test(arguments: [false, true])
+    func aWheelOverTheScrollBarOfATableScrollsAsOverTheTable(sideways: Bool) async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        text.placeMedia()
+        let scroller = try #require(text.tableScrollers.first)
+        let bar = NSPoint(x: scroller.frame.midX, y: scroller.frame.maxY - 4)
+        // For a moment after a scroll, also one of another view, AppKit takes
+        // an event for a part of it.
+        for _ in 0 ..< 60 where clip.bounds.minY == 0 && scroller.table.offset == 0 {
+            try wheel(text, at: bar, dx: sideways ? -40 : 0, dy: sideways ? 0 : -40, to: #require(scroller.horizontalScroller))
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect((clip.bounds.minY > 0) == !sideways)
+        #expect((scroller.table.offset > 0) == sideways)
+    }
+
+    /// A part of the pane that draws again has all its lines, also in a row
+    /// with cells beside the pane (UI reviews 1384 and 1404).
+    @Test
+    func aStripOfAWideTableDrawsAllItsLines() async throws {
+        window.setContentSize(NSSize(width: 300, height: 600))
+        let view = try await view("# One\n\n" + MarkdownTableTests.manyColumns + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        #expect(try table(view).overflow > 0)
+        let top: CGFloat = 422
+        let clip = try #require(text.enclosingScrollView).contentView
+        clip.scroll(to: NSPoint(x: 0, y: top))
+        window.displayIfNeeded()
+        /// The ink of each row of pixels.
+        func ink(_ rect: NSRect) throws -> [Int] {
+            let rep = try #require(text.bitmapImageRepForCachingDisplay(in: rect))
+            text.cacheDisplay(in: rect, to: rep)
+            return (0 ..< rep.pixelsHigh).map { y in
+                (0 ..< rep.pixelsWide).count { (rep.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.3 }
+            }
+        }
+        let area = NSRect(x: 0, y: top, width: text.bounds.width, height: 400)
+        let whole = try ink(area)
+        #expect(whole.contains { $0 > 0 })
+        // The strips overlap, so that one has the end of a row and the start
+        // of the next row.
+        for y in stride(from: 0, through: area.height - 60, by: 10) {
+            let strip = try ink(NSRect(x: 0, y: top + y, width: area.width, height: 60))
+            let first = Int(y) * whole.count / Int(area.height)
+            // A line at the edge of a strip can have another antialiasing.
+            #expect(zip(whole[first...], strip).count { abs($0 - $1) > 3 } == 0, "\(y)")
+        }
+    }
+
+    /// The outline puts a heading under the find bar, where it shows (UI review
+    /// 1404).
+    @Test
+    func theOutlineShowsAHeadingBelowTheFindBar() async throws {
+        let view = try await view("# Top\n\n" + long + "\n\n# One\n\n" + long + "\n\n# Two\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView).contentView
+        func depth(of heading: String) -> CGFloat {
+            text.top(ofCharacterAt: (text.string as NSString).range(of: heading).location) - clip.bounds.minY - clip.contentInsets.top
+        }
+        view.goToHeading(1)
+        let old = depth(of: "One")
+        #expect(view.perform(.find))
+        await wait { clip.contentInsets.top > 0 }
+        view.goToHeading(2)
+        #expect(clip.contentInsets.top > 0)
+        #expect(abs(old - 12) < 1 && abs(depth(of: "Two") - 12) < 1)
+        view.goToHeading(0)
+        #expect(abs(clip.bounds.minY + clip.contentInsets.top) < 1)
+    }
+
+    /// A heading that the user picked stays the current one when only a table
+    /// scrolls, also with the find bar open.
+    @Test
+    func aTableScrollWithFindKeepsThePickedHeading() async throws {
+        window.setContentSize(NSSize(width: 1200, height: 600))
+        let view = try await view(long + "\n\n# One\n\n" + Self.wideTable + "\n\n# Two\n\n# Three")
+        defer { close() }
+        showOffScreen()
+        #expect(view.perform(.find))
+        await wait { view.textView.enclosingScrollView?.isFindBarVisible == true }
+        view.goToHeading(1)
+        window.displayIfNeeded()
+        #expect(view.outlineView.current == 1)
+        let table = try table(view)
+        view.textView.scroll(table, to: 50)
+        #expect(table.offset == 50 && view.outlineView.current == 1)
+    }
+
+    /// Find draws its marks in windows over the text. They move with the
+    /// table, and the page stays (UI review 1384).
+    @Test
+    func theMarksOfFindMoveWithTheTable() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let scrollView = try #require(text.enclosingScrollView)
+        #expect(view.perform(.find))
+        await wait { scrollView.isFindBarVisible }
+        func field(in view: NSView?) -> NSSearchField? {
+            guard let view else { return nil }
+            return view as? NSSearchField ?? view.subviews.lazy.compactMap(field(in:)).first
+        }
+        let search = try #require(field(in: scrollView.findBarView))
+        #expect(window.makeFirstResponder(search))
+        let editor = try #require(search.currentEditor() as? NSTextView)
+        editor.insertText("Value2x", replacementRange: editor.selectedRange())
+        func marks() -> [CGFloat] {
+            // The other window of Find is as large as the pane.
+            NSApp.windows.filter {
+                $0.isVisible && $0.className.contains("TextFinder") && window.frame.intersects($0.frame) && $0.frame.width < 200
+            }.map(\.frame.minX)
+        }
+        await wait { marks().count == 1 }
+        let old = try #require(marks().first)
+        let page = scrollView.contentView.bounds
+        let place = view.readingPlace
+        let table = try table(view)
+        let offset = table.offset
+        text.scroll(table, to: offset + 9)
+        #expect(table.offset == offset + 9)
+        await wait { marks() == [old - 9] }
+        #expect(marks() == [old - 9])
+        #expect(scrollView.contentView.bounds == page && view.readingPlace == place)
+    }
+
+    @Test
+    func aSidewaysWheelScrollsTheTableUnderThePointerAndNotThePage() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\ntext\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        let reading = view.readingPlace
+        text.placeMedia()
+        let tables = text.tables.tables.map(\.table)
+        let second = try #require(text.tableScrollers.last)
+        try #require(tables.count == 2 && second.table === tables[1])
+        let point = NSPoint(x: second.frame.midX, y: second.frame.minY + 10)
+        // AppKit drops the first wheel event of a new scroll view.
+        for _ in 0 ..< 2 {
+            try wheel(text, at: point, dx: -120)
+            await wait(5) { tables[1].offset > 0 }
+        }
+        #expect(tables[1].offset > 0 && tables[0].offset == 0)
+        #expect(clip.bounds.origin.x == 0 && view.readingPlace == reading)
+        // Up and down, and beside the tables, the page has the wheel.
+        let offset = tables[1].offset
+        try wheel(text, at: NSPoint(x: 100, y: 40), dx: -120)
+        try wheel(text, at: point, dy: -50)
+        await wait { clip.bounds.minY > 0 }
+        #expect(clip.bounds.minY > 0 && clip.bounds.minX == 0)
+        #expect(tables[1].offset == offset && tables[0].offset == 0)
+    }
+
+    /// The picture of a table at an offset has the same pixels in the pane as
+    /// after a tab switch, and nothing in the margins (UI review 1320).
+    @Test
+    func aTabSwitchKeepsTheTextAndTheScrollOfATable() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\ntext\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let table = try table(view)
+        view.textView.scroll(table, to: 200)
+        func picture() throws -> Data {
+            try #require(view.picture()?.tiffRepresentation)
+        }
+        let before = try picture()
+        #expect(try inkColumns(view).allSatisfy { try (MarkdownTextView.margin - 1 ... columnEnd(view) + 1).contains($0) })
+        // The view leaves the window, gets no size and another size, and is back.
+        let parent = try #require(view.superview)
+        let size = view.frame.size
+        view.removeFromSuperview()
+        view.setFrameSize(.zero)
+        view.setFrameSize(NSSize(width: 1500, height: 500))
+        view.layoutSubtreeIfNeeded()
+        _ = view.picture()
+        parent.addSubview(view)
+        view.setFrameSize(size)
+        window.displayIfNeeded()
+        #expect(table.offset == 200)
+        #expect(try picture() == before)
+    }
+
+    /// The text column of a wide pane can start between two pixels. AppKit
+    /// then moves the scroller of a table to align it, again at each tab switch
+    /// and preview, and the scroll of the table stays.
+    @Test(arguments: [1, 2] as [CGFloat], [1499.5, 1500, 1501] as [CGFloat])
+    func aTableKeepsItsScrollBetweenTwoPixels(scale: CGFloat, width: CGFloat) async throws {
+        window.scale = scale
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\ntext\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let incubator = KeyWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: width, height: 500), styleMask: .borderless, backing: .buffered, defer: false
+        )
+        incubator.isReleasedWhenClosed = false
+        incubator.scale = scale
+        defer { incubator.close() }
+        let table = try table(view)
+        view.textView.scroll(table, to: 200)
+        let parent = try #require(view.superview)
+        let size = view.frame.size
+        for _ in 1 ... 3 {
+            view.removeFromSuperview()
+            view.setFrameSize(NSSize(width: width, height: 500))
+            incubator.contentView?.addSubview(view)
+            _ = view.picture()
+            #expect(table.offset == 200)
+            parent.addSubview(view)
+            view.setFrameSize(size)
+            window.displayIfNeeded()
+            _ = view.picture()
+            #expect(table.offset == 200)
+        }
+    }
+
+    /// AppKit moves the clip view of a table on its own to align it with the
+    /// pixels. Only a scroll of the user changes the scroll of the table.
+    @Test(arguments: [1, 1.5] as [CGFloat])
+    func aMoveOfAppKitScrollsNoTable(zoom: CGFloat) async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        let table = try table(view)
+        let text = view.textView
+        try #require(text.enclosingScrollView).magnification = zoom
+        text.scroll(table, to: 200)
+        text.placeMedia()
+        let scroller = try #require(text.tableScrollers.first)
+        for move in [0.5, -0.5, 1, 3] as [CGFloat] {
+            scroller.contentView.setBoundsOrigin(NSPoint(x: 200 + move, y: 0))
+            #expect(table.offset == 200)
+            text.placeMedia()
+            #expect(table.offset == 200)
+        }
+        // The scroller is back at its table.
+        #expect(abs(scroller.contentView.bounds.minX - 200) < 1)
+    }
+
+    /// AppKit scrolls to the text that was on screen in a layout. That can be
+    /// one cell of a table, and the table stays, also with the find bar open.
+    @Test(arguments: [false, true])
+    func aScrollOfAppKitToOneCellMovesNoTable(hasFindBar: Bool) async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view("# One\n\n" + Self.wideTable + "\n\n" + long)
+        defer { close() }
+        let table = try table(view)
+        let text = view.textView
+        text.scroll(table, to: 200)
+        try #require(text.enclosingScrollView).isFindBarVisible = hasFindBar
+        for index in 1 ... 16 {
+            let cell = (text.string as NSString).range(of: "Value\(index)x")
+            if !hasFindBar { text.scrollRangeToVisible(cell) }
+            text.onGeometryChange { text.scrollRangeToVisible(cell) }
+            #expect(table.offset == 200)
+        }
+    }
+
+    /// The x of each column of points with something drawn, from the text only.
+    private func inkColumns(_ view: MarkdownView) throws -> [CGFloat] {
+        view.outlineView.isHidden = true
+        defer { view.outlineView.isHidden = false }
+        let rep = try #require(view.picture())
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        // Not the scroll bar of the page.
+        let end = Int((view.textView.enclosingScrollView?.contentSize.width ?? 0) * scale)
+        let columns = (0 ..< end).filter { x in
+            stride(from: 0, to: rep.pixelsHigh, by: 1).contains { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.05 }
+        }.map { CGFloat($0) / scale }
+        try #require(!columns.isEmpty)
+        return columns
+    }
+
+    /// No text of the wider layout stays when the pane gets narrower.
+    @Test
+    func aNarrowerPaneHasNoTextOfTheWiderLayout() async throws {
+        window.setContentSize(NSSize(width: 700, height: 400))
+        let words = (0 ..< 80).map { "word\($0)" }.joined(separator: " ")
+        let view = try await view(words + "\n\n" + Self.wideTable + "\n\n" + words)
+        defer { close() }
+        showOffScreen()
+        try view.textView.scroll(table(view), to: 150)
+        window.setContentSize(NSSize(width: 300, height: 400))
+        view.frame = try #require(window.contentView).bounds
+        window.displayIfNeeded()
+        #expect(try view.textView.frame.width == columnEnd(view) + MarkdownTextView.margin)
+        #expect(try inkColumns(view).allSatisfy { try $0 <= columnEnd(view) + 1 })
+    }
+
+    /// Find shows a match past the edge of the table, and copy takes the cells
+    /// that are not in the pane.
+    @Test
+    func findAndCopyReachTheHiddenColumns() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view(Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let table = try table(view)
+        let match = (text.string as NSString).range(of: "Value12x")
+        #expect(view.perform(.find))
+        let scrollView = try #require(text.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        func field(in view: NSView?) -> NSSearchField? {
+            guard let view else { return nil }
+            return view as? NSSearchField ?? view.subviews.lazy.compactMap(field(in:)).first
+        }
+        let search = try #require(field(in: scrollView.findBarView))
+        #expect(window.makeFirstResponder(search))
+        let editor = try #require(search.currentEditor() as? NSTextView)
+        editor.insertText("Value12x", replacementRange: editor.selectedRange())
+        await wait { table.offset > 0 }
+        editor.insertNewline(nil)
+        await wait { text.selectedRange() == match }
+        let shown = try rect(of: "Value12x", in: text)
+        #expect(try table.offset > 0 && shown.minX >= MarkdownTextView.margin && shown.maxX <= columnEnd(view))
+        // The bubble of Find draws at the place of the text.
+        #expect(try #require(text.rects(forCharacterRange: match)?.first).rectValue.intersects(shown))
+        text.setSelectedRange((text.string as NSString).range(of: "Value1x"))
+        text.scrollRangeToVisible(text.selectedRange())
+        #expect(table.offset < 20)
+        text.setSelectedRange(NSUnionRange(text.selectedRange(), (text.string as NSString).range(of: "Value16x")))
+        let pasteboard = NSPasteboard(name: .init(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.declareTypes([.string], owner: nil)
+        #expect(text.writeSelection(to: pasteboard, type: .string))
+        #expect(pasteboard.string(forType: .string) == (1 ... 16).map { "Value\($0)x" }.joined(separator: "\t"))
+    }
+
+    /// A reload, a new text size and Back keep the scroll of each table.
+    @Test
+    func aNewTextKeepsTheScrollOfItsTables() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let url = try write(Self.wideTable + "\n\ntext\n\n" + Self.wideTable + "\n\n[b](b.md)")
+        let other = try write("# Other", "b.md")
+        let view = try await view(url)
+        defer { close() }
+        func offsets() throws -> [CGFloat] {
+            try #require(view.textView.layoutManager).ensureLayout(for: #require(view.textView.textContainer))
+            return view.textView.tables.tables.map(\.table.offset)
+        }
+        _ = try offsets()
+        view.textView.scroll(view.textView.tables.tables[1].table, to: 100)
+        #expect(try offsets() == [0, 100])
+        #expect(view.perform(.zoomIn))
+        #expect(try abs(offsets()[1] - 100 * view.scale) < 0.01)
+        #expect(view.perform(.actualSize))
+        try Data(("New.\n\n" + Self.wideTable + "\n\ntext\n\n" + Self.wideTable).utf8).write(to: url)
+        await wait { view.textView.string.hasPrefix("New.") }
+        #expect(try offsets() == [0, 100])
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(try offsets().isEmpty)
+        view.goBack()
+        await view.waitForLoad()
+        #expect(try offsets() == [0, 100])
+    }
+
+    /// Part of a table under the margin takes no hand and no I-beam.
+    @Test
+    func theMarginBesideAScrolledTableHasTheArrow() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view(Self.wideTable)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let table = try table(view)
+        let word = try rect(of: "Value3x", in: text)
+        text.scroll(table, to: word.minX - 10)
+        let rect = try rect(of: "Value3x", in: text)
+        #expect(rect.minX < MarkdownTextView.margin && rect.maxX > MarkdownTextView.margin)
+        #expect(text.cursor(at: NSPoint(x: rect.minX + 4, y: rect.midY)) == .arrow)
+        #expect(text.cursor(at: NSPoint(x: rect.maxX - 4, y: rect.midY)) == .iBeam)
+    }
+
+    /// A section that opens in other text does not change a table.
+    @Test
+    func aWideTableStaysWhenASectionOpensBelowIt() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view(Self.wideTable + "\n\n<details><summary>More</summary>\n\nHidden\n\n</details>\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let table = try table(view)
+        text.placeMedia()
+        text.scroll(table, to: 100)
+        let overflow = table.overflow
+        let place = (text.string as NSString).range(of: "More").location
+        let link = try #require(text.textStorage?.attribute(.link, at: place, effectiveRange: nil))
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        #expect(text.string.contains("Hidden"))
+        #expect(overflow > 0 && table.overflow == overflow && table.offset == 100)
+        text.placeMedia()
+        #expect(text.tableScrollers.count == 1)
+    }
+
+    /// A click in the margin does not follow a link that is hidden there.
+    @Test
+    func aClickBesideAWideTableReachesNoHiddenCell() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let row = "| " + (1 ... 16).map { "[Value\($0)x](#end)" }.joined(separator: " | ") + " |"
+        let view = try await view(row + "\n|" + String(repeating: " --- |", count: 16) + "\n" + row + "\n\n" + long + "\n\n# End")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        let table = try table(view)
+        let edge = try columnEnd(view)
+        // Puts a hidden link in the right margin.
+        let first = try rect(of: "Value5x", in: text)
+        text.placeMedia()
+        text.scroll(table, to: first.minX - edge - 4)
+        let hidden = try rect(of: "Value5x", in: text)
+        let point = NSPoint(x: hidden.minX + 10, y: hidden.midY)
+        #expect(table.offset > 0 && point.x > edge && point.x < text.bounds.maxX)
+        try drag(text, from: point)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(clip.bounds.minY == 0)
+        #expect(text.rects(forCharacterRange: (text.string as NSString).range(of: "Value9x"))?.isEmpty == true)
+        // The same link in the room of the table works.
+        text.scroll(table, to: table.offset + 80)
+        let shown = try rect(of: "Value5x", in: text)
+        try drag(text, from: NSPoint(x: shown.midX, y: shown.midY))
+        await wait { clip.bounds.minY > 0 }
+        #expect(clip.bounds.minY > 0)
+    }
+
+    /// An image in a wide table moves with it, and the edges of the table clip
+    /// it. The scroll bar covers no row.
+    @Test
+    func anImageInAWideTableMovesWithIt() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "dot.png"), size: CGSize(width: 40, height: 40))
+        let view = try await view(Self.wideTable.replacingOccurrences(of: "Value2x", with: "![Dot](dot.png)") + "\n\nnext")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        text.placeMedia()
+        await wait { text.mediaCells.first?.view != nil }
+        let image = try #require(text.mediaCells.first?.view)
+        let scroller = try #require(text.tableScrollers.first)
+        #expect(image.isDescendant(of: scroller.contentView))
+        let old = text.convert(image.bounds, from: image)
+        try text.scroll(table(view), to: 60)
+        text.placeMedia()
+        let new = text.convert(image.bounds, from: image)
+        #expect(abs(old.minX - new.minX - 60) < 0.01 && old.minY == new.minY)
+        let bar = try #require(scroller.horizontalScroller)
+        if scroller.scrollerStyle == .legacy { #expect(text.convert(bar.bounds, from: bar).minY >= new.maxY) }
+        #expect(try rect(of: "next", in: text).minY >= scroller.frame.maxY)
+    }
+
+    /// The size of each image and video in the layout, in order.
+    private func mediaSizes(_ view: MarkdownView) throws -> [CGSize] {
+        let text = view.textView
+        let layoutManager = try #require(text.layoutManager), storage = try #require(text.textStorage)
+        try layoutManager.ensureLayout(for: #require(text.textContainer))
+        var sizes: [CGSize] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard (value as? NSTextAttachment)?.attachmentCell is MarkdownMediaCell else { return }
+            sizes.append(layoutManager.attachmentSize(forGlyphAt: layoutManager.glyphIndexForCharacter(at: range.location)))
+        }
+        return sizes
+    }
+
+    /// A picture in a narrow column was as small as the longest word of the
+    /// column (UI review 1410). An icon keeps its own size.
+    @Test(arguments: [300, 500, 800] as [CGFloat])
+    func aPictureInATableKeepsItsSize(width: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 320, height: 180))
+        try MarkdownMediaTests.writePNG(folder.appending(path: "icon.png"), size: CGSize(width: 16, height: 16))
+        let words = (1 ... 6).map { "Some words of column \($0)" }.joined(separator: " | ")
+        let view = try await view("""
+        | Pot | Icon | a | b | c | d | e | f |
+        | --- | --- | --- | --- | --- | --- | --- | --- |
+        | ![pot](pot.png) | ![icon](icon.png) | \(words) |
+        """)
+        defer { close() }
+        let sizes = try mediaSizes(view)
+        // The edges of the columns are on whole points.
+        #expect(abs(sizes[0].width - 240) <= 1 && abs(sizes[0].height - 135) <= 1)
+        #expect(sizes[1] == CGSize(width: 16, height: 16))
+        #expect(try table(view).overflow > 0)
+    }
+
+    /// A column with room shows a picture at its own size.
+    @Test
+    func aPictureInAWideColumnIsNotCut() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 320, height: 180))
+        let view = try await view("| Pot | Name |\n| --- | --- |\n| ![pot](pot.png) | Pot |")
+        defer { close() }
+        #expect(try mediaSizes(view) == [CGSize(width: 320, height: 180)])
+        #expect(try table(view).overflow == 0)
+    }
+
+    /// Equal pictures in a table have one size, when their headers give the
+    /// columns different widths (UI review 1416), also in a row with only one.
+    @Test(arguments: ["Before | After", "The bed before the fence | After"], [360, 700, 1000] as [CGFloat])
+    func equalPicturesInATableHaveOneSize(headers: String, width: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        let view = try await view("| \(headers) |\n| --- | --- |\n| ![a](pot.png) | ![b](pot.png) |\n| ![c](pot.png) | none |")
+        defer { close() }
+        for width in [width, 850, 360] {
+            view.frame.size.width = width
+            let sizes = try mediaSizes(view)
+            #expect(sizes.count == 3 && Set(sizes.map(\.width)).count == 1)
+            if width == 360 {
+                #expect(try sizes[0].width == 240 && table(view).overflow > 0)
+            } else if headers == "Before | After", width > 700 {
+                #expect(try sizes[0].width > 290 && table(view).overflow == 0)
+            } else {
+                #expect(try sizes[0].width >= 239 && table(view).overflow == 0)
+            }
+        }
+    }
+
+    /// An icon has its own size in a narrow column, so it does not make the
+    /// screenshot beside it smaller, also at a text size where the edges of the
+    /// columns are not on whole points by themselves.
+    @Test
+    func anIconIsNoLimitForAPicture() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        try MarkdownMediaTests.writePNG(folder.appending(path: "icon.png"), size: CGSize(width: 100, height: 20))
+        let view = try await view("| Icon | The screenshot of the garden |\n| --- | --- |\n| ![b](icon.png) | ![a](pot.png) |")
+        defer { close() }
+        for _ in 0 ..< 4 {
+            let sizes = try mediaSizes(view)
+            #expect(sizes[1].width > 400 && abs(sizes[0].width - 100 * view.scale) <= 1)
+            #expect(view.perform(.zoomIn))
+        }
+    }
+
+    /// A picture in a section of a cell is a limit only while the section is
+    /// open, also for a picture in another row, and also when a long word keeps
+    /// the columns as they are.
+    @Test
+    func aPictureInASectionLimitsItsTableWhileItIsOpen() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        let picture = "<img src=\"pot.png\" alt=\"a\">"
+        let view = try await view("""
+        <table><tr><td>A cell with a long text, so that its column is wider than the other column</td>
+        <td><details><summary>More</summary>\(picture)</details></td></tr>
+        <tr><td>\(picture)</td><td>InternationalizationInternationalizationWords</td></tr></table>
+        """)
+        defer { close() }
+        let text = view.textView
+        let closed = try mediaSizes(view)
+        #expect(closed.count == 1)
+        let place = (text.string as NSString).range(of: "More").location
+        let link = try #require(text.textStorage?.attribute(.link, at: place, effectiveRange: nil))
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        let open = try mediaSizes(view)
+        #expect(open.count == 2 && open[0] == open[1] && open[0].width < closed[0].width - 20)
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        #expect(try mediaSizes(view) == closed)
+    }
+
+    /// The box of a video that does not play has only a name and a button, so
+    /// it does not make a screenshot smaller.
+    @Test
+    func aVideoBoxIsNoLimitForAPicture() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        let view = try await view("""
+        | The screenshot of the garden | Clip |
+        | --- | --- |
+        | ![a](pot.png) | <video src="clip.webm"></video> |
+        """)
+        defer { close() }
+        let sizes = try mediaSizes(view)
+        #expect(sizes[0].width > sizes[1].width + 50 && sizes[1].width >= 239)
+    }
+
+    /// A video that arrives small is no limit any more, so a picture in another
+    /// row gets a new size too, while the columns stay the same.
+    @Test
+    func aSmallVideoGivesAPictureInAnotherRowMoreRoom() async throws {
+        window.setContentSize(NSSize(width: 1000, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 240, height: 136))
+        let view = try await view("""
+        | A long header of the picture | Clip |
+        | --- | --- |
+        | ![a](pot.png) | none |
+        | none | <video src="clip.mp4"></video> |
+        """)
+        defer { close() }
+        let first = try mediaSizes(view)
+        #expect(first[0] == first[1])
+        showOffScreen()
+        view.textView.placeMedia()
+        await wait { ((try? mediaSizes(view)[0].width) ?? 0) > first[0].width + 50 }
+        let sizes = try mediaSizes(view)
+        #expect(sizes[0].width > first[0].width + 50)
+        #expect(sizes[1] == CGSize(width: 240, height: 136))
+    }
+
+    /// Sizes that come later start one new measure of the tables after the
+    /// change, never one inside it.
+    @Test
+    func lateSizesOfPicturesMeasureTheTablesOneTime() async throws {
+        window.setContentSize(NSSize(width: 900, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 200, height: 100))
+        let view = try await view("| A | B | C |\n| --- | --- | --- |\n| ![a](pot.png) | ![b](pot.png) | ![c](pot.png) |")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        text.placeMedia()
+        let table = try table(view), old = table.minimums
+        var changes = 0
+        let change = text.onGeometryChange
+        text.onGeometryChange = { body in
+            // The change of a size measures the tables in one outer change.
+            let before = table.minimums
+            change(body)
+            if table.minimums != before { changes += 1 }
+        }
+        let storage = try #require(text.textStorage)
+        var cells: [MarkdownMediaCell] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell { cells.append(cell) }
+        }
+        #expect(cells.count == 3)
+        for cell in cells {
+            cell.scale = 0.5
+            cell.onSize()
+        }
+        #expect(changes == 0 && table.minimums == old)
+        await wait { changes > 0 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(changes == 1 && table.minimums != old)
+    }
+
+    /// The space of a picture with a size in the file is there before the
+    /// picture. When it does not load, its column is as narrow as its words.
+    @Test
+    func aPictureThatDoesNotLoadGivesItsSpaceBack() async throws {
+        window.setContentSize(NSSize(width: 500, height: 500))
+        let view = try await view("""
+        <table><tr><td><img src="https://127.0.0.1:9/a.png" width="200" height="100" alt="a"></td>
+        <td><img src="https://127.0.0.1:9/b.png" alt="b"></td><td>Some words</td></tr></table>
+        """)
+        defer { close() }
+        let first = try mediaSizes(view)
+        #expect(first[0] == CGSize(width: 200, height: 100) && first[1].width < 20)
+        #expect(try table(view).minimums[0] > 200)
+        showOffScreen()
+        view.textView.placeMedia()
+        await wait { ((try? table(view).minimums[0]) ?? 200) < 60 }
+        #expect(try table(view).minimums[0] < 60)
+        #expect(try mediaSizes(view)[0].width < 20)
+    }
+
+    /// A video of the usual shape moves no row when it loads. A small one gives
+    /// its column a new width.
+    @Test(arguments: [CGSize(width: 640, height: 360), CGSize(width: 64, height: 36)])
+    func aVideoInATableHasItsSpace(size: CGSize) async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: size)
+        let view = try await view("""
+        <table><tr><td><video src="clip.mp4"></video></td><td><video src="clip.webm"></video></td><td>x</td></tr></table>
+        """)
+        defer { close() }
+        let first = try mediaSizes(view)
+        let minimum = try table(view).minimums[0]
+        #expect(first[0].width >= 240 && minimum > 240)
+        showOffScreen()
+        view.textView.placeMedia()
+        let cells = view.textView.mediaCells
+        await wait { cells.allSatisfy { $0.view != nil } && cells[0].measuredWidths == cells[0].widths }
+        if size.width > 240 {
+            #expect(try mediaSizes(view) == first)
+            #expect(try table(view).minimums[0] == minimum)
+        } else {
+            #expect(try mediaSizes(view)[0] == size)
+            #expect(try table(view).minimums[0] < 100)
+        }
+    }
+
+    /// The rest of a gesture stays with the view that has its start.
+    @Test
+    func aGestureStaysWithTheTableOfItsStart() async throws {
+        window.setContentSize(NSSize(width: 300, height: 400))
+        let view = try await view(Self.wideTable + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        text.placeMedia()
+        let scroller = try #require(text.tableScrollers.first)
+        func event(_ point: NSPoint, phase: Int64) throws -> NSEvent {
+            let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: -20, wheel3: 0))
+            let place = text.convert(point, to: nil)
+            event.location = try CGPoint(x: place.x, y: #require(NSScreen.screens.first).frame.maxY - place.y)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            return try #require(NSEvent(cgEvent: event))
+        }
+        let over = NSPoint(x: scroller.frame.midX, y: scroller.frame.midY)
+        let below = NSPoint(x: over.x, y: scroller.frame.maxY + 100)
+        #expect(try event(over, phase: 1).phase == .began && event(below, phase: 2).phase == .changed)
+        #expect(try text.tableScroller(for: event(over, phase: 1)) === scroller)
+        #expect(try text.tableScroller(for: event(below, phase: 2)) === scroller)
+        #expect(try text.tableScroller(for: event(below, phase: 1)) == nil)
+        #expect(try text.tableScroller(for: event(over, phase: 2)) == nil)
+    }
+
+    /// An image is as wide as its room: the pane, not the wide table.
+    @Test
+    func anImageBesideAWideTableFitsThePane() async throws {
+        window.setContentSize(NSSize(width: 300, height: 600))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "wide.png"), size: CGSize(width: 900, height: 90))
+        let word = String(repeating: "Internationalization", count: 2)
+        let view = try await view("![Wide](wide.png)\n\n| a | b |\n| --- | --- |\n| \(word) | \(word) |")
+        defer { close() }
+        let text = view.textView
+        text.placeMedia()
+        let layoutManager = try #require(text.layoutManager)
+        func width() -> CGFloat {
+            layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: 1))
+            return layoutManager.attachmentSize(forGlyphAt: 0).width
+        }
+        await wait { width() > 100 }
+        #expect(try text.frame.width == columnEnd(view) + MarkdownTextView.margin)
+        #expect(width() > 100 && width() <= 300 - 2 * MarkdownTextView.margin)
+    }
+
+    /// The rows above and below a section keep the same columns, also when the
+    /// table fits before and after the change.
+    @Test
+    func aSectionInACellMovesAllTheRows() async throws {
+        window.setContentSize(NSSize(width: 700, height: 600))
+        let long = "Some words that share the width of the pane with the others in the table"
+        // The mark is at the left edge of the second column.
+        let row = { (first: String, mark: String) in
+            "<tr><td>\(first)</td><td>\(mark)</td>" + String(repeating: "<td>\(long)</td>", count: 4) + "</tr>"
+        }
+        let section = "<details><summary>More</summary>Internationalization</details>"
+        let view = try await view("<table>\(row("one", "First"))\(row(section, "Second"))\(row("three", "Third"))</table>")
+        defer { close() }
+        let text = view.textView
+        func lefts() throws -> [CGFloat] {
+            try #require(text.layoutManager).ensureLayout(for: #require(text.textContainer))
+            return try ["First", "Second", "Third"].map { try rect(of: $0, in: text).minX.rounded() }
+        }
+        let closed = try lefts()
+        #expect(Set(closed).count == 1)
+        let place = (text.string as NSString).range(of: "More").location
+        let link = try #require(text.textStorage?.attribute(.link, at: place, effectiveRange: nil))
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        let open = try lefts()
+        #expect(Set(open).count == 1 && open != closed)
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        #expect(try lefts() == closed)
+    }
+
+    /// A section that opens in a cell can need a wider column.
+    @Test
+    func aSectionInACellKeepsItsWords() async throws {
+        window.setContentSize(NSSize(width: 200, height: 600))
+        let view = try await view(
+            "<table><tr><td><details><summary>More</summary>Internationalization</details></td><td>b</td></tr></table>"
+        )
+        defer { close() }
+        #expect(view.textView.tables.widest <= 200 - 2 * MarkdownTextView.margin)
+        let link = try #require(view.textView.textStorage?.attribute(.link, at: 0, effectiveRange: nil))
+        #expect(view.textView(view.textView, clickedOnLink: link, at: 0))
+        #expect(view.textView.tables.widest > 200 - 2 * MarkdownTextView.margin)
+        #expect(try rect(of: "Internationalization", in: view.textView).height < 30)
     }
 
     @Test
@@ -1453,6 +2327,49 @@ struct MarkdownViewTests {
             try await toggle(sidebar, collapsed: step.isMultiple(of: 2), view)
             #expect(step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width)
             #expect(try readingPlace(view) == start, "toggle \(step)")
+        }
+    }
+
+    /// A sidebar toggle keeps the place and the scroll of a table, also with
+    /// the top of the pane in the middle of the table (issue 1239).
+    @Test(arguments: [false, true])
+    func aSidebarToggleKeepsThePlaceInAScrolledTable(zoomed: Bool) async throws {
+        let words = (0 ..< 40).map { "word\($0)" }.joined(separator: " ")
+        let names = (1 ... 6).map { "Internationalization\($0)" }
+        let rows = [names, names.map { _ in "---" }] + (0 ..< 40).map { row in names.map { "\($0) row\(row) \(words)" } }
+        let table = rows.map { "| " + $0.joined(separator: " | ") + " |" }.joined(separator: "\n")
+        let (view, sidebar, window) = try await sidebarWindow(write("# Title\n\n" + table + "\n\n" + long))
+        defer {
+            window.close()
+            close()
+        }
+        window.setContentSize(NSSize(width: 850, height: 800))
+        if zoomed { view.pinch(by: 1, at: NSPoint(x: 100, y: 300)) }
+        let text = view.textView
+        let shown = try self.table(view)
+        for _ in 0 ..< 10 {
+            try await wheel(view, dy: -300)
+        }
+        text.placeMedia()
+        text.scroll(shown, to: 150)
+        // A selected word does not bring the table back to it.
+        text.setSelectedRange((text.string as NSString).range(of: "Internationalization1 row0"))
+        try? await Task.sleep(for: .milliseconds(200))
+        let start = try readingPlace(view)
+        let index = try #require(view.readingPlace).index
+        #expect(try NSLocationInRange(index, #require(text.tables.tables.first).range))
+        let width = view.bounds.width
+        for step in 0 ..< 4 {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.25
+                sidebar.animator().isCollapsed = step.isMultiple(of: 2)
+            }, completionHandler: nil)
+            await wait { step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width }
+            try? await Task.sleep(for: .milliseconds(200))
+            #expect(step.isMultiple(of: 2) ? view.bounds.width > width + 100 : view.bounds.width == width)
+            #expect(shown.offset == 150, "toggle \(step)")
+            #expect(view.readingPlace?.index == index, "toggle \(step)")
+            if !step.isMultiple(of: 2) { #expect(try readingPlace(view) == start, "toggle \(step)") }
         }
     }
 

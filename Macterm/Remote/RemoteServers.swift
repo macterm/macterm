@@ -434,6 +434,7 @@ final class RemoteServers {
         guard let command = scripts.installCommand(key: key, sha256: build.sha256, hostID: newID) else {
             throw Failure.notBundled
         }
+        step?(.installing)
         let file: FileHandle
         do {
             file = try FileHandle(forReadingFrom: build.file)
@@ -442,7 +443,6 @@ final class RemoteServers {
             throw Failure.installFailed(ServerInstallNotice.Code.unreadableBuild.rawValue)
         }
         defer { try? file.close() }
-        step?(.installing)
         let outcome = try await connections.run(destination, command, input: file, timeout: .seconds(120))
         guard outcome.status == 0, let installedID = HostCheck.installedID(in: outcome.stdout) else {
             let text = HostCheck.clean(HostCheck.reason(in: outcome.stderr) ?? SSHControlPath.lastLine(of: outcome.stderr))

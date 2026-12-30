@@ -59,8 +59,7 @@ final class MarkdownTextView: NSTextView {
         let layoutManager = MarkdownLayoutManager()
         // Only the text on screen needs a layout, so a long file opens fast.
         layoutManager.allowsNonContiguousLayout = true
-        let container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
+        let container = MarkdownTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
         storage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(container)
         let view = MarkdownTextView(frame: .zero, textContainer: container)
@@ -125,6 +124,13 @@ final class MarkdownTextView: NSTextView {
         cursor.set()
     }
 
+    /// AppKit takes the origin from the used part of the container too, and a
+    /// table that is scrolled to the side starts at the left of it. The page
+    /// then moved to the right.
+    override var textContainerOrigin: NSPoint {
+        NSPoint(x: textContainerInset.width, y: textContainerInset.height)
+    }
+
     /// The place of the text column, for the gestures that select text on
     /// macOS 27 (`NSTextSelectionManager`, whose delegate is the text view).
     /// NSTextView subtracts the side margin from the width of the column two
@@ -172,6 +178,7 @@ final class MarkdownTextView: NSTextView {
         guard rect.contains(place) else { return .arrow }
         let index = layoutManager.characterIndexForGlyph(at: glyph)
         let attributes = textStorage.attributes(at: index, effectiveRange: nil)
+        if let table = MarkdownTable.outermost(in: attributes[.paragraphStyle]), !table.shows(x: place.x) { return .arrow }
         if attributes[.link] != nil { return .pointingHand }
         if attributes[.attachment] != nil { return .arrow }
         let string = textStorage.string as NSString
@@ -185,6 +192,30 @@ final class MarkdownTextView: NSTextView {
         default: false
         }
         return isEmpty ? .arrow : .iBeam
+    }
+
+    /// The tables of the text, and their smallest widths (`measureTables`).
+    private(set) var tables = MarkdownTable.Measurement()
+    /// The scroller of each wide table near the screen (`placeTables`).
+    var tableScrollers: [MarkdownTableScroller] = []
+    /// The table that takes the wheel events of the gesture that runs now.
+    weak var wheelScroller: MarkdownTableScroller?
+    /// The clip view moves by one point and back now (`moveFindMarks`). The
+    /// page did not scroll.
+    var isMovingFindMarks = false
+    /// The event that a table has now. The scroller gives what it does not use,
+    /// as an up or down scroll, to this view.
+    var tableWheelEvent: NSEvent?
+
+    /// Call it after each change of the text. AppKit can make a layout inside
+    /// the change, before this call, with columns that have no smallest width
+    /// yet (`MarkdownTextContainer.smallestLine`).
+    func measureTables() {
+        guard let textStorage else { return }
+        tables = MarkdownTable.measure(textStorage, limit: Self.lineWidth * scale)
+        setFrameSize(frame.size)
+        // A section that opens in a cell changes the column of all the rows.
+        if tables.changed, let textContainer { layoutManager?.textContainerChangedGeometry(textContainer) }
     }
 
     /// The text is as wide as the scroll view's frame, also at a zoom
@@ -203,12 +234,19 @@ final class MarkdownTextView: NSTextView {
             let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
             if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
             super.setFrameSize(size)
+            (textContainer as? MarkdownTextContainer)?.setWidth(
+                column: max(0, size.width - 2 * side),
+                table: tables.widest
+            )
         }
     }
 
     /// Runs a change of the geometry. `MarkdownView` puts its reading place
     /// back after it, and takes no scroll in it for a scroll of the user.
     var onGeometryChange: (() -> Void) -> Void = { $0() }
+
+    /// A change of the geometry runs now. `MarkdownView` sets it.
+    var isChangingGeometry = false
 
     /// The pan of a zoomed text at the left edge of its column, with the
     /// margin: a jump shows the start of the lines and as much of each line
@@ -267,16 +305,53 @@ final class MarkdownTextView: NSTextView {
         onGeometryChange { super.scroll(point) }
     }
 
-    /// Find and a selection of the user scroll here, and AppKit's own
-    /// scroll of a layout does not.
+    /// Find and a selection of the user scroll here. AppKit can also scroll
+    /// here in a layout (`isMatch`).
     override func scrollRangeToVisible(_ range: NSRange) {
+        if userScrollDepth > 0 || isMatch(range) { showInTable(range) }
         byUser { super.scrollRangeToVisible(range) }
     }
 
+    /// Whether a range can be a match of the find bar, which scrolls to it
+    /// before it selects it. In a layout, AppKit scrolls to the text that was
+    /// on screen, which can be one cell, and a table must not move then.
+    private func isMatch(_ range: NSRange) -> Bool {
+        guard !isChangingGeometry, enclosingScrollView?.isFindBarVisible == true, let layoutManager, let textContainer,
+              (string as NSString).rangeOfCharacter(from: .newlines, range: range).location == NSNotFound
+        else { return false }
+        let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        return layoutManager.boundingRect(forGlyphRange: glyphs, in: textContainer).height < visibleRect.height / 2
+    }
+
+    /// AppKit follows the nearest link of a press beside the text too, and the
+    /// room beside a wide table is not on its cells.
+    override func clicked(onLink link: Any, at index: Int) {
+        if let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type), event.window === window {
+            let point = convert(event.locationInWindow, from: nil)
+            let isBeside = tableScrollers.contains {
+                ($0.frame.minY ..< $0.frame.maxY).contains(point.y) && !($0.frame.minX ... $0.frame.maxX).contains(point.x)
+            }
+            if isBeside { return }
+        }
+        super.clicked(onLink: link, at: index)
+    }
+
+    /// AppKit asks this of a view with its own `scrollWheel`. An event goes on
+    /// as it is.
+    override static var isCompatibleWithResponsiveScrolling: Bool { true }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event !== tableWheelEvent, let scroller = tableScroller(for: event) else { return super.scrollWheel(with: event) }
+        tableWheelEvent = event
+        scroller.scrollWheel(with: event)
+        tableWheelEvent = nil
+    }
+
     override func autoscroll(with event: NSEvent) -> Bool {
+        let movedTable = dragTable(to: convert(event.locationInWindow, from: nil))
         var scrolled = false
         byUser { scrolled = super.autoscroll(with: event) }
-        return scrolled
+        return scrolled || movedTable
     }
 
     // MARK: Images and videos
@@ -303,6 +378,7 @@ final class MarkdownTextView: NSTextView {
         guard let window else {
             shownMedia.forEach { $0.remove() }
             shownMedia = []
+            removeTableScrollers()
             return
         }
         // A window that is not on screen draws nothing, so the view asks
@@ -313,18 +389,31 @@ final class MarkdownTextView: NSTextView {
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.placeMedia() } })
+        // A scroll bar that always shows needs space under a wide table.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let textContainer = self.textContainer else { return }
+                self.onGeometryChange { self.layoutManager?.textContainerChangedGeometry(textContainer) }
+            }
+        })
     }
 
     /// Puts the view of each image and video near the screen where TextKit
     /// laid out its character, and takes away the others. A video plays only
     /// while it is on screen.
     func placeMedia() {
-        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return removeMedia(except: []) }
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else {
+            removeTableScrollers()
+            return removeMedia(except: [])
+        }
         let visible = visibleRect
         let origin = textContainerOrigin
         let near = visible.insetBy(dx: 0, dy: -visible.height).offsetBy(dx: -origin.x, dy: -origin.y)
         let glyphs = layoutManager.glyphRange(forBoundingRect: near, in: textContainer)
         let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        placeTables(in: characters)
         let isShown = isWindowVisible(window)
         let reduceMotion = reduceMotion()
         var placed: [MarkdownMediaCell] = []
@@ -342,9 +431,16 @@ final class MarkdownTextView: NSTextView {
             )
             // A new size needs a new layout, which must not start in a draw.
             cell.onSize = { [weak self, weak cell] in
-                Task { @MainActor in if let cell { self?.mediaChanged(cell) } }
+                if let self, let cell { mediaChanged(cell) }
             }
-            cell.place(frame, in: self, isOnScreen: isShown && frame.intersects(visible), reduceMotion: reduceMotion)
+            // The scroller of a wide table clips the images in it.
+            let table = MarkdownTable.outermost(in: textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil))
+            let scroller = tableScrollers.first { $0.table === table }
+            let shown = scroller.map { frame.intersection($0.frame) } ?? frame
+            let host = scroller?.documentView ?? self
+            cell.place(
+                host.convert(frame, from: self), in: host, isOnScreen: isShown && shown.intersects(visible), reduceMotion: reduceMotion
+            )
             placed.append(cell)
         }
         removeMedia(except: placed)
@@ -357,6 +453,9 @@ final class MarkdownTextView: NSTextView {
         shownMedia = placed
     }
 
+    /// The videos that are in the text now, also in a wide table.
+    var shownVideos: [MarkdownPlayerView] { shownMedia.compactMap { $0.view as? MarkdownPlayerView } }
+
     /// The cells of the text, in order.
     var mediaCells: [MarkdownMediaCell] {
         guard let textStorage else { return [] }
@@ -367,13 +466,32 @@ final class MarkdownTextView: NSTextView {
         return cells
     }
 
+    /// The cells with a new size that wait for a layout.
+    private var changedMedia: [MarkdownMediaCell] = []
+
+    /// Many images can arrive together, for example from the cache, and one
+    /// layout has them all.
     private func mediaChanged(_ cell: MarkdownMediaCell) {
+        changedMedia.append(cell)
+        guard changedMedia.count == 1 else { return }
+        Task { @MainActor [weak self] in self?.layOutChangedMedia() }
+    }
+
+    private func layOutChangedMedia() {
+        let changed = changedMedia
+        changedMedia = []
         guard let textStorage, let layoutManager else { return }
-        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, stop in
-            guard (value as? NSTextAttachment)?.attachmentCell === cell else { return }
+        // The columns of the cells can need another width.
+        if changed.contains(where: { $0.isInTable && $0.measuredWidths != $0.widths }) {
+            onGeometryChange { measureTables() }
+        }
+        let cells = Set(changed.map(ObjectIdentifier.init))
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
+            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell,
+                  cells.contains(ObjectIdentifier(cell))
+            else { return }
             layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
             layoutManager.invalidateDisplay(forCharacterRange: range)
-            stop.pointee = true
         }
         needsDisplay = true
     }
@@ -562,7 +680,22 @@ final class MarkdownTextView: NSTextView {
 
     /// The place of a match is the place of its cell.
     override func rects(forCharacterRange range: NSRange) -> [NSValue]? {
-        super.rects(forCharacterRange: withMedia(range))
+        let rects = super.rects(forCharacterRange: withMedia(range))
+        // The highlights of Find do not go out of the room of a table.
+        guard let textStorage, range.location < textStorage.length,
+              let table = MarkdownTable.outermost(in: textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil)),
+              table.overflow > 0
+        else { return rects }
+        let left = textContainerOrigin.x + table.area.x
+        return rects?.compactMap {
+            let rect = $0.rectValue.intersection(NSRect(
+                x: left,
+                y: $0.rectValue.minY,
+                width: table.area.width,
+                height: $0.rectValue.height
+            ))
+            return rect.isEmpty ? nil : NSValue(rect: rect)
+        }
     }
 
     /// The bubble of a match on an image or a video shows the view of the
@@ -573,12 +706,19 @@ final class MarkdownTextView: NSTextView {
         guard let textStorage else { return }
         textStorage.enumerateAttribute(.attachment, in: whole) { value, _, _ in
             guard let shown = ((value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell)?.view,
-                  shown.superview === self, let bitmap = shown.bitmapImageRepForCachingDisplay(in: shown.bounds)
+                  shown.isDescendant(of: self), let bitmap = shown.bitmapImageRepForCachingDisplay(in: shown.bounds)
             else { return }
             shown.cacheDisplay(in: shown.bounds, to: bitmap)
             let image = NSImage(size: shown.bounds.size)
             image.addRepresentation(bitmap)
-            image.draw(in: shown.frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            image.draw(
+                in: convert(shown.bounds, from: shown),
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1,
+                respectFlipped: true,
+                hints: nil
+            )
         }
     }
 
