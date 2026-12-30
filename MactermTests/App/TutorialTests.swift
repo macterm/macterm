@@ -31,8 +31,8 @@ struct TutorialTests {
     func live_rebinding_is_visible_through_the_default_resolver() {
         // The real seam, end to end: HotkeyRegistry override → rendered text.
         let prior = HotkeyRegistry.selectedShortcutString(for: .newTab)
-        defer { HotkeyRegistry.setShortcutString(prior, for: .newTab) }
-        HotkeyRegistry.setShortcutString("ctrl+opt+n", for: .newTab)
+        defer { Preferences.shared.keybinds.setChord(prior, for: HotkeyAction.newTab.rawValue) }
+        Preferences.shared.keybinds.setChord("ctrl+opt+n", for: HotkeyAction.newTab.rawValue)
 
         let text = Tutorial.render(topic: .project, styled: false)
         #expect(text.contains("⌃⌥N"))

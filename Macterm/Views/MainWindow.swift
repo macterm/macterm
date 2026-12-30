@@ -903,15 +903,8 @@ struct MainWindow: View {
 }
 
 struct WelcomeView: View {
-    @State
-    private var preferences = Preferences.shared
-
-    /// Reads `hotkeyVersion` so a rebind refreshes the label. Bindings live in
-    /// raw defaults keys, so the `HotkeyRegistry` read alone is invisible to
-    /// SwiftUI and the hint would otherwise show the launch-time shortcut.
     private func shortcutLabel(for action: HotkeyAction) -> String {
-        _ = preferences.hotkeyVersion
-        return HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
+        HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
     }
 
     private var shortcuts: [(HotkeyAction, String)] {

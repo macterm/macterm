@@ -103,7 +103,7 @@ enum GlobalHotkeyPlan {
 /// Registers every global-flagged action's chord as a Carbon system-wide hot
 /// key, so it fires while another app is frontmost — Ghostty's `global:`
 /// keybind prefix, expressed as the per-action flag that sits beside
-/// passthrough (`macterm.hotkey.<action_id>.global`).
+/// passthrough (`Keybinds.global`).
 ///
 /// Carbon `RegisterEventHotKey` rather than the CGEvent tap Ghostty uses: it
 /// needs no Accessibility grant (measured — a hermetic instance with no grant

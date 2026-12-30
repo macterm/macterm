@@ -559,7 +559,9 @@ enum HotkeyRegistry {
     /// disabled/empty shortcut. Used to render each key as its own cap; the
     /// joined form is `displayString`.
     static func displaySymbols(for shortcut: String) -> [String] {
-        let cleaned = shortcut.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // The words and symbols of `parseShortcut`: a user can write a chord
+        // in `settings.yaml` by hand.
+        let cleaned = shortcut.lowercased().filter { !$0.isWhitespace }
         if cleaned.isEmpty || cleaned == "disabled" || cleaned == "none" {
             return []
         }
@@ -571,13 +573,17 @@ enum HotkeyRegistry {
         for token in tokens.dropLast() {
             switch token {
             case "cmd",
-                 "command": symbols.append("⌘")
+                 "command",
+                 "⌘": symbols.append("⌘")
             case "ctrl",
-                 "control": symbols.append("⌃")
-            case "shift": symbols.append("⇧")
+                 "control",
+                 "⌃": symbols.append("⌃")
+            case "shift",
+                 "⇧": symbols.append("⇧")
             case "opt",
                  "option",
-                 "alt": symbols.append("⌥")
+                 "alt",
+                 "⌥": symbols.append("⌥")
             default: break
             }
         }
@@ -614,18 +620,10 @@ enum HotkeyRegistry {
         keybinds.shortcut(action.rawValue)
     }
 
-    @MainActor
-    static func setShortcutString(_ shortcut: String, for action: HotkeyAction) {
-        keybinds.setChord(shortcut, for: action.rawValue)
-    }
-
     /// What follows each change of a chord or a flag, from Settings or from
     /// an edit of `settings.yaml`.
     @MainActor
     static func keybindsDidChange() {
-        // The views that show a binding refresh (the shortcut hints in
-        // WelcomeView/EmptyProjectView).
-        Preferences.shared.bumpHotkeyVersion()
         // SwiftUI writes the menu bar keys only at the next open of the
         // menu. Set the live NSMenuItems now, so a closed menu does not fire
         // a cleared chord.
@@ -650,11 +648,6 @@ enum HotkeyRegistry {
         keybinds.passthrough.contains(action.rawValue)
     }
 
-    @MainActor
-    static func setPassesThroughToPrograms(_ enabled: Bool, for action: HotkeyAction) {
-        keybinds.setPassthrough(enabled, for: action.rawValue)
-    }
-
     /// Actions whose chord is registered system-wide: the user-flagged ones
     /// plus the always-global quick terminal.
     @MainActor
@@ -665,13 +658,6 @@ enum HotkeyRegistry {
     @MainActor
     static func isGlobal(_ action: HotkeyAction) -> Bool {
         action.isAlwaysGlobal || keybinds.global.contains(action.rawValue)
-    }
-
-    /// A no-op for an always-global action.
-    @MainActor
-    static func setGlobal(_ enabled: Bool, for action: HotkeyAction) {
-        guard !action.isAlwaysGlobal else { return }
-        keybinds.setGlobal(enabled, for: action.rawValue)
     }
 
     static func isValidShortcutString(_ shortcut: String) -> Bool {

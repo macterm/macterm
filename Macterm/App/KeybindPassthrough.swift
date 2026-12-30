@@ -60,7 +60,7 @@ enum KeybindPassthrough {
     /// pty or a preferences round-trip.
     ///
     /// Order is chosen for cost, cheapest first: the per-action flag is a
-    /// cached defaults read and the list is a string split, while resolving the
+    /// read from memory and the list is a string split, while resolving the
     /// foreground process name is syscalls. An empty list short-circuits before
     /// any of that, so the default configuration never probes a pane.
     ///

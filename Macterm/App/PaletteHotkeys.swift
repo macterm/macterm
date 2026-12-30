@@ -22,7 +22,7 @@ final class PaletteHotkeys {
 
     /// Where the chords and flags are. A test gives its own, because other
     /// suites change the shared ones at the same time.
-    private let keybinds: Keybinds
+    let keybinds: Keybinds
     /// Reconciles the Carbon registrations after a change of the palettes. A
     /// test gives a closure that does nothing, so it registers no real hot key.
     private let syncGlobalHotkeys: @MainActor () -> Void
@@ -67,16 +67,8 @@ final class PaletteHotkeys {
         keybinds.passthrough.contains(Self.rowID(paletteID: paletteID))
     }
 
-    func setPassesThrough(_ enabled: Bool, paletteID: String) {
-        keybinds.setPassthrough(enabled, for: Self.rowID(paletteID: paletteID))
-    }
-
     func isGlobal(paletteID: String) -> Bool {
         keybinds.global.contains(Self.rowID(paletteID: paletteID))
-    }
-
-    func setGlobal(_ enabled: Bool, paletteID: String) {
-        keybinds.setGlobal(enabled, for: Self.rowID(paletteID: paletteID))
     }
 
     /// The palettes on disk flagged to pass through, in file order.
@@ -104,25 +96,10 @@ final class PaletteHotkeys {
         keybinds.chord(Self.rowID(paletteID: paletteID))
     }
 
-    func setShortcutString(_ shortcut: String, paletteID: String) {
-        keybinds.setChord(shortcut, for: Self.rowID(paletteID: paletteID))
-    }
-
-    /// Clear a palette's chord — when the row is cleared in Settings.
-    func clearShortcut(paletteID: String) {
-        setShortcutString("disabled", paletteID: paletteID)
-    }
-
     /// The palette whose chord `event` is, bound or not enabled alike — the
     /// caller decides what a turned-off palette's chord says. Ties go to the
     /// first file by name, as `HotkeyAction.allCases` order does for actions.
     func matchingPaletteID(for event: NSEvent) -> String? {
         paletteIDs.first { keybinds.shortcut(Self.rowID(paletteID: $0))?.matches(event) == true }
-    }
-
-    /// Every custom palette's current chord by its Keymaps row id, for the
-    /// conflict check beside the action bindings.
-    func shortcutStringsByRowID() -> [String: String] {
-        Dictionary(uniqueKeysWithValues: paletteIDs.map { (Self.rowID(paletteID: $0), selectedShortcutString(paletteID: $0)) })
     }
 }

@@ -17,7 +17,7 @@ final class Keybinds {
     private(set) var passthrough: [String] = []
     private(set) var global: [String] = []
 
-    @ObservationIgnored private var shortcuts: [String: HotkeyShortcut] = [:]
+    private var shortcuts: [String: HotkeyShortcut] = [:]
     @ObservationIgnored private(set) var passthroughActions: [HotkeyAction] = []
     @ObservationIgnored private(set) var globalActions: [HotkeyAction] = []
 
@@ -52,6 +52,8 @@ final class Keybinds {
     private func read() {
         let palettes = file.store.contents.written.map(\.name).filter { $0.hasPrefix(SettingsKey.palettePrefix) }
             + OldKeybinds.paletteChords(in: defaults).keys
+            // One that is not written yet.
+            + self.chords.keys.filter { $0.hasPrefix(SettingsKey.palettePrefix) }
         var chords: [String: String] = [:]
         for name in HotkeyAction.allCases.map(\.rawValue) + palettes {
             guard let key = SettingsKey.named(SettingsKey.bindingsGroup, name) else { continue }
@@ -100,7 +102,9 @@ final class Keybinds {
         didChange()
     }
 
+    /// A no-op for an always-global action.
     func setGlobal(_ enabled: Bool, for name: String) {
+        guard HotkeyAction(rawValue: name)?.isAlwaysGlobal != true else { return }
         global = Self.toggled(name, enabled, in: global)
         file.set(.list(global), for: Self.globalKey)
         derive()

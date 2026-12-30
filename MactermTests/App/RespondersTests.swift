@@ -77,8 +77,8 @@ struct MainAppResponderTests {
         let fx = makeFixture()
         let action = HotkeyAction.files
         let prior = HotkeyRegistry.selectedShortcutString(for: action)
-        defer { HotkeyRegistry.setShortcutString(prior, for: action) }
-        HotkeyRegistry.setShortcutString("cmd+opt+ctrl+shift+k", for: action)
+        defer { Preferences.shared.keybinds.setChord(prior, for: action.rawValue) }
+        Preferences.shared.keybinds.setChord("cmd+opt+ctrl+shift+k", for: action.rawValue)
 
         // Set directly, not selected: selecting a remote project starts ssh.
         let project = try #require(fx.projects.add(Project(name: "devbox", path: "devbox:/srv/app", sortOrder: 0)))
@@ -167,8 +167,8 @@ struct PaletteResponderTests {
     /// user's own binding.
     private func bind(_ action: HotkeyAction, to chord: String) -> () -> Void {
         let prior = HotkeyRegistry.selectedShortcutString(for: action)
-        HotkeyRegistry.setShortcutString(chord, for: action)
-        return { HotkeyRegistry.setShortcutString(prior, for: action) }
+        Preferences.shared.keybinds.setChord(chord, for: action.rawValue)
+        return { Preferences.shared.keybinds.setChord(prior, for: action.rawValue) }
     }
 
     @Test

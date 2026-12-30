@@ -73,14 +73,14 @@ struct ContextMenuKeybindTests {
         let action = HotkeyAction.newScratchTab
         let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior, for: action)
+            Preferences.shared.keybinds.setChord(prior, for: action.rawValue)
         }
-        HotkeyRegistry.setShortcutString("cmd+opt+k", for: action)
+        Preferences.shared.keybinds.setChord("cmd+opt+k", for: action.rawValue)
         let bound = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
         #expect(bound.keyEquivalent == "k")
         #expect(bound.keyEquivalentModifierMask == [.command, .option])
 
-        HotkeyRegistry.setShortcutString("none", for: action)
+        Preferences.shared.keybinds.setChord("none", for: action.rawValue)
         let cleared = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
         #expect(cleared.keyEquivalent.isEmpty)
         #expect(cleared.keyEquivalentModifierMask.isEmpty)

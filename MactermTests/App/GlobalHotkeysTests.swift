@@ -9,8 +9,8 @@ struct GlobalHotkeysTests {
     /// read, so a leaked flag would follow a later test into a real Carbon
     /// registration attempt.
     private func withGlobal(_ action: HotkeyAction, _ body: () throws -> Void) rethrows {
-        HotkeyRegistry.setGlobal(true, for: action)
-        defer { HotkeyRegistry.setGlobal(false, for: action) }
+        Preferences.shared.keybinds.setGlobal(true, for: action.rawValue)
+        defer { Preferences.shared.keybinds.setGlobal(false, for: action.rawValue) }
         try body()
     }
 
@@ -39,7 +39,7 @@ struct GlobalHotkeysTests {
         #expect(HotkeyAction.toggleQuickTerminal.isAlwaysGlobal)
         #expect(HotkeyRegistry.isGlobal(.toggleQuickTerminal))
         #expect(HotkeyRegistry.globalActions().contains(.toggleQuickTerminal))
-        HotkeyRegistry.setGlobal(false, for: .toggleQuickTerminal)
+        Preferences.shared.keybinds.setGlobal(false, for: HotkeyAction.toggleQuickTerminal.rawValue)
         #expect(HotkeyRegistry.isGlobal(.toggleQuickTerminal))
         #expect(!Preferences.shared.keybinds.global.contains(HotkeyAction.toggleQuickTerminal.rawValue))
     }

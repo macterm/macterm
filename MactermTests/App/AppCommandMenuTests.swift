@@ -17,18 +17,18 @@ struct AppCommandMenuTests {
     func a_menu_bar_item_follows_a_rebind_and_a_clear(title: String, action: HotkeyAction) async throws {
         let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior, for: action)
+            Preferences.shared.keybinds.setChord(prior, for: action.rawValue)
         }
         _ = try await menuBarItem(titled: title)
 
-        HotkeyRegistry.setShortcutString("cmd+opt+ctrl+k", for: action)
+        Preferences.shared.keybinds.setChord("cmd+opt+ctrl+k", for: action.rawValue)
         try await waitUntil { Self.liveItem(titled: title)?.keyEquivalent == "k" }
         try await updateMenuBar()
         var item = try #require(Self.liveItem(titled: title))
         #expect(item.keyEquivalent == "k")
         #expect(item.keyEquivalentModifierMask == [.command, .option, .control])
 
-        HotkeyRegistry.setShortcutString("none", for: action)
+        Preferences.shared.keybinds.setChord("none", for: action.rawValue)
         try await waitUntil { Self.liveItem(titled: title)?.keyEquivalent.isEmpty == true }
         try await updateMenuBar()
         item = try #require(Self.liveItem(titled: title))

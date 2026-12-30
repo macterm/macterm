@@ -138,7 +138,52 @@ struct KeybindsTests {
         #expect(keybinds.chord("close_tab") == "cmd+k")
     }
 
+    @Test
+    func a_file_of_a_newer_macterm_keeps_the_old_keybinds_and_is_not_written() throws {
+        defer { removeFolder() }
+        storeOldValues()
+        let newer = "version: 99\nkeys:\n  close_tab: cmd+k\n"
+        try write(newer)
+        let preferences = launch()
+        #expect(!preferences.file.isWritable)
+        #expect(preferences.keybinds.chord("palette:docker") == "cmd+shift+g")
+        #expect(preferences.keybinds.global == ["new_tab", "palette:docker"])
+        #expect(text() == newer)
+    }
+
     // MARK: - Settings
+
+    /// The menu items and the shortcut hints show a rebind because of this.
+    @Test
+    func a_view_that_reads_a_keybind_sees_each_change() {
+        defer { removeFolder() }
+        let keybinds = launch().keybinds
+        for chord in ["cmd+e", "disabled"] {
+            for read in [{ _ = keybinds.chord("split_right") }, { _ = keybinds.shortcut("split_right") }] {
+                let changed = Changed()
+                withObservationTracking(read) { changed.value = true }
+                keybinds.setChord(chord, for: "split_right")
+                #expect(changed.value)
+            }
+        }
+    }
+
+    private final class Changed: @unchecked Sendable {
+        var value = false
+    }
+
+    @Test
+    func a_chord_that_is_not_written_yet_survives_an_edit_of_the_file() throws {
+        defer { removeFolder() }
+        let preferences = launch()
+        preferences.keybinds.setChord("cmd+shift+g", for: "palette:docker")
+        try write("keys:\n  close_tab: cmd+k\n")
+        preferences.file.store.reload()
+        #expect(preferences.keybinds.shortcut("palette:docker")?.id == "cmd+shift+g")
+        #expect(preferences.keybinds.chord("close_tab") == "cmd+k")
+        #expect(preferences.file.flush())
+        #expect(launch().keybinds.chord("palette:docker") == "cmd+shift+g")
+    }
 
     @Test
     func a_change_in_settings_is_in_the_file() {

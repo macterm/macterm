@@ -670,19 +670,6 @@ final class Preferences {
     /// what the app asks.
     let keybinds: Keybinds
 
-    /// Bumped by `HotkeyRegistry.keybindsDidChange`. Ordinary views that render a binding (the shortcut hints in
-    /// `WelcomeView`/`EmptyProjectView`) read this to register a dependency and
-    /// refresh on rebind.
-    ///
-    /// `AppCommandMenuItem` reads it too, so a menu bar item keeps a rebind
-    /// at SwiftUI's next update of the menu (`HotkeyMenuSync` sets it before).
-    private(set) var hotkeyVersion = 0
-
-    /// Not persisted — the version only orders rebuilds within a launch.
-    func bumpHotkeyVersion() {
-        hotkeyVersion &+= 1
-    }
-
     // MARK: - Toolbar
 
     var tabSwitcherVisibility: TabSwitcherVisibility {
