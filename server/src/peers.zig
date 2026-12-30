@@ -20,6 +20,7 @@ const server = @import("server.zig");
 const registry = @import("registry.zig");
 const runs = @import("runs.zig");
 const files = @import("files.zig");
+const port_scan = @import("ports.zig");
 const stats = @import("stats.zig");
 const model_ipc = @import("model_ipc.zig");
 const app_relay = @import("app_relay.zig");
@@ -296,6 +297,7 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
         m.CommandRun => runs.runCommand(s, p, re, args),
         m.FileRead => files.read(s, p, re, args),
         m.SystemStats => stats.reply(s, p, re),
+        m.SystemPorts => port_scan.reply(s, p, re, args),
         m.LinkOpen => linkOpen(s, p, re, args),
         m.LinkClose => {
             if (!s.links.closeKey(args.key_id))

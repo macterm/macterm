@@ -6,6 +6,10 @@ struct ListeningPort: Equatable, Identifiable {
     let number: UInt16
     /// The name of the process that listens.
     let process: String
+    /// The port listens on loopback addresses only, so only its own machine
+    /// reaches it. Read only for a port of a host: this Mac opens its own
+    /// loopback.
+    var loopbackOnly = false
 
     var id: UInt16 { number }
 }

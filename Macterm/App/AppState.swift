@@ -2706,6 +2706,14 @@ final class AppState {
         return shells
     }
 
+    /// The sessions of the project's panes on `destination`, which its Ports
+    /// card sends to that host's server.
+    func paneSessions(ofProject projectID: UUID, on destination: String) -> [String] {
+        model.allTabs.filter { $0.0 == projectID }.flatMap { _, tab in
+            tab.splitRoot.allPanes().filter { $0.remoteDestination == destination }.compactMap(\.sessionName)
+        }
+    }
+
     /// The per-pane half of the verdict — `Pane.needsConfirmClose` in
     /// production. A seam because that property short-circuits on a
     /// missing surface, and no pane in a windowless test ever builds one, so
