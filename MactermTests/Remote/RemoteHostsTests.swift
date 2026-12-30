@@ -934,6 +934,96 @@ struct RemoteHostsTests {
         }
     }
 
+    /// Issue 1414: two names of one host and user. The user declined the
+    /// server for one name, then installed it for the other. The declined
+    /// name stays plain at each connect after its connection is lost: a
+    /// background read, a sweep and a key do not use the other name's server.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_declined_name_never_uses_the_server_that_another_name_of_the_host_installed() async throws {
+        try await withSSHDHost(answer: false) { host in
+            try host.sshd.addName("alias")
+            let fixture = Fixture(host)
+            let declined = fixture.pane()
+            guard case .plain = try await fixture.ask(declined) else {
+                Issue.record("the declined name has no plain shell")
+                return
+            }
+            host.answer = true
+            _ = try await fixture.attach(fixture.pane(on: "alias"))
+            #expect(host.asked == ["box", "alias"])
+            #expect(fixture.hosts.declined == ["box"])
+
+            // The connection of the declined name is lost. Its master stays.
+            fixture.host.lost(declined.session, pane: declined)
+            #expect(await fixture.hosts.run(["/bin/sh", "-c", "true"], destination: "box", timeout: .seconds(5)) == nil)
+            await #expect(throws: (any Error).self) { try await fixture.ask(declined, prompts: false) }
+            #expect(fixture.host.link == nil)
+            let answer = try await fixture.ask(declined)
+            guard case .plain = answer else {
+                Issue.record("a key after the lost connection gave \(answer)")
+                return
+            }
+            #expect(fixture.host.link == nil)
+            #expect(fixture.hosts.plainDestinations.contains("box"))
+            #expect(host.asked == ["box", "alias"])
+
+            // Install Server on Host, or a Markdown pane's Connect, asks
+            // again, also with the server there. A No keeps the decline.
+            host.answer = false
+            await #expect(throws: RemoteServers.Failure.declined) { try await fixture.hosts.installServer("box") }
+            #expect(host.asked == ["box", "alias", "box"])
+            #expect(fixture.hosts.declined == ["box"])
+            #expect(fixture.host.link == nil)
+            host.answer = true
+            try await fixture.hosts.installServer("box")
+            #expect(host.asked == ["box", "alias", "box", "box"])
+            #expect(fixture.hosts.declined.isEmpty)
+            #expect(fixture.host.link != nil)
+        }
+    }
+
+    /// Issue 1414, review 1419: on a declined name, Install Server on Host…
+    /// and a Markdown pane's Connect ask before anything reaches the host's
+    /// server. While the question is up, no link opens and a background
+    /// read gets nothing. A No keeps the name plain.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)), arguments: [false, true])
+    func a_declined_name_connects_nothing_to_the_server_while_the_question_is_up(markdown: Bool) async throws {
+        try await withSSHDHost(answer: false) { host in
+            try host.sshd.addName("alias")
+            let fixture = Fixture(host)
+            guard case .plain = try await fixture.ask(fixture.pane()) else {
+                Issue.record("the declined name has no plain shell")
+                return
+            }
+            host.answer = true
+            _ = try await fixture.attach(fixture.pane(on: "alias"))
+            let proxies = try host.proxyCount()
+            #expect(proxies > 0)
+
+            let answer = AsyncSignal<Bool>()
+            host.answerLater = { await (try? answer.wait()) ?? false }
+            let box = fixture.host
+            let ask = Task {
+                if markdown {
+                    await box.connectForFiles()
+                } else {
+                    try await fixture.hosts.installServer("box")
+                }
+            }
+            try await waitUntil { host.asked == ["box", "alias", "box"] }
+            #expect(fixture.hosts.declined == ["box"])
+            #expect(box.link == nil)
+            #expect(try host.proxyCount() == proxies)
+            #expect(await fixture.hosts.run(["/bin/sh", "-c", "true"], destination: "box", timeout: .seconds(5)) == nil)
+            answer.fire(false)
+            _ = await ask.result
+            #expect(fixture.hosts.declined == ["box"])
+            #expect(box.link == nil)
+            #expect(fixture.hosts.plainDestinations.contains("box"))
+            #expect(try host.proxyCount() == proxies)
+        }
+    }
+
     /// Two windows show one pane on a host with no server. The first view
     /// runs the pane's one plain shell and keeps it: the second gets no
     /// output, and its keys and claims do nothing. When the first view goes,
@@ -1125,8 +1215,8 @@ struct RemoteHostsTests {
             hosts = RemoteHosts(connections: host.connections, servers: host.servers, configuration: configuration)
         }
 
-        func pane() -> Pane {
-            Pane(projectPath: "box:\(directory)", projectID: UUID())
+        func pane(on destination: String = "box") -> Pane {
+            Pane(projectPath: "\(destination):\(directory)", projectID: UUID())
         }
 
         /// What the pane runs, after the waits that a login or an install

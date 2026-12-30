@@ -120,7 +120,9 @@ final class RemoteHosts {
     static let shared = RemoteHosts(connections: .shared, servers: .shared, configuration: .live)
 
     /// The destinations whose panes are plain ssh shells, because the user
-    /// declined the install of the server there.
+    /// declined the install of the server there. The answer is kept for each
+    /// ssh name: such a name never uses a server, also one that another name
+    /// of the same host installed (issue 1414).
     private(set) var declined: Set<String>
 
     let connections: SSHConnections
@@ -214,7 +216,9 @@ final class RemoteHosts {
             await link.kill(session)
             return
         }
+        // A declined name never uses a server (issue 1414).
         if case .plain = host?.state { return }
+        if declined.contains(destination) { return }
         do {
             let link = try await servers.connect(destination, login: false, install: false)
             await link.kill(session)
@@ -238,7 +242,10 @@ final class RemoteHosts {
     ) async -> MactermProtocol.CommandRun.Result? {
         let host = hosts[destination]
         if let link = host?.link { return await link.run(argv, timeout: timeout) }
+        // A declined name never uses a server, also one that another name of
+        // the host installed (issue 1414).
         if case .plain = host?.state { return nil }
+        if declined.contains(destination) { return nil }
         do {
             let link = try await servers.connect(destination, login: false, install: false)
             defer { link.close() }
