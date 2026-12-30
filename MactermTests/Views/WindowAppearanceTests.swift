@@ -7,6 +7,54 @@ struct WindowAppearanceTests {
     private let dark = NSColor(srgbRed: 0.07, green: 0.07, blue: 0.08, alpha: 1)
     private let light = NSColor(srgbRed: 0.98, green: 0.98, blue: 0.97, alpha: 1)
 
+    /// A restored window has its saved frame before it shows, and SwiftUI's
+    /// cascade does not move it from there (issue 1428). AppKit puts the
+    /// window back at the frame of its first show when a window goes to full
+    /// screen. The window is never ordered front.
+    @Test
+    func the_first_frame_stays_through_the_cascade() async throws {
+        let (window, saved) = try unshownWindow()
+        defer { window.close() }
+        WindowAppearance.setFirstFrame(saved.descriptor, window: window)
+        #expect(window.frame == saved.frame)
+        window.cascadeTopLeft(from: NSPoint(x: saved.frame.minX + 90, y: saved.frame.maxY + 40))
+        #expect(window.frame == saved.frame)
+
+        // After this turn, a move is one of the user or of the app.
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        let moved = saved.frame.offsetBy(dx: 25, dy: 15)
+        window.setFrame(moved, display: false)
+        #expect(window.frame == moved)
+    }
+
+    /// A window made off the screen, and a frame for it on the screen.
+    private func unshownWindow() throws -> (NSWindow, saved: (frame: NSRect, descriptor: String)) {
+        let visible = try #require(NSScreen.main).visibleFrame
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 640, height: 420), display: false)
+        let saved = (window.frame, window.frameDescriptor)
+        window.setFrame(NSRect(x: visible.minX, y: visible.minY, width: 900, height: 500), display: false)
+        return (window, saved)
+    }
+
+    /// SwiftUI counts the place of a window from the top left of the first
+    /// screen, and AppKit from its bottom left.
+    @Test
+    func a_saved_frame_is_placed_from_the_top_left_of_the_first_screen() {
+        let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 100, width: 1920, height: 1080)]
+        func placement(_ descriptor: String) -> CGRect? {
+            WindowAppearance.placement(of: descriptor, screens: screens)
+        }
+        #expect(placement("20 100 600 500 0 0 1440 870 ") == CGRect(x: 20, y: 300, width: 600, height: 500))
+        #expect(placement("1500 700 600 400 1440 100 1920 1080 ") == CGRect(x: 1500, y: -200, width: 600, height: 400))
+        // The display is gone, or a window manager parked the window.
+        #expect(placement("5000 100 600 500 4000 0 1920 1080 ") == nil)
+        #expect(placement("1439 -499 600 500 0 0 1440 870 ") == nil)
+        #expect(placement("") == nil)
+        #expect(placement("20 100 0 0") == nil)
+    }
+
     /// A window that waits for its sidebar stays hidden for
     /// `restoreHoldLimit` at most, and then shows with the alpha that it
     /// had (issue 1325). Its plan never comes here, as a server that does

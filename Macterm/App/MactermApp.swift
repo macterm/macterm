@@ -51,9 +51,12 @@ struct MactermApp: App {
         ])
     }
 
+    /// The size of a window with no saved frame.
+    nonisolated fileprivate static let defaultWindowSize = CGSize(width: 1200, height: 800)
+
     var body: some Scene {
         WindowGroup {
-            MainWindow(savedSidebar: appState.sidebarOfNextWindow)
+            MainWindow(savedSidebar: appState.sidebarOfNextWindow, savedFrame: appState.frameOfNextWindow)
                 .environment(appState)
                 .environment(projectStore)
                 .modifier(AppColorScheme())
@@ -83,7 +86,8 @@ struct MactermApp: App {
                     appDelegate.installResponders(appState: appState, projectStore: projectStore)
                 }
         }
-        .defaultSize(width: 1200, height: 800)
+        .defaultSize(MactermApp.defaultWindowSize)
+        .opensAtSavedFrame { appState.frameOfNextWindow }
         // A folder opened WITH Macterm (Open With, a Dock-icon drop,
         // `open -a`) arrives as an open-documents Apple Event, and SwiftUI
         // answers one by opening a SECOND WindowGroup window — on top of the
@@ -1121,5 +1125,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.info("open: \(resolution.files.count, privacy: .public) files")
             finderServices.openTextFiles(resolution.files, openedWithMacterm: true)
         }
+    }
+}
+
+private extension Scene {
+    /// Make each restored window at its saved frame (issue 1428). AppKit
+    /// records the frame of the launch window before its view is in it, so
+    /// `WindowAppearance.setFirstFrame` is too late for that window. For each
+    /// other window, SwiftUI's cascade moves the window from the saved place,
+    /// and `setFirstFrame` puts it back.
+    ///
+    /// macOS 14 has no such call. There, the launch window goes to the
+    /// default size when a window goes to full screen.
+    func opensAtSavedFrame(_ descriptor: @escaping @MainActor () -> String?) -> some Scene {
+        if #available(macOS 15.0, *) {
+            return defaultWindowPlacement { _, _ in
+                let placement = MainActor.assumeIsolated {
+                    descriptor().flatMap { WindowAppearance.placement(of: $0, screens: NSScreen.screens.map(\.frame)) }
+                }
+                guard let placement else { return WindowPlacement(size: MactermApp.defaultWindowSize) }
+                return WindowPlacement(placement.origin, size: placement.size)
+            }
+        }
+        return self
     }
 }

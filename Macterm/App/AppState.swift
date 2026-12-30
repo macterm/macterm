@@ -167,10 +167,16 @@ final class AppState {
         if hasRestoredWindows, pendingWindowRestores.isEmpty {
             return SavedSidebar(visible: true, width: Preferences.defaultSidebarWidth)
         }
-        let next = hasRestoredWindows
-            ? pendingWindowRestores.first
-            : windows.isEmpty ? launchWindowSnapshots.first : nil
-        return next.map { SavedSidebar(visible: $0.sidebarVisible ?? true, width: $0.sidebarWidth) }
+        return nextWindowSnapshot.map { SavedSidebar(visible: $0.sidebarVisible ?? true, width: $0.sidebarWidth) }
+    }
+
+    /// The frame at the last quit of the next window that opens, as
+    /// `sidebarOfNextWindow`. Nil for a window that the user opens.
+    var frameOfNextWindow: String? { nextWindowSnapshot?.frame }
+
+    private var nextWindowSnapshot: WindowSnapshot? {
+        if hasRestoredWindows { return pendingWindowRestores.first }
+        return windows.isEmpty ? launchWindowSnapshots.first : nil
     }
 
     /// The saved windows, read once from `gui-state.json` before the restore

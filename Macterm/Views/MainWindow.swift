@@ -35,12 +35,16 @@ struct MainWindow: View {
     /// the sidebar. The window state and the column start with it, and
     /// `WindowAppearance` puts it on the split view before the window shows
     /// (`armSidebarWidthRestore`), so the panes get their size once.
-    init(savedSidebar: AppState.SavedSidebar? = nil) {
+    ///
+    /// `savedFrame` is the window's frame at the last quit
+    /// (`AppState.frameOfNextWindow`).
+    init(savedSidebar: AppState.SavedSidebar? = nil, savedFrame: String? = nil) {
         let state = WindowState()
         if let savedSidebar {
             state.sidebarVisible = savedSidebar.visible
             if let width = savedSidebar.width { state.sidebarWidth = width }
         }
+        state.frame = savedFrame
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
         _openingColumnWidth = State(initialValue: CGFloat(state.sidebarWidth))
@@ -268,6 +272,7 @@ struct MainWindow: View {
         .toolbar(chromeHidden ? .hidden : .visible, for: .windowToolbar)
         .background(WindowStyler(
             hideTitle: chromeHidden,
+            savedFrame: windowState.frame,
             initialSidebarVisible: $initialNativeSidebarVisible,
             onWindowAttached: { window in
                 // Register HERE, not in `onAppear`. SwiftUI instantiates a
@@ -1696,6 +1701,8 @@ private struct WindowStyler: NSViewRepresentable {
     /// (`.toolbar(.hidden, for: .windowToolbar)` in `MainWindow`); the title
     /// text is an `NSWindow` property, so it's applied here.
     var hideTitle: Bool = false
+    /// The window's frame at the last quit (`WindowAppearance.setFirstFrame`).
+    var savedFrame: String?
     @Binding
     var initialSidebarVisible: Bool?
     /// Called once this view's `NSWindow` exists, and again when it goes away.
@@ -1727,7 +1734,10 @@ private struct WindowStyler: NSViewRepresentable {
         let coordinator = context.coordinator
         // The attach comes after AppKit shows the window, so the window
         // stays hidden until it is restored (issues 1325 and 1447).
-        view.onFirstWindow = { WindowAppearance.holdUntilRestored($0) }
+        view.onFirstWindow = { [savedFrame] window in
+            WindowAppearance.holdUntilRestored(window)
+            if let savedFrame { WindowAppearance.setFirstFrame(savedFrame, window: window) }
+        }
         view.onAttach = { window in style(window: window, coordinator: coordinator) }
         return view
     }
