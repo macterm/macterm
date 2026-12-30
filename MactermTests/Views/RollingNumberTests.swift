@@ -121,6 +121,26 @@ struct RollingNumberTests {
         #expect(try picture() == atEnd)
     }
 
+    /// A card rolls at the system's own speed (issue 1475), and the roll
+    /// ends before the next value of the CPU and Network cards, 2 s later.
+    @Test
+    func the_default_roll_has_the_system_speed_and_ends_before_the_next_value() async throws {
+        #expect(EnvironmentValues().numberRollDuration == NumberRoll.naturalDuration)
+        let model = Model(number: 0.12)
+        let (window, picture) = Self.host(SystemNumber(model: model), roll: EnvironmentValues().numberRollDuration)
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(200))
+        let before = try picture()
+        model.number = 0.47
+        let changed = ContinuousClock.now
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try picture() != before)
+        try await Task.sleep(until: changed + .milliseconds(1500))
+        let atEnd = try picture()
+        try await Task.sleep(until: changed + .milliseconds(1900))
+        #expect(try picture() == atEnd)
+    }
+
     @Test
     func a_first_value_and_a_lost_value_do_not_roll() async throws {
         let model = Model()

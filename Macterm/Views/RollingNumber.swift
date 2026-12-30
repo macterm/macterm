@@ -17,11 +17,6 @@ private struct RollingNumber: ViewModifier {
     /// no number.
     let value: Double?
 
-    /// The time of the roll of `.numericText` at speed 1. SwiftUI ignores
-    /// the duration of the animation, and only its speed counts (measured on
-    /// macOS 27).
-    private static let naturalDuration = 0.93
-
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
     @Environment(\.numberRollDuration)
@@ -31,7 +26,8 @@ private struct RollingNumber: ViewModifier {
         content
             .contentTransition(.numericText(value: value ?? 0))
             .animation(
-                value == nil || reduceMotion ? nil : .easeOut(duration: Self.naturalDuration).speed(Self.naturalDuration / duration),
+                value == nil || reduceMotion ? nil : .easeOut(duration: NumberRoll.naturalDuration)
+                    .speed(NumberRoll.naturalDuration / duration),
                 value: text
             )
             // A text of another shape is a new view, so it has no old value
@@ -48,10 +44,20 @@ extension View {
     }
 }
 
+enum NumberRoll {
+    /// The time of the roll of `.numericText` at speed 1. SwiftUI ignores
+    /// the duration of the animation, and only its speed counts (measured on
+    /// macOS 27).
+    static let naturalDuration = 0.93
+}
+
 extension EnvironmentValues {
-    /// The time that a number takes to roll. A test makes it longer, so that
-    /// a busy runner still sees the number part of the way.
-    @Entry var numberRollDuration: Double = 0.3
+    /// The time that a number takes to roll: the system's own time, as macOS
+    /// rolls a number elsewhere (Ethan, issue 1475: the roll of 0.3 s was so
+    /// fast that it looked like a glitch). It ends before the next value of
+    /// the CPU and Network cards, which comes each 2 s. A test sets its own
+    /// time.
+    @Entry var numberRollDuration: Double = NumberRoll.naturalDuration
 }
 
 /// The number in the text of a stat, which an extension writes as it likes.
