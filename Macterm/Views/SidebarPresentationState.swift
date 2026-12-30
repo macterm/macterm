@@ -40,12 +40,19 @@ final class SidebarPresentationState {
 
     private(set) var renameTarget: SidebarRenameTarget?
     private(set) var originalCustomTitle: String?
+    /// Ends the open rename with its text. The row of the rename sets it.
+    @ObservationIgnored
+    private var commitOpenRename: (() -> Void)?
 
     func beginRename(
         _ target: SidebarRenameTarget,
         text: String,
-        originalCustomTitle: String? = nil
+        originalCustomTitle: String? = nil,
+        commit: (() -> Void)? = nil
     ) {
+        // A second rename keeps the text of the first, as a click away does.
+        commitOpenRename?()
+        commitOpenRename = commit
         renameTarget = target
         renameText = text
         self.originalCustomTitle = originalCustomTitle
@@ -83,6 +90,7 @@ final class SidebarPresentationState {
         renameTarget = nil
         renameText = ""
         originalCustomTitle = nil
+        commitOpenRename = nil
         FocusRestoration.isEditingInlineName = false
     }
 }

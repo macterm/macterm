@@ -147,6 +147,28 @@ struct UpdaterChannelTests {
         #expect(tipWorkflow.contains("ROLLING: \"true\""))
     }
 
+    /// The main program of the app is arm64 only, so an Intel Mac must never
+    /// get the update.
+    /// Sparkle on an Intel Mac skips an item that has this limit (issue 1437).
+    /// While the project builds for arm64 only, every item needs it: the one
+    /// template serves stable, beta and tip.
+    @Test
+    func the_appcast_keeps_an_arm64_app_from_intel_macs() throws {
+        let root = repoRoot()
+        let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        #expect(project.contains("\n    ARCHS: arm64\n"))
+        let script = try String(
+            contentsOf: root.appendingPathComponent("scripts/publish-appcast.sh"),
+            encoding: .utf8
+        )
+        let items = script.components(separatedBy: "    <item>\n").dropFirst()
+        #expect(items.count == 1)
+        for item in items {
+            let end = try #require(item.range(of: "    </item>\n"))
+            #expect(item[..<end.lowerBound].contains("\n      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>\n"))
+        }
+    }
+
     /// Sparkle restricts channel names to letters, numbers, dashes,
     /// underscores, and periods. An invalid name is silently ignored.
     @Test(arguments: [betaUpdateChannel, tipUpdateChannel])
