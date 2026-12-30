@@ -1022,10 +1022,10 @@ struct RemoteHostsTests {
             var failures: [RemoteServers.Failure?] = []
             fixture.hosts.onInstallFailed = { failures.append($1 as? RemoteServers.Failure) }
             let panes = [fixture.pane(), fixture.pane()]
-            async let first = fixture.ask(panes[0])
-            async let second = fixture.ask(panes[1])
-            await #expect(throws: RemoteHost.Failure.self) { _ = try await first }
-            await #expect(throws: RemoteHost.Failure.self) { _ = try await second }
+            let first = Task { try await fixture.ask(panes[0]) }
+            let second = Task { try await fixture.ask(panes[1]) }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await first.value }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await second.value }
             #expect(host.asked == ["box"])
             #expect(failures == [.installFailed("no-home")])
         }
@@ -1057,7 +1057,10 @@ struct RemoteHostsTests {
                 Issue.record("failures: \(failures)")
                 return
             }
-            #expect(!fixture.host.isPlain && fixture.host.link == nil)
+            guard case .notConnected = fixture.host.fileAccess else {
+                Issue.record("the state after the failure: \(fixture.host.state)")
+                return
+            }
 
             try FileManager.default.removeItem(at: server)
             host.answer = false
