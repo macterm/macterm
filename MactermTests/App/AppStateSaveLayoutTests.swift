@@ -44,16 +44,26 @@ struct AppStateSaveLayoutTests {
         return Fixture(state: state, files: files, project: project, session: session)
     }
 
-    private func terminal(busy: Bool?, argv: [String]? = nil) -> MactermProtocol.TerminalState {
-        MactermProtocol.TerminalState(
+    /// The answer to `session.inspect`. With `job` false it is that of a
+    /// session of an older build, which gives no job and no command line.
+    private func terminal(
+        busy: Bool?,
+        argv: [String]? = nil,
+        job: Bool = true,
+        command: String? = nil
+    ) -> MactermProtocol.TerminalState {
+        let words = argv?.map { ProtocolBin(Data($0.utf8)) }
+        return MactermProtocol.TerminalState(
             cols: 80,
             rows: 24,
             scrollbackTotal: 24,
             scrollbackOffset: 0,
             scrollbackLen: 24,
             altScreen: false,
-            foregroundArgv: argv?.map { ProtocolBin(Data($0.utf8)) },
-            busy: busy
+            foregroundArgv: words,
+            busy: busy,
+            command: command.map { ProtocolBin(Data($0.utf8)) },
+            job: job ? words.map { [MactermProtocol.JobProcess(argv: $0, onTerminal: true)] } : nil
         )
     }
 
@@ -226,10 +236,26 @@ struct AppStateSaveLayoutTests {
             LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "deploy.sh"]), reported: nil)
                 == LayoutPaneReading(command: "sh deploy.sh")
         )
-        // The link's command line wins over the arguments.
+        // A program that sets its title has its whole line as one argument.
         #expect(
-            LayoutPaneReading.remote(terminal(busy: true, argv: ["npm"]), reported: "npm run dev")
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["npm run dev"]), reported: "npm run dev")
                 == LayoutPaneReading(command: "npm run dev")
+        )
+        // The link's command line is what an apply matches when there is no job.
+        #expect(
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["npm"], job: false), reported: "npm run dev")
+                == LayoutPaneReading(command: "npm run dev", unwritten: "npm")
+        )
+        // The shell's line keeps what the arguments do not show.
+        #expect(
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["make"], command: "nice make"), reported: nil)
+                == LayoutPaneReading(command: "nice make")
+        )
+        // A session of an older build does not show a pipe, so its command is
+        // not written.
+        #expect(
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["sleep", "888"], job: false), reported: nil)
+                == LayoutPaneReading(command: "sleep 888", unwritten: "sleep")
         )
         // Arguments that the host cut are not a command.
         let cut = terminal(busy: true, argv: ["java", String(repeating: "x", count: 1018)])
@@ -238,6 +264,32 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.remote(nil, reported: "npm run dev") == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: nil), reported: nil) == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: true), reported: nil) == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func a_command_with_no_line_is_never_written(fileHasRun: Bool) async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: fileHasRun ? "{ run: sleep 888 }" : "{}")
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _, _ in
+            LayoutPaneReading(command: "tail -f notes.md", unwritten: "tail")
+        }
+        var leftOut: [String] = []
+
+        let error = await f.state.saveLayout(project: f.project) { leftOut = $0 }
+
+        if fileHasRun {
+            guard case .unwritableCommand("tail") = error as? LayoutFileError else {
+                Issue.record("\(String(describing: error))")
+                return
+            }
+            #expect(try f.saved().run == "sleep 888")
+        } else {
+            #expect(error == nil)
+            #expect(leftOut == ["tail"])
+            #expect(try f.saved().run == nil)
+        }
     }
 
     // MARK: - Apply Layout (issue 1457)
