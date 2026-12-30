@@ -67,6 +67,7 @@ pub fn terminalPath(path: []const u8) bool {
 }
 
 const macos = struct {
+    extern "c" fn kill(pid: c_int, sig: c_int) c_int;
     extern "c" fn proc_listpids(type: u32, typeinfo: u32, buffer: *anyopaque, buffersize: c_int) c_int;
     extern "c" fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *anyopaque, buffersize: c_int) c_int;
     extern "c" fn proc_pidfdinfo(pid: c_int, fd: c_int, flavor: c_int, buffer: *anyopaque, buffersize: c_int) c_int;
@@ -92,8 +93,12 @@ const macos = struct {
         for (list[0..count]) |pid| {
             if (pid <= 0 or n == out.len) continue;
             var info: [bsdinfo_size]u8 = undefined;
-            // A process that ended since the list was read.
-            if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, info.len) != info.len) continue;
+            if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, info.len) != info.len) {
+                // A process of another user (root) still runs, so the job is
+                // unknown. One that ended since the list was read is not.
+                if (kill(pid, 0) == 0 or std.c._errno().* == @intFromEnum(std.c.E.PERM)) return null;
+                continue;
+            }
             out[n] = .{ .pid = pid, .parent = std.mem.readInt(i32, info[ppid_at..][0..4], .native) };
             n += 1;
         }

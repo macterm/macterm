@@ -49,7 +49,7 @@ struct LayoutPaneReading: Equatable {
         guard !ProcessInspector.isIdleShellInvocation(args) else { return reading }
         // The job of another group is of another moment.
         let current = state?.foregroundPid == Int64(pid) ? state : nil
-        let job = current?.job.map(processes)
+        let job = current?.job.flatMap(processes)
             ?? [RunLine.Process(argv: args, onTerminal: ProcessInspector.isOnTerminal(pid: pid))]
         let line = RunLine.line(typed: typed(current), job: job)
         reading.command = line ?? args.joined(separator: " ")
@@ -61,14 +61,14 @@ struct LayoutPaneReading: Equatable {
         state?.command.map { String(decoding: $0.bytes, as: UTF8.self) }
     }
 
-    /// The job that a session gives. Empty, which writes no line, when the
-    /// session cut the arguments of a process.
-    private static func processes(_ job: [MactermProtocol.JobProcess]) -> [RunLine.Process] {
+    /// The job that a session gives, nil when the session cut the arguments of
+    /// a process.
+    private static func processes(_ job: [MactermProtocol.JobProcess]) -> [RunLine.Process]? {
         let processes = job.map { process in
             RunLine.Process(argv: process.argv.map { String(decoding: $0.bytes, as: UTF8.self) }, onTerminal: process.onTerminal)
         }
         let isCut = processes.contains { $0.argv.joined(separator: " ").utf8.count >= argumentsCut }
-        return isCut ? [] : processes
+        return isCut ? nil : processes
     }
 
     private static func name(of argv: [String]) -> String {
@@ -104,7 +104,7 @@ struct LayoutPaneReading: Equatable {
         if reported == nil, state.busy == true, words.count == 1, ProcessInspector.isShellProcessName(words[0]) {
             return LayoutPaneReading()
         }
-        if let line = RunLine.line(typed: typed(state), job: state.job.map(processes) ?? []) {
+        if let line = RunLine.line(typed: typed(state), job: state.job.flatMap(processes) ?? []) {
             return LayoutPaneReading(command: line)
         }
         let joined = words.joined(separator: " ")

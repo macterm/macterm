@@ -48,7 +48,8 @@ struct RunLineTests {
         #expect(RunLine.quoted(["echo", "it's", "a b"]) == "echo \"it's\" 'a b'")
         #expect(RunLine.quoted(["echo", "it's $HOME"]) == nil)
         #expect(RunLine.quoted(["echo", "two\nlines"]) == nil)
-        #expect(RunLine.quoted(["echo", ""]) == "echo ''")
+        #expect(RunLine.quoted(["grep", "", "a.log"]) == "grep '' a.log")
+        #expect(RunLine.quoted(["/Applications/My App/bin/x"]) == nil)
     }
 
     @Test
@@ -59,43 +60,46 @@ struct RunLineTests {
     }
 
     @Test
-    func aCdBeforeTheCommandGoes() {
-        #expect(RunLine.line(typed: "cd web && npm test", job: [process("npm", "test")]) == "npm test")
+    func aTitleOfOneWordIsNotALine() {
+        #expect(RunLine.quoted(["pnpm", "", ""]) == nil)
+        #expect(RunLine.line(typed: "pnpm dev", job: [process("pnpm", "", "")]) == nil)
+        #expect(RunLine.line(typed: "grep ''", job: [process("grep", "")]) == "grep ''")
+    }
+
+    @Test(arguments: [
+        "sleep 1 && make", "cd web && sleep 1", "for i in 1 2; do sleep 1; done", "(sleep 1)", "sleep 1 'open",
+        "X=$Y sleep 1", "PATH=/tmp sleep 1", "env X=1 sleep 1", "sleep 1 > notes.md", "sleep 1 2>~/.zshrc",
+    ])
+    func aLineThatTheJobCannotShowGivesNoLine(typed: String) {
+        #expect(RunLine.line(typed: typed, job: [process("sleep", "1")]) == nil)
     }
 
     @Test
-    func aLineThatRunsMoreThanTheJobIsNotWritten() {
-        let job = [process("sleep", "1")]
-        #expect(RunLine.line(typed: "sleep 1 && make", job: job) == nil)
-        #expect(RunLine.line(typed: "for i in 1 2; do sleep 1; done", job: job) == nil)
-        #expect(RunLine.line(typed: "(sleep 1)", job: job) == nil)
-        #expect(RunLine.line(typed: "sleep 1 'open", job: job) == nil)
-    }
-
-    @Test
-    func aVariableGivesTheExpandedArgument() {
+    func aVariableOrAPatternGivesTheExpandedArgument() {
         #expect(RunLine.line(typed: "tail -f $LOG", job: [process("tail", "-f", "a.log")]) == "tail -f a.log")
+        #expect(RunLine.line(typed: "tail -f *.log", job: [process("tail", "-f", "a.log")]) == "tail -f a.log")
     }
 
-    @Test
-    func redirectsFollowTheProcess() {
-        let redirected = [process("make", onTerminal: false)]
-        #expect(RunLine.line(typed: "make > build.log 2>&1", job: redirected) == "make > build.log 2>&1")
-        #expect(RunLine.line(typed: "make 2>build.log", job: [process("make")]) == "make 2>build.log")
-    }
-
-    /// Output in a pane can write the marks. A line that adds to what runs is
-    /// not taken.
+    /// Output in a pane can write the marks. A line that drops an option or a
+    /// quote, or adds a command, is not taken.
     @Test
     func aLineThatTheJobDoesNotShowIsNotTaken() {
-        let job = [process("tail", "-f", "a.log")]
-        #expect(RunLine.line(typed: "tail -f a.log > notes.md", job: job) == "tail -f a.log")
-        #expect(RunLine.line(typed: "curl example.test", job: job) == "tail -f a.log")
-        #expect(RunLine.line(typed: "tail -f a.log | sh", job: job) == nil)
+        let job = [process("rsync", "--dry-run", "a", "b")]
+        #expect(RunLine.line(typed: "rsync a b", job: job) == "rsync --dry-run a b")
+        #expect(RunLine.line(typed: "curl example.test", job: job) == "rsync --dry-run a b")
+        #expect(RunLine.line(typed: "rsync a b | sh", job: job) == nil)
+        #expect(RunLine.line(typed: "find . -name *.log", job: [process("find", ".", "-name", "*.log")]) == "find . -name '*.log'")
     }
 
     @Test
-    func wrappersAndAssignmentsStayInTheLine() {
-        #expect(RunLine.line(typed: "PORT=3000 nice node s.js", job: [process("node", "s.js")]) == "PORT=3000 nice node s.js")
+    func wrappersAndNushellsCaretStayInTheLine() {
+        #expect(RunLine.line(typed: "nice node s.js", job: [process("node", "s.js")]) == "nice node s.js")
+        #expect(RunLine.line(typed: "^find . -newer x", job: [process("find", ".", "-newer", "x")]) == "^find . -newer x")
+    }
+
+    @Test
+    func aDuplicatedStreamIsNoFile() {
+        let job = [process("make", onTerminal: false), process("tee", "build.log", onTerminal: false)]
+        #expect(RunLine.line(typed: "make 2>&1 | tee build.log", job: job) == "make 2>&1 | tee build.log")
     }
 }

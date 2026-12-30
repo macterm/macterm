@@ -4074,18 +4074,19 @@ final class AppState {
             // directory isn't somewhere the user necessarily has in mind, so a
             // bare filename doesn't tell them where to go look. `~` keeps it
             // readable (and keeps the username out of a screenshot).
-            let unwritten = Set(panes(inProject: project.id).compactMap { readings[$0.id]?.unwritten }).sorted()
+            let unwritten = Set(panes(inProject: project.id).compactMap {
+                readings[$0.id]?.unwritten ?? readings[$0.id]?.hidden
+            }).sorted()
             leftOut(unwritten)
-            if pendingDialog == nil {
-                if unwritten.isEmpty {
-                    presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))
-                } else {
-                    let names = unwritten.formatted(.list(type: .and))
-                    presentToast(
-                        String(localized: "Layout saved without a command"),
-                        subtitle: String(localized: "Macterm cannot write the command of \(names).")
-                    )
-                }
+            // What is missing shows also with a dialog up.
+            if !unwritten.isEmpty {
+                let names = unwritten.formatted(.list(type: .and))
+                presentToast(
+                    String(localized: "Layout saved without all commands"),
+                    subtitle: String(localized: "Macterm cannot write the command of \(names).")
+                )
+            } else if pendingDialog == nil {
+                presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))
             }
             return nil
         } catch {

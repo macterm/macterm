@@ -18,22 +18,24 @@ enum RunLine {
 
     static func line(typed: String?, job: [Process]) -> String? {
         guard !job.isEmpty else { return nil }
-        if let typed, let commands = Command.parse(typed) {
-            // The save records the folder, so a `cd` before the command goes.
-            let rest = Array(commands.drop { $0.words.first == "cd" && ($0.next == "&&" || $0.next == ";") })
-            guard let first = rest.first, let last = rest.last, last.next == nil else { return nil }
-            guard rest.dropLast().allSatisfy({ $0.next == "|" }) else { return nil }
+        if let typed {
+            guard let commands = Command.parse(typed), let first = commands.first, let last = commands.last,
+                  last.next == nil, commands.dropLast().allSatisfy({ $0.next == "|" })
+            else { return nil }
+            // A file that a redirect names and a variable before the command
+            // do not show on the job, so a line with one is never taken and
+            // never cut down to its arguments.
+            guard !commands.contains(where: { $0.redirects || $0.assigns }) else { return nil }
             // A loop or a block runs more than the process that is in front.
             if let word = first.words.first.flatMap(\.self), keywords.contains(word) { return nil }
-            if matches(rest, job) {
-                return typed[first.start ..< last.end]
+            if matches(commands, job) {
+                let line = typed[first.start ..< last.end]
                     .replacingOccurrences(of: "\\\n", with: "")
                     .replacingOccurrences(of: "|\n", with: "| ")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
+                return line.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) ? nil : line
             }
-            if rest.count > 1 { return nil }
-        } else if typed != nil {
-            return nil
+            if commands.count > 1 { return nil }
         }
         guard job.count == 1, job[0].onTerminal else { return nil }
         return quoted(job[0].argv)
@@ -42,16 +44,20 @@ enum RunLine {
     /// The command line of one argument vector, nil for a word that no quote
     /// writes the same in sh, zsh, fish and nushell.
     static func quoted(_ argv: [String]) -> String? {
-        let words = title(argv).map { [$0] } ?? argv
-        guard !words.isEmpty, !words[0].isEmpty else { return nil }
+        guard let program = argv.first, !program.isEmpty else { return nil }
         // A program that sets its own title (`npm run dev`) has one argument
         // that is the whole line. A name such as `nginx: master` is no line.
         if let title = title(argv) {
             let parts = title.split(separator: " ")
             return parts.allSatisfy { $0.allSatisfy(isPlain) && !$0.hasSuffix(":") } ? title : nil
         }
+        // A title of one word (`pnpm`) leaves empty arguments where the real
+        // ones were.
+        if argv.count > 1, argv.dropFirst().allSatisfy(\.isEmpty) { return nil }
+        // nushell does not run a quoted program.
+        guard program.allSatisfy(isPlain) else { return nil }
         var quoted: [String] = []
-        for word in words {
+        for word in argv {
             if !word.isEmpty, word.allSatisfy(isPlain), !word.hasPrefix("="), !word.hasPrefix("~") {
                 quoted.append(word)
             } else if word.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) {
@@ -72,7 +78,7 @@ enum RunLine {
     }
 
     private static func title(_ argv: [String]) -> String? {
-        guard let first = argv.first, first.contains(" "), !first.hasPrefix("/"),
+        guard let first = argv.first, first.contains(" "), !first.contains("/"),
               argv.dropFirst().allSatisfy(\.isEmpty)
         else { return nil }
         return first
@@ -80,12 +86,17 @@ enum RunLine {
 
     private static let keywords: Set<String> = ["for", "while", "until", "if", "case", "loop", "function", "{"]
     /// Words before a command that become the command, or go away.
-    private static let wrappers: Set<String> = ["command", "exec", "nice", "nohup", "noglob", "time", "env"]
+    private static let wrappers: Set<String> = ["command", "exec", "nice", "nohup", "noglob", "time"]
+    /// The options that an alias of a system adds to `ls` and `grep`. No other
+    /// option can be missing from a line: it can be one that keeps a command
+    /// harmless, such as `--dry-run`.
+    private static let aliasOptions = ["--color", "--colour", "--exclude-dir"]
 
     private static func matches(_ commands: [Command], _ job: [Process]) -> Bool {
         guard commands.count == job.count else { return false }
-        // A redirect of one command shows on its process, and the reverse.
-        if commands.count == 1, commands[0].redirects == job[0].onTerminal { return false }
+        // A command with no pipe whose process is not on the terminal has a
+        // redirect that the line does not show.
+        if commands.count == 1, !job[0].onTerminal { return false }
         var unused = job
         return commands.allSatisfy { command in
             guard let index = unused.firstIndex(where: { matches(command.words, $0.argv) }) else { return false }
@@ -98,11 +109,13 @@ enum RunLine {
     /// is nil when the shell changes it (a variable), so it matches nothing.
     private static func matches(_ typed: [String?], _ argv: [String]) -> Bool {
         var words = typed[...]
-        while let word = words.first.flatMap(\.self), wrappers.contains(word) || isAssignment(word) {
+        while let word = words.first.flatMap(\.self), wrappers.contains(word) {
             words = words.dropFirst()
         }
-        guard let head = words.first.flatMap(\.self) else { return false }
-        if let title = title(argv) { return words.map { $0 ?? "" }.joined(separator: " ") == title }
+        guard var head = words.first.flatMap(\.self) else { return false }
+        // nushell's `^` says that the word is a program.
+        if head.hasPrefix("^") { head.removeFirst() }
+        if let title = title(argv) { return ([head] + words.dropFirst().map { $0 ?? "" }).joined(separator: " ") == title }
         for start in argv.indices {
             // Words before the program are an interpreter and its options.
             guard start < 2 || argv[1 ..< start].allSatisfy({ $0.hasPrefix("-") }) else { break }
@@ -112,8 +125,8 @@ enum RunLine {
             while let argument = arguments.first {
                 if let word = rest.first, word == argument {
                     rest = rest.dropFirst()
-                } else if start == 0, argument.hasPrefix("-") {
-                    // An alias adds options: `grep` runs `grep --color=auto`.
+                } else if start == 0, aliasOptions.contains(where: argument.hasPrefix) {
+                    // `grep` runs `grep --color=auto`.
                 } else {
                     break
                 }
@@ -138,8 +151,10 @@ enum RunLine {
     /// One command of a typed line.
     private struct Command {
         var words: [String?] = []
-        /// Its standard input or output goes to a file.
+        /// A redirect names a file.
         var redirects = false
+        /// A variable is set before the command.
+        var assigns = false
         /// The operator after it, nil at the end of the line.
         var next: String?
         var start: String.Index
@@ -160,6 +175,8 @@ enum RunLine {
                 if isTarget, word != nil || changed {
                     isTarget = false
                 } else if word != nil || changed {
+                    let isCommand = command.words.allSatisfy { $0.map(wrappers.contains) ?? false }
+                    if isCommand, word.map(isAssignment) ?? false || word == "env" { command.assigns = true }
                     command.words.append(changed ? nil : word)
                 }
                 word = nil
@@ -207,7 +224,6 @@ enum RunLine {
                     let isStream = stream.map { !$0.isEmpty && $0.allSatisfy(\.isNumber) } ?? false
                     if isStream { word = nil }
                     endWord()
-                    if stream != "2" || !isStream { command.redirects = true }
                     if peek() == ">" { index = line.index(after: index) }
                     if peek() == "&" {
                         index = line.index(after: index)
@@ -215,6 +231,7 @@ enum RunLine {
                             index = line.index(after: index)
                         }
                     } else {
+                        command.redirects = true
                         isTarget = true
                     }
                 case "|",
@@ -240,7 +257,10 @@ enum RunLine {
                      ")":
                     return nil
                 default:
-                    if character == "$" || character == "`" { changed = true }
+                    // The shell changes these words.
+                    if "$`*?[{".contains(character) || (character == "~" && word == nil && !command.words.isEmpty) {
+                        changed = true
+                    }
                     word = (word ?? "") + String(character)
                 }
             }

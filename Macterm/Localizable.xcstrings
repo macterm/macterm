@@ -5706,18 +5706,18 @@
         }
       }
     },
-    "Layout saved without a command" : {
+    "Layout saved without all commands" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "명령 하나를 빼고 레이아웃을 저장함"
+            "value" : "일부 명령 없이 레이아웃을 저장함"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "布局已存储，但缺少一个命令"
+            "value" : "布局已存储，但缺少部分命令"
           }
         }
       }

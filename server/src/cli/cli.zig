@@ -1859,7 +1859,15 @@ fn appLayoutSave(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, Write
     for (r.unwritten orelse &.{}) |name| {
         try ctx.err.print("macterm: the command of {s} is not in the layout file\n", .{name});
     }
-    if (parsed.flag("--json")) try output.writeJson(ctx.arena, ctx.out, .{ .object = .empty });
+    if (parsed.flag("--json")) {
+        var object: std.json.ObjectMap = .empty;
+        if (r.unwritten) |names| {
+            var array = std.json.Array.init(ctx.arena);
+            for (names) |name| try array.append(.{ .string = name });
+            try object.put(ctx.arena, "unwritten", .{ .array = array });
+        }
+        try output.writeJson(ctx.arena, ctx.out, .{ .object = object });
+    }
     return 0;
 }
 
