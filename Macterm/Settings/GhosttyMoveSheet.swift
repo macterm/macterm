@@ -139,6 +139,8 @@ enum GhosttyMoveText {
         switch item.reason {
         case .noSetting:
             String(localized: "Macterm has no setting for this key.")
+        case .shortcutsAsk:
+            String(localized: "Macterm has no setting for this key. It asks you when Shortcuts first controls it after each start.")
         case .noEffect:
             String(localized: "This key never had an effect in Macterm.")
         case .rejected:

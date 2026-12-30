@@ -182,6 +182,11 @@ extension SettingsKey {
         return SettingsKey(group, name, .chord, .text(HotkeyAction(rawValue: name)?.defaultShortcut ?? "none"))
     }
 
+    /// The actions that a version of Macterm had and this one does not. A
+    /// keybind for one does nothing. The line stays in the file, with no
+    /// message: the user made no mistake.
+    static let removedActions: Set<String> = ["reload_ghostty_config", "open_macterm_config"]
+
     /// Whether `name` is a `HotkeyAction` or an extension's keybind.
     static func isBinding(_ name: String) -> Bool {
         HotkeyAction(rawValue: name) != nil || (name.hasPrefix(palettePrefix) && name != palettePrefix)
@@ -293,7 +298,10 @@ extension SettingsKey {
             return names.allSatisfy(words.contains) ? Reading(value: value) : wrong
         case let (.bindings, .list(names)):
             guard names.allSatisfy(Self.isPlain) else { return wrong }
-            return Reading(value: value, problems: names.filter { !Self.isBinding($0) }.map { .unknownName($0) })
+            return Reading(
+                value: value,
+                problems: names.filter { !Self.isBinding($0) && !Self.removedActions.contains($0) }.map { .unknownName($0) }
+            )
         default:
             return wrong
         }

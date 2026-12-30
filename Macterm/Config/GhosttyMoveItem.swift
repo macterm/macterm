@@ -6,6 +6,8 @@ struct GhosttyMoveItem: Codable, Equatable {
     enum Reason: Codable, Equatable {
         /// The key has one value in Macterm.
         case noSetting
+        /// `macos-shortcuts` allowed or refused Shortcuts for good.
+        case shortcutsAsk
         /// The key never did anything in Macterm.
         case noEffect
         /// libghostty refuses the line.

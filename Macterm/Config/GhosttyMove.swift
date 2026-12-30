@@ -423,7 +423,7 @@ struct GhosttyMove {
             let key = line.currentKey
             guard let used = GhosttyMoveKeys.fixed[key] ?? GhosttyMoveKeys.noUse[key], seen.insert(key).inserted else { continue }
             let reason: GhosttyMoveItem.Reason = GhosttyMoveKeys.fixed[key] == nil ? .noEffect
-                : key == "background-blur" ? .settingStays : .noSetting
+                : key == "background-blur" ? .settingStays : key == "macos-shortcuts" ? .shortcutsAsk : .noSetting
             let effective = GhosttyMoveKeys.repeatable.contains(key) ? list(key) : [last(key)].compactMap(\.self)
             for line in effective where !Self.isSame(line.value ?? "true", used) {
                 add(line, reason)

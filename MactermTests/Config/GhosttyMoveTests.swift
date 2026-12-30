@@ -296,6 +296,13 @@ struct GhosttyMoveTests {
         #expect(settingLines(home).contains("light-theme: Gone"))
     }
 
+    @Test(arguments: ["allow", "deny", "ask"])
+    func an_answer_for_shortcuts_is_on_the_list(value: String) throws {
+        let home = try Home()
+        let record = try move("macos-shortcuts = \(value)", in: home)
+        #expect(record.items.map(Entry.init) == (value == "ask" ? [] : [Entry(1, "macos-shortcuts", value, .shortcutsAsk)]))
+    }
+
     /// The list is on the disk and on the screen.
     @Test
     func the_list_has_no_secret() throws {
