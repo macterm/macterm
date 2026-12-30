@@ -28,7 +28,7 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHosts")
 ///   question, as local panes did at the cut-over.
 /// - **No server.** When the user declined the install, or the host has no
 ///   build, each pane is a plain ssh shell. The decline is kept (`declined`);
-///   Settings → Projects offers the install again.
+///   the project's sidebar menu offers the install again.
 /// - v1 sessions on a host keep running: nothing here ends one.
 @MainActor @Observable
 final class RemoteHosts {

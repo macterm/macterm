@@ -95,7 +95,7 @@ struct ProjectFileStoreTests {
         }
     }
 
-    // MARK: - Listing (Projects settings pane)
+    // MARK: - Listing (Settings → General → Layout Files)
 
     @Test
     func lists_every_file_in_filename_order_with_tab_counts() throws {

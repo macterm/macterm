@@ -270,17 +270,11 @@ struct MactermApp: App {
 
         Settings {
             SettingsView()
-                // The Projects pane drives real project/layout mutations, so
-                // the settings window needs the same state the main window has
-                // — and its own copy of the dialog alert, since the main
-                // window's is attached to `MainWindow` and would fire behind
-                // (or without) the settings window. The copy presents only a
-                // dialog this pane staged (`DialogHost.settings`); see
-                // `PendingDialogAlert`.
+                // The Layout Files section lists files and creates projects,
+                // so the settings window needs the state the main window has.
                 .environment(appState)
                 .environment(projectStore)
                 .modifier(AppColorScheme())
-                .modifier(PendingDialogAlert(appState: appState, host: .settings))
         }
         // The scene's only command is SwiftUI's Settings… item, with ⌘, fixed
         // on it. Without this, the app menu shows it next to the item that
@@ -290,25 +284,17 @@ struct MactermApp: App {
     }
 }
 
-/// The one alert behind `AppState.pendingDialog`, attached once per scene.
-///
-/// A copy presents only a dialog staged for its own `host` — Settings →
-/// Projects stages with `.settings`, everything else with `.mainWindow` —
-/// and a main-window copy only when its window is the one that asked
-/// (`dialogWindowID`). Both gates are written here, once: an ungated copy
-/// presents in every scene at the same time, which opens and fronts the
-/// settings window just to stack a duplicate of the dialog the user is
-/// already answering.
+/// The one alert behind `AppState.pendingDialog`, attached once per terminal
+/// window. A copy presents only when its window is the one that asked
+/// (`dialogWindowID`): an ungated copy presents in every window at the same
+/// time.
 struct PendingDialogAlert: ViewModifier {
     let appState: AppState
-    let host: AppState.DialogHost
-    /// The window this copy belongs to; main-window copies only.
-    var windowID: WindowState.ID?
+    /// The window this copy belongs to.
+    let windowID: WindowState.ID
 
     private var dialog: AppState.PendingDialog? {
-        guard let dialog = appState.pendingDialog, dialog.host == host else { return nil }
-        if host == .mainWindow, appState.dialogWindowID != windowID { return nil }
-        return dialog
+        appState.dialogWindowID == windowID ? appState.pendingDialog : nil
     }
 
     func body(content: Content) -> some View {

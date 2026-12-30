@@ -11,9 +11,9 @@ This file loads when you work in `Macterm/Persistence/`. The root `AGENTS.md` ha
   - Only an explicit Apply Layout applies a declared layout (palette, menu, Settings row, `layout apply`), as `tab.layout` requests. When you select a project or start Macterm again, Macterm never reads it.
 - **A directory is not an identity**. `ProjectStore.create` always appends a new project. `findOrCreate` exists only for callers that must be idempotent (the `open-project` hook of `BenchmarkControl`, and the folder rows of the palette).
 - Project declarations are YAML in `~/.config/macterm/projects/`. All build flavors share them. They look at the `$HOME` env first, through `ProjectPath.currentHome`.
-  - `name:` is for display only. When Settings → Projects makes a project from the file, each `>` in it becomes a hyphen, and a slash stays (`ProjectStore.allowedName`). `path:` is the identity (scp-style, with `~` when Macterm writes it). `tabs:` is optional.
+  - `name:` is for display only. When Settings → General → Layout Files makes a project from the file, each `>` in it becomes a hyphen, and a slash stays (`ProjectStore.allowedName`). `path:` is the identity (scp-style, with `~` when Macterm writes it). `tabs:` is optional.
   - The schema is `assets/project.schema.json`. Keep them in sync.
-  - Only an explicit Save Layout and the editor of the user write a file. Only Settings → Projects → Layouts → Remove deletes it.
+  - Only an explicit Save Layout and the editor of the user write a file. Only Settings → General → Layout Files → Remove deletes it.
   - Matching is by the canonical `path:`. The slug of the name of the project breaks a tie when one directory backs several projects (`ProjectSlug.owns`). Macterm surfaces duplicates. It never deletes them.
 - `save` records `run:` as the live foreground command (`ProcessInspector.runningCommand`, for a remote pane the command line of the host's foreground report). It records `shell:` only for a shell that is not the default. `apply` (`LayoutReconciler`) matches by the same `(run, cwd)`. Files that do not parse surface `LayoutFileError`. An empty `tabs:` is a bare declaration.
 - **A leaf with `markdown:` is a pane that shows the file** (design/019 §2).
@@ -27,4 +27,4 @@ This file loads when you work in `Macterm/Persistence/`. The root `AGENTS.md` ha
 - **The tab of the quick terminal is the one tab of a hidden project** (`alias: quick`, design/010 §11), so the server keeps it as any tab.
   - `AppState` adopts `QuickTerminalService.shared.splitState` one time (`adoptQuickTerminal`, which you can inject at init for tests). The state is a view of that project, and `ensureTab` makes the project and its tab when they are not there. The panes connect only when the panel is shown for the first time, so until then they have zero clients.
   - Results: a quit kills nothing and confirms nothing while the session server is bundled. A close of a pane in the panel ends its session.
-- Settings → Projects duplicates the alerts for layout and remove. Keep them gated on `AppState.DialogHost`, so that a confirmation that the palette raises does not also open Settings.
+- Settings shows no dialog of a project. Each confirmation and each layout error is in the terminal window that asked (`PendingDialogAlert`, `AppState.dialogWindowID`).

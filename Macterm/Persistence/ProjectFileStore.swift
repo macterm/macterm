@@ -68,7 +68,7 @@ struct ProjectFileStore {
 
     /// All `*.yaml`/`*.yml` entries in byte-lexicographic filename order —
     /// the tie-break order for duplicate `path:` declarations.
-    func scan() -> [ScannedFile] {
+    nonisolated func scan() -> [ScannedFile] {
         let contents = (try? FileManager.default.contentsOfDirectory(
             at: directoryURL,
             includingPropertiesForKeys: nil,
@@ -175,7 +175,7 @@ struct ProjectFileStore {
 
     // MARK: - Manage
 
-    /// One layout file as the Projects settings pane lists it: its filename,
+    /// One layout file as Settings → General lists it: its filename,
     /// the path it declares, and how many tabs it lays out. `declaredPath` is
     /// nil when the file has no `path:` (or doesn't parse at all) — such a file
     /// matches no project and can only be removed or hand-fixed.
@@ -195,7 +195,8 @@ struct ProjectFileStore {
     /// declaring a path no project in the list backs. Those orphans are the
     /// reason this listing exists: without it they're invisible outside a
     /// terminal, which is exactly what the settings pane replaces.
-    func listAll() -> [Listing] {
+    /// Settings calls it off the main actor.
+    nonisolated func listAll() -> [Listing] {
         // `pinned.yaml` is the auto-managed pinned-tabs declaration, not a
         // project layout — surfacing it here would offer "Create Project" on
         // a file with no `path:` (and "Remove" on state the app rewrites).

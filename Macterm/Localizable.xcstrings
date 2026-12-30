@@ -5445,6 +5445,22 @@
         }
       }
     },
+    "Layout Files" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "레이아웃 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局文件"
+          }
+        }
+      }
+    },
     "Layout saved" : {
       "localizations" : {
         "ko" : {
