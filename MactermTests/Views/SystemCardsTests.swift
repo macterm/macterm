@@ -21,6 +21,34 @@ struct SystemCardsTests {
         #expect(SystemCardText.ofTotal(32 * 1024 * 1024 * 1024) == "of 32 GB")
     }
 
+    /// A card number keeps the decimals of its unit, so that a change of a
+    /// zero at the end rolls and does not fade (UI review 1488).
+    @Test(arguments: [
+        (999.0, "1 kB/s"), (999_600, "1.0 MB/s"), (1_000_000, "1.0 MB/s"), (1_200_000, "1.2 MB/s"),
+        (12_000_000, "12.0 MB/s"), (999_960_000, "1.00 GB/s"), (3_000_000_000, "3.00 GB/s"),
+    ])
+    func a_rate_keeps_the_decimals_of_its_unit(bytes: Double, text: String) {
+        #expect(SystemCardText.rate(bytes) == text)
+    }
+
+    @Test(arguments: [
+        (UInt64(3 << 30), "3.00 GB"), (UInt64(3.01 * Double(1 << 30)), "3.01 GB"), (UInt64(12 << 30), "12.00 GB"),
+        (UInt64(1023.96 * Double(1 << 20)), "1.00 GB"), (UInt64(512 << 20), "512.0 MB"),
+    ])
+    func a_memory_number_keeps_the_decimals_of_its_unit(bytes: UInt64, text: String) {
+        #expect(SystemCardText.memoryNumber(bytes) == text)
+    }
+
+    @Test
+    func a_card_number_has_the_decimal_mark_of_the_locale() {
+        let german = Locale(identifier: "de_DE")
+        // German puts a no-break space before the unit.
+        let gigabytes = SystemCardText.size(3_000_000_000, base: 1000, locale: german) { _, _ in 2 }
+        #expect(gigabytes.hasPrefix("3,00") && gigabytes.hasSuffix("GB"))
+        let megabytes = SystemCardText.size(1_200_000, base: 1000, locale: german) { _, _ in 1 }
+        #expect(megabytes.hasPrefix("1,2") && megabytes.hasSuffix("MB"))
+    }
+
     @Test
     func each_card_has_a_label_with_its_values() {
         #expect(SystemCardText.cpuLabel(CPUReader.Load(usage: 0.23, cores: 8)) == "CPU, 23%, average of 8 cores")
@@ -34,7 +62,8 @@ struct SystemCardsTests {
             free: gigabyte
         )
         #expect(SystemCardText.memoryLabel(use) == "Memory, 12 GB used of 32 GB")
-        #expect(SystemCardText.networkLabel(NetworkReader.Rate(received: 2_000_000, sent: 500_000)) == "Network, 2 MB/s down, 500 kB/s up")
+        #expect(SystemCardText
+            .networkLabel(NetworkReader.Rate(received: 2_000_000, sent: 500_000)) == "Network, 2.0 MB/s down, 500 kB/s up")
     }
 
     @Test
@@ -49,7 +78,7 @@ struct SystemCardsTests {
         let down = [SystemChart.Point(id: 0, age: -2, value: 2_000_000)]
         let up = [SystemChart.Point(id: 1000, age: -2, value: 500_000, line: 1)]
         #expect(SystemCardText.networkChartValue(down: down, up: up)
-            == "Down: Last 2 minutes: lowest 2 MB/s, highest 2 MB/s. Up: Last 2 minutes: lowest 500 kB/s, highest 500 kB/s.")
+            == "Down: Last 2 minutes: lowest 2.0 MB/s, highest 2.0 MB/s. Up: Last 2 minutes: lowest 500 kB/s, highest 500 kB/s.")
     }
 
     @Test
