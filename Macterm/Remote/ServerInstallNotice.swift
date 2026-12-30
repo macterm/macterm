@@ -43,6 +43,10 @@ enum ServerInstallNotice {
 
     private static var noServerInApp: String { String(localized: "This build of Macterm has no server for hosts.") }
 
+    static func title(on destination: String) -> String {
+        String(localized: "Macterm cannot install its server on \(destination)")
+    }
+
     /// nil for an answer of the user (No to the install, Cancel in the
     /// login): that is not a failure (issue 1414).
     static func sentence(for error: Error) -> String? {

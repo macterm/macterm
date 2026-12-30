@@ -230,10 +230,9 @@ final class RemoteHostsPaletteScope: PaletteScope {
             title: title,
             check: PaletteInputCheckStep(message: message) {
                 let answer = await folderCheck(folder, destination)
-                guard let reason = RemoteHosts.refusal(answer, directory: folder, destination: destination) else { return nil }
+                guard let failure = PaletteFailure(answer, directory: folder, destination: destination) else { return nil }
                 logger.info("new remote project \(path, privacy: .public): not added")
-                // Only no connection can change on a retry.
-                return PaletteFailure(title: reason, retryable: answer == .unreachable)
+                return failure
             },
             run: add
         )
@@ -291,5 +290,19 @@ final class RemoteHostsPaletteScope: PaletteScope {
         // A refused request shows its own toast (`ModelWriter.onError`).
         if let project = projectStore.create(name: name, path: path) { appState.selectProject(project) }
         return .done
+    }
+}
+
+extension PaletteFailure {
+    /// Why the folder check of a host adds or changes nothing, nil when the
+    /// folder is there. An install that failed has the two texts of its
+    /// notice (`ServerInstallNotice`).
+    init?(_ check: RemoteHosts.FolderCheck, directory: String, destination: String) {
+        guard let line = RemoteHosts.refusal(check, directory: directory, destination: destination) else { return nil }
+        if case .installFailed = check {
+            self.init(title: ServerInstallNotice.title(on: destination), detail: line, retryable: check.isRetryable)
+        } else {
+            self.init(title: line, retryable: check.isRetryable)
+        }
     }
 }

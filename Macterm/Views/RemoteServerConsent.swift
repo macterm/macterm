@@ -27,7 +27,14 @@ enum RemoteServerConsent {
         String(localized: "Install the Macterm server on \(host)?")
     }
 
+    /// The line of the sheet is short, and a line can break after a slash. The
+    /// word joiners keep the path on one line.
     static var text: String {
+        let path = "~/.local/share/macterm"
+        return localizedText.replacingOccurrences(of: path, with: path.map(String.init).joined(separator: "\u{2060}"))
+    }
+
+    private static var localizedText: String {
         String(
             localized: """
             Your sessions on this host keep running when the connection stops. \
