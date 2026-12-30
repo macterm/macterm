@@ -72,6 +72,7 @@ ALLOWED_FILES = {
     "Macterm/App/AppState+Import.swift": "v1 import",
     "MactermTests/Persistence/V1TabsSerializerTests.swift": "v1 import",
     "MactermTests/Model/ModelConversionTests.swift": "v1 import",
+    "MactermTests/Views/MainWindowTests.swift": "v1 import",
     "scripts/e2e/test_v1_update.py": "v1 import",
     # What's New reads the v1 tabs to find the v1 host sessions.
     "Macterm/App/AppState+WhatsNew.swift": "v1 import",

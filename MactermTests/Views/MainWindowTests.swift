@@ -82,14 +82,23 @@ struct MainWindowTests {
 
     /// The launch window gets its saved frame when it attaches, before the
     /// restore, which waits for the server (issue 1447). The restore does
-    /// not move it again: the user can have moved it since.
-    @Test
-    func the_launch_window_has_its_saved_frame_before_the_restore() throws {
+    /// not move it again: the user can have moved it since. The first launch
+    /// after v1 has only v1's file.
+    @Test(arguments: [false, true])
+    func the_launch_window_has_its_saved_frame_before_the_restore(updatesFromV1: Bool) throws {
         let screen = try #require(NSScreen.main)
         let saved = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         saved.isReleasedWhenClosed = false
         saved.setFrame(NSRect(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 30, width: 640, height: 420), display: false)
-        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: saved.frameDescriptor)]))
+        let snapshot = WindowSnapshot(frame: saved.frameDescriptor)
+        let v1 = TestModel.folder("v1").appending(path: "workspaces_v3.json")
+        if updatesFromV1 {
+            try JSONEncoder().encode(V1TabsFile(version: 7, workspaces: [], windows: [snapshot])).write(to: v1)
+        }
+        let state = TestModel.appState(
+            v1TabsStore: V1TabsStore(fileURL: v1),
+            guiStateStore: savedStore(updatesFromV1 ? [] : [snapshot])
+        )
         // Never ordered front: only its frame counts.
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

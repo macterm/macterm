@@ -175,9 +175,12 @@ final class AppState {
 
     /// The saved windows, read once from `gui-state.json` before the restore
     /// (`sidebarOfNextWindow`, `registerWindow`). The restore reads the file
-    /// again.
-    @ObservationIgnored private lazy var launchWindowSnapshots: [WindowSnapshot] =
-        guiStateStore.load()?.windows ?? []
+    /// again. The first launch after v1 has no such file until the import,
+    /// which needs the server: it reads v1's own file.
+    @ObservationIgnored private lazy var launchWindowSnapshots: [WindowSnapshot] = {
+        let gui = guiStateStore.load()
+        return guiStateStore.existed ? gui?.windows ?? [] : v1TabsStore.load().windows
+    }()
 
     /// The saved frame that the launch window got when it registered.
     @ObservationIgnored private var launchFrame: String?
