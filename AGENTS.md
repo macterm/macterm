@@ -948,7 +948,7 @@ Conventions:
 
 ### Release build and older macOS (`scripts/older-macos-smoke.sh`)
 
-`Test / Release Build` builds the universal Release app and its DMG with `.github/actions/build-release`. This is the same recipe that `release.yml` and `release-tip.yml` use. The test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder key, and is never published. A release never reuses it. A release always builds again from its tagged commit, with the certificate and the key.
+`Test / Release Build` builds the universal Release app and its DMG with `.github/actions/build-release`. This is the same recipe that `release.yml` uses. The test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder key, and is never published. A release never reuses it. A release always builds again from its tagged commit, with the certificate and the key.
 
 Every other macOS job runs on `xcode-27` (macOS 27). `Test / Smoke` starts the Release build on `macos-26` and `macos-15`, isolated, and requires these things:
 
@@ -1014,12 +1014,14 @@ The script has these rules. We learned each one with the real app:
 
 ## Releasing
 
-Macterm updates itself with Sparkle. `SUFeedURL` is `https://macterm.thdxg.dev/appcast.xml`. `website/Caddyfile` serves it straight from the `appcast` branch, an orphan branch that is a store and not a site. `FEED_BRANCH` in `scripts/publish-appcast.sh`, the fetch in `release-tip.yml` and the proxy rewrite in the Caddyfile name it, and `UpdaterChannelTests` pins the three. A build that a pushed tag starts releases through `release.yml`. `release.yml`, `release-tip.yml` and `Test / Release Build` share one build recipe, `.github/actions/build-release`.
+Macterm updates itself with Sparkle. `SUFeedURL` is `https://macterm.thdxg.dev/appcast.xml`. The Caddyfile of macterm/website serves it straight from the `main` branch of macterm/appcast, a store and not a site. `FEED_REPOSITORY` and `FEED_BRANCH` in `scripts/publish-appcast.sh` and the fetch in `release.yml` name it, and `UpdaterChannelTests` pins them. Before 2026-11 the store was the `appcast` branch of this repository, which is deleted. The `website/` folder of this branch is not the site any more.
+
+**This is the v1 branch** (issue 1448). Version 2 on main runs on Apple silicon only, so an Intel Mac stays on v1, and a fix of v1 is a stable release from this branch. It publishes to the same feed as main. Its items name no hardware: Sparkle offers the item with the highest version that the Mac can run, so an Apple silicon Mac gets version 2 and an Intel Mac the newest v1 (`UpdaterChannelTests.the_items_of_v1_name_no_hardware`). **No item of v1 may sort at or above an item of version 2** (`refuse_v1_above_version_2` in `scripts/_lib.sh`): the release stops before the build, and `publish-appcast.sh` checks it again. It bumps the Homebrew cask (macterm/homebrew-tap) only while the cask is on v1 (`scripts/bump-cask.sh`): after version 2, the cask stays on version 2. This branch has no `release-tip.yml`: the tip channel is main's, and a tip from here would replace main's tip item. A release starts `website-dispatch.yml`, which tells macterm/website to build its changelog again. A build that a pushed tag starts releases through `release.yml`. `release.yml` and `Test / Release Build` share one build recipe, `.github/actions/build-release`.
 
 Secrets:
 
 - `SPARKLE_ED_PUBLIC_KEY` and `SPARKLE_ED_PRIVATE_KEY`.
-- `HOMEBREW_TAP_PAT`.
+- `MACTERM_APP_PRIVATE_KEY`, with the variable `MACTERM_APP_CLIENT_ID`: the org's macterm-ci GitHub App. Its tokens push the feed to macterm/appcast, the cask to macterm/homebrew-tap, and the site build to macterm/website.
 - `MACTERM_SIGNING_CERT_P12` and `MACTERM_SIGNING_CERT_P12_PASSWORD`. This is a stable self-signed certificate. It keeps TCC grants across updates. **Back up the private key and the certificate**. If you lose either one, users are stranded.
 
 The release notes come from the generator of GitHub (`.github/release.yml`). A person chooses the version number. The `/release` skill walks through the ceremony. The recipe for the certificate is in the history of this file.
@@ -1032,17 +1034,10 @@ The release notes come from the generator of GitHub (`.github/release.yml`). A p
   - Tip `1.24.2-tip.7` becomes `1.24.2.9999.7`.
   - `build.sh` and `publish-appcast.sh` must both use it.
   - `macterm_tip_version` filters tags to `^v[0-9]+\.[0-9]+\.[0-9]+$`, because the rolling `tip` tag breaks `git describe`.
-- **Tip channel** (`release-tip.yml`).
-  - Every commit on main for which CI *passed* (Test success and Checks polled) publishes to ONE permanent prerelease that Macterm edits in place.
-  - The rolling `tip` tag moves **last**, as the commit point.
-  - The build job is in one concurrency group with `cancel-in-progress: true`. A newer commit that passed the gate replaces an older build. The setting is at job level, so that a commit that is red, or that only changes docs, cannot cancel a good build. The gate skips a commit when a newer commit already passed Test and Checks, because Test runs finish out of order.
-  - There is one tip item in the appcast. Macterm keeps the newest 3 DMGs.
-  - The check for staleness asks if the `tip` tag is an ancestor of the built commit. It never compares against HEAD of main.
-  - **Macterm never builds a version again that is already in the appcast**. A run whose tag push failed has shipped everything else. A re-run for the same commit would `--clobber` the DMG with new bytes, while `publish-appcast.sh` keeps the old signature for the equal version. The build job therefore first reads `appcast.xml` from the `appcast` branch. If the version is there, it only moves the tag.
-  - `build.sh` bakes `MactermUpdateChannel` into `Info.plist`. A tip build that you install by hand therefore uses the tip channel by default. Beta stamps `stable`.
+- **The tip channel is main's.** Its workflow and its rules are in main's `.github/AGENTS.md`.
 - `release.yml` skips itself for `ref_name == 'tip'`.
 - **GitHub Pages is retired, and the `gh-pages` branch with it**. The feed was at `thdxg.github.io/macterm/appcast.xml` before 1.26.0. An install from before that version asks that URL for ever, gets a 404 and reports no update. Such an install updates only by hand.
-- **Never delete the `appcast` branch**. `publish-appcast.sh` creates a missing branch again as an empty orphan, and the feed then names only the one release that it publishes. Every other channel is empty until its next publish. The 2026-10-29 deletion of `gh-pages` lost every item in this way, and the branch was rebuilt from a local clone.
+- **Never delete the `main` branch of macterm/appcast**. `publish-appcast.sh` creates a missing branch again as an empty orphan, and the feed then names only the one release that it publishes. Every other channel is empty until its next publish. The 2026-10-29 deletion of `gh-pages` lost every item in this way, and the branch was rebuilt from a local clone.
 
 ## Conventions
 

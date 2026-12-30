@@ -100,6 +100,17 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # See refuse_v1_above_version_2 in _lib.sh. A wrong version stops here,
+      # before the release has assets. publish-appcast.sh checks it again.
+      - name: Check the Version Against Version 2
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          source scripts/_lib.sh
+          git fetch --depth=1 https://github.com/macterm/appcast.git main
+          git show FETCH_HEAD:appcast.xml > "$RUNNER_TEMP/appcast.xml"
+          refuse_v1_above_version_2 "$RUNNER_TEMP/appcast.xml" "$(sparkle_comparison_version "$VERSION")"
+
       # The same recipe as tip and as the "Release Build" check of every pull
       # request: the pinned Xcode, the GhosttyKit cache, the stable signing
       # certificate (TCC grants survive updates) and the Sparkle key. Only
@@ -171,9 +182,9 @@ jobs:
 
       # ── Appcast generation ────────────────────────────────────────────
       # Sparkle's `sign_update` produces an EdDSA signature for each DMG.
-      # We then append a new <item> to the appcast on the `appcast` branch.
-      # That branch is the STORE, not a website: macterm.thdxg.dev proxies it
-      # (website/Caddyfile), so the feed is live the moment this push lands
+      # We then append a new <item> to the appcast in the `macterm/appcast` repository.
+      # That repository is the STORE, not a website: macterm.thdxg.dev proxies it
+      # (the Caddyfile of macterm/website), so the feed is live the moment this push lands
       # rather than waiting on a site rebuild. See scripts/publish-appcast.sh.
       #
       # BOTH stable and prerelease publish here now — one feed, two channels.
@@ -188,8 +199,26 @@ jobs:
           mkdir -p sparkle && tar -xf sparkle.tar.xz -C sparkle
           echo "$PWD/sparkle/bin" >> "$GITHUB_PATH"
 
+      # GITHUB_TOKEN cannot push to another repository. This is a token of the
+      # org's macterm-ci GitHub App (the same one that main's release.yml
+      # uses), for this repository and macterm/appcast, with contents write.
+      # It expires after an hour.
+      - name: App Token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.MACTERM_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MACTERM_APP_PRIVATE_KEY }}
+          repositories: |
+            macterm
+            appcast
+          permission-contents: write
+
       - name: Publish appcast
         env:
+          # The app pushes, and its bot user is the commit author.
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           VERSION: ${{ steps.release.outputs.version }}
           TAG: ${{ steps.release.outputs.tag }}
@@ -198,6 +227,8 @@ jobs:
   bump-cask:
     needs: [flag, release]
     # Prereleases never bump the Homebrew tap — stable installs stay stable.
+    # A stable release of v1 bumps the cask only while the cask is on v1
+    # (scripts/bump-cask.sh): after version 2, the cask stays on version 2.
     #
     # Compared as an explicit string, NOT `!needs.flag.outputs.prerelease`. Job
     # outputs are always strings, and every non-empty string is truthy in a
@@ -209,34 +240,51 @@ jobs:
     if: ${{ needs.flag.outputs.prerelease == 'false' }}
     runs-on: xcode-27
     env:
-      GH_TOKEN: ${{ secrets.HOMEBREW_TAP_PAT }}
       VERSION: ${{ needs.release.outputs.version }}
     steps:
+      # For scripts/bump-cask.sh only.
+      - uses: actions/checkout@v7
+
+      # A token of the org's macterm-ci GitHub App, for macterm/homebrew-tap
+      # only, with contents write. It expires after an hour. The tap is
+      # `macterm/tap` (`brew install --cask macterm/tap/macterm`). Before
+      # 2026-11 the cask was in thdxg/homebrew-tap, whose tap_migrations.json
+      # now sends Macterm here.
+      - name: App Token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.MACTERM_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MACTERM_APP_PRIVATE_KEY }}
+          repositories: homebrew-tap
+          permission-contents: write
+
       - name: Compute DMG sha256
         id: hash
         run: |
-          URL="https://github.com/thdxg/macterm/releases/download/v${VERSION}/Macterm-${VERSION}.dmg"
+          URL="https://github.com/macterm/macterm/releases/download/v${VERSION}/Macterm-${VERSION}.dmg"
           curl -fsSL "$URL" -o macterm.dmg
           echo "sha256=$(shasum -a 256 macterm.dmg | awk '{print $1}')" >> "$GITHUB_OUTPUT"
 
       - name: Checkout tap
         uses: actions/checkout@v7
         with:
-          repository: thdxg/homebrew-tap
-          token: ${{ secrets.HOMEBREW_TAP_PAT }}
+          repository: macterm/homebrew-tap
+          token: ${{ steps.app-token.outputs.token }}
           path: tap
 
       - name: Bump cask
         working-directory: tap
+        env:
+          SHA256: ${{ steps.hash.outputs.sha256 }}
         run: |
-          sed -i '' -E "s/^( *version )\".*\"/\1\"${VERSION}\"/" Casks/macterm.rb
-          sed -i '' -E "s/^( *sha256 )\".*\"/\1\"${{ steps.hash.outputs.sha256 }}\"/" Casks/macterm.rb
+          "$GITHUB_WORKSPACE/scripts/bump-cask.sh" Casks/macterm.rb "$VERSION" "$SHA256"
           if git diff --quiet Casks/macterm.rb; then
-            echo "No changes — cask already at ${VERSION}."
+            echo "No change to the cask."
             exit 0
           fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name  "macterm-bot[bot]"
+          git config user.email "355106412+macterm-bot[bot]@users.noreply.github.com"
           git add Casks/macterm.rb
           git commit -m "macterm ${VERSION}"
           git push origin HEAD:main

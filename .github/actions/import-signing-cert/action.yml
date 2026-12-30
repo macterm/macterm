@@ -4,7 +4,7 @@ description: >-
   throwaway keychain and export its identity hash as MACTERM_CODESIGN_IDENTITY
   for scripts/build.sh.
 
-# Extracted from release.yml so the tip channel (release-tip.yml) signs with
+# Extracted from release.yml so the tip channel (main's release-tip.yml) signs with
 # the SAME certificate rather than duplicating 60 lines of security-critical
 # setup. Behaviour is unchanged from the inline step it replaces.
 #

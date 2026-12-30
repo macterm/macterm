@@ -87,6 +87,50 @@ sparkle_comparison_version() {
   fi
 }
 
+# The lowest <sparkle:version> among the items of version 2 in an appcast
+# file: the items that name <sparkle:hardwareRequirements>arm64, and every
+# item of the `tip` channel (only main publishes tips, and the tips from
+# before PR 1354 do not name the hardware). Prints nothing when there is none.
+#
+# Sparkle offers each Mac the highest item that it can run, and the items of
+# v1 name no hardware. So a v1 item above an item of version 2 is an update
+# from version 2 back to v1 for an Apple silicon Mac on that item (issue
+# 1448). main numbers its tips from the newest tag of any kind: after
+# v1.34.0-beta.2, a tip is `1.34.0-tip.N` (1.34.0.2.N), below a v1 release
+# 1.34.0 (1.34.0.9999). The tag of a v1 release raises that base, so the next
+# tip of main sorts above the release again.
+#
+# Usage: appcast_version_2_floor <appcast.xml>
+appcast_version_2_floor() {
+  awk '
+    /<item>/ { ver = ""; v2 = 0; next }
+    /<\/item>/ { if (v2 && ver != "") print ver; next }
+    {
+      if (index($0, "<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>")) v2 = 1
+      if (index($0, "<sparkle:channel>tip</sparkle:channel>")) v2 = 1
+      if (match($0, /<sparkle:version>[^<]*<\/sparkle:version>/)) {
+        ver = substr($0, RSTART + 17, RLENGTH - 17 - 18)
+      }
+    }
+  ' "$1" | LC_ALL=C sort -V | head -1
+}
+
+# Exits 1, with a message, when an item of v1 with this <sparkle:version>
+# would sort at or above an item of version 2 in the appcast file (see
+# appcast_version_2_floor).
+#
+# Usage: refuse_v1_above_version_2 <appcast.xml> <comparison version>
+refuse_v1_above_version_2() {
+  local floor lowest
+  floor=$(appcast_version_2_floor "$1")
+  [[ -z "$floor" ]] && return 0
+  lowest=$(printf '%s\n%s\n' "$floor" "$2" | LC_ALL=C sort -V | head -1)
+  if [[ "$lowest" == "$floor" ]]; then
+    echo "error: the v1 version $2 is not lower than $floor, an item of version 2 in the appcast. An Apple silicon Mac on that item would get v1 as an update. The GitHub release is published, with no item in the feed. Publish a new tip from main (the tag of this release raises the version of the tip), then run this workflow again" >&2
+    return 1
+  fi
+}
+
 # Which update channel a build belongs to, derived from its marketing version.
 # Baked into the app bundle (see build.sh / Info.plist's MactermUpdateChannel)
 # so a tip DMG downloaded by hand defaults to following tip.
