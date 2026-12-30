@@ -5706,6 +5706,22 @@
         }
       }
     },
+    "Layout saved without a command" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 하나를 빼고 레이아웃을 저장함"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局已存储，但缺少一个命令"
+          }
+        }
+      }
+    },
     "Layouts" : {
       "localizations" : {
         "ko" : {
@@ -6197,6 +6213,44 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法输入该工作树的路径。"
+          }
+        }
+      }
+    },
+    "Macterm cannot write the command of %@ so that it runs the same again, so it did not change the layout file. Quit %@, then save again, or edit the file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Macterm cannot write the command of %1$@ so that it runs the same again, so it did not change the layout file. Quit %2$@, then save again, or edit the file."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %1$@의 명령을 똑같이 다시 실행되도록 적을 수 없어 레이아웃 파일을 바꾸지 않았습니다. %2$@을(를) 종료한 다음 다시 저장하거나 파일을 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法写入 %1$@ 的命令以使其按原样再次运行，因此未更改布局文件。请退出 %2$@ 后再次存储，或编辑该文件。"
+          }
+        }
+      }
+    },
+    "Macterm cannot write the command of %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@의 명령을 적을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法写入 %@ 的命令。"
           }
         }
       }
