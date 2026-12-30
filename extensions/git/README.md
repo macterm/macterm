@@ -21,6 +21,10 @@ Needs `git`.
 
 ![Branches](screenshots/branches.png)
 
+### Project Screen
+
+![Project Screen](screenshots/project-screen.png)
+
 ### Branch
 
 ![Branch](screenshots/branch.png)
