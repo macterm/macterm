@@ -136,6 +136,57 @@ struct SidebarRenameTests {
         #expect(fixture.tab.customTitle == "touch x")
     }
 
+    /// The key after the click on Rename Tab comes while the menu still
+    /// shows, and names the window that has the keys.
+    @Test
+    func a_key_right_after_the_click_on_the_menu_goes_to_the_field() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let other = TypedWindow()
+        defer { other.close() }
+        let keys = fixture.state.renameKeys
+
+        keys.lastClick = { .greatestFiniteMagnitude }
+        keys.menuOpened()
+        #expect(try fixture.router.dispatch(#require(fixture.key("t", in: other))))
+        keys.menuClosed()
+        fixture.request(.tab)
+        try fixture.type("ouch x\r")
+        try await wait { fixture.tab.customTitle != nil }
+        #expect(fixture.tab.customTitle == "touch x")
+        #expect(other.typed.isEmpty)
+    }
+
+    @Test
+    func a_key_after_a_click_that_starts_no_rename_goes_to_its_window() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let other = TypedWindow()
+        defer { other.close() }
+        let keys = fixture.state.renameKeys
+
+        keys.lastClick = { .greatestFiniteMagnitude }
+        keys.menuOpened()
+        for letter in ["a", "b"] {
+            #expect(try fixture.router.dispatch(#require(fixture.key(letter, in: other))))
+        }
+        keys.menuClosed()
+        try await wait { other.typed.count == 2 }
+        #expect(other.typed == ["a", "b"])
+        #expect(try !fixture.router.dispatch(#require(fixture.key("c", in: other))), "the menu is gone")
+    }
+
+    /// The menu did not get a click yet, so the key is not for a name.
+    @Test
+    func a_key_before_the_click_on_the_menu_passes() throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let keys = fixture.state.renameKeys
+        keys.lastClick = { 0 }
+        keys.menuOpened()
+        #expect(try !fixture.router.dispatch(#require(fixture.key("a"))))
+    }
+
     @Test
     func the_field_stays_open_with_the_letters_typed_before_it() async throws {
         let fixture = try Fixture(closed: true)
@@ -445,6 +496,23 @@ struct SidebarRenameTests {
             guard let view else { return nil }
             if let outline = view as? SidebarOutlineView { return outline }
             return view.subviews.lazy.compactMap { outline(in: $0) }.first
+        }
+    }
+
+    /// A window off the screen that notes the keys it gets.
+    private final class TypedWindow: NSWindow {
+        private(set) var typed: [String] = []
+
+        init() {
+            super.init(
+                contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 100),
+                styleMask: .borderless, backing: .buffered, defer: false
+            )
+            isReleasedWhenClosed = false
+        }
+
+        override func sendEvent(_ event: NSEvent) {
+            if event.type == .keyDown { typed.append(event.characters ?? "") }
         }
     }
 

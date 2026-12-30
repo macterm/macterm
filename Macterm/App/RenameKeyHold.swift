@@ -29,11 +29,27 @@ final class RenameKeyHold: KeyResponder {
         }
     }
 
+    /// The menu of a row while it shows. A key that comes right after the
+    /// click on Rename Tab reaches the app before the menu takes the click.
+    private struct Menu {
+        let opened: TimeInterval
+        var events: [NSEvent] = []
+    }
+
     private static let checkInterval: Duration = .milliseconds(10)
 
     /// The router that has this responder.
     weak var router: KeyRouter?
+    /// When the left mouse button went down last, on the clock of
+    /// `ProcessInfo.systemUptime`. A menu takes its clicks before the app
+    /// sees them, so this asks the system.
+    var lastClick: () -> TimeInterval = {
+        ProcessInfo.processInfo.systemUptime
+            - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
+    }
+
     private var hold: Hold?
+    private var menu: Menu?
     private var check: Task<Void, Never>?
 
     /// Keeps the keys of `window` from now until the field of `target` has
@@ -48,7 +64,9 @@ final class RenameKeyHold: KeyResponder {
     ) {
         check?.cancel()
         let otherField = sidebar.isRenaming(target) ? nil : Self.field(in: window)
-        let events = hold?.window === window && hold?.target == target ? hold?.events ?? [] : []
+        var events = hold?.window === window && hold?.target == target ? hold?.events ?? [] : []
+        events += menu?.events ?? []
+        menu = nil
         hold = Hold(window: window, sidebar: sidebar, target: target, otherField: otherField, events: events)
         let deadline = ContinuousClock.now + .seconds(wait)
         check = Task { [weak self] in
@@ -61,7 +79,29 @@ final class RenameKeyHold: KeyResponder {
         }
     }
 
+    /// The menu of a sidebar row opens. An open menu takes the keys itself,
+    /// so the app sees only those around the click that picks an item.
+    func menuOpened() {
+        menu = Menu(opened: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// The menu closed. Its item acts after this call, so the keys wait one
+    /// turn for a rename. With no rename, they go to their own window.
+    func menuClosed() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let menu else { return }
+            self.menu = nil
+            for event in menu.events where router?.dispatch(event) != true {
+                event.window?.sendEvent(event)
+            }
+        }
+    }
+
     func handle(_ event: NSEvent) -> KeyDisposition {
+        if let menu, !event.modifierFlags.contains(.command), lastClick() > menu.opened {
+            self.menu?.events.append(event)
+            return .handled
+        }
         // The window became key at the request, so an event can still name
         // the window that was key before.
         guard let window = hold?.window, event.window === window || NSApp.keyWindow === window,

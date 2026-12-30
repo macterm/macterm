@@ -35,6 +35,8 @@ struct SidebarOutline: NSViewRepresentable {
     /// The items of the context menu for the rows that it acts on
     /// (`SidebarOutlineMenu.targets`). No rows: the menu of the empty space.
     let menu: (Set<SidebarItem>) -> [NSMenuItem]
+    /// The context menu opened (true) or closed. It closes before its item acts.
+    var onMenuShown: (Bool) -> Void = { _ in }
     /// A double-click on a row: its rename.
     let onRename: (SidebarItem) -> Void
     /// The row that a rename waits for. The outline view scrolls to it: a
@@ -325,6 +327,14 @@ struct SidebarOutline: NSViewRepresentable {
             for item in config.menu(targets) {
                 menu.addItem(item)
             }
+        }
+
+        func menuWillOpen(_: NSMenu) {
+            config?.onMenuShown(true)
+        }
+
+        func menuDidClose(_: NSMenu) {
+            config?.onMenuShown(false)
         }
 
         @objc
