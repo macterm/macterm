@@ -3055,7 +3055,15 @@
       },
       "outputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "unwritten": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The programs whose command the save left out, because no `run:` line runs them the same again."
+          }
+        },
         "additionalProperties": false
       },
       "annotations": {

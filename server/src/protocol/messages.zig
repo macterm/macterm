@@ -1996,7 +1996,12 @@ pub const LayoutSave = struct {
 
         project: ?[]const u8 = null,
     };
-    pub const Result = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .unwritten = "The programs whose command the save left out, because no `run:` line runs them the same again." };
+        pub const field_since = .{ .unwritten = 7 };
+
+        unwritten: ?[]const []const u8 = null,
+    };
 };
 
 /// Ghostty's `macos-option-as-alt`: which Option keys are Alt. The tags are

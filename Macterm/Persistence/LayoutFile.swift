@@ -248,6 +248,9 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
     case unreadPanes(host: String?)
     /// As `unreadPanes`, for a command of this Mac whose arguments do not read.
     case unreadCommand(String)
+    /// As `unreadPanes`, for a command that no `run:` line writes so that it
+    /// runs the same again (`RunLine`).
+    case unwritableCommand(String)
     /// As `unreadPanes`, for a host whose panes are plain ssh shells, which
     /// Macterm cannot read at all.
     case plainHost(String)
@@ -276,6 +279,11 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
             """
             Macterm cannot read what \(command) runs, so it did not change the layout file. \
             Quit \(command), then save again.
+            """
+        case let .unwritableCommand(command):
+            """
+            Macterm cannot write the command of \(command) so that it runs the same again, so it did not \
+            change the layout file. Quit \(command), then save again, or edit the file.
             """
         case let .plainHost(host):
             """

@@ -1412,7 +1412,9 @@ final class AppState {
     /// What a pane runs, from the shell of its session, for Save and Apply Layout. A
     /// test reads no process table.
     @ObservationIgnored
-    var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
+    var readLocalShell: (pid_t, MactermProtocol.TerminalState?) -> LayoutPaneReading? = {
+        LayoutPaneReading.local(shell: $0, state: $1)
+    }
 
     /// The projects whose Apply Layout reads the panes now.
     @ObservationIgnored
@@ -4039,7 +4041,11 @@ final class AppState {
     /// callers pass it; the default empty list keeps the shared-path check
     /// inert for callers that don't have it (and for tests that don't care).
     @discardableResult
-    func saveLayout(project: Project, siblingProjects: [Project] = []) async -> Error? {
+    func saveLayout(
+        project: Project,
+        siblingProjects: [Project] = [],
+        leftOut: ([String]) -> Void = { _ in }
+    ) async -> Error? {
         logger.info("saveLayout: project=\(project.name, privacy: .public)")
         do {
             let readings = await layoutReadings(of: panes(inProject: project.id))
@@ -4051,7 +4057,7 @@ final class AppState {
                 tabs: tabs,
                 projectName: project.name,
                 projectRoot: project.path,
-                liveCommand: { readings[$0.id]?.command },
+                liveCommand: { readings[$0.id].flatMap { $0.unwritten == nil ? $0.command : nil } },
                 liveShell: { readings[$0.id]?.shell },
                 liveFolder: { readings[$0.id]?.folder }
             )
@@ -4068,8 +4074,18 @@ final class AppState {
             // directory isn't somewhere the user necessarily has in mind, so a
             // bare filename doesn't tell them where to go look. `~` keeps it
             // readable (and keeps the username out of a screenshot).
+            let unwritten = Set(panes(inProject: project.id).compactMap { readings[$0.id]?.unwritten }).sorted()
+            leftOut(unwritten)
             if pendingDialog == nil {
-                presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))
+                if unwritten.isEmpty {
+                    presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))
+                } else {
+                    let names = unwritten.formatted(.list(type: .and))
+                    presentToast(
+                        String(localized: "Layout saved without a command"),
+                        subtitle: String(localized: "Macterm cannot write the command of \(names).")
+                    )
+                }
             }
             return nil
         } catch {

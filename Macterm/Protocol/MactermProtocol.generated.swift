@@ -6048,16 +6048,32 @@ extension MactermProtocol.LayoutSave.Args: ProtocolValue {
 }
 
 extension MactermProtocol.LayoutSave {
-    struct Result: Equatable {}
+    struct Result: Equatable {
+        var unwritten: [String]?
+    }
 }
 
 extension MactermProtocol.LayoutSave.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var unwritten: [String]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "unwritten": unwritten = try reader.readOptional([String].self)
+            default: return false
+            }
+            return true
+        }
+        self.unwritten = unwritten
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        var keyCount = 0
+        if unwritten != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let unwritten {
+            writer.writeString("unwritten")
+            unwritten.encode(to: &writer)
+        }
     }
 }
 

@@ -18,28 +18,61 @@ struct LayoutPaneReading: Equatable {
     /// The name of a process whose arguments do not read, such as `sudo`. The
     /// pane then counts as not read.
     var hidden: String?
+    /// The name of a process whose `command` Macterm cannot write so that it
+    /// runs the same again (`RunLine`). A save leaves its `run:` out, and
+    /// `command` is only what an apply matches.
+    var unwritten: String?
 
     /// A local pane from the shell of its session: what a pane reads that no
     /// window drew since the launch, so it has no view and no link. nil when
     /// the foreground does not read.
-    static func local(shell: pid_t) -> LayoutPaneReading? {
+    static func local(shell: pid_t, state: MactermProtocol.TerminalState? = nil) -> LayoutPaneReading? {
         guard let pid = ProcessInspector.foregroundGroup(ofLeader: shell) else { return nil }
-        return local(front: pid)
+        return local(front: pid, state: state)
     }
 
-    /// A local pane from the leader of its foreground group. Arguments that
-    /// do not read, as those of a command of root (`sudo`), are a command and
-    /// not a prompt: the reading then has only its name. nil with no name.
-    static func local(front pid: pid_t) -> LayoutPaneReading? {
+    /// A local pane from the leader of its foreground group. `state` is the
+    /// session's answer to `session.inspect`, which has the shell's command
+    /// line and the job. With no job (a session of an older build) the leader
+    /// alone is read. Arguments that do not read, as those of a command of
+    /// root (`sudo`), are a command and not a prompt: the reading then has
+    /// only its name. nil with no name.
+    static func local(front pid: pid_t, state: MactermProtocol.TerminalState? = nil) -> LayoutPaneReading? {
         guard let args = ProcessInspector.argv(pid: pid), !args.isEmpty else {
             return ProcessInspector.runningProcessName(pid: pid).map { LayoutPaneReading(hidden: $0) }
         }
-        return LayoutPaneReading(
-            command: ProcessInspector.runningCommand(pid: pid),
+        var reading = LayoutPaneReading(
             shell: ProcessInspector.runningShell(pid: pid),
             folder: ProcessInspector.workingDirectory(pid: pid),
             process: ProcessInspector.runningProcessName(pid: pid)
         )
+        guard !ProcessInspector.isIdleShellInvocation(args) else { return reading }
+        // The job of another group is of another moment.
+        let current = state?.foregroundPid == Int64(pid) ? state : nil
+        let job = current?.job.map(processes)
+            ?? [RunLine.Process(argv: args, onTerminal: ProcessInspector.isOnTerminal(pid: pid))]
+        let line = RunLine.line(typed: typed(current), job: job)
+        reading.command = line ?? args.joined(separator: " ")
+        if line == nil { reading.unwritten = reading.process ?? name(of: args) }
+        return reading
+    }
+
+    private static func typed(_ state: MactermProtocol.TerminalState?) -> String? {
+        state?.command.map { String(decoding: $0.bytes, as: UTF8.self) }
+    }
+
+    /// The job that a session gives. Empty, which writes no line, when the
+    /// session cut the arguments of a process.
+    private static func processes(_ job: [MactermProtocol.JobProcess]) -> [RunLine.Process] {
+        let processes = job.map { process in
+            RunLine.Process(argv: process.argv.map { String(decoding: $0.bytes, as: UTF8.self) }, onTerminal: process.onTerminal)
+        }
+        let isCut = processes.contains { $0.argv.joined(separator: " ").utf8.count >= argumentsCut }
+        return isCut ? [] : processes
+    }
+
+    private static func name(of argv: [String]) -> String {
+        URL(fileURLWithPath: argv.first ?? "").lastPathComponent
     }
 
     /// `folder` with the spelling of `root`. The kernel gives the folder of a
@@ -59,21 +92,26 @@ struct LayoutPaneReading: Equatable {
     /// A remote pane. `state` is the host's answer to `session.inspect`, and
     /// `reported` the command line that the pane's link last gave. With no
     /// answer (`state` nil) the pane does not read: a lost host can run
-    /// something else than it last reported. A pane with no link takes the
-    /// host's arguments, where one word that names a shell is a shell at its
-    /// prompt. Arguments that the host cut are not a command. nil when
-    /// nothing says what runs.
+    /// something else than it last reported. A session of an older build gives
+    /// no job, so nothing shows that its command has no pipe: the command is
+    /// then not written. Where one word names a shell, it is a shell at its
+    /// prompt. Arguments that the host cut are not a command. nil when nothing
+    /// says what runs.
     static func remote(_ state: MactermProtocol.TerminalState?, reported: String?) -> LayoutPaneReading? {
         guard let state else { return nil }
         if state.exited || state.busy == false { return LayoutPaneReading() }
-        if let reported { return LayoutPaneReading(command: reported) }
-        guard state.busy == true,
-              let words = state.foregroundArgv?.map({ String(decoding: $0.bytes, as: UTF8.self) }),
-              let first = words.first
-        else { return nil }
-        if words.count == 1, ProcessInspector.isShellProcessName(first) { return LayoutPaneReading() }
-        let command = words.joined(separator: " ")
-        return command.utf8.count < argumentsCut ? LayoutPaneReading(command: command) : nil
+        let words = state.foregroundArgv?.map { String(decoding: $0.bytes, as: UTF8.self) } ?? []
+        if reported == nil, state.busy == true, words.count == 1, ProcessInspector.isShellProcessName(words[0]) {
+            return LayoutPaneReading()
+        }
+        if let line = RunLine.line(typed: typed(state), job: state.job.map(processes) ?? []) {
+            return LayoutPaneReading(command: line)
+        }
+        let joined = words.joined(separator: " ")
+        let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
+        guard let command = reported ?? arguments else { return nil }
+        let argv = words.isEmpty ? command.split(separator: " ").map(String.init) : words
+        return LayoutPaneReading(command: command, unwritten: name(of: argv))
     }
 }
 
@@ -114,6 +152,7 @@ extension AppState {
         var readings: [UUID: LayoutPaneReading] = [:]
         var unshown: [(pane: Pane, session: String)] = []
         var remote: [(pane: Pane, session: String)] = []
+        var shown: [(pane: Pane, front: pid_t)] = []
         for pane in panes {
             guard let session = pane.sessionName else { continue }
             if let host = pane.remoteDestination, isPlainHost(host), SurfaceRegistry.shared.view(of: pane) == nil {
@@ -122,19 +161,17 @@ extension AppState {
             } else if pane.isRemote {
                 remote.append((pane, session))
             } else if let front = ProcessInspector.foregroundPID(forPane: pane) {
-                var reading = LayoutPaneReading.local(front: front)
-                if let folder = SurfaceRegistry.shared.view(of: pane)?.currentPwd { reading?.folder = folder }
-                readings[pane.id] = reading
+                shown.append((pane, front))
             } else {
                 unshown.append((pane, session))
             }
         }
-        // The hosts are asked at once: the CLI waits a few seconds only.
+        // The sessions are asked at once: the CLI waits a few seconds only.
         let inspect = sessionClient.inspectSession
+        let asked = (remote.map(\.pane) + shown.map(\.pane) + unshown.map(\.pane))
+            .compactMap { pane in pane.sessionName.map { (id: pane.id, session: $0) } }
         let states = await withTaskGroup(of: (UUID, MactermProtocol.TerminalState?).self) { group in
-            for entry in remote {
-                let id = entry.pane.id
-                let session = entry.session
+            for (id, session) in asked {
                 group.addTask { await (id, inspect(session)) }
             }
             var states: [UUID: MactermProtocol.TerminalState] = [:]
@@ -142,6 +179,11 @@ extension AppState {
                 states[id] = state
             }
             return states
+        }
+        for (pane, front) in shown {
+            var reading = LayoutPaneReading.local(front: front, state: states[pane.id])
+            if let folder = SurfaceRegistry.shared.view(of: pane)?.currentPwd { reading?.folder = folder }
+            readings[pane.id] = reading
         }
         for (pane, _) in remote {
             readings[pane.id] = .remote(states[pane.id], reported: pane.remoteForegroundCommand)
@@ -156,7 +198,7 @@ extension AppState {
             if !session.isRunning {
                 readings[id] = LayoutPaneReading()
             } else if let shell = session.shellPID {
-                var reading = readLocalShell(shell)
+                var reading = readLocalShell(shell, states[id])
                 if let folder = reading?.folder { reading?.folder = LayoutPaneReading.spelled(folder, under: pane.projectPath) }
                 readings[id] = reading
             }
@@ -169,10 +211,15 @@ extension AppState {
     /// read can have such lines too.
     func refuseLossySave(of project: Project, readings: [UUID: LayoutPaneReading]) throws {
         let unreadPanes = panes(inProject: project.id).filter { pane in
-            pane.sessionName != nil && (readings[pane.id]?.hasSession != true || readings[pane.id]?.hidden != nil)
+            let reading = readings[pane.id]
+            return pane.sessionName != nil
+                && (reading?.hasSession != true || reading?.hidden != nil || reading?.unwritten != nil)
         }
-        // A command that does not show has its own advice, so it comes first.
-        guard let unread = unreadPanes.first(where: { readings[$0.id]?.hidden != nil }) ?? unreadPanes.first
+        // A command that does not show, or that Macterm cannot write, has its
+        // own advice, so it comes first.
+        guard let unread = unreadPanes.first(where: { readings[$0.id]?.hidden != nil })
+            ?? unreadPanes.first(where: { readings[$0.id]?.unwritten != nil })
+            ?? unreadPanes.first
         else { return }
         do {
             let file = try layoutFiles.layout(for: project)
@@ -183,6 +230,7 @@ extension AppState {
             logger.warning("saveLayout: the file does not read: \(EnglishErrorText.describe(error), privacy: .public)")
         }
         if let command = readings[unread.id]?.hidden { throw LayoutFileError.unreadCommand(command) }
+        if let command = readings[unread.id]?.unwritten { throw LayoutFileError.unwritableCommand(command) }
         guard case let .remote(user, host, _)? = unread.remoteSpec else { throw LayoutFileError.unreadPanes(host: nil) }
         if isPlainHost(HostCommands.destination(user: user, host: host)) { throw LayoutFileError.plainHost(host) }
         throw LayoutFileError.unreadPanes(host: host)

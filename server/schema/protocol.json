@@ -5149,7 +5149,15 @@
     {
       "name": "LayoutSave.Result",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "unwritten",
+          "type": "[str]",
+          "optional": true,
+          "since": 7,
+          "doc": "The programs whose command the save left out, because no `run:` line runs them the same again."
+        }
+      ],
       "cases": [],
       "variants": []
     },

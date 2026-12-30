@@ -64,7 +64,7 @@ struct AppStateSaveLayoutTests {
         let f = try fixture()
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { shell in
+        f.state.readLocalShell = { shell, _ in
             shell == 4242 ? LayoutPaneReading(command: "sleep 888", folder: "/tmp/save-layout/logs") : nil
         }
 
@@ -140,7 +140,7 @@ struct AppStateSaveLayoutTests {
         let before = try #require(f.fileText())
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(hidden: "sudo") }
 
         let error = await f.state.saveLayout(project: f.project)
 
@@ -249,7 +249,7 @@ struct AppStateSaveLayoutTests {
         let session = f.session
         let pane = try #require(f.state.panes(inProject: f.project.id).first?.id)
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
 
@@ -263,7 +263,7 @@ struct AppStateSaveLayoutTests {
         try f.writeFileWithRun(tab: "{}")
         let session = f.session
         f.state.sessionClient.listSessions = { serverAnswers ? [SessionInfo(name: session, shellPID: 4242)] : nil }
-        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
 
@@ -318,7 +318,7 @@ struct AppStateSaveLayoutTests {
         try f.writeFileWithRun(tab: "{ cwd: ./logs, run: sleep 888 }")
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: real.path + "/logs") }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(command: "sleep 888", folder: real.path + "/logs") }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
         #expect(f.state.pendingDialog == nil)
@@ -363,7 +363,7 @@ struct AppStateSaveLayoutTests {
         try f.writeFileWithRun(tab: "{}")
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(hidden: "sudo") }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
 
