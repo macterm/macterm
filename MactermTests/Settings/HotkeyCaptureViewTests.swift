@@ -195,4 +195,15 @@ struct HotkeyCaptureViewTests {
         try await h.settle()
         #expect(h.model.state.recording == nil)
     }
+
+    /// A lazy stack can keep the view of a row and take it out of the window.
+    @Test
+    func a_view_that_leaves_the_window_ends_the_recording() async throws {
+        let h = try await Harness()
+        defer { h.window.close() }
+        let content = h.window.contentView
+        h.window.contentView = nil
+        #expect(content != nil)
+        #expect(h.model.state.recording == nil)
+    }
 }
