@@ -152,16 +152,32 @@ enum ProcessInspector {
         // probe result has landed).
         if pane.isRemote { return pane.remoteForegroundCommand }
         guard let pid = foregroundPID(forPane: pane) else { return nil }
-        return runningCommand(pid: pid)
+        // With no line of the shell, only one command on the terminal has a
+        // line that runs the same again (`RunLine`).
+        return isOnTerminal(pid: pid) ? runningCommand(pid: pid) : nil
     }
 
     /// `runningCommand(forPane:)` for the leader of the foreground group.
     static func runningCommand(pid: pid_t) -> String? {
         guard let args = argv(pid: pid), !args.isEmpty else { return nil }
-        // Idle at a prompt: the foreground process is the shell itself. Nothing
-        // worth recording as a `run` command.
-        if isShell(args[0]) { return nil }
-        return displayCommand(args)
+        // Idle at a prompt: the foreground process is the shell itself. A
+        // shell that runs a script is a command.
+        if isIdleShellInvocation(args) { return nil }
+        return RunLine.quoted(args)
+    }
+
+    /// Whether the standard input and output of `pid` are a terminal, so that
+    /// no pipe and no redirect is on them.
+    static func isOnTerminal(pid: pid_t) -> Bool {
+        [0, 1].allSatisfy { fd in
+            var info = vnode_fdinfowithpath()
+            let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            guard proc_pidfdinfo(pid, Int32(fd), PROC_PIDFDVNODEPATHINFO, &info, size) == size else { return false }
+            let path = withUnsafeBytes(of: &info.pvip.vip_path) { bytes in
+                String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+            }
+            return path.hasPrefix("/dev/tty")
+        }
     }
 
     /// Who is reading a password in the pane: the foreground program named
@@ -485,7 +501,11 @@ enum ProcessInspector {
     }
 
     static func isIdleShellInvocation(_ argv: [String]) -> Bool {
-        guard let first = argv.first, isShell(first) else { return false }
+        // A login shell (`-nu`), and a shell that a `command =` of the ghostty
+        // config names, are shells also when the system does not list them.
+        guard let first = argv.first,
+              isShell(first) || first.hasPrefix("-") || usualShells.contains(shellBasename(first))
+        else { return false }
         return !shellInvocationRunsCommand(argv)
     }
 
@@ -698,7 +718,7 @@ enum ProcessInspector {
 
     /// `runningShell(forPane:)` for the leader of the foreground group.
     static func runningShell(pid: pid_t) -> String? {
-        guard let args = argv(pid: pid), let first = args.first, isShell(first) else { return nil }
+        guard let args = argv(pid: pid), let first = args.first, isIdleShellInvocation(args) else { return nil }
         // Skip the user's default login shell — only a shell they switched to is
         // worth recording.
         let base = shellBasename(first)
@@ -718,6 +738,8 @@ enum ProcessInspector {
         guard !basename.isEmpty else { return false }
         return knownShellBasenames.contains(basename)
     }
+
+    private static let usualShells: Set<String> = ["sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "tcsh", "csh"]
 
     /// Basename of a shell argv/path with a leading login-shell `-` stripped.
     private static func shellBasename(_ s: String) -> String {

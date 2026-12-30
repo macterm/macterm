@@ -321,6 +321,7 @@ struct PendingDialogAlert: ViewModifier {
         } message: { dialog in
             Text(dialog.message)
         }
+        .returnClosesNotice(dialog != nil && dialog?.confirmTitle == nil)
     }
 }
 

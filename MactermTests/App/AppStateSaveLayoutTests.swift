@@ -44,16 +44,26 @@ struct AppStateSaveLayoutTests {
         return Fixture(state: state, files: files, project: project, session: session)
     }
 
-    private func terminal(busy: Bool?, argv: [String]? = nil) -> MactermProtocol.TerminalState {
-        MactermProtocol.TerminalState(
+    /// The answer to `session.inspect`. With `job` false it is that of a
+    /// session of an older build, which gives no job and no command line.
+    private func terminal(
+        busy: Bool?,
+        argv: [String]? = nil,
+        job: Bool = true,
+        command: String? = nil
+    ) -> MactermProtocol.TerminalState {
+        let words = argv?.map { ProtocolBin(Data($0.utf8)) }
+        return MactermProtocol.TerminalState(
             cols: 80,
             rows: 24,
             scrollbackTotal: 24,
             scrollbackOffset: 0,
             scrollbackLen: 24,
             altScreen: false,
-            foregroundArgv: argv?.map { ProtocolBin(Data($0.utf8)) },
-            busy: busy
+            foregroundArgv: words,
+            busy: busy,
+            command: command.map { ProtocolBin(Data($0.utf8)) },
+            job: job ? words.map { [MactermProtocol.JobProcess(argv: $0, onTerminal: true)] } : nil
         )
     }
 
@@ -64,7 +74,7 @@ struct AppStateSaveLayoutTests {
         let f = try fixture()
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { shell in
+        f.state.readLocalShell = { shell, _ in
             shell == 4242 ? LayoutPaneReading(command: "sleep 888", folder: "/tmp/save-layout/logs") : nil
         }
 
@@ -140,7 +150,7 @@ struct AppStateSaveLayoutTests {
         let before = try #require(f.fileText())
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(hidden: "sudo") }
 
         let error = await f.state.saveLayout(project: f.project)
 
@@ -226,10 +236,26 @@ struct AppStateSaveLayoutTests {
             LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "deploy.sh"]), reported: nil)
                 == LayoutPaneReading(command: "sh deploy.sh")
         )
-        // The link's command line wins over the arguments.
+        // A program that sets its title has its whole line as one argument.
         #expect(
-            LayoutPaneReading.remote(terminal(busy: true, argv: ["npm"]), reported: "npm run dev")
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["npm run dev"]), reported: "npm run dev")
                 == LayoutPaneReading(command: "npm run dev")
+        )
+        // The link's command line is what an apply matches when there is no job.
+        #expect(
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["npm"], job: false), reported: "npm run dev")
+                == LayoutPaneReading(command: "npm run dev", unwritten: "npm")
+        )
+        // The shell's line keeps what the arguments do not show.
+        #expect(
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["make"], command: "nice make"), reported: nil)
+                == LayoutPaneReading(command: "nice make")
+        )
+        // A session of an older build does not show a pipe, so its command is
+        // not written.
+        #expect(
+            LayoutPaneReading.remote(terminal(busy: true, argv: ["sleep", "888"], job: false), reported: nil)
+                == LayoutPaneReading(command: "sleep 888", unwritten: "sleep 888")
         )
         // Arguments that the host cut are not a command.
         let cut = terminal(busy: true, argv: ["java", String(repeating: "x", count: 1018)])
@@ -238,6 +264,57 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.remote(nil, reported: "npm run dev") == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: nil), reported: nil) == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: true), reported: nil) == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func a_command_with_no_line_is_never_written(fileHasRun: Bool) async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: fileHasRun ? "{ run: sleep 888 }" : "{}")
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _, _ in
+            LayoutPaneReading(command: "tail -f notes.md", unwritten: "tail")
+        }
+        var leftOut: [String] = []
+
+        let error = await f.state.saveLayout(project: f.project) { leftOut = $0.map(\.command) }
+
+        if fileHasRun {
+            guard case let .unwritableCommands(left) = error as? LayoutFileError, left.map(\.command) == ["tail"] else {
+                Issue.record("\(String(describing: error))")
+                return
+            }
+            #expect(try f.saved().run == "sleep 888")
+        } else {
+            #expect(error == nil)
+            #expect(leftOut == ["tail"])
+            #expect(try f.saved().run == nil)
+        }
+    }
+
+    @Test
+    func a_message_names_the_typed_line_or_the_script() {
+        let sh = ["sh", "a.sh", "x"]
+        #expect(LayoutPaneReading.label(typed: "sh a.sh x && echo done", argv: sh) == "sh a.sh x && echo done")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["/bin/sh", "a.sh"]) == "sh a.sh")
+        // The line of the outer shell does not name the job of a shell in it.
+        #expect(LayoutPaneReading.label(typed: "/bin/bash", argv: ["tail", "-f", "a.log"]) == "tail -f a.log")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["tail", String(repeating: "x", count: 60)]).count == 40)
+    }
+
+    @Test
+    func two_left_out_commands_have_a_count_and_a_list() {
+        let state = TestModel.appState()
+        let left = [LeftOutCommand(command: "tail -f a", tab: "one"), LeftOutCommand(command: "sh b.sh", tab: "two")]
+
+        state.presentLeftOut([left[0]])
+        #expect(state.activeToast?.action == nil)
+        #expect(state.activeToast?.subtitle == "Not written: tail -f a in the tab “one”")
+
+        state.presentLeftOut(left)
+        #expect(state.activeToast?.title == "Layout saved without 2 commands")
+        state.activeToast?.action?.run()
+        #expect(state.pendingDialog?.message == "tail -f a in the tab “one”\nsh b.sh in the tab “two”")
     }
 
     // MARK: - Apply Layout (issue 1457)
@@ -249,7 +326,7 @@ struct AppStateSaveLayoutTests {
         let session = f.session
         let pane = try #require(f.state.panes(inProject: f.project.id).first?.id)
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
 
@@ -263,7 +340,7 @@ struct AppStateSaveLayoutTests {
         try f.writeFileWithRun(tab: "{}")
         let session = f.session
         f.state.sessionClient.listSessions = { serverAnswers ? [SessionInfo(name: session, shellPID: 4242)] : nil }
-        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
 
@@ -318,7 +395,7 @@ struct AppStateSaveLayoutTests {
         try f.writeFileWithRun(tab: "{ cwd: ./logs, run: sleep 888 }")
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: real.path + "/logs") }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(command: "sleep 888", folder: real.path + "/logs") }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
         #expect(f.state.pendingDialog == nil)
@@ -363,7 +440,7 @@ struct AppStateSaveLayoutTests {
         try f.writeFileWithRun(tab: "{}")
         let session = f.session
         f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
-        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+        f.state.readLocalShell = { _, _ in LayoutPaneReading(hidden: "sudo") }
 
         #expect(await f.state.applyLayout(project: f.project) == nil)
 

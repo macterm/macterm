@@ -13,12 +13,25 @@ struct Toast: Identifiable, Equatable {
     /// Optional second line — the detail that makes the toast informative
     /// (which file was written, how many tabs were applied).
     var subtitle: String?
+    /// A button, for a toast that leads to more than it can show. The other
+    /// toasts take no clicks.
+    var action: Action?
+
+    struct Action {
+        let title: String
+        let run: @MainActor () -> Void
+    }
 
     /// How long the toast stays up before auto-dismissing. The time grows with
     /// the text to read (title and subtitle together), so a long error message
     /// stays up long enough to read and a short confirmation does not linger
     /// over the terminal.
-    var duration: Duration { Self.duration(forCharacters: title.count + (subtitle?.count ?? 0)) }
+    var duration: Duration {
+        action == nil ? Self.duration(forCharacters: title.count + (subtitle?.count ?? 0)) : Self.actionDuration
+    }
+
+    /// Long enough to read a toast and to reach its button.
+    static let actionDuration: Duration = .seconds(10)
 
     /// A short toast stays up at least this long, so that it reads as deliberate.
     static let minimumDuration: Duration = .seconds(2)
@@ -52,7 +65,7 @@ struct ToastOverlay: View {
     var body: some View {
         VStack {
             if let toast = appState.activeToast {
-                ToastCard(toast: toast)
+                ToastCard(toast: toast) { appState.dismissToast(toast.id) }
                     // Keyed by identity so a second toast arriving while the
                     // first is up re-runs the dismiss task instead of inheriting
                     // the old one's remaining time.
@@ -76,9 +89,9 @@ struct ToastOverlay: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 12)
-        // Purely informational: it must never intercept a click meant for the
-        // terminal underneath, and there's nothing here to interact with.
-        .allowsHitTesting(false)
+        // It must never intercept a click meant for the terminal underneath,
+        // unless the toast has a button.
+        .allowsHitTesting(appState.activeToast?.action != nil)
         // No bounce: over an 8pt travel a spring's overshoot is most of the
         // motion, which reads as a wobble rather than a settle.
         .animation(.easeOut(duration: 0.22), value: appState.activeToast)
@@ -89,6 +102,8 @@ struct ToastOverlay: View {
 /// terminal theme does not recolor it.
 struct ToastCard: View {
     let toast: Toast
+    /// Runs when the button of the toast is pressed, before its action.
+    var onAction: () -> Void = {}
 
     private static let cornerRadius: CGFloat = 12
 
@@ -111,6 +126,14 @@ struct ToastCard: View {
                     .lineLimit(1)
                     .frame(maxWidth: 420, alignment: .leading)
             }
+            if let action = toast.action {
+                ToastButton(title: action.title) {
+                    onAction()
+                    action.run()
+                }
+                .fixedSize()
+                .padding(.top, 4)
+            }
         }
         // Hug the content: without this the stack accepts whatever width the
         // overlay offers and the panel floats far past its text.
@@ -125,8 +148,38 @@ struct ToastCard: View {
         .shadow(color: .black.opacity(0.3), radius: 12, x: 0, y: 4)
         // VoiceOver gets the announcement the sighted user gets from the toast
         // appearing; without this the confirmation is silent for them too.
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityElement(children: toast.action == nil ? .combine : .contain)
+    }
+}
+
+/// An AppKit button: a SwiftUI one gets no click over a terminal pane.
+private struct ToastButton: NSViewRepresentable {
+    let title: String
+    let action: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(title: title, target: context.coordinator, action: #selector(Coordinator.press))
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        button.title = title
+        context.coordinator.action = action
+    }
+
+    final class Coordinator: NSObject {
+        var action: () -> Void = {}
+
+        @MainActor @objc
+        func press() {
+            action()
+        }
     }
 }
 
