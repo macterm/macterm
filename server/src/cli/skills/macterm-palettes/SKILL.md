@@ -18,7 +18,7 @@ error. ⌘R reads the file again.
 ## Ground rules
 
 - **Reaching the CLI.** Inside a Macterm pane, `macterm` is in `PATH`, and `$MACTERM_SESSION` names that
-  pane. A pane command with no target acts on the pane that it runs in. In any other place, run
+  pane. A pane command with no target acts on the pane that it runs in, except `pane close`, which always needs `--pane` or `--session`. In any other place, run
   `/Applications/Macterm.app/Contents/Resources/bin/macterm`. Macterm must be running.
 - **Targeting.** `--session <name>` is the stable address. Session names come from `macterm pane list`.
   They stay the same after the user quits and starts Macterm again. The CLI finds a session in the project
