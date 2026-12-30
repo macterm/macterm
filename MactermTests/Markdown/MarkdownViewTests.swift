@@ -2556,14 +2556,24 @@ struct MarkdownViewTests {
     }
 
     /// The app of the tests is not active, and AppKit drops the first press in
-    /// a window of such an app. This makes the text take it, and the stacks of
-    /// a video box.
+    /// a window of such an app. This makes the text take it.
     private static let textTakesTheFirstPress: Void = {
         let answer: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
-        for view in [MarkdownTextView.self, NSStackView.self] {
-            class_addMethod(view, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@")
-        }
+        class_addMethod(
+            MarkdownTextView.self, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@"
+        )
     }()
+
+    /// The same for one view. It gets a class of its own, so no other view of
+    /// AppKit changes.
+    private func takeTheFirstPress(_ view: NSView) throws {
+        let name = "MactermTests_\(UUID().uuidString)"
+        let own: AnyClass = try #require(objc_allocateClassPair(object_getClass(view), name, 0))
+        let answer: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+        class_addMethod(own, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@")
+        objc_registerClassPair(own)
+        object_setClass(view, own)
+    }
 
     private func selected(_ text: MarkdownTextView) -> String {
         (text.string as NSString).substring(with: text.selectedRange())
@@ -2709,13 +2719,18 @@ struct MarkdownViewTests {
             return cell.view?.superview === text
         }
         let box = try #require(cell.view as? MarkdownVideoBox)
-        let start = NSPoint(x: box.frame.minX + 5, y: box.frame.midY)
-        #expect(try text.hitTest(text.convert(start, to: #require(text.superview)))?.isDescendant(of: box) == true)
-        for word in ["First line.", "Last line."] {
-            #expect(window.makeFirstResponder(neighbor))
-            try drag(text, from: start, to: center(rect(of: word, in: text)))
-            #expect(text.selectedRange().length == 0, "a drag to \(word)")
-            #expect(window.firstResponder === text)
+        // The edge, the icon and the name.
+        for x in [5, 20, 60] as [CGFloat] {
+            let start = NSPoint(x: box.frame.minX + x, y: box.frame.midY)
+            let pressed = try #require(text.hitTest(text.convert(start, to: #require(text.superview))))
+            #expect(pressed.isDescendant(of: box))
+            try takeTheFirstPress(pressed)
+            for word in ["First line.", "Last line."] {
+                #expect(window.makeFirstResponder(neighbor))
+                try drag(text, from: start, to: center(rect(of: word, in: text)))
+                #expect(text.selectedRange().length == 0, "a drag from \(x) to \(word)")
+                #expect(window.firstResponder === text)
+            }
         }
     }
 
@@ -2753,8 +2768,17 @@ struct MarkdownViewTests {
             }
             #expect(clip.bounds.minY > 0, "a wheel \(height) points above the bottom")
         }
-        // A press still goes to the controls.
         text.scroll(toY: 0)
+        if inWideTable {
+            let table = try #require(text.tableScrollers.first).table
+            let place = player.convert(NSPoint(x: 40, y: player.bounds.midY), to: nil)
+            for _ in 0 ..< 60 where table.offset == 0 {
+                try sendWheel(at: place, dx: -40)
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(table.offset > 0)
+        }
+        // A press still goes to the controls.
         let press = try #require(NSEvent.mouseEvent(
             with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
             context: nil, eventNumber: 0, clickCount: 1, pressure: 1
@@ -2767,8 +2791,8 @@ struct MarkdownViewTests {
 
     /// A wheel event at a place of the window, through the queue of the app and
     /// the hit test of the window.
-    private func sendWheel(at place: NSPoint, dy: Int32) throws {
-        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0))
+    private func sendWheel(at place: NSPoint, dx: Int32 = 0, dy: Int32 = 0) throws {
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
         // With no window, the event gives its place on the screen, with y up,
         // as its place in the window.
         event.location = try CGPoint(x: place.x, y: #require(NSScreen.screens.first).frame.maxY - place.y)
