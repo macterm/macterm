@@ -21,6 +21,9 @@ settings:
     SWIFT_VERSION: "6.0"
     SDKROOT: macosx
     MACOSX_DEPLOYMENT_TARGET: "14.0"
+    # Apple silicon only (issue 1437). The appcast keeps each update from
+    # Intel Macs (scripts/publish-appcast.sh).
+    ARCHS: arm64
     ONLY_ACTIVE_ARCH: NO
     SWIFT_STRICT_CONCURRENCY: complete
     DEAD_CODE_STRIPPING: YES
@@ -279,9 +282,6 @@ targets:
         PRODUCT_MODULE_NAME: MactermIconRenderer
         PRODUCT_BUNDLE_IDENTIFIER: com.thdxg.macterm.icon-renderer
         MACOSX_DEPLOYMENT_TARGET: "26.0"
-        # The interfaces and stubs exist for arm64 only. An Intel Mac gets a
-        # helper it cannot run, and keeps the bundled icon.
-        ARCHS: arm64
         SWIFT_INCLUDE_PATHS: "$(SRCROOT)/IconRenderer/PrivateInterfaces"
         OTHER_SWIFT_FLAGS:
           - "-Xcc"

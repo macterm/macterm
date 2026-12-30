@@ -8,7 +8,13 @@ private let logger = Logger(subsystem: appBundleID, category: "PlainShell")
 /// (`RemoteHost.Attachment.plain`). The surface is a manual surface, so the app
 /// runs the ssh itself: its output feeds the surface, and the surface's
 /// input goes to its pty. There is no session: the shell stops when the
-/// connection stops.
+/// connection stops, or when the app ends.
+///
+/// The pty is the controlling tty of ssh (`openTTYScript`). So the kernel
+/// sends ssh SIGHUP when the app's end of the pty closes, also after a quit
+/// or a crash of the app. The ssh connection of the host stays after a quit
+/// (`SSHConnections`), so without the signal ssh and its shell on the host
+/// stay too (issue 1421).
 ///
 /// A v1 pane uses the same pty for its attach client (`V1Client`). The exit of
 /// that client does not end the v1 session.
@@ -29,6 +35,16 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
         announcement.withLock(\.pid)
     }
 
+    /// Opens the pty again, then becomes the program (`$1` and its
+    /// arguments). An open by `posix_spawn` does not make the pty the
+    /// controlling tty of the new session, but an open by the process itself
+    /// does. `$0` is the name of the pty.
+    ///
+    /// The program ignores SIGINT and SIGQUIT. ssh sets raw mode only when
+    /// the host answers. Before that, Ctrl-C would end ssh and with it the
+    /// pane. After it, Ctrl-C is a byte that goes to the host.
+    private static let openTTYScript = #"trap "" INT QUIT; exec 0<>"$0" 1>&0 2>&0 && exec "$@""#
+
     /// Starts `/usr/bin/ssh` (or the first argument, when it is a path)
     /// with `arguments` on a new pty of size `grid`. nil when it cannot.
     init?(
@@ -46,7 +62,13 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
         )
         var primaryFD: Int32 = -1
         var secondaryFD: Int32 = -1
-        guard openpty(&primaryFD, &secondaryFD, nil, nil, &size) == 0, let first = arguments.first else { return nil }
+        guard let first = arguments.first else { return nil }
+        let path = first.hasPrefix("/") ? first : "/usr/bin/\(first)"
+        guard access(path, X_OK) == 0 else {
+            logger.error("plain shell: cannot run \(path, privacy: .public)")
+            return nil
+        }
+        guard openpty(&primaryFD, &secondaryFD, nil, nil, &size) == 0 else { return nil }
         var secondaryName = [CChar](repeating: 0, count: 128)
         guard ttyname_r(secondaryFD, &secondaryName, secondaryName.count) == 0 else {
             close(primaryFD)
@@ -61,9 +83,6 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        // An open by `posix_spawn` does not make the pty the controlling tty
-        // of the new session, so the kernel sends the child no SIGWINCH:
-        // `sendSize` does.
         for descriptor in 0 ... 2 {
             posix_spawn_file_actions_addopen(&actions, Int32(descriptor), secondaryName, O_RDWR, 0)
         }
@@ -76,14 +95,14 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"
         let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
-        let argv = arguments.map { strdup($0) } + [nil]
+        let argv = (["/bin/sh", "-c", Self.openTTYScript, String(cString: secondaryName), path] + arguments.dropFirst())
+            .map { strdup($0) } + [nil]
         defer {
             envp.forEach { free($0) }
             argv.forEach { free($0) }
         }
-        let path = first.hasPrefix("/") ? first : "/usr/bin/\(first)"
         var childPID: pid_t = 0
-        let status = posix_spawn(&childPID, path, &actions, &attributes, argv, envp)
+        let status = posix_spawn(&childPID, "/bin/sh", &actions, &attributes, argv, envp)
         guard status == 0 else {
             logger.error("plain shell: posix_spawn failed: \(status, privacy: .public)")
             close(primaryFD)
@@ -143,7 +162,6 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
     func sendSize(_ grid: PaneGrid?) {
         guard let grid else { return }
         let primary = primary
-        let pid = pid
         io.async {
             guard !self.closed else { return }
             var size = winsize(
@@ -152,8 +170,8 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
                 ws_xpixel: UInt16(clamping: grid.widthPx),
                 ws_ypixel: UInt16(clamping: grid.heightPx)
             )
+            // The kernel sends SIGWINCH to the program in front.
             _ = ioctl(primary, TIOCSWINSZ, &size)
-            kill(pid, SIGWINCH)
         }
     }
 
