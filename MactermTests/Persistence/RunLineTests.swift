@@ -143,12 +143,9 @@ struct RunLineTests {
         }
         #expect(line("tail -f *.md | grep x", "a.md", "b.md") == "tail -f *.md | grep x")
         #expect(line("tail -f ./?.md | grep x", "./a.md", "./b.md") == "tail -f ./?.md | grep x")
-        #expect(line(
-            let quoted = folder.path.replacingOccurrences(of: " ", with: "\\ ")
-                .replacingOccurrences(of: "[1]", with: "\\[1\\]")
-            #expect(line("tail -f \(quoted)/[a].md | grep x", folder.path + "/a.md") != nil)
-            folder.path + "/a.md"
-        ) != nil)
+        let quoted = folder.path.replacingOccurrences(of: " ", with: "\\ ")
+            .replacingOccurrences(of: "[1]", with: "\\[1\\]")
+        #expect(line("tail -f \(quoted)/[a].md | grep x", folder.path + "/a.md") != nil)
         // The files changed, or the pattern names other files than the job has.
         #expect(line("tail -f *.md | grep x", "a.md") == nil)
         #expect(line("tail -f *.txt | grep x", "*.txt") == nil)

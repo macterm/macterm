@@ -260,6 +260,12 @@ enum RunLine {
                 word = word ?? Word()
                 word?.append(text)
             }
+            func pattern(_ text: String) {
+                word = word ?? Word()
+                word?.text += text
+                word?.pattern += text
+                word?.isPattern = true
+            }
             func unknown(_ character: Character) {
                 literal(String(character))
                 word?.isUnknown = true
@@ -354,15 +360,21 @@ enum RunLine {
                     // `~name` and `~+` are other folders.
                     if peek().map({ "/ \t|&;<>\n".contains($0) }) ?? true { expandHome() } else { unknown("~") }
                 case "*",
-                     "?",
-                     "[":
+                     "?":
                     // `**` goes into folders, which `glob` does not.
                     let isDeep = character == "*" && peek() == "*"
-                    literal("")
-                    word?.text.append(character)
-                    word?.pattern.append(character)
-                    word?.isPattern = true
+                    pattern(String(character))
                     if isDeep { word?.isUnknown = true }
+                case "[":
+                    // `[a-z]` is one pattern. A `[` alone is a word, the command `[`.
+                    let rest = line[index...]
+                    let set = rest.prefix { $0.isLetter || $0.isNumber || "-_.!^,".contains($0) }
+                    if !set.isEmpty, rest.dropFirst(set.count).first == "]" {
+                        pattern("[\(set)]")
+                        index = line.index(index, offsetBy: set.count + 1)
+                    } else {
+                        literal("[")
+                    }
                 case "{" where peek() == "}":
                     literal("{}")
                     index = line.index(after: index)
