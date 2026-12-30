@@ -89,11 +89,9 @@ final class WindowState: Identifiable {
 
     /// This window's sidebar width.
     ///
-    /// Per window because the restore is ours to do — SwiftUI's own column
-    /// autosave writes under a name built from a runtime address and can never
-    /// read it back, and `navigationSplitViewColumnWidth`'s `ideal:` is only a
-    /// preference AppKit was measured to ignore. Since we restore it by hand
-    /// anyway, doing so per window costs nothing extra.
+    /// Per window because the restore is ours to do
+    /// (`WindowAppearance.restoreSidebarWidth`): the split view has no
+    /// autosave name.
     ///
     /// Seeded from `Preferences.sidebarWidth`, which stays the app-wide
     /// default a NEW window opens at.

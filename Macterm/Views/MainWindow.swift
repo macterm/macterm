@@ -43,6 +43,8 @@ struct MainWindow: View {
         }
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
+        _openingColumnWidth = State(initialValue: CGFloat(state.sidebarWidth))
+        _sidebarWidthHandoff = State(initialValue: SidebarWidthHandoff(width: CGFloat(state.sidebarWidth)))
     }
 
     /// The column of a window whose sidebar is `sidebarVisible`.
@@ -64,13 +66,17 @@ struct MainWindow: View {
     /// Last open sidebar width: the peek's "pointer left the sidebar"
     /// threshold, and what we persist so the next launch reopens at it.
     ///
-    /// SwiftUI autosaves the column width itself, but that never survives a
-    /// relaunch — see `WindowAppearance.restoreSidebarWidth`, which does the
-    /// reopening. This end just records the value.
+    /// `WindowAppearance.restoreSidebarWidth` does the reopening. This end
+    /// just records the value.
     @State
-    private var sidebarWidthHandoff = SidebarWidthHandoff(
-        width: CGFloat(Preferences.shared.launchSidebarWidth)
-    )
+    private var sidebarWidthHandoff: SidebarWidthHandoff
+    /// The width that SwiftUI gives the sidebar column at its first open: the
+    /// saved width of the window. Without it, a sidebar that was hidden at the
+    /// quit slid to 144 pt and then jumped (UI review 1426).
+    /// SwiftUI ignores a later change, so the view must be built with the
+    /// width of its own window (`AppState.sidebarOfNextWindow`).
+    @State
+    private var openingColumnWidth: CGFloat
     /// When the running peek expand animation will have settled; a retraction
     /// requested before this waits (see `endPeek`).
     @State
@@ -155,17 +161,6 @@ struct MainWindow: View {
             // Innermost, before `ignoresSafeArea`, so the padding insets
             // the rows while the sidebar surface still reaches the edge.
             .safeAreaPadding(.top, chromeHidden ? 8 : 0)
-            .navigationSplitViewColumnWidth(
-                min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
-                // Measured to be ignored (the column comes up at its
-                // content width regardless) — kept as the honest request
-                // for the launch width AppKit actually installs.
-                ideal: CGFloat(Preferences.shared.launchSidebarWidth),
-                // Also ignored — a drag sails straight past it. The cap
-                // that holds is `WindowAppearance.enforceSidebarWidthLimit`
-                // (NSSplitViewItem.maximumThickness, re-asserted per drag).
-                max: CGFloat(Preferences.sidebarWidthRange.upperBound)
-            )
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
@@ -177,6 +172,14 @@ struct MainWindow: View {
             // titlebar safe-area inset reserved; ignoring it is what lets
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
+            // The outermost modifier of the column: under another one, SwiftUI
+            // ignores it.
+            .navigationSplitViewColumnWidth(
+                min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
+                ideal: openingColumnWidth,
+                // `WindowAppearance.enforceSidebarWidthLimit` caps a drag.
+                max: CGFloat(Preferences.sidebarWidthRange.upperBound)
+            )
         } detail: {
             WindowContentView()
                 // Project memory: a floating glass panel over the terminal, on
@@ -370,22 +373,20 @@ struct MainWindow: View {
         }
         .onChange(of: initialNativeSidebarVisible) { _, visible in
             guard visible != nil else { return }
+            waitForLaunchCollapse()
             // The window's own record decides (#345): a restored window comes
             // back the way it was saved and a new window comes up with the
-            // sidebar shown. AppKit's autosaved collapse state used to win
-            // here (`SidebarPeekInteraction.launchResolution`), and it is per
-            // autosave SLOT, so a new window inherited whatever the last
-            // window at that slot had left. The column follows the model;
-            // `WindowAppearance.restoreSidebarWidth` uncollapses the native
-            // item to match before applying the width.
+            // sidebar shown. The column follows the model;
+            // `WindowAppearance.restoreSidebarWidth` does the same for the
+            // native item.
             initialSidebarVisibilityBeingApplied = nil
             let modelVisible = windowState.sidebarVisible
             let column = Self.column(sidebarVisible: modelVisible)
             if columnVisibility != column { columnVisibility = column }
         }
         .onChange(of: windowState.sidebarWidth) { _, width in
-            // The restore sets the window's own width after this view was
-            // built with the app-wide one. A write from `persistSidebarWidth`
+            // The restore can set another width than the one that this view
+            // was built with. A write from `persistSidebarWidth`
             // is the handoff's own width again, and changes nothing.
             _ = sidebarWidthHandoff.adoptStoredWidth(CGFloat(width))
         }
@@ -676,6 +677,13 @@ struct MainWindow: View {
     private func beginPeek(whileOutsideWindow: Bool = false) {
         let style = preferences.sidebarPeekStyle
         if whileOutsideWindow, !pointerIsWithinOverlayRetentionRegion { return }
+        // At a launch with the pointer at the edge, a peek opened the column
+        // before the restore collapsed it. SwiftUI then kept 140 pt as its
+        // width, and the next open stopped there (UI review 1461).
+        guard WindowAppearance.allowsSidebarPeek(in: attachedWindow) else {
+            waitForLaunchCollapse()
+            return
+        }
         let remaining = peekCollapseSettleTime.timeIntervalSinceNow
         guard remaining <= 0 else {
             guard deferredPeekTask == nil else { return }
@@ -703,6 +711,12 @@ struct MainWindow: View {
             return
         }
         expandPeek(style: style, whileOutsideWindow: whileOutsideWindow)
+    }
+
+    /// SwiftUI collapses the column of a hidden sidebar some frames after the
+    /// restore. A peek waits for it, as for any other collapse.
+    private func waitForLaunchCollapse() {
+        peekCollapseSettleTime = Date().addingTimeInterval(peekAnimationDuration)
     }
 
     private func expandPeek(style: SidebarPeekStyle, whileOutsideWindow: Bool = false) {
