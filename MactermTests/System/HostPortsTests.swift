@@ -37,7 +37,7 @@ struct HostPortsTests {
     @Test
     func a_port_that_stops_goes_away() {
         let readings: [Reading] = [.ports(ports, address: "10.0.0.5"), .ports([], address: "10.0.0.5")]
-        #expect(shown(readings).ports == [])
+        #expect(shown(readings).ports?.isEmpty == true)
         #expect(shown(readings).unavailable == nil)
     }
 

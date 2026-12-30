@@ -35,7 +35,8 @@ final class HostPortsReader: SystemReader {
             case let .link(link):
                 guard let result = try? await link.connection.call(
                     MactermProtocol.SystemPorts.self, .init(sessions: sessions()), timeout: HostStatsReader.timeout
-                ) else { return .unreachable }
+                )
+                else { return .unreachable }
                 if address == nil { address = await RemoteHosts.shared.connections.hostName(destination) }
                 return .ports(Self.ports(result), address: address ?? Self.host(of: destination))
             }
