@@ -90,6 +90,69 @@ struct SystemSamplerTests {
         #expect(sampler.reads == 1)
     }
 
+    @Observable
+    final class Trigger {
+        var value = 0
+    }
+
+    /// UI review 1487: a slow sampler follows a change at once.
+    @Test
+    func a_change_of_the_trigger_reads_at_once_and_only_while_it_has_a_user() async throws {
+        let trigger = Trigger()
+        let sampler = SystemSampler(
+            reader: reader, cadence: .seconds(30), clock: clock, observesSystem: false, readsOnChangeOf: { trigger.value }
+        )
+        let id = sampler.acquire { true }
+        try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
+        for reads in 2 ... 3 {
+            trigger.value += 1
+            try await waitFor { sampler.reads == reads && clock.sleeping == 1 }
+        }
+        // The same value is no change.
+        trigger.value += 0
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(sampler.reads == 3)
+        clock.advance(by: .seconds(30))
+        try await waitFor { sampler.reads == 4 && clock.sleeping == 1 }
+
+        sampler.release(id)
+        trigger.value += 1
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(sampler.reads == 4 && !sampler.isRunning)
+        let again = sampler.acquire { true }
+        try await waitFor { sampler.reads == 5 && clock.sleeping == 1 }
+        trigger.value += 1
+        try await waitFor { sampler.reads == 6 && clock.sleeping == 1 }
+        sampler.release(again)
+    }
+
+    @Test
+    func a_change_during_a_read_reads_once_more() async throws {
+        final class Slow: SystemReader {
+            let release = AsyncSignal<Void>()
+            var reads = 0
+            func reset() {}
+            func read(at _: ContinuousClock.Instant) async -> Int? {
+                reads += 1
+                if reads == 1 { _ = try? await release.wait() }
+                return reads
+            }
+        }
+        let trigger = Trigger()
+        let slow = Slow()
+        let sampler = SystemSampler(
+            reader: slow, cadence: .seconds(30), clock: clock, observesSystem: false, readsOnChangeOf: { trigger.value }
+        )
+        let id = sampler.acquire { true }
+        try await waitFor { slow.reads == 1 }
+        trigger.value += 1
+        try await Task.sleep(for: .milliseconds(50))
+        slow.release.fire(())
+        try await waitFor { slow.reads == 2 && clock.sleeping == 1 }
+        #expect(sampler.latest == 2)
+        sampler.release(id)
+    }
+
     @Test
     func two_users_read_once_for_each_step() async throws {
         let sampler = makeSampler()

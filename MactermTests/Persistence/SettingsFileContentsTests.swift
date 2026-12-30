@@ -56,15 +56,21 @@ struct SettingsFileContentsTests {
 
     @Test
     func a_file_that_is_not_valid_gives_its_line() {
-        guard case let .syntax(line, _) = error("version: 1\ngeneral:\n  auto-tile: [true\nterminal:\n  a: 1\n") else {
-            Issue.record("no syntax error")
-            return
+        let start = "version: 1\nkeys:\n  new_tab: cmd+t\n"
+        for (rest, line) in [
+            // The last line of the file, with and without an end of line.
+            ("  close_tab cmd+w\n", 4), ("  close_tab cmd+w", 4), ("  global: [new_tab\n", 4), ("  close_tab: \"cmd+w\n\n\n", 4),
+            // The error shows only in a later line.
+            ("  close_tab cmd+w\n  split_right: cmd+d\n", 4), ("  global: [new_tab\nterminal:\n  glass: true\n", 4),
+            ("  passthrough: {a: 1\n  split_right: cmd+d\n", 4),
+            ("  split_right: cmd+d\n   close_tab: cmd+w\n", 5), ("  close_tab: a: b\n", 4), (
+                "  split_right: cmd+d\n close_tab: cmd+w\n",
+                5
+            ),
+        ] {
+            #expect(error(start + rest)?.line == line, "\(rest)")
         }
-        #expect((line ?? 0) >= 3)
-        #expect(error("general:\n  auto-tile: true\ngeneral:\n  glass: true\n") == .syntax(
-            line: 3,
-            detail: "the key general is there two times"
-        ))
+        #expect(error("general:\n  auto-tile: true\ngeneral:\n  glass: true\n") == .repeatedKey("general", line: 3))
         #expect(error("- a\n- b\n") == .syntax(line: 1, detail: "the file has no groups"))
         #expect(error("general: *nothing\n") != nil)
     }

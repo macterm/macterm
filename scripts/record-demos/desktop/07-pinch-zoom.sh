@@ -37,7 +37,7 @@ pinch() { # <pane index> <factor> <x in the pane> <y in the pane>
 }
 
 desk_begin 07-pinch-zoom
-desk_pref macterm.terminal.fontSize -int 11
+desk_pref terminal.font-size 11
 desk_app "$APP"
 take_log "server: $(desk_cli status | tr '\n' ' ')"
 

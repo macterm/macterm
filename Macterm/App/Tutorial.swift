@@ -16,9 +16,8 @@ import Foundation
 /// and an action the user has unbound drops out of the grid rather than
 /// printing a blank cell.
 ///
-/// Not actor-isolated: everything it reads is either pure (`HotkeyRegistry`'s
-/// grammar) or the `nonisolated` defaults domain, so `FirstRunSeed` can name
-/// a `Topic` without dragging the main actor into a plain value type.
+/// Only the rendering is on the main actor, where the bindings are.
+/// `FirstRunSeed`, a plain value type, can name a `Topic` from anywhere.
 enum Tutorial {
     /// Wire vocabulary: these strings appear verbatim in the seeded `run:`
     /// declarations and in `pinned.yaml`, so renaming a case is a persisted-
@@ -32,7 +31,7 @@ enum Tutorial {
 
     /// How a `HotkeyAction` becomes a display chord. Defaults to the user's
     /// live binding; injected in tests.
-    typealias ShortcutResolver = (HotkeyAction) -> String
+    typealias ShortcutResolver = @MainActor (HotkeyAction) -> String
 
     /// A function, not a stored closure: a `static let` holding a closure is
     /// not `Sendable` under strict concurrency.
@@ -41,10 +40,12 @@ enum Tutorial {
     /// action as the literal "None", which the grid would happily print as a
     /// chord ("None  pin this tab"). An empty string is this file's signal
     /// for "leave the row out".
+    @MainActor
     static func liveShortcut(_ action: HotkeyAction) -> String {
         HotkeyRegistry.displaySymbols(for: HotkeyRegistry.selectedShortcutString(for: action)).joined()
     }
 
+    @MainActor
     static func render(
         topic: Topic,
         styled: Bool,
@@ -59,6 +60,7 @@ enum Tutorial {
 
     // MARK: - Topics
 
+    @MainActor
     private static func project(_ s: Style, _ shortcut: ShortcutResolver) -> String {
         let grid = keyGrid([
             (.newTab, "new tab"),
@@ -111,6 +113,7 @@ enum Tutorial {
         return lines.joined(separator: "\n")
     }
 
+    @MainActor
     private static func pinned(_ s: Style, _ shortcut: ShortcutResolver) -> String {
         var lines = [
             "",
@@ -156,6 +159,7 @@ enum Tutorial {
     /// A 3-column chord grid, padded to the resolved bindings' own widths.
     /// Unbound actions are dropped (never a blank cell), so the grid can come
     /// back short — or empty, if the user has unbound the lot.
+    @MainActor
     private static func keyGrid(
         _ entries: [(HotkeyAction, String)],
         style s: Style,
@@ -186,6 +190,7 @@ enum Tutorial {
     /// The bound chords of a related set, space-separated (`⌘⌃H ⌘⌃J …`) — for
     /// the directional actions, where four labelled grid cells would say the
     /// same thing four times. nil when none of them is bound.
+    @MainActor
     private static func chordList(
         _ actions: [HotkeyAction],
         style s: Style,

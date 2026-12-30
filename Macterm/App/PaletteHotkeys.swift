@@ -7,8 +7,7 @@ import os
 /// that enum — App Intents restate its cases, Carbon registration indexes
 /// them — so its binding lives here, keyed by the palette's id, in the same
 /// shortcut grammar (`HotkeyRegistry.parseShortcut`) under
-/// `macterm.hotkey.palette.<id>`, with the same two flags beside it
-/// (`.passthrough`, `.global`), so a palette's chord takes Pass to TUI and
+/// `palette:<id>` in `Keybinds`, with the same two flags, so a palette's chord takes Pass to TUI and
 /// Global exactly as an action's does — `HotkeyBinding.palette` is how the
 /// registration and the passthrough gate see it. Unbound by default.
 ///
@@ -21,18 +20,18 @@ import os
 final class PaletteHotkeys {
     static let shared = PaletteHotkeys()
 
-    /// Where the chords and flags are stored. A test gives its own suite,
-    /// because other suites change `Preferences.defaults` at the same time.
-    let defaults: UserDefaults
-    /// Reconciles the Carbon registrations after a change. A test gives a
-    /// closure that does nothing, so it registers no real hot key.
+    /// Where the chords and flags are. A test gives its own, because other
+    /// suites change the shared ones at the same time.
+    let keybinds: Keybinds
+    /// Reconciles the Carbon registrations after a change of the palettes. A
+    /// test gives a closure that does nothing, so it registers no real hot key.
     private let syncGlobalHotkeys: @MainActor () -> Void
 
     init(
-        defaults: UserDefaults = Preferences.defaults,
+        keybinds: Keybinds = Preferences.shared.keybinds,
         syncGlobalHotkeys: @escaping @MainActor () -> Void = { GlobalHotkeys.shared.sync() }
     ) {
-        self.defaults = defaults
+        self.keybinds = keybinds
         self.syncGlobalHotkeys = syncGlobalHotkeys
     }
 
@@ -41,26 +40,10 @@ final class PaletteHotkeys {
     var paletteIDs: [String] = [] {
         didSet {
             guard paletteIDs != oldValue else { return }
-            shortcuts = nil
             // A file added or removed changes which palettes can hold a
             // global chord.
             syncGlobalHotkeys()
         }
-    }
-
-    /// Parsed chords by palette id, built on first use after a change.
-    @ObservationIgnored private var shortcuts: [String: HotkeyShortcut]?
-
-    nonisolated static func defaultsKey(paletteID: String) -> String {
-        "macterm.hotkey.palette.\(paletteID)"
-    }
-
-    nonisolated static func passthroughDefaultsKey(paletteID: String) -> String {
-        "macterm.hotkey.palette.\(paletteID).passthrough"
-    }
-
-    nonisolated static func globalDefaultsKey(paletteID: String) -> String {
-        "macterm.hotkey.palette.\(paletteID).global"
     }
 
     /// Carbon identifies a hot key by a `UInt32`; a palette gets one from
@@ -81,24 +64,11 @@ final class PaletteHotkeys {
     }
 
     func passesThrough(paletteID: String) -> Bool {
-        defaults.bool(forKey: Self.passthroughDefaultsKey(paletteID: paletteID))
-    }
-
-    /// Flag or unflag passthrough and reconcile Carbon at once: the two flags
-    /// contradict each other, so a global registration is refused while
-    /// passthrough is on (`GlobalHotkeyPlan.precheck`).
-    func setPassesThrough(_ enabled: Bool, paletteID: String) {
-        defaults.set(enabled, forKey: Self.passthroughDefaultsKey(paletteID: paletteID))
-        syncGlobalHotkeys()
+        keybinds.passthrough.contains(Self.rowID(paletteID: paletteID))
     }
 
     func isGlobal(paletteID: String) -> Bool {
-        defaults.bool(forKey: Self.globalDefaultsKey(paletteID: paletteID))
-    }
-
-    func setGlobal(_ enabled: Bool, paletteID: String) {
-        defaults.set(enabled, forKey: Self.globalDefaultsKey(paletteID: paletteID))
-        syncGlobalHotkeys()
+        keybinds.global.contains(Self.rowID(paletteID: paletteID))
     }
 
     /// The palettes on disk flagged to pass through, in file order.
@@ -113,56 +83,23 @@ final class PaletteHotkeys {
 
     /// The parsed chord of a palette on disk, nil when unbound or unknown.
     func shortcut(paletteID: String) -> HotkeyShortcut? {
-        parsedShortcuts()[paletteID]
+        paletteIDs.contains(paletteID) ? keybinds.shortcut(Self.rowID(paletteID: paletteID)) : nil
     }
 
-    /// The row id Settings → Keymaps captures under, distinct from any
-    /// `HotkeyAction.id`.
+    /// The palette's name in `Keybinds` and in `settings.yaml`, and its row in
+    /// Settings → Keymaps. No `HotkeyAction.id` is the same.
     nonisolated static func rowID(paletteID: String) -> String {
-        "palette:\(paletteID)"
+        SettingsKey.palettePrefix + paletteID
     }
 
     func selectedShortcutString(paletteID: String) -> String {
-        defaults.string(forKey: Self.defaultsKey(paletteID: paletteID)) ?? "none"
-    }
-
-    func setShortcutString(_ shortcut: String, paletteID: String) {
-        defaults.set(shortcut, forKey: Self.defaultsKey(paletteID: paletteID))
-        shortcuts = nil
-        Preferences.shared.bumpHotkeyVersion()
-        // A global-flagged palette's registration follows its chord.
-        syncGlobalHotkeys()
-    }
-
-    /// Clear a palette's chord — when the row is cleared in Settings.
-    func clearShortcut(paletteID: String) {
-        setShortcutString("disabled", paletteID: paletteID)
-    }
-
-    private func parsedShortcuts() -> [String: HotkeyShortcut] {
-        if let shortcuts { return shortcuts }
-        var built: [String: HotkeyShortcut] = [:]
-        for id in paletteIDs {
-            if let shortcut = HotkeyRegistry.parseShortcut(selectedShortcutString(paletteID: id)) {
-                built[id] = shortcut
-            }
-        }
-        shortcuts = built
-        return built
+        keybinds.chord(Self.rowID(paletteID: paletteID))
     }
 
     /// The palette whose chord `event` is, bound or not enabled alike — the
     /// caller decides what a turned-off palette's chord says. Ties go to the
     /// first file by name, as `HotkeyAction.allCases` order does for actions.
     func matchingPaletteID(for event: NSEvent) -> String? {
-        let shortcuts = parsedShortcuts()
-        guard !shortcuts.isEmpty else { return nil }
-        return paletteIDs.first { shortcuts[$0]?.matches(event) == true }
-    }
-
-    /// Every custom palette's current chord by its Keymaps row id, for the
-    /// conflict check beside the action bindings.
-    func shortcutStringsByRowID() -> [String: String] {
-        Dictionary(uniqueKeysWithValues: paletteIDs.map { (Self.rowID(paletteID: $0), selectedShortcutString(paletteID: $0)) })
+        paletteIDs.first { keybinds.shortcut(Self.rowID(paletteID: $0))?.matches(event) == true }
     }
 }

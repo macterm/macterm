@@ -5876,24 +5876,40 @@
         }
       }
     },
-    "Line %lld of the settings file has an error: %@. Macterm uses the last good settings until you correct the file." : {
+    "Line %lld of the settings file has an error. Macterm uses the last good settings until you correct the file." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Line %1$lld of the settings file has an error: %2$@. Macterm uses the last good settings until you correct the file."
-          }
-        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설정 파일의 %1$lld번 줄에 오류가 있습니다: %2$@. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+            "value" : "설정 파일의 %lld번 줄에 오류가 있습니다. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "设置文件的第 %1$lld 行有错误：%2$@。在你更正文件之前，Macterm 使用上一次正确的设置。"
+            "value" : "设置文件的第 %lld 行有错误。在你更正文件之前，Macterm 使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "Line %lld of the settings file has the key %@ a second time. Macterm uses the last good settings until you correct the file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Line %1$lld of the settings file has the key %2$@ a second time. Macterm uses the last good settings until you correct the file."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일의 %1$lld번 줄에 키 %2$@이(가) 두 번째로 나옵니다. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件的第 %1$lld 行第二次出现键 %2$@。在你更正文件之前，Macterm 使用上一次正确的设置。"
           }
         }
       }
@@ -6664,7 +6680,7 @@
       }
     },
     "Macterm has no connection to %@." : {
-      "comment" : "Ports card of a remote project: the help text, with the host's name",
+      "comment" : "System card of a remote project: the help text, with the host's name",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6708,6 +6724,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 没有适用于 %@ 的服务器。"
+          }
+        }
+      }
+    },
+    "Macterm has no server on %@." : {
+      "comment" : "System card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 Macterm 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上没有 Macterm 服务器。"
           }
         }
       }
@@ -8275,7 +8308,7 @@
       }
     },
     "No connection" : {
-      "comment" : "Ports card of a remote project (keep it short)",
+      "comment" : "System card of a remote project (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8287,23 +8320,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无连接"
-          }
-        }
-      }
-    },
-    "No connection to a Macterm server on %@." : {
-      "comment" : "Disk card: Macterm cannot read on the host of a remote project",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@의 Macterm 서버에 연결되어 있지 않습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未连接到 %@ 上的 Macterm 服务器。"
           }
         }
       }
@@ -8631,7 +8647,7 @@
       }
     },
     "No server" : {
-      "comment" : "Disk card: no Macterm server answers on the host (short; the help text names the host)",
+      "comment" : "System card of a remote project (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -14275,18 +14291,18 @@
         }
       }
     },
-    "The settings file has an error: %@. Macterm uses the last good settings until you correct the file." : {
+    "The settings file has an error. Macterm uses the last good settings until you correct the file." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "설정 파일에 오류가 있습니다: %@. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+            "value" : "설정 파일에 오류가 있습니다. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "设置文件有错误：%@。在你更正文件之前，Macterm 使用上一次正确的设置。"
+            "value" : "设置文件有错误。在你更正文件之前，Macterm 使用上一次正确的设置。"
           }
         }
       }

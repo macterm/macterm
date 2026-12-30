@@ -21,13 +21,13 @@ struct PaletteHotkeysTests {
         let k = keyDown("k", keyCode: 40, flags: [.command, .shift])
         #expect(hotkeys.matchingPaletteID(for: k) == nil)
 
-        hotkeys.setShortcutString("cmd+shift+k", paletteID: "k8s")
-        #expect(hotkeys.defaults.string(forKey: PaletteHotkeys.defaultsKey(paletteID: "k8s")) == "cmd+shift+k")
+        hotkeys.keybinds.setChord("cmd+shift+k", for: "palette:k8s")
         #expect(hotkeys.matchingPaletteID(for: k) == "k8s")
         #expect(hotkeys.matchingPaletteID(for: keyDown("k", keyCode: 40, flags: [.command])) == nil, "the modifiers must match")
-        #expect(hotkeys.shortcutStringsByRowID() == ["palette:k8s": "cmd+shift+k", "palette:docker": "none"])
+        #expect(hotkeys.selectedShortcutString(paletteID: "k8s") == "cmd+shift+k")
+        #expect(hotkeys.selectedShortcutString(paletteID: "docker") == "none")
 
-        hotkeys.clearShortcut(paletteID: "k8s")
+        hotkeys.keybinds.setChord("disabled", for: "palette:k8s")
         #expect(hotkeys.matchingPaletteID(for: k) == nil)
         #expect(HotkeyRegistry.displaySymbols(for: hotkeys.selectedShortcutString(paletteID: "k8s")).isEmpty)
     }
@@ -36,7 +36,7 @@ struct PaletteHotkeysTests {
     func a_palette_no_longer_on_disk_stops_matching() {
         let hotkeys = PaletteHotkeys.isolated()
         hotkeys.paletteIDs = ["gone"]
-        hotkeys.setShortcutString("cmd+shift+g", paletteID: "gone")
+        hotkeys.keybinds.setChord("cmd+shift+g", for: "palette:gone")
         let g = keyDown("g", keyCode: 5, flags: [.command, .shift])
         #expect(hotkeys.matchingPaletteID(for: g) == "gone")
         hotkeys.paletteIDs = []
@@ -52,10 +52,9 @@ struct PaletteHotkeysTests {
         #expect(hotkeys.passthroughPaletteIDs().isEmpty)
         #expect(hotkeys.globalPaletteIDs().isEmpty)
 
-        hotkeys.setShortcutString("ctrl+k", paletteID: "k8s")
-        hotkeys.setPassesThrough(true, paletteID: "k8s")
+        hotkeys.keybinds.setChord("ctrl+k", for: "palette:k8s")
+        hotkeys.keybinds.setPassthrough(true, for: "palette:k8s")
         #expect(hotkeys.passthroughPaletteIDs() == ["k8s"])
-        #expect(hotkeys.defaults.bool(forKey: PaletteHotkeys.passthroughDefaultsKey(paletteID: "k8s")))
         let k = keyDown("k", keyCode: 40, flags: [.control])
         #expect(
             KeybindPassthrough.matchedBinding(for: k, palettes: hotkeys) == .palette("k8s"),
@@ -69,7 +68,7 @@ struct PaletteHotkeysTests {
             "no pane, nothing to yield to"
         )
 
-        hotkeys.setGlobal(true, paletteID: "k8s")
+        hotkeys.keybinds.setGlobal(true, for: "palette:k8s")
         #expect(hotkeys.globalPaletteIDs() == ["k8s"])
         #expect(HotkeyBinding.globalBindings(palettes: hotkeys).contains(.palette("k8s")))
         #expect(HotkeyBinding.palette("k8s").selectedShortcut(palettes: hotkeys)?.id == "ctrl+k")

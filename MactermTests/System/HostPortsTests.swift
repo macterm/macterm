@@ -62,17 +62,17 @@ struct HostPortsTests {
     }
 
     @Test
-    func a_host_out_of_reach_has_no_connection_and_a_plain_host_no_server() {
-        #expect(HostPortsReader.reading(without: .unreachable, isPlain: false, listed: false) == .unreachable)
-        #expect(HostPortsReader.reading(without: .unreachable, isPlain: true, listed: false) == .noServer)
-        #expect(HostPortsReader.reading(without: .tooOld, isPlain: false, listed: false) == .tooOld)
+    func a_host_with_no_link_gives_its_reason() {
+        #expect(HostPortsReader.reading(without: .unreachable, listed: false) == .unreachable)
+        #expect(HostPortsReader.reading(without: .noServer, listed: false) == .noServer)
+        #expect(HostPortsReader.reading(without: .tooOld, listed: false) == .tooOld)
     }
 
     /// A first connect is no reading. A connect after a list ends the list.
     @Test
     func a_connect_ends_a_list_and_is_else_no_reading() {
-        #expect(HostPortsReader.reading(without: .connecting, isPlain: false, listed: false) == nil)
-        #expect(HostPortsReader.reading(without: .connecting, isPlain: false, listed: true) == .unreachable)
+        #expect(HostPortsReader.reading(without: .connecting, listed: false) == nil)
+        #expect(HostPortsReader.reading(without: .connecting, listed: true) == .unreachable)
     }
 
     @Test

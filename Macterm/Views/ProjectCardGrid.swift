@@ -556,9 +556,6 @@ struct ShortcutHints: View {
     /// 1 or 2: the hints are 4.
     let perLine: Int
 
-    @State
-    private var preferences = Preferences.shared
-
     private var shortcuts: [(HotkeyAction, String)] {
         [
             (.newTab, String(localized: "New tab")),
@@ -568,10 +565,8 @@ struct ShortcutHints: View {
         ]
     }
 
-    /// See `WelcomeView.shortcutLabel` — same rebind-observability need.
     private func shortcutLabel(for action: HotkeyAction) -> String {
-        _ = preferences.hotkeyVersion
-        return HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
+        HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
     }
 
     var body: some View {

@@ -25,6 +25,7 @@ struct PreferencesInFileTests {
     private func launch() -> Preferences {
         let preferences = Preferences(defaults: defaults, location: location)
         preferences.reloadConfig = {}
+        preferences.keybinds.didChange = {}
         return preferences
     }
 
@@ -75,9 +76,6 @@ struct PreferencesInFileTests {
             "macterm.ghostty.customConfigPaths",
             "macterm.ghostty.loadsDefaultConfigFiles",
         ]),
-        ("a keymap, which goes in the file with the keybinds", [
-            "macterm.hotkey.passthroughPrograms",
-        ]),
         ("a protection of this Mac", [
             "macterm.passwords.autofillAuthentication",
             "macterm.remote.roamingLink",
@@ -115,8 +113,8 @@ struct PreferencesInFileTests {
     /// The other way: a key of the file that no setting reads.
     @Test
     func each_key_of_the_file_has_a_preference() {
-        let used = Set(Preferences.InFile.all.map(\.key) + Preferences.InFile.styleFonts)
-        #expect(SettingsKey.all.filter { $0.group != SettingsKey.bindingsGroup && !used.contains($0) }.map(\.path).isEmpty)
+        let used = Set(Preferences.InFile.all.map(\.key) + Preferences.InFile.styleFonts + [Keybinds.passthroughKey, Keybinds.globalKey])
+        #expect(SettingsKey.all.filter { !used.contains($0) }.map(\.path).isEmpty)
     }
 
     @Test
