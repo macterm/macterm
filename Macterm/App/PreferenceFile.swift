@@ -379,7 +379,8 @@ final class PreferenceFile {
     func take(_ values: [(key: SettingsKey, value: SettingsValue)]) throws {
         guard flush() else { throw writeError ?? .readOnly }
         do {
-            try store.set(values.map { ($0.key, $0.value) })
+            let changes = values.map { ($0.key.path, Change(key: $0.key, value: $0.value)) }
+            try store.set(Self.ordered(Dictionary(changes) { _, last in last }))
         } catch {
             note(error)
             throw error

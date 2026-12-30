@@ -45,9 +45,18 @@ struct GhosttyMoveItem: Codable, Equatable {
         file = line.file
         self.line = line.number
         self.reason = reason
-        // A line with no `=` can be any text.
-        key = line.value == nil && !GhosttyMoveKeys.isKnown(line.currentKey) ? nil : line.key
+        key = Self.shownKey(of: line)
         value = Self.shownValue(of: line)
+    }
+
+    /// A key that Macterm does not know can be any text, a secret too: a
+    /// command with no `=` after its key, or a token at the start of a line.
+    /// Only a name in the form of ghostty's own shows.
+    private static func shownKey(of line: GhosttyMoveLine) -> String? {
+        let key = line.key
+        if GhosttyMoveKeys.isKnown(line.currentKey) { return key }
+        guard line.value != nil, key.count <= 40, key.allSatisfy({ ("a" ... "z").contains($0) || $0 == "-" }) else { return nil }
+        return key
     }
 
     /// The value, or the part of it that cannot hold a secret. The list is a

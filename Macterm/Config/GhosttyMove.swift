@@ -29,6 +29,9 @@ struct GhosttyMove {
     }
 
     private(set) var settings: [(key: SettingsKey, value: SettingsValue)] = []
+    /// The paths of the settings that win over a value in the file
+    /// (`Before.isFromVersion1`).
+    private(set) var replaced: Set<String> = []
     private(set) var items: [GhosttyMoveItem] = []
     /// The theme files to make, by name.
     var themeFiles: [String: String] { themes.made }
@@ -115,6 +118,7 @@ struct GhosttyMove {
         let colors = lines.filter { GhosttyMoveKeys.colors.contains($0.key) }
         let line = last("theme")
         let sides = line?.value.flatMap(Self.themeSides)
+        if line != nil, sides == nil { add(line, .noTheme) }
         moveTheme(path: "terminal.light-theme", setting: before.lightTheme, copied: sides?.light, colors: colors, line: line)
         moveTheme(path: "terminal.dark-theme", setting: before.darkTheme, copied: sides?.dark, colors: colors, line: line)
     }
@@ -148,7 +152,7 @@ struct GhosttyMove {
         if !colors.isEmpty {
             let baseName = (base as NSString).lastPathComponent
             name = themes.add(GhosttyMoveThemes.text(of: (source?.lines ?? []) + colors), name: "\(baseName) (my colors)")
-        } else if let source, source.isUsers, base == theme {
+        } else if let source, source.isUsers, !source.isOwn, base == theme {
             name = themes.add(GhosttyMoveThemes.text(of: source.lines), name: name)
         }
         guard isWritten else {
@@ -167,7 +171,13 @@ struct GhosttyMove {
             return name.isEmpty ? nil : ThemeResolver.Sides(light: name, dark: name)
         }
         var sides: [String: String] = [:]
-        for part in value.split(separator: ",") {
+        // A comma between quotes is a part of the name.
+        var isQuoted = false
+        let parts = value.split { character in
+            if character == "\"" { isQuoted.toggle() }
+            return character == "," && !isQuoted
+        }
+        for part in parts {
             let pair = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard pair.count == 2 else { return nil }
             var name = pair[1]
@@ -322,6 +332,13 @@ struct GhosttyMove {
             ),
             .init(field: "displayP3Colors", path: "display-p3-colors", value: .bool(copied.displayP3Colors), key: "window-colorspace"),
         ]
+        // The settings that the user changed after the copy of an earlier
+        // build: the nearest value of the line is not in use.
+        var changed: Set<String> = []
+        for row in rows where before.copiedBehavior.contains(row.field) {
+            guard let key = SettingsKey.all.first(where: { $0.path == "terminal.\(row.path)" }) else { continue }
+            if before.current(key) != row.value ?? key.defaultValue { changed.insert(row.key) }
+        }
         for row in rows where !before.copiedBehavior.contains(row.field) {
             // A key with no line has nothing to copy, but a shell feature
             // alone can give the cursor its shape.
@@ -330,32 +347,33 @@ struct GhosttyMove {
             guard line != nil, let value = row.value else { continue }
             set("terminal.\(row.path)", value, from: line)
         }
-        listLossyBehavior(copied)
+        listLossyBehavior(copied, changed: changed)
     }
 
     /// The values that a setting has only in part. An earlier build copied
     /// them with no word about it, so they are on the list there too.
-    private mutating func listLossyBehavior(_ copied: TerminalBehavior) {
+    private mutating func listLossyBehavior(_ copied: TerminalBehavior, changed: Set<String>) {
         if let line = last("cursor-style") {
-            if line.value == "block_hollow" {
+            if line.value == "block_hollow", !changed.contains("cursor-style") {
                 add(line, .nearest(used: "block"))
             } else if line.value == "underline", ShellIntegrationFeatures.isEnabled("cursor", inConfigText: text) {
                 // The prompt showed a bar, and shows the underline now.
                 add(line, .onlyPart)
             }
         }
-        if let line = last("unfocused-split-opacity"), let opacity = line.value.flatMap(Double.init),
+        if !changed.contains("unfocused-split-opacity"), let line = last("unfocused-split-opacity"),
+           let opacity = line.value.flatMap(Double.init),
            opacity < 1, opacity != TerminalBehavior.dimmedSplitOpacity
         {
             add(line, .nearest(used: TerminalSettings.format(TerminalBehavior.dimmedSplitOpacity)))
         }
         let scroll = MouseScrollMultiplier.resolve(userConfigText: text)
-        if scroll != copied.mouseScrollMultiplier {
+        if scroll != copied.mouseScrollMultiplier, !changed.contains(MouseScrollMultiplier.key) {
             let used = "precision:\(TerminalSettings.format(copied.trackpadScrollSpeed)),"
                 + "discrete:\(TerminalSettings.format(copied.wheelScrollSpeed))"
             add(last(MouseScrollMultiplier.key), .nearest(used: used))
         }
-        if let line = last("adjust-cell-height"), let value = line.value {
+        if !changed.contains("adjust-cell-height"), let line = last("adjust-cell-height"), let value = line.value {
             let percent = value.hasSuffix("%") ? Double(value.dropLast().trimmingCharacters(in: .whitespaces)) : nil
             if percent != Double(copied.lineHeight - 100) { add(line, .nearest(used: "\(copied.lineHeight - 100)%")) }
         }
@@ -364,20 +382,18 @@ struct GhosttyMove {
         }
         if let line = last("bell-features"), let value = TerminalBehavior.userBellValue(in: text) {
             // The flags with no setting: the title is on, the others are off.
-            let isPlain = !Self.flag("audio", in: value, default: false) && !Self.flag("border", in: value, default: false)
-                && Self.flag("title", in: value, default: true)
+            let isPlain = !TerminalBehavior.flag("audio", in: value, default: false) && !TerminalBehavior.flag(
+                "border",
+                in: value,
+                default: false
+            )
+                && TerminalBehavior.flag("title", in: value, default: true)
             if !isPlain { add(line, .onlyPart) }
         }
         if let line = last("shell-integration-features") {
             let on = { [text] in ShellIntegrationFeatures.isEnabled($0, inConfigText: text) }
             if on("sudo") || on("ssh-env") || on("ssh-terminfo") || !on("title") { add(line, .onlyPart) }
         }
-    }
-
-    private static func flag(_ name: String, in value: String, default fallback: Bool) -> Bool {
-        value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            .last { $0 == name || $0 == "no-\(name)" }
-            .map { $0 == name } ?? fallback
     }
 
     /// Whether a `font-feature` line has `calt` and nothing else.
@@ -399,7 +415,10 @@ struct GhosttyMove {
                   let key = SettingsKey.all.first(where: { $0.path == path })
             else { continue }
             if before.isFromVersion1, before.written.contains(key) {
-                if before.current(key) != .bool(true) { settings.append((key, .bool(true))) }
+                if before.current(key) != .bool(true) {
+                    settings.append((key, .bool(true)))
+                    replaced.insert(path)
+                }
             } else {
                 set(path, .bool(true), from: line)
             }
@@ -421,6 +440,9 @@ struct GhosttyMove {
         var seen: Set<String> = []
         for line in lines {
             let key = line.currentKey
+            // libghostty took the line, so a newer pin has a key that is not
+            // in the table yet.
+            if !GhosttyMoveKeys.isKnown(key) { add(line, .noSetting) }
             guard let used = GhosttyMoveKeys.fixed[key] ?? GhosttyMoveKeys.noUse[key], seen.insert(key).inserted else { continue }
             let reason: GhosttyMoveItem.Reason = GhosttyMoveKeys.fixed[key] == nil ? .noEffect
                 : key == "background-blur" ? .settingStays : .noSetting
