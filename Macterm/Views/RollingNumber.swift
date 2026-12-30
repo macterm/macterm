@@ -7,8 +7,8 @@ import SwiftUI
 /// It rolls only to a text of the same shape (`StatNumber.shape`), because
 /// SwiftUI draws a sign or a unit on the digits while it moves to its new
 /// place (UI review 1413). A text of another shape (9 % to 10 %, kB/s to
-/// MB/s) is a new view, which fades in while the old one fades out, in the
-/// time of a roll: a switch next to numbers that roll looked like a glitch
+/// MB/s) is a new view: the old one fades out, then the new one fades in,
+/// in the time of a roll: a switch next to numbers that roll looked like a glitch
 /// (issue 1475). A fade moves no glyph. A first value, a text with no number
 /// and a view that shows for the first time only switch. `SystemSampler` and
 /// `ExtensionCardRuns` turn the animation off for the first values after a
@@ -38,6 +38,7 @@ struct RollingNumberText: View {
         let motion = reduceMotion ? nil : Animation.easeOut(duration: NumberRoll.naturalDuration)
             .speed(NumberRoll.naturalDuration / duration)
         let shape = StatNumber.shape(of: text)
+        let fades = motion != nil && value != nil && hadNumber
         // One place for the old and the new text while they fade, so that a
         // stack around it does not put them one after the other.
         ZStack(alignment: .leading) {
@@ -49,11 +50,22 @@ struct RollingNumberText: View {
                 // A text of another shape is a new view, so it has no old
                 // value to roll from.
                 .id(shape)
-                .transition(.opacity)
+                .transition(fades ? Self.fade(in: duration) : .identity)
         }
-        .animation(value != nil && hadNumber ? motion : nil, value: shape)
+        .animation(fades ? motion : nil, value: shape)
         .onAppear { hadNumber = value != nil }
         .onChange(of: value != nil) { _, hasNumber in hadNumber = hasNumber }
+    }
+
+    /// The old text fades out in the first half of `time`, and the new text
+    /// fades in during the second half. The two texts never show at once: a
+    /// cross-fade drew them over each other for half a second, which looked
+    /// busy (issue 1475).
+    static func fade(in time: Double) -> AnyTransition {
+        .asymmetric(
+            insertion: .opacity.animation(.easeOut(duration: time / 2).delay(time / 2)),
+            removal: .opacity.animation(.easeIn(duration: time / 2))
+        )
     }
 }
 
