@@ -689,7 +689,7 @@ private struct GeneralSettings: View {
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app. Read again on activation, because Finder's Get Info
     /// changes a default while this app is inactive.
-    @State private var textFileTypes: [UTType] = TextFileDefaults.contentTypes()
+    private static let textFileTypes = TextFileDefaults.contentTypes()
     @State private var textFileTypesNotOpenedHere: [UTType] = Self.firstTextFileAnswer()
     @State private var textFileCheck: Task<Void, Never>?
     @State private var isConfirmingTextFileDefaults = false
@@ -982,11 +982,11 @@ private struct GeneralSettings: View {
     /// answer, or the answer for one type. One type that another app opens
     /// is enough for the button to show.
     private static func firstTextFileAnswer() -> [UTType] {
-        lastTextFileAnswer ?? TextFileDefaults.typesNotOpenedHere(Array(TextFileDefaults.contentTypes().prefix(1)))
+        lastTextFileAnswer ?? TextFileDefaults.typesNotOpenedHere(Array(textFileTypes.prefix(1)))
     }
 
     private func refreshTextFileDefaults() {
-        let types = textFileTypes
+        let types = Self.textFileTypes
         textFileCheck?.cancel()
         textFileCheck = Task {
             let answer = await Task.detached { TextFileDefaults.typesNotOpenedHere(types) }.value
@@ -2200,27 +2200,27 @@ private struct KeymapSettings: View {
     /// The table is one row of the form with a lazy stack in it. A grouped
     /// form builds all of its rows at once, also the ones out of view: the 73
     /// keybinds were 1700 AppKit views, and the pane took half a second to
-    /// open (issue 1438). The stack builds the rows in view. Its insets and
-    /// separators are those of the rows of the form.
+    /// open (issue 1438). The stack builds the rows in view, with the space and
+    /// the separators of the rows of the form.
     private func table(_ rows: [TableRow], context: RowContext) -> some View {
+        let first = rows.first?.id
         let last = rows.last?.id
         return LazyVStack(spacing: 0) {
             ForEach(rows) { row in
                 VStack(spacing: 0) {
                     tableRow(row, context: context)
-                        .padding(.vertical, Self.rowInset)
+                        .padding(.top, row.id == first ? 0 : Self.rowPadding)
+                        .padding(.bottom, row.id == last ? 0 : Self.rowPadding)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if row.id != last { Divider() }
                 }
-                .padding(.horizontal, Self.rowInset)
             }
         }
-        .listRowInsets(EdgeInsets())
     }
 
-    /// The space of a grouped form around a row, measured: 10 points on each
-    /// side, with the separator below it.
-    private static let rowInset: CGFloat = 10
+    /// The space of a grouped form above and below a row, measured. The form
+    /// itself puts it above the first row and below the last one.
+    private static let rowPadding: CGFloat = 10
 
     @ViewBuilder
     private func tableRow(_ row: TableRow, context: RowContext) -> some View {
