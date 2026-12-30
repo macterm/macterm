@@ -535,6 +535,23 @@
         }
       }
     },
+    "%@×" : {
+      "comment" : "Settings → a scroll speed",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -603,6 +620,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍有 %lld 个进程在运行。仍要退出吗？"
+          }
+        }
+      }
+    },
+    "%lld%%" : {
+      "comment" : "Settings → Line height, in percent of the font's height",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
           }
         }
       }
@@ -3340,6 +3374,22 @@
         }
       }
     },
+    "Copies selected text to the clipboard. When it is off, ⌘⇧V pastes the last selection." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 텍스트를 클립보드에 복사합니다. 끄면 ⌘⇧V가 마지막 선택 항목을 붙여 넣습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将所选文本复制到剪贴板。关闭时，⌘⇧V 粘贴上一次选择的内容。"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Command palette: the Option action of an extension row that copies text",
       "localizations" : {
@@ -3418,6 +3468,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝会话 ID"
+          }
+        }
+      }
+    },
+    "Copy on select" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택 시 복사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选中时复制"
           }
         }
       }
@@ -3818,6 +3884,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "磁盘，尚无数值"
+          }
+        }
+      }
+    },
+    "Display P3 colors" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display P3 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display P3 颜色"
           }
         }
       }
@@ -4548,6 +4630,38 @@
         }
       }
     },
+    "Focus follows mouse" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마우스를 따라 초점 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "焦点跟随鼠标"
+          }
+        }
+      }
+    },
+    "Focuses the pane under the pointer in the active window." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "활성 윈도우에서 포인터 아래의 페인에 초점을 맞춥니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将焦点移到活跃窗口中指针下方的窗格。"
+          }
+        }
+      }
+    },
     "Folder" : {
       "localizations" : {
         "ko" : {
@@ -4560,6 +4674,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件夹"
+          }
+        }
+      }
+    },
+    "Folder of the current pane" : {
+      "comment" : "Settings → New tab or split folder",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 페인의 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前窗格的文件夹"
           }
         }
       }
@@ -4592,6 +4723,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "字体"
+          }
+        }
+      }
+    },
+    "Font ligatures" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴 합자"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体连字"
           }
         }
       }
@@ -5705,6 +5852,22 @@
         }
       }
     },
+    "Line height" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "줄 높이"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行高"
+          }
+        }
+      }
+    },
     "Liquid Glass" : {
       "localizations" : {
         "ko" : {
@@ -6637,6 +6800,38 @@
         }
       }
     },
+    "Mouse and Trackpad" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마우스 및 트랙패드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鼠标和触控板"
+          }
+        }
+      }
+    },
+    "Mouse wheel speed" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마우스 휠 속도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鼠标滚轮速度"
+          }
+        }
+      }
+    },
     "Move %lld Items to Project" : {
       "localizations" : {
         "ko" : {
@@ -7377,6 +7572,22 @@
         }
       }
     },
+    "New Tabs and Splits" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭 및 분할"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新标签页和拆分"
+          }
+        }
+      }
+    },
     "New Widget" : {
       "localizations" : {
         "ko" : {
@@ -7475,6 +7686,22 @@
         }
       }
     },
+    "New split folder" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 분할 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新拆分的文件夹"
+          }
+        }
+      }
+    },
     "New tab" : {
       "comment" : "Opening text files: open the editor in a new tab",
       "localizations" : {
@@ -7488,6 +7715,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建标签页"
+          }
+        }
+      }
+    },
+    "New tab folder" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新标签页的文件夹"
           }
         }
       }
@@ -9746,6 +9989,23 @@
         }
       }
     },
+    "Project folder" : {
+      "comment" : "Settings → New tab or split folder",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目文件夹"
+          }
+        }
+      }
+    },
     "Project name" : {
       "comment" : "Placeholder of the Rename Project field in the palette",
       "localizations" : {
@@ -9970,6 +10230,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在从 Macterm 仓库读取扩展…"
+          }
+        }
+      }
+    },
+    "Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테마와 프로그램의 색상을 Display P3로 읽습니다. 광색역 디스플레이에서 색상이 더 선명합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将主题和程序的颜色按 Display P3 读取。在广色域显示器上颜色更鲜艳。"
           }
         }
       }
@@ -14153,6 +14429,22 @@
         }
       }
     },
+    "Trackpad speed" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "트랙패드 속도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触控板速度"
+          }
+        }
+      }
+    },
     "Turn off read-only" : {
       "localizations" : {
         "ko" : {
@@ -14993,18 +15285,18 @@
         }
       }
     },
-    "With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. An open shell keeps its prompt blink until it starts again." : {
+    "With Default, the cursor blinks, and a program can stop the blink. With On or Off, a program can change it only when it sets the cursor shape. An open shell keeps its prompt blink until it starts again." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "기본값에서는 커서가 깜빡이고, 프로그램이 깜빡임을 멈출 수 있습니다. 켬이나 끔에서는 이를 바꿀 수 있는 프로그램이 줄어듭니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
+            "value" : "기본값에서는 커서가 깜빡이고, 프로그램이 깜빡임을 멈출 수 있습니다. 켬이나 끔에서는 프로그램이 커서 모양을 설정할 때만 이를 바꿀 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择“默认”时，光标会闪烁，程序可以停止闪烁。选择“开”或“关”时，能更改它的程序更少。已打开的 shell 在重新启动前保留其提示符的闪烁。"
+            "value" : "选择“默认”时，光标会闪烁，程序可以停止闪烁。选择“开”或“关”时，程序只有在设置光标形状时才能更改它。已打开的 shell 在重新启动前保留其提示符的闪烁。"
           }
         }
       }
