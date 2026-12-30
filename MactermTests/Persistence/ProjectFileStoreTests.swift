@@ -340,4 +340,19 @@ struct ProjectFileStoreTests {
         #expect(standard.configDirectoryURL.standardizedFileURL
             == ProjectFileStore.defaultDirectory().deletingLastPathComponent().standardizedFileURL)
     }
+
+    @Test
+    func korean_and_chinese_text_is_written_as_it_is() throws {
+        let store = makeStore()
+        let run = "sh a.sh 'héllo 한글 中文'"
+        let file = ProjectFile(
+            name: "메모 笔记",
+            path: "/repo",
+            tabs: [LayoutTab(name: "탭", layout: .pane(LayoutPane(run: run)))]
+        )
+        let url = try store.write(file, projectName: "메모")
+        let yaml = try String(contentsOf: url, encoding: .utf8)
+        #expect(yaml.contains("메모 笔记") && yaml.contains("héllo 한글 中文") && !yaml.contains("\\x"))
+        #expect(try store.loadFull(forProjectPath: "/repo", preferredSlug: "메모")?.tabs == file.tabs)
+    }
 }

@@ -1116,8 +1116,6 @@ final class AppState {
     /// `PendingDialogAlert` per scene.
     var pendingDialog: PendingDialog?
     var postPaletteAction: (() -> Void)?
-    var renamingTabID: UUID?
-    var renamingProjectID: UUID?
     private(set) var hasRestoredSelection = false
     /// Whether this launch started the pinned tabs. They start one time: a
     /// second start trusts a session list that does not have the sessions
@@ -1203,6 +1201,10 @@ final class AppState {
 
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
+
+    /// Keeps the keys of a window while the field of a rename opens.
+    @ObservationIgnored
+    let renameKeys = RenameKeyHold()
 
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
@@ -3422,7 +3424,7 @@ final class AppState {
     /// rows inside `projectID` show. Returns false, and opens nothing, for
     /// no window or a project that is not in the tree.
     @discardableResult
-    private func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
+    func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
         guard let window, model.project(projectID)?.isTreeProject == true else { return false }
         var open = [projectID]
         var next = model.project(projectID)?.parent
@@ -4242,15 +4244,20 @@ final class AppState {
     /// Begin the sidebar rename flow for the tab containing `paneID` — the
     /// ghostty `prompt_surface_title` keybind's Macterm mapping (titles live
     /// on tabs here, not surfaces). No-op for panes outside any project
-    /// (the quick terminal has no tab UI to rename).
-    func renameTab(containing paneID: UUID, projectID: UUID) {
-        guard let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) })
+    /// (the quick terminal has no tab UI to rename). `nsWindow` is the window
+    /// of the key.
+    func renameTab(containing paneID: UUID, projectID: UUID, in nsWindow: NSWindow? = nil) {
+        guard model.project(projectID)?.isSelectable == true,
+              let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) }),
+              let window = nsWindow.flatMap({ windowRegistry.state(for: $0) }) ?? keyOrFirstWindow
         else { return }
-        sidebarVisible = true
-        let tabID = tab.id
-        // Defer a tick so the sidebar row's TextField exists before it's asked
-        // to begin editing.
-        DispatchQueue.main.async { self.renamingTabID = tabID }
+        // libghostty still handles the key that asked, so the focus of its
+        // surface must not change yet. The keys that follow are kept from now
+        // on, because they can come before the next turn.
+        if let nsWindow = self.nsWindow(for: window) {
+            renameKeys.begin(.tab(tab.id), of: window.sidebar, in: nsWindow)
+        }
+        DispatchQueue.main.async { [weak self] in self?.requestTabRename(tab.id, in: window) }
     }
 
     /// Set (or, with nil, clear) the custom title of the tab containing

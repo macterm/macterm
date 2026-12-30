@@ -12,6 +12,10 @@ import Foundation
 /// A typed word that the shell expands counts only when Macterm expands it to
 /// the same arguments: `~`, `$HOME` and a file pattern. Nothing else that the
 /// shell changes can be shown, so it matches no argument.
+///
+/// An argument can also be the value of a variable, such as a token. With no
+/// line that matches, the arguments are written only when none of them is likely
+/// to be one (`shown`).
 enum RunLine {
     /// One process of the job: its arguments, and whether its standard input
     /// and output are the terminal.
@@ -51,7 +55,115 @@ enum RunLine {
             if commands.count > 1 { return nil }
         }
         guard job.count == 1, job[0].onTerminal else { return nil }
-        return quoted(job[0].argv)
+        let argv = job[0].argv
+        let words = title(argv)?.split(separator: " ").map(String.init) ?? argv
+        guard !shown(words, typed: typed, shell: shell).contains(false) else { return nil }
+        return quoted(argv)
+    }
+
+    /// Which words of a command a file or a message can have, because they are
+    /// not likely to be the value of a variable. The first word names the
+    /// program. Each other word is one of these:
+    /// - a word that the typed line has as it is,
+    /// - the name of a file or folder that is there, or a name with a usual
+    ///   file extension,
+    /// - a flag with no value (`-la`, `-j8`, `--watch`),
+    /// - a number of five digits or less,
+    /// - a subcommand: the first or second word after a tool that has them
+    ///   (`npm run dev`), with no flag before it.
+    ///
+    /// A typed line with a `$` or a backtick takes the numbers and the
+    /// subcommands away, because such a word can then be the value.
+    static func shown(_ words: [String], typed: String?, shell: Shell = Shell()) -> [Bool] {
+        let literals = Set(typed.flatMap { Command.parse($0, home: shell.home) }?
+            .flatMap(\.words).filter { !$0.isUnknown }.map(\.text) ?? [])
+        let expands = typed?.contains { $0 == "$" || $0 == "`" } ?? false
+        // A script tool runs as its interpreter and its file (`node …/yarn`).
+        let names = words.prefix(2).map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+        let tool = words.first.map(isInterpreter) == true ? 1 : 0
+        let isTool = names.count > tool && tools.contains(names[tool])
+        var afterFlag = false
+        return words.enumerated().map { index, word in
+            defer { afterFlag = word.hasPrefix("-") }
+            if index == 0 || isTool && index == tool || literals.contains(word) || isFile(word, in: shell.folder) { return true }
+            let isValue: (String) -> Bool = { !expands && isNumber($0) }
+            if isValue(word) { return true }
+            if word.hasPrefix("-") {
+                let parts = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                guard isFlag(parts[0]), !expands || parts[0].allSatisfy({ !$0.isNumber }) else { return false }
+                return parts.count == 1 || isValue(parts[1]) || isFile(parts[1], in: shell.folder)
+            }
+            return !expands && isTool && index <= tool + 2 && !afterFlag && word.count <= 20
+                && word.allSatisfy { isSmall($0) || "-:".contains($0) }
+        }
+    }
+
+    private static let tools: Set<String> = [
+        "brew",
+        "bun",
+        "cargo",
+        "deno",
+        "docker",
+        "git",
+        "go",
+        "gradle",
+        "just",
+        "kubectl",
+        "make",
+        "mise",
+        "mvn",
+        "npm",
+        "pip",
+        "pnpm",
+        "podman",
+        "poetry",
+        "rails",
+        "rake",
+        "swift",
+        "terraform",
+        "uv",
+        "yarn",
+        "zig",
+    ]
+
+    private static let extensions: Set<String> = [
+        "c", "conf", "cpp", "css", "csv", "go", "h", "html", "java", "js", "json", "jsx", "kt", "lock", "log", "lua",
+        "md", "nix", "php", "py", "rb", "rs", "sh", "sql", "swift", "toml", "ts", "tsx", "txt", "xml", "yaml", "yml", "zig",
+    ]
+
+    private static func isFile(_ word: String, in folder: String?) -> Bool {
+        if isThere(word, in: folder) { return true }
+        let name = (word as NSString).lastPathComponent
+        return word.count <= 60 && !word.hasPrefix("-")
+            && word.allSatisfy { isSmall($0) || $0.isASCII && $0.isNumber || "-_./".contains($0) }
+            && extensions.contains((name as NSString).pathExtension)
+    }
+
+    private static func isSmall(_ character: Character) -> Bool {
+        character.isASCII && character.isLowercase
+    }
+
+    private static func isNumber(_ word: String) -> Bool {
+        !word.isEmpty && word.count <= 5 && word.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    /// A flag alone. A short one has three letters at most, or one letter and
+    /// two digits, because a longer word can hold its value (`-pSECRET`).
+    private static func isFlag(_ word: String) -> Bool {
+        if word == "-" || word == "--" { return true }
+        if word.hasPrefix("--") {
+            return word.count <= 30 && word.dropFirst(2).allSatisfy { isSmall($0) || $0 == "-" }
+        }
+        let letters = word.dropFirst()
+        guard word.hasPrefix("-"), let first = letters.first, letters.count <= 3, first.isASCII, first.isLetter else { return false }
+        let rest = letters.dropFirst()
+        return rest.allSatisfy { $0.isASCII && $0.isLetter } || rest.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    private static func isThere(_ word: String, in folder: String?) -> Bool {
+        guard !word.isEmpty else { return false }
+        let path = word.hasPrefix("/") ? word : folder.map { "\($0)/\(word)" }
+        return path.map { FileManager.default.fileExists(atPath: $0) } ?? false
     }
 
     /// The command line of one argument vector, nil for a word that no quote

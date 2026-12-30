@@ -83,30 +83,57 @@ struct GhosttyConfigSource {
         mergedText(read: Self.readFile)
     }
 
+    func mergedText(read: (String) throws -> String) -> String? {
+        let texts = files(read: read).compactMap(\.text)
+        return texts.isEmpty ? nil : texts.joined(separator: "\n")
+    }
+
+    /// One file of the config, at its place in the load order.
+    struct File: Equatable {
+        let path: String
+        /// nil when the file is not there or does not read.
+        let text: String?
+        /// The user names the file and does not say that it can be missing
+        /// (`?`): a custom file or an include.
+        let isExpected: Bool
+    }
+
+    /// Every file that the config names, in libghostty's load order.
+    func files() -> [File] {
+        files(read: Self.readFile)
+    }
+
     /// The includes follow libghostty's `loadRecursiveFiles`: the
     /// `config-file` lines of every root file make one list, which loads
     /// after the last root file. An include adds its own lines to the end
     /// of the list. Each file loads one time. An empty value clears the
     /// list, so no entry before it loads, and loading stops when the clear
     /// is in an include.
-    func mergedText(read: (String) throws -> String) -> String? {
-        var texts: [String] = []
-        var includes: [String] = []
+    func files(read: (String) throws -> String) -> [File] {
+        var files: [File] = []
+        var includes: [Include] = []
+        let customPaths = Set(selection.customPaths.map { ($0 as NSString).expandingTildeInPath })
         for path in pathsForRawInspection {
-            guard let text = try? read(path) else { continue }
-            texts.append(text)
-            Self.addIncludes(of: text, in: path, to: &includes)
+            let text = try? read(path)
+            files.append(File(path: path, text: text, isExpected: customPaths.contains(path)))
+            if let text { Self.addIncludes(of: text, in: path, to: &includes) }
         }
         var loaded: Set<String> = []
         var index = 0
         while index < includes.count {
-            let path = includes[index]
+            let include = includes[index]
             index += 1
-            guard !path.isEmpty, loaded.insert(path).inserted, let text = try? read(path) else { continue }
-            texts.append(text)
-            Self.addIncludes(of: text, in: path, to: &includes)
+            guard !include.path.isEmpty, loaded.insert(include.path).inserted else { continue }
+            let text = try? read(include.path)
+            files.append(File(path: include.path, text: text, isExpected: !include.isOptional))
+            if let text { Self.addIncludes(of: text, in: include.path, to: &includes) }
         }
-        return texts.isEmpty ? nil : texts.joined(separator: "\n")
+        return files
+    }
+
+    struct Include: Equatable {
+        var path: String
+        var isOptional: Bool
     }
 
     /// The `config-file` values of one file, as libghostty parses a path
@@ -116,13 +143,14 @@ struct GhosttyConfigSource {
     /// starts at the folder of the file. Only a relative path is resolved
     /// (`resolved`), so two spellings of it are one file, and the relative
     /// paths of a linked file start at the folder of its target.
-    static func addIncludes(of text: String, in file: String, to includes: inout [String]) {
+    static func addIncludes(of text: String, in file: String, to includes: inout [Include]) {
         for value in GhosttyConfigText.values(of: "config-file", inConfigText: text) {
             guard !value.isEmpty else {
                 includes.removeAll()
                 continue
             }
-            var path = value.hasPrefix("?") ? String(value.dropFirst()) : value
+            let isOptional = value.hasPrefix("?")
+            var path = isOptional ? String(value.dropFirst()) : value
             if path.count >= 2, path.hasPrefix("\""), path.hasSuffix("\"") {
                 path = String(path.dropFirst().dropLast())
             }
@@ -133,7 +161,7 @@ struct GhosttyConfigSource {
             } else if !path.hasPrefix("/") {
                 path = resolved(((file as NSString).deletingLastPathComponent as NSString).appendingPathComponent(path))
             }
-            includes.append(path)
+            includes.append(Include(path: path, isOptional: isOptional))
         }
     }
 
@@ -205,7 +233,7 @@ struct GhosttyConfigSource {
     /// Only a regular file (or a link to one), as libghostty: a FIFO or a
     /// device would block the read. libghostty reads bytes and skips a byte
     /// order mark, so text that is not UTF-8 does not hide the file.
-    private static func readFile(_ path: String) throws -> String {
+    static func readFile(_ path: String) throws -> String {
         let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
         let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)

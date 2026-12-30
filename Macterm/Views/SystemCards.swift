@@ -32,17 +32,48 @@ enum SystemCardText {
         Int64(clamping: count).formatted(.byteCount(style: .memory))
     }
 
-    /// A rate in kB/s or more: an idle network is "0 kB/s", not
-    /// "Zero kB/s" or "0 bytes/s". The byte count style ignores its allowed
-    /// units under 1 kB, so a rate under 1 kB/s is a measurement in kB.
+    /// A rate in kB/s or more, with the decimals of macOS for each unit
+    /// (kB 0, MB 1, GB and TB 2) and the zeros at the end, so that 1.2 MB/s
+    /// rolls to "1.0 MB/s" and does not fade to "1 MB/s" (UI review 1488).
+    /// An idle network is "0 kB/s", not "Zero kB/s" or "0 bytes/s".
     static func rate(_ bytesPerSecond: Double) -> String {
-        let value = bytesPerSecond.isFinite ? max(bytesPerSecond, 0).rounded() : 0
-        let bytes = value < 1000
-            ? Measurement(value: value / 1000, unit: UnitInformationStorage.kilobytes).formatted(
-                .measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0)))
-            )
-            : Int64(clamping: Int(value)).formatted(.byteCount(style: .decimal))
+        let bytes = size(bytesPerSecond, base: 1000) { unit, _ in [0, 1, 2, 2][unit] }
         return String(localized: "\(bytes)/s", comment: "Network card: a rate in bytes each second, for example 3.2 MB/s")
+    }
+
+    /// The number of the Memory card: the digits of macOS for memory
+    /// (1,024 bytes in a kB), with a fixed count of decimals for each unit,
+    /// so that "3.01 GB" rolls to "3.00 GB" and does not fade to "3 GB"
+    /// (UI review 1488). A total keeps `bytes`.
+    static func memoryNumber(_ count: UInt64) -> String {
+        size(Double(count), base: 1024) { unit, _ in [0, 1, 2, 2][unit] }
+    }
+
+    /// A size in kB, MB, GB or TB, rounded to `decimals` of its unit, with
+    /// the zeros at the end. A value that rounds up to `base` of its unit
+    /// takes the next unit, and the decimals of the rounded value.
+    static func size(
+        _ bytes: Double,
+        base: Double,
+        locale: Locale = .autoupdatingCurrent,
+        decimals: (_ unit: Int, _ value: Double) -> Int
+    ) -> String {
+        let units: [UnitInformationStorage] = [.kilobytes, .megabytes, .gigabytes, .terabytes]
+        var value = (bytes.isFinite ? max(bytes, 0) : 0) / base
+        var unit = 0
+        while true {
+            let scale = pow(10, Double(decimals(unit, value)))
+            let rounded = (value * scale).rounded() / scale
+            if rounded >= base, unit < units.count - 1 {
+                value /= base
+                unit += 1
+                continue
+            }
+            let style = NumberFormatStyleConfiguration.Precision.fractionLength(decimals(unit, rounded))
+            return Measurement(value: rounded, unit: units[unit]).formatted(
+                .measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(style)).locale(locale)
+            )
+        }
     }
 
     static func ofTotal(_ total: UInt64) -> String {
@@ -396,8 +427,7 @@ struct SystemCardNumber: View {
 
     var body: some View {
         let shown = text ?? SystemCardText.noValue
-        Text(verbatim: shown)
-            .rollingNumber(shown, value: value)
+        RollingNumberText(shown, value: value)
             .font(.system(size: Self.size, weight: Self.weight))
             .monospacedDigit()
             .foregroundStyle(text == nil ? .tertiary : .primary)
@@ -627,7 +657,7 @@ struct MemoryCardContent: View {
         case .large:
             VStack(alignment: .leading, spacing: SystemLargeHeader.gap) {
                 SystemLargeHeader(
-                    number: use.map { SystemCardText.bytes($0.used) },
+                    number: use.map { SystemCardText.memoryNumber($0.used) },
                     value: use.map { Double($0.used) },
                     line: use.map { SystemCardText.ofTotal($0.total) }
                 )
@@ -638,7 +668,7 @@ struct MemoryCardContent: View {
     }
 
     private var number: some View {
-        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) }, value: use.map { Double($0.used) })
+        SystemCardNumber(text: use.map { SystemCardText.memoryNumber($0.used) }, value: use.map { Double($0.used) })
     }
 
     private func total(_ use: MemoryReader.Use) -> some View {
@@ -747,7 +777,7 @@ struct NetworkCardContent: View {
 
     private func rateText(_ value: Double?) -> some View {
         let text = value.map(SystemCardText.rate) ?? SystemCardText.noValue
-        return Text(verbatim: text).rollingNumber(text, value: value)
+        return RollingNumberText(text, value: value)
     }
 
     private var rates: some View {

@@ -52,9 +52,11 @@ struct LayoutPaneReading: Equatable {
         let current = state?.foregroundPid == Int64(pid) ? state : nil
         let job = current?.job.flatMap(processes)
             ?? [RunLine.Process(argv: args, onTerminal: ProcessInspector.isOnTerminal(pid: pid))]
-        let line = RunLine.line(typed: typed(current), job: job, shell: shell(current, folder: reading.folder))
-        reading.command = line ?? args.joined(separator: " ")
-        if line == nil { reading.unwritten = label(typed: typed(current), argv: args) }
+        let shell = shell(current, folder: reading.folder)
+        let line = RunLine.line(typed: typed(current), job: job, shell: shell)
+        // An apply compares this with the file, also when a save leaves it out.
+        reading.command = line ?? alone(job) ?? args.joined(separator: " ")
+        if line == nil { reading.unwritten = label(typed: typed(current), argv: args, shell: shell) }
         return reading
     }
 
@@ -65,15 +67,29 @@ struct LayoutPaneReading: Equatable {
     /// How a message names a command with no line: the line that the user
     /// typed when it names the program in front, else the program with its
     /// arguments. The line of a shell in a shell names the inner shell only.
-    static func label(typed: String?, argv: [String]) -> String {
-        let program = name(of: argv)
-        let words = [program] + argv.dropFirst()
+    /// An argument that can be the value of a variable shows as `…`.
+    static func label(typed: String?, argv: [String], shell: RunLine.Shell = RunLine.Shell()) -> String {
+        // A program that sets its own title has the whole line in one word.
+        let isTitle = argv.dropFirst().allSatisfy(\.isEmpty) && !FileManager.default.fileExists(atPath: argv.first ?? "")
+        let parts = isTitle ? argv.first?.split(separator: " ").map(String.init) ?? [] : argv
+        let program = name(of: parts)
+        let shown = RunLine.shown(parts, typed: typed, shell: shell)
+        var words: [String] = []
+        for (index, word) in parts.enumerated() {
+            let text = index == 0 ? program : shown[index] ? word : "…"
+            if text != "…" || words.last != "…" { words.append(text) }
+        }
         let text = typed.flatMap { $0.contains(program) ? $0 : nil } ?? words.joined(separator: " ")
         // A forged line can have control characters, which a terminal obeys.
         let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
             .joined(separator: " ")
             .filter { !$0.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) }
         return line.count > 40 ? line.prefix(39) + "…" : line
+    }
+
+    /// The quoted arguments of a job of one command on the terminal.
+    private static func alone(_ job: [RunLine.Process]) -> String? {
+        job.count == 1 && job[0].onTerminal ? RunLine.quoted(job[0].argv) : nil
     }
 
     private static func typed(_ state: MactermProtocol.TerminalState?) -> String? {
@@ -129,9 +145,10 @@ struct LayoutPaneReading: Equatable {
         }
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
-        guard let command = reported ?? arguments else { return nil }
+        guard let command = alone(job) ?? reported ?? arguments else { return nil }
         let argv = words.isEmpty ? command.split(separator: " ").map(String.init) : words
-        return LayoutPaneReading(command: command, unwritten: label(typed: typed(state), argv: argv))
+        let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
+        return LayoutPaneReading(command: command, unwritten: label)
     }
 }
 

@@ -304,7 +304,7 @@ final class ExtensionCardRuns {
     ///
     /// `isFirst` is a run at the start of a time when the card shows. The
     /// user did not see its change, so the numbers do not roll
-    /// (`View.rollingNumber`). This is also true for a run that is under way
+    /// (`RollingNumberText`). This is also true for a run that is under way
     /// from before.
     func refresh(_ card: ExtensionCard, in project: Project, store: CustomPaletteStore, isFirst: Bool) async {
         let key = Key(projectID: project.id, cardID: card.runID)

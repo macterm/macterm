@@ -16,6 +16,9 @@ struct SettingsFileLocation: Equatable {
     /// The keys whose old value of UserDefaults is copied (`PreferenceFile`).
     var copied: URL { lastGood.deletingLastPathComponent().appendingPathComponent("settings.copied.json") }
 
+    /// Whether this Mac made the file or found it (`PreferenceFile`).
+    var origin: URL { lastGood.deletingLastPathComponent().appendingPathComponent("settings.origin") }
+
     init(file: URL, lastGood: URL, source: URL? = nil) {
         self.file = file
         self.lastGood = lastGood

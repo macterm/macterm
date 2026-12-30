@@ -976,8 +976,7 @@ struct ExtensionCardStat: View {
         let number = row.detail ?? ""
         VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(verbatim: number)
-                    .rollingNumber(number, value: StatNumber.value(in: number))
+                RollingNumberText(number, value: StatNumber.value(in: number))
                     .font(.largeTitle.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
