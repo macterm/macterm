@@ -351,7 +351,6 @@ final class GhosttyApp {
         }
         configVersion += 1
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
-        return result
     }
 
     /// Re-apply the *current* config object to the app and every live surface,
