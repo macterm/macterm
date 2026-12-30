@@ -12384,7 +12384,7 @@
       }
     },
     "System" : {
-      "comment" : "Settings → General → Language: follow the language of macOS",
+      "comment" : "A choice in Settings that follows macOS: its language (Language) or its accent color (Default project color)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

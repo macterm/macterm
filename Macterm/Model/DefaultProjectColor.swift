@@ -29,7 +29,10 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
 
     var displayName: String {
         switch self {
-        case .system: String(localized: "System", comment: "Settings → General → Language: follow the language of macOS")
+        case .system: String(
+                localized: "System",
+                comment: "A choice in Settings that follows macOS: its language (Language) or its accent color (Default project color)"
+            )
         case .random: String(localized: "Random", comment: "Default project color: each new project gets a different color")
         default: color?.displayName ?? rawValue
         }
