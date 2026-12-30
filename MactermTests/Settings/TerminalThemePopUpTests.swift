@@ -18,33 +18,6 @@ struct TerminalThemePopUpTests {
         })
     }
 
-    /// The closed button has one item, with its swatch. The menu gets the
-    /// themes when it opens, and a close with no choice leaves one item.
-    @Test
-    func the_menu_has_the_themes_only_while_it_is_open() async throws {
-        let themes = ["One", "Two", "Three"].map { TerminalThemeCatalog.Theme(name: $0, themeText: "background = #000000\n") }
-        let coordinator = TerminalThemePopUp.Coordinator(
-            parent: TerminalThemePopUp(isLightSide: false, selection: .constant("Two"), catalog: .init(themes: themes))
-        )
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        coordinator.button = button
-        coordinator.showSelection()
-        #expect(button.itemTitles == ["Two"])
-        #expect(button.selectedItem?.image?.size == TerminalThemeSwatch.size)
-
-        let menu = try #require(button.menu)
-        coordinator.menuNeedsUpdate(menu)
-        coordinator.menuWillOpen(menu)
-        #expect(Set(themeItems(button).keys) == ["One", "Two", "Three"])
-        #expect(button.titleOfSelectedItem == "Two")
-
-        coordinator.menuDidClose(menu)
-        for _ in 0 ..< 100 where button.numberOfItems > 1 {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(button.itemTitles == ["Two"])
-    }
-
     /// Each theme with colors has its swatch, a theme whose colors Macterm
     /// cannot read has none, and VoiceOver reads the name only.
     @Test

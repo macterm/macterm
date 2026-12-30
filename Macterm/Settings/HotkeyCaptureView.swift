@@ -10,7 +10,7 @@ import SwiftUI
 /// bare Delete, the clear badge, Escape, a press outside the field in the same
 /// window, a window that is not the key window any more
 /// (another window or app, or a closed Settings window), and a row that goes
-/// away (another pane, a folded group, a search).
+/// away (another pane, a folded group, a search, a scroll).
 struct HotkeyCaptureView: NSViewRepresentable {
     let binding: HotkeyBinding
     let isCapturing: Bool

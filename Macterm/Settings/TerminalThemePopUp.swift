@@ -12,10 +12,6 @@ import SwiftUI
 /// choice. A short wait between moves keeps a fast sweep from loading each
 /// theme on the way.
 ///
-/// The closed button has only the selected theme. The menu gets the themes
-/// when it opens: AppKit measures every item of the menu at each layout of the
-/// button, which took 0.1 s for the 1250 themes (issue 1438).
-///
 /// The themes of the menu's side come first, then the others. Typing a name
 /// selects it, as in any native menu. Each item, and the closed button, show
 /// the theme's swatch in front of its name (`TerminalThemeSwatch`).
@@ -29,26 +25,24 @@ struct TerminalThemePopUp: NSViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeNSView(context: Context) -> FittingPopUpButton {
-        let button = FittingPopUpButton(frame: .zero, pullsDown: false)
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
         button.target = context.coordinator
         button.action = #selector(Coordinator.choose(_:))
         button.menu?.delegate = context.coordinator
-        context.coordinator.button = button
-        context.coordinator.showSelection()
+        context.coordinator.fill(button)
         return button
     }
 
-    func updateNSView(_ button: FittingPopUpButton, context: Context) {
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
         coordinator.parent = self
-        guard changed else { return }
-        if coordinator.isOpen { coordinator.fill(button) } else { coordinator.showSelection() }
+        if changed { coordinator.fill(button) }
     }
 
-    func sizeThatFits(_: ProposedViewSize, nsView button: FittingPopUpButton, context _: Context) -> CGSize? {
-        button.selectionSize
+    func sizeThatFits(_: ProposedViewSize, nsView button: NSPopUpButton, context _: Context) -> CGSize? {
+        button.sizeFittingSelection
     }
 
     @MainActor
@@ -56,8 +50,6 @@ struct TerminalThemePopUp: NSViewRepresentable {
         var parent: TerminalThemePopUp
         /// The wait between a move of the highlight and its preview.
         static let previewDelay: TimeInterval = 0.08
-        weak var button: NSPopUpButton?
-        private(set) var isOpen = false
         private var pending: Timer?
         private var didChoose = false
         /// The menu opens with the current theme highlighted. That
@@ -66,15 +58,6 @@ struct TerminalThemePopUp: NSViewRepresentable {
 
         init(parent: TerminalThemePopUp) {
             self.parent = parent
-        }
-
-        /// The one item of the closed button.
-        func showSelection() {
-            guard let button, let menu = button.menu else { return }
-            menu.removeAllItems()
-            let theme = parent.catalog.themes.first { $0.name == parent.selection }
-            menu.addItem(item(parent.selection, colors: theme?.colors ?? TerminalThemeCatalog.colors(ofFile: parent.selection)))
-            button.selectItem(at: 0)
         }
 
         /// The items: the selection when no folder has it (a theme path, with
@@ -111,21 +94,7 @@ struct TerminalThemePopUp: NSViewRepresentable {
             return item
         }
 
-        func menuNeedsUpdate(_: NSMenu) {
-            if let button, !isOpen { fill(button) }
-        }
-
-        /// Without this answer, AppKit fills the menu for each key with
-        /// Command, to look for the key in it.
-        func menuHasKeyEquivalent(
-            _: NSMenu, for _: NSEvent, target _: AutoreleasingUnsafeMutablePointer<AnyObject?>,
-            action _: UnsafeMutablePointer<Selector?>
-        ) -> Bool {
-            false
-        }
-
         func menuWillOpen(_: NSMenu) {
-            isOpen = true
             didChoose = false
             isOpening = true
         }
@@ -142,14 +111,12 @@ struct TerminalThemePopUp: NSViewRepresentable {
         /// The action comes after the close, so the way back waits one turn
         /// of the main queue for a choice.
         func menuDidClose(_: NSMenu) {
-            isOpen = false
             pending?.invalidate()
             pending = nil
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, !self.didChoose else { return }
                     GhosttyApp.shared.previewTheme(nil)
-                    self.showSelection()
                 }
             }
         }
@@ -162,7 +129,6 @@ struct TerminalThemePopUp: NSViewRepresentable {
             guard let name = sender.selectedItem?.representedObject as? String else { return }
             if name == parent.selection {
                 GhosttyApp.shared.previewTheme(nil)
-                showSelection()
             } else {
                 // The save reloads the config, which ends the preview.
                 parent.selection = name

@@ -16,8 +16,8 @@ struct TerminalFontPopUp: NSViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeNSView(context: Context) -> FittingPopUpButton {
-        let button = FittingPopUpButton(frame: .zero, pullsDown: false)
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
         button.target = context.coordinator
         button.action = #selector(Coordinator.choose(_:))
         button.menu?.delegate = context.coordinator
@@ -26,7 +26,7 @@ struct TerminalFontPopUp: NSViewRepresentable {
         return button
     }
 
-    func updateNSView(_ button: FittingPopUpButton, context: Context) {
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
         coordinator.parent = self
@@ -36,8 +36,8 @@ struct TerminalFontPopUp: NSViewRepresentable {
         }
     }
 
-    func sizeThatFits(_: ProposedViewSize, nsView button: FittingPopUpButton, context _: Context) -> CGSize? {
-        button.selectionSize
+    func sizeThatFits(_: ProposedViewSize, nsView button: NSPopUpButton, context _: Context) -> CGSize? {
+        button.sizeFittingSelection
     }
 
     @MainActor
@@ -51,17 +51,16 @@ struct TerminalFontPopUp: NSViewRepresentable {
             self.parent = parent
         }
 
-        /// The items: the selection when the catalog does not have it (a font
-        /// copied from the ghostty config, one that the user removed, or each
-        /// font before the catalog is read), then the built-in font, then the
-        /// families of the Mac.
+        /// The items: the selection when the Mac does not have it (a font
+        /// copied from the ghostty config, or one that the user removed),
+        /// then the built-in font, then the families of the Mac.
         func fill(_ button: NSPopUpButton) {
             guard let menu = button.menu else { return }
             menu.removeAllItems()
             let size = NSFont.menuFont(ofSize: 0).pointSize
             let selection = parent.selection
             if !selection.isEmpty, !parent.catalog.families.contains(where: { $0.name == selection }) {
-                menu.addItem(item(selection, value: selection, font: installedFont(selection, size: size)))
+                menu.addItem(item(selection, value: selection, font: nil))
                 menu.addItem(.separator())
             }
             // An installed copy of the built-in font draws its row.
@@ -74,13 +73,6 @@ struct TerminalFontPopUp: NSViewRepresentable {
             if let selected = menu.items.first(where: { $0.representedObject as? String == selection }) {
                 button.select(selected)
             }
-        }
-
-        /// The regular font of the family, or nil when the Mac does not have
-        /// it: CoreText then gives another family.
-        private func installedFont(_ family: String, size: CGFloat) -> NSFont? {
-            let font = NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: family]), size: size)
-            return font?.familyName == family ? font : nil
         }
 
         private func item(_ title: String, value: String, font: NSFont?) -> NSMenuItem {
