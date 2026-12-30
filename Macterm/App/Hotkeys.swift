@@ -52,6 +52,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case openProject = "open_project"
     case zoomPane = "zoom_pane"
     case settings
+    case openSettingsFile = "open_settings_file"
     case toggleCommandPalette = "toggle_command_palette"
     case reloadGhosttyConfig = "reload_ghostty_config"
     /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
@@ -196,6 +197,8 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // The macOS chord for an app's settings. The app menu's Settings…
         // item renders from this command, so a rebind moves the menu too.
         case .settings: "cmd+,"
+        // As Open Ghostty Config below.
+        case .openSettingsFile: "none"
         case .reloadGhosttyConfig: "cmd+shift+,"
         // Unbound by default: it opens an editor pane, which is a palette
         // action rather than a reflex, and ⌘, already belongs to Settings.
