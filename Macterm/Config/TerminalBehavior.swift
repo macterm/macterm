@@ -283,7 +283,7 @@ struct TerminalBehavior: Equatable {
     /// One flag of a packed-struct value (`bell-features`), as libghostty
     /// parses it: a bool literal sets every flag, else each part sets one
     /// flag, left to right, and a flag with no part keeps its default.
-    private static func flag(_ name: String, in value: String, default fallback: Bool) -> Bool {
+    static func flag(_ name: String, in value: String, default fallback: Bool) -> Bool {
         if GhosttyConfigText.trueLiterals.contains(value) { return true }
         if GhosttyConfigText.falseLiterals.contains(value) { return false }
         var enabled = fallback

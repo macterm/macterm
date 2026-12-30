@@ -320,10 +320,12 @@ struct GhosttyMoveTests {
         unknown = SECRET
         env SECRET
         SECRET
+        command SECRET ssh --port=22
+        secret0123 = a
         cursor-style = SECRET
         """, in: home)
-        #expect(record.items.count == 12)
-        #expect(try !String(decoding: Data(contentsOf: home.record), as: UTF8.self).contains("SECRET"))
+        #expect(record.items.count == 14)
+        #expect(try !String(decoding: Data(contentsOf: home.record), as: UTF8.self).localizedCaseInsensitiveContains("SECRET"))
         #expect(record.items.filter { $0.key == "env" }.map(\.value) == ["API_TOKEN"])
         #expect(record.items.filter { $0.key == "keybind" }.map(\.value) == ["ctrl+a=text:…", "ctrl+==csi:…", "ctrl+b=new_tab"])
         let mode = try FileManager.default.attributesOfItem(atPath: home.record.path)[.posixPermissions] as? Int
@@ -338,8 +340,10 @@ struct GhosttyMoveTests {
         defer { home.remove() }
         let keys = Set(GhosttyMoveKeys.fixed.keys).union(GhosttyMoveKeys.noUse.keys).union(GhosttyMoveKeys.settings)
             .union(GhosttyMoveKeys.colors).union(GhosttyMoveKeys.newNames.keys).sorted()
-        // An empty value resets a key, except of the old names and `theme`.
-        try home.write(keys.map { "\($0) =" }.joined(separator: "\n"), to: "all")
+        // An empty value resets a key. The keys that libghostty gives a new
+        // name take no empty value.
+        let renamed = ["bold-is-bright", "cursor-invert-fg-bg", "selection-invert-fg-bg"]
+        try home.write(keys.map { renamed.contains($0) ? "\($0) = true" : "\($0) =" }.joined(separator: "\n"), to: "all")
         let config = try #require(ghostty_config_new())
         defer { ghostty_config_free(config) }
         ghostty_config_load_file(config, home.folder.appendingPathComponent("all").path)
@@ -350,6 +354,13 @@ struct GhosttyMoveTests {
     }
 
     // MARK: - Colors
+
+    @Test
+    func a_theme_value_has_the_sides_that_libghostty_reads() {
+        #expect(GhosttyMove.themeSides("light:\"A, B\",dark:Night") == .init(light: "A, B", dark: "Night"))
+        #expect(GhosttyMove.themeSides("dark: Night , light: Day") == .init(light: "Day", dark: "Night"))
+        #expect(GhosttyMove.themeSides("light:Day") == nil)
+    }
 
     @Test
     func color_lines_go_into_a_theme_file_for_each_side() throws {
@@ -415,27 +426,70 @@ struct GhosttyMoveTests {
     }
 
     /// The app stopped after the write of the settings and before "done".
+    /// The second start reads settings that the first one wrote.
     @Test
-    func a_move_that_stopped_runs_again_with_the_same_result() throws {
+    func a_move_that_stopped_after_its_writes_ends_with_the_same_result() throws {
         let home = try Home()
         defer { home.remove() }
-        let config = "theme = Day\nforeground = #000000\nfont-size = 20\ncursor-trail = true"
-        _ = try move(config, in: home)
+        let config = "theme = Day\nforeground = #000000\nfont-size = 200\ncursor-trail = true\ntitle = a"
+        let first = try move(config, in: home)
         let settings = home.settings
-        var state = GhosttyMoveRecord()
-        state.attempts = 1
-        try state.write(to: home.record)
-        for flag in [
-            "macterm.terminal.copiedWholeGhosttyConfig",
-            "macterm.closing.copiedGhosttyConfig",
-            "macterm.terminal.copiedGhosttyConfigFields",
-        ] {
-            home.defaults.removeObject(forKey: flag)
-        }
-        let record = try move(config, in: home)
-        #expect(record.outcome == .done)
+        try stop(first, home, plan: planned(config))
+        let second = try move(config, in: home)
+        #expect(second.outcome == .done)
+        #expect(second.copied == first.copied)
+        #expect(second.items == first.items)
+        #expect(second.plan == nil)
         #expect(home.settings == settings)
         #expect(try FileManager.default.contentsOfDirectory(atPath: home.ownThemes.path) == ["Day (my colors)"])
+    }
+
+    /// The app stopped after it saved what it will do, and before a write.
+    @Test
+    func a_move_that_stopped_before_its_writes_does_what_it_planned() throws {
+        let home = try Home()
+        defer { home.remove() }
+        let config = "theme = Day\nforeground = #000000\nfont-size = 20"
+        try stop(GhosttyMoveRecord(), home, plan: planned(config))
+        #expect(try move(config, in: home).outcome == .done)
+        #expect(settingLines(home) == ["light-theme: Day (my colors)", "dark-theme: Day (my colors)", "font-size: 20"])
+        #expect(home.read("macterm/themes/Day (my colors)") != nil)
+    }
+
+    /// The plan of a move of `config`, from the moment before its writes:
+    /// the folder of the themes does not take them.
+    private func planned(_ config: String) throws -> GhosttyMoveRecord.Plan {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("a file, not a folder", to: "macterm/themes")
+        return try #require(try move(config, in: home).plan)
+    }
+
+    private func stop(_ record: GhosttyMoveRecord, _ home: Home, plan: GhosttyMoveRecord.Plan) throws {
+        var state = GhosttyMoveRecord()
+        state.attempts = 1
+        state.foundConfig = true
+        // The entries have the paths of this home.
+        state.plan = .init(themes: plan.themes, settings: plan.settings, items: record.items)
+        try state.write(to: home.record)
+    }
+
+    /// Two starts that cannot write, then no more, with a word to the user.
+    @Test
+    func a_folder_that_takes_no_theme_ends_the_move_after_two_starts() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("a file, not a folder", to: "macterm/themes")
+        for start in 1 ... 2 {
+            let record = try move("foreground = #000000", in: home)
+            #expect(record.outcome == .started)
+            #expect(record.attempts == start)
+        }
+        let record = try move("foreground = #000000", in: home)
+        #expect(record.outcome == .gaveUp)
+        #expect(record.hasNews)
+        #expect(record.plan == nil)
+        #expect(settingLines(home).isEmpty)
     }
 
     @Test
@@ -444,6 +498,7 @@ struct GhosttyMoveTests {
         defer { home.remove() }
         var state = GhosttyMoveRecord()
         state.attempts = 2
+        state.foundConfig = true
         try state.write(to: home.record)
         let record = try move("font-size = 20", in: home)
         #expect(record.outcome == .gaveUp)
@@ -483,6 +538,20 @@ struct GhosttyMoveTests {
         #expect(record.outcome == .settingsFromElsewhere)
         #expect(record.hasNews)
         #expect(home.settings == text)
+    }
+
+    /// The first copy stopped after it wrote the file, and before the
+    /// record of the copied keys.
+    @Test
+    func a_first_copy_that_stopped_does_not_make_the_file_a_file_from_elsewhere() throws {
+        let home = try Home()
+        defer { home.remove() }
+        home.defaults.set(0.5, forKey: "macterm.window.opacity")
+        _ = home.launch()
+        #expect(!home.settings.isEmpty)
+        try FileManager.default.removeItem(at: home.location.copied)
+        #expect(!home.launch().file.cameFromElsewhere)
+        #expect(try move("font-size = 20", in: home).outcome == .done)
     }
 
     /// A build of version 2 before the move made the file, with no mark.
@@ -536,12 +605,42 @@ struct GhosttyMoveTests {
         #expect(home.read("macterm/themes/Day (my colors)") != nil)
     }
 
+    /// A theme that is in Macterm's own folder stays, with its comments.
+    @Test
+    func a_theme_in_the_folder_of_macterm_is_not_copied() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("# mine\nbackground=#123456\n", to: "macterm/themes/Mine")
+        home.defaults.set(true, forKey: "macterm.terminal.copiedWholeGhosttyConfig")
+        home.defaults.set("Mine", forKey: "macterm.terminal.lightTheme")
+        home.defaults.set("Mine", forKey: "macterm.terminal.darkTheme")
+        let record = try move("font-size = 20", in: home)
+        #expect(record.items.isEmpty)
+        #expect(settingLines(home) == ["light-theme: Mine", "dark-theme: Mine"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: home.ownThemes.path) == ["Mine"])
+    }
+
+    /// The list does not say that Macterm uses the nearest value of a line,
+    /// when the user chose another one since the copy.
+    @Test
+    func a_setting_that_changed_after_an_earlier_copy_is_not_on_the_list() throws {
+        for dims in [true, false] {
+            let home = try Home()
+            defer { home.remove() }
+            home.defaults.set(TerminalBehavior.fields.map(\.name), forKey: "macterm.terminal.copiedGhosttyConfigFields")
+            let preferences = home.launch()
+            preferences.terminalDimsUnfocusedSplits = dims
+            preferences.file.flush()
+            let record = try move("unfocused-split-opacity = 0.5", in: home)
+            #expect(record.items.map(\.key) == (dims ? ["unfocused-split-opacity"] : []))
+        }
+    }
+
     /// In 1.33.2 a toggle that was off did not stop a line that says `true`.
     @Test
     func an_animation_of_version_1_is_on_when_the_toggle_or_the_line_is_on() throws {
         let home = try Home()
         defer { home.remove() }
-        home.defaults.set(false, forKey: "macterm.terminal.smoothScrolling")
         home.defaults.set(false, forKey: Preferences.Keys.smoothScrolling.name)
         _ = try move("smooth-scroll = true", in: home)
         #expect(home.launch().smoothScrolling)
@@ -590,7 +689,12 @@ struct GhosttyMoveTests {
         var terminal = preferences.terminalSettings
         terminal.lightTheme = path(terminal.lightTheme)
         terminal.darkTheme = path(terminal.darkTheme)
-        let old = [Self.defaultsOf1_33_2(theme: "\(bundled)/eyesclosed"), named(config) { "\(bundled)/\($0)" }, Self.overridesOf1_33_2]
+        let features = GhosttyMoveLine.parse(config, file: "").last { $0.key == "shell-integration-features" }?.value
+        let old = [
+            Self.defaultsOf1_33_2(theme: "\(bundled)/eyesclosed"),
+            named(config) { "\(bundled)/\($0)" },
+            Self.overridesOf1_33_2(userShellFeatures: features),
+        ]
         let new = [MactermConfig.defaultsBody, MactermConfig.overridesBody(
             windowOpacity: 0.8, shimDirectory: "/shim",
             animations: .init(
@@ -605,13 +709,13 @@ struct GhosttyMoveTests {
         let written = Set(GhosttyMoveLine.parse(config, file: "").map(\.currentKey))
         let changed: Set<String> = Set([
             "confirm-close-surface", "scrollback-limit-bytes", "clipboard-paste-protection", "notify-on-command-finish",
-            "notify-on-command-finish-action",
+            "notify-on-command-finish-action", "copy-on-select",
         ]).subtracting(written)
         for isDark in [false, true] {
             let before = try values(of: old, isDark: isDark, in: home)
             let after = try values(of: new, isDark: isDark, in: home)
             #expect(before.count > 100)
-            for (key, value) in before where after[key] != value {
+            for key in Set(before.keys).union(after.keys).sorted() where after[key] != before[key] {
                 #expect(listed.contains(key) || changed.contains(key), "\(key) changed, and is not on the list")
             }
         }
@@ -630,14 +734,17 @@ struct GhosttyMoveTests {
         """
     }
 
-    private static let overridesOf1_33_2 = """
-    background-default-transparent = true
-    background-opacity = 0.8
-    background-blur = 0
-    env = GHOSTTY_BIN_DIR=/shim
-    smooth-scroll = true
-    smooth-scroll-rows = true
-    """
+    private static func overridesOf1_33_2(userShellFeatures: String?) -> String {
+        """
+        shell-integration-features = \([userShellFeatures, "no-path"].compactMap(\.self).joined(separator: ","))
+        background-default-transparent = true
+        background-opacity = 0.8
+        background-blur = 0
+        env = GHOSTTY_BIN_DIR=/shim
+        smooth-scroll = true
+        smooth-scroll-rows = true
+        """
+    }
 
     /// What libghostty has for each key that its C API can give, as bytes.
     private func values(of layers: [String], isDark: Bool, in home: Home) throws -> [String: [UInt8]] {
@@ -655,8 +762,10 @@ struct GhosttyMoveTests {
         var result: [String: [UInt8]] = [:]
         let keys = Set(GhosttyMoveKeys.fixed.keys).union(GhosttyMoveKeys.noUse.keys).union(GhosttyMoveKeys.settings)
             .union(GhosttyMoveKeys.colors)
-        // The theme is another file, and text is a pointer.
-        for key in keys.subtracting(["theme"]) {
+        // The theme is another file, and the list of the palette is a
+        // pointer. Some keys, as the padding, give no value: the tests above
+        // read their settings.
+        for key in keys.subtracting(["theme", "command-palette-entry"]) {
             var bytes = [UInt8](repeating: 0, count: 4096)
             guard ghostty_config_get(config, &bytes, key, UInt(key.utf8.count)) else { continue }
             result[key] = bytes

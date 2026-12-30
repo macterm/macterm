@@ -2,7 +2,7 @@ import Foundation
 import Yams
 
 /// A value of `settings.yaml`, in the shape that the file has it.
-enum SettingsValue: Equatable {
+enum SettingsValue: Codable, Equatable {
     case bool(Bool)
     case integer(Int)
     case number(Double)

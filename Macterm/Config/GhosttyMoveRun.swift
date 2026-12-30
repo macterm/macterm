@@ -13,8 +13,22 @@ struct GhosttyMoveRecord: Codable, Equatable, Identifiable {
         case done
         /// `settings.yaml` came from another Mac, so nothing was copied.
         case settingsFromElsewhere
-        /// The app stopped in the move two times. Macterm uses its defaults.
+        /// The move did not end two times. Macterm uses its defaults.
         case gaveUp
+    }
+
+    struct Plan: Codable, Equatable {
+        struct Setting: Codable, Equatable {
+            let path: String
+            let value: SettingsValue
+            /// It wins over a value in the file (`GhosttyMove.replaced`).
+            let replaces: Bool
+        }
+
+        /// The theme files to make, by name. They have color lines only.
+        let themes: [String: String]
+        let settings: [Setting]
+        let items: [GhosttyMoveItem]
     }
 
     var outcome = Outcome.started
@@ -23,6 +37,8 @@ struct GhosttyMoveRecord: Codable, Equatable, Identifiable {
     /// The paths of the settings that the move wrote.
     var copied: [String] = []
     var items: [GhosttyMoveItem] = []
+    /// What a start of the move does, until it is done.
+    var plan: Plan?
     /// The Ghostty config had at least one line.
     var foundConfig = false
     /// The user saw the list.
@@ -82,11 +98,13 @@ struct GhosttyMoveRecord: Codable, Equatable, Identifiable {
 }
 
 /// Runs the move one time (design 022, "The move"). Each step can stop:
-/// - The theme files come first. A second run finds the same files and uses
-///   them again.
+/// - The record gets the whole plan before the first write. A second run does
+///   the same plan, because the settings that it reads can be those of the
+///   first one.
+/// - The theme files come first, so that a setting never names a file that is
+///   not there.
 /// - The settings go into `settings.yaml` in one write, all or none.
-/// - The record says "done" last. A run that finds the settings in the file
-///   changes none of them.
+/// - The record says "done" last.
 @MainActor
 struct GhosttyMoveRun {
     let source: GhosttyConfigSource
@@ -94,8 +112,9 @@ struct GhosttyMoveRun {
     let themes: GhosttyMoveThemes
     let record: URL
 
-    /// The starts of a move that does not end, before Macterm gives up. A
-    /// config that breaks the move must not break each launch.
+    /// The starts of a move that does not end, before Macterm gives up: the
+    /// app stopped, or a file did not take a write. A config that breaks the
+    /// move must not break each launch.
     static let mostAttempts = 2
 
     /// The move of this app: the choices of the old Ghostty Config section,
@@ -119,46 +138,66 @@ struct GhosttyMoveRun {
     func runOnce() -> GhosttyMoveRecord {
         var state = GhosttyMoveRecord.read(from: record) ?? GhosttyMoveRecord()
         guard !state.isOver else { return state }
-        // The next launch tries again: the settings file does not take a
-        // write now, and that is no fault of the config.
+        // The next launch tries again: the settings file has an
+        // error now, Settings says so, and that is no fault of the config.
         guard preferences.file.isWritable else { return state }
-        let files = source.files()
-        state.foundConfig = files.contains { file in
-            file.text.map { !GhosttyMoveLine.parse($0, file: file.path).isEmpty } ?? file.isExpected
-        }
         guard state.attempts < Self.mostAttempts else {
             state.outcome = .gaveUp
+            state.plan = nil
             save(state)
             logger.error("the move of the Ghostty config did not end two times: it does not run again")
             return state
         }
+        // The count goes first, so that a stop in any later line counts.
+        // Until the files are read, there can be a config.
         state.attempts += 1
+        if state.plan == nil { state.foundConfig = true }
         guard save(state) else { return state }
-
-        if preferences.file.cameFromElsewhere {
-            state.outcome = .settingsFromElsewhere
-            save(state)
-            return state
-        }
-        let move = GhosttyMove(files: files, before: preferences.beforeGhosttyMove, themes: themes)
+        guard let plan = state.plan ?? makePlan(&state) else { return state }
         do {
-            try writeThemes(move.themeFiles)
-            try preferences.take(move.settings)
+            try writeThemes(plan.themes)
+            // The write is one, all or none. A key that is there now has the
+            // value of this move, or one that the user set since.
+            let written = preferences.file.store.contents.written
+            try preferences.take(plan.settings.compactMap { setting in
+                SettingsKey.all.first { $0.path == setting.path }
+                    .flatMap { !written.contains($0) || setting.replaces ? ($0, setting.value) : nil }
+            })
         } catch {
             logger.error("cannot move the Ghostty config: \(EnglishErrorText.describe(error), privacy: .public)")
-            // The app did not stop, so this start does not count.
-            state.attempts -= 1
-            save(state)
             return state
         }
         state.outcome = .done
-        state.copied = move.settings.map(\.key.path)
-        state.items = move.items
+        state.copied = plan.settings.map(\.path)
+        state.items = plan.items
+        state.plan = nil
         save(state)
         // Never a value or a line: a config can hold a secret.
         logger
             .info("moved the Ghostty config: \(state.copied, privacy: .public), \(state.items.count, privacy: .public) entries on the list")
         return state
+    }
+
+    /// Reads the files of the user, and saves what the move will do. nil when
+    /// there is nothing to do, or when the plan does not save.
+    private func makePlan(_ state: inout GhosttyMoveRecord) -> GhosttyMoveRecord.Plan? {
+        let files = source.files()
+        state.foundConfig = files.contains { file in
+            file.text.map { !GhosttyMoveLine.parse($0, file: file.path).isEmpty } ?? file.isExpected
+        }
+        if preferences.file.cameFromElsewhere {
+            state.outcome = .settingsFromElsewhere
+            save(state)
+            return nil
+        }
+        let move = GhosttyMove(files: files, before: preferences.beforeGhosttyMove, themes: themes)
+        let plan = GhosttyMoveRecord.Plan(
+            themes: move.themeFiles,
+            settings: move.settings.map { .init(path: $0.key.path, value: $0.value, replaces: move.replaced.contains($0.key.path)) },
+            items: move.items
+        )
+        state.plan = plan
+        return save(state) ? plan : nil
     }
 
     @discardableResult
@@ -177,7 +216,10 @@ struct GhosttyMoveRun {
         let folder = URL(fileURLWithPath: themes.ownDirectory, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, text) in files.sorted(by: { $0.key < $1.key }) {
-            try Data(text.utf8).write(to: folder.appendingPathComponent(name), options: .atomic)
+            let file = folder.appendingPathComponent(name)
+            // An earlier start made it.
+            guard !FileManager.default.fileExists(atPath: file.path) else { continue }
+            try Data(text.utf8).write(to: file, options: .atomic)
         }
     }
 }

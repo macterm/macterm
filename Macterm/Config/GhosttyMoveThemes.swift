@@ -9,6 +9,8 @@ struct GhosttyMoveThemes {
         let lines: [GhosttyMoveLine]
         /// A file of the user, not of the bundle.
         let isUsers: Bool
+        /// It is in the folder of Macterm's own themes already.
+        let isOwn: Bool
     }
 
     /// Where libghostty finds a theme by its name, in its order.
@@ -37,7 +39,7 @@ struct GhosttyMoveThemes {
             guard let text = read(place.path) else { continue }
             let rejected = place.isUsers ? rejectedLines(place.path) : []
             let lines = GhosttyMoveLine.parse(text, file: place.path, rejected: rejected)
-            return Source(path: place.path, lines: lines, isUsers: place.isUsers)
+            return Source(path: place.path, lines: lines, isUsers: place.isUsers, isOwn: place.path.hasPrefix(ownDirectory + "/"))
         }
         return nil
     }
