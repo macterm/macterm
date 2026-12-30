@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// user-visible sidebar labels — Title Case, matching the macOS convention the
 /// rest of the app's menus follow. The raw value is an identifier; `title` is
 /// the label in the user's language.
-private enum SettingsPane: String, CaseIterable, Identifiable {
+enum SettingsPane: String, CaseIterable, Identifiable {
     case general = "General"
     case projects = "Projects"
     case appearance = "Appearance"
@@ -86,7 +86,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            List(selection: $selection) {
+            List(selection: timedSelection) {
                 ForEach(SettingsPane.visible) { pane in
                     NavigationLink(value: pane) {
                         Label(pane.title, systemImage: pane.symbol)
@@ -106,6 +106,16 @@ struct SettingsView: View {
             idealWidth: Self.sidebarWidth + Self.detailMinWidth,
             minHeight: Self.windowMinHeight,
             idealHeight: 600
+        )
+    }
+
+    private var timedSelection: Binding<SettingsPane> {
+        Binding(
+            get: { selection },
+            set: { pane in
+                if pane != selection { SettingsPaneTimer.paneChosen(pane.rawValue) }
+                selection = pane
+            }
         )
     }
 
@@ -2556,7 +2566,7 @@ struct ClearBadgeButton: NSViewRepresentable {
 /// and jumped right the moment an option went on. A blank `offStateImage`
 /// on every item keeps the column, and SwiftUI has no way to set one
 /// (`showsStateColumn` is already true and does not help).
-private struct KeymapRowMenu: NSViewRepresentable {
+struct KeymapRowMenu: NSViewRepresentable {
     var global: Binding<Bool>
     var globalLocked: Bool
     var passthrough: Binding<Bool>
