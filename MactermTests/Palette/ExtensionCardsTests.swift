@@ -1,5 +1,6 @@
-import Foundation
+import AppKit
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// The cards of extensions (design 017): which cards an installed
@@ -964,7 +965,7 @@ struct ExtensionCardsTests {
             return result
         }
         let runs = ExtensionCardRuns(runner: runner, conditionRunner: runner)
-        let loop = Task { await runs.refresh(card, in: project, store: store) }
+        let loop = Task { await runs.refresh(card, in: project, store: store, isFirst: true) }
         while fake.commands.isEmpty {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -988,11 +989,11 @@ struct ExtensionCardsTests {
         fake.hold()
         let runs = ExtensionCardRuns(runner: fake.runner, conditionRunner: fake.runner)
 
-        let first = Task { await runs.refresh(card, in: project, store: store) }
+        let first = Task { await runs.refresh(card, in: project, store: store, isFirst: true) }
         while fake.commands.isEmpty {
             try await Task.sleep(for: .milliseconds(5))
         }
-        await runs.refresh(card, in: project, store: store)
+        await runs.refresh(card, in: project, store: store, isFirst: true)
         #expect(fake.commands == ["containers"])
         #expect(runs.card(card, in: project).display == .loading)
 
@@ -1005,8 +1006,61 @@ struct ExtensionCardsTests {
         #expect(rows.map(\.title) == ["api"])
 
         // The run ended, so the next refresh runs.
-        await runs.refresh(card, in: project, store: store)
+        await runs.refresh(card, in: project, store: store, isFirst: true)
         #expect(fake.commands == ["containers", "containers"])
+    }
+
+    private struct Stats: View {
+        let runs: ExtensionCardRuns
+        let card: ExtensionCard
+        let project: Project
+        var body: some View {
+            if case let .rows(rows, _, _) = runs.card(card, in: project).display {
+                ExtensionCardStats(rows: rows, cardName: "Counts", size: .medium, pick: { _ in })
+            }
+        }
+    }
+
+    enum Run { case next, first, underWayAtTheReturn }
+
+    /// The first run after a return shows a change that the user did not
+    /// see, also when that run started before the return.
+    @Test(
+        .enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion),
+        arguments: [(Run.next, true), (.first, false), (.underWayAtTheReturn, false)]
+    )
+    func a_count_rolls_only_when_its_card_showed_before_the_run(run: Run, rolls: Bool) async throws {
+        let manifest = "name: Test\ndescription: Counts\nicon: number\ncards: [{ name: Counts, palette: counts, template: stats }]\n"
+        let palette = """
+        name: Counts
+        description: Counts
+        nodes:
+          root: { list: counts, rows: ., title: .title, detail: .detail, action: { copy: .title } }
+        """
+        let store = try makeStore(manifest: manifest, palettes: ["counts.yaml": palette])
+        let card = try #require(ExtensionCard.all(in: store).first)
+        let project = Project(name: "api", path: "/tmp", sortOrder: 0)
+        let fake = FakeRunner()
+        fake.outputs = ["counts": Self.ok(#"[{"title":"Open","detail":"9"}]"#)]
+        let runs = ExtensionCardRuns(runner: fake.runner, conditionRunner: fake.runner)
+        await runs.refresh(card, in: project, store: store, isFirst: true)
+        fake.outputs = ["counts": Self.ok(#"[{"title":"Open","detail":"10"}]"#)]
+        var under: Task<Void, Never>?
+        if run == .underWayAtTheReturn {
+            fake.hold()
+            under = Task { await runs.refresh(card, in: project, store: store, isFirst: false) }
+            while fake.commands.count < 2 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        let between = try await RollingNumberTests.picturesBetween(Stats(runs: runs, card: card, project: project)) {
+            Task {
+                await runs.refresh(card, in: project, store: store, isFirst: run != .next)
+                fake.release()
+            }
+        }
+        await under?.value
+        #expect(rolls ? between >= 3 : between <= 1)
     }
 
     @Test
@@ -1020,7 +1074,7 @@ struct ExtensionCardsTests {
             return Self.ok("")
         }
         let runs = ExtensionCardRuns(runner: runner, conditionRunner: runner)
-        await runs.refresh(card, in: project, store: store)
+        await runs.refresh(card, in: project, store: store, isFirst: true)
         let (environment, cwd) = seen.get()
         #expect(cwd == "/tmp/api")
         #expect(environment[CustomPaletteEnvironment.projectDirectoryKey] == "/tmp/api")
@@ -1047,10 +1101,12 @@ struct ExtensionCardsTests {
     // MARK: - When runs happen
 
     /// Runs the schedule for `ticks` ticks, with `active` saying for each
-    /// tick whether the card may run, and returns the ticks that ran.
-    private func schedule(every interval: Duration, ticks: Int, active: @escaping (Int) -> Bool) async -> [Int] {
+    /// tick whether the card may run, and returns the ticks that ran and
+    /// those whose run was the first of a time when the card shows.
+    private func schedule(every interval: Duration, ticks: Int, active: @escaping (Int) -> Bool) async -> (ran: [Int], first: [Int]) {
         var tick = 0
         var ran: [Int] = []
+        var first: [Int] = []
         await ExtensionCardSchedule.run(
             every: interval,
             isActive: { active(tick) },
@@ -1058,21 +1114,25 @@ struct ExtensionCardsTests {
                 tick += 1
                 if tick >= ticks { throw CancellationError() }
             },
-            refresh: { ran.append(tick) }
+            refresh: { isFirst in
+                ran.append(tick)
+                if isFirst { first.append(tick) }
+            }
         )
-        return ran
+        return (ran, first)
     }
 
     @Test
     func the_schedule_runs_at_once_and_after_each_interval() async {
         let ran = await schedule(every: .seconds(3), ticks: 10) { _ in true }
-        #expect(ran == [0, 3, 6, 9])
+        #expect(ran.ran == [0, 3, 6, 9])
+        #expect(ran.first == [0])
     }
 
     @Test
     func the_schedule_runs_nothing_while_it_may_not_run() async {
         let ran = await schedule(every: .seconds(3), ticks: 10) { _ in false }
-        #expect(ran.isEmpty)
+        #expect(ran.ran.isEmpty)
     }
 
     /// The window shows only from tick 2 (at launch), and Macterm is in the
@@ -1080,7 +1140,8 @@ struct ExtensionCardsTests {
     @Test
     func the_schedule_runs_when_it_may_run_again() async {
         let ran = await schedule(every: .seconds(60), ticks: 10) { tick in tick >= 2 && !(4 ... 6).contains(tick) }
-        #expect(ran == [2, 7])
+        #expect(ran.ran == [2, 7])
+        #expect(ran.first == [2, 7])
     }
 
     @Test

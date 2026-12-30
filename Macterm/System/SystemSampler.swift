@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 
 /// One reading of the system: CPU, memory, network or the space of a
 /// volume. A reader that needs two reads for a value (a difference of
@@ -17,11 +18,18 @@ protocol SystemReader: AnyObject {
     /// False for a value that says why a read gave nothing. The history
     /// keeps it apart from the samples (`SampleHistory.noteFailure`).
     static func isSample(_ value: Value) -> Bool
+    /// False for a value with no number for a card, such as a lost host. The
+    /// next number then only switches (`SystemSampler.catchUp`).
+    static func hasNumber(_ value: Value) -> Bool
 }
 
 extension SystemReader {
     static func isSample(_: Value) -> Bool {
         true
+    }
+
+    static func hasNumber(_ value: Value) -> Bool {
+        isSample(value)
     }
 }
 
@@ -165,7 +173,7 @@ final class SystemSampler<Reader: SystemReader> {
     func acquire(_ gate: Gate?) -> UUID {
         let id = UUID()
         users[id] = .some(gate)
-        if gate != nil { show() }
+        if gate != nil { catchUp() }
         if task == nil {
             observe()
             // The task holds the sampler until the last release cancels it.
@@ -189,7 +197,7 @@ final class SystemSampler<Reader: SystemReader> {
     /// The gate of a card may have opened. The app has the notifications;
     /// tests call this.
     func gateMayHaveOpened() {
-        if isWatched { show() }
+        if isWatched { catchUp() }
         wakeup.wake()
     }
 
@@ -198,6 +206,17 @@ final class SystemSampler<Reader: SystemReader> {
     private func show() {
         history = recorded
         shownAt = timeSource.now
+    }
+
+    /// Shows the samples with animations off. Used for the samples of the
+    /// time when no card showed, and for the first number after a pause or
+    /// after a read that gave none (a lost host, a failed read): they are not
+    /// a change that the user sees, so the numbers do not roll
+    /// (`View.rollingNumber`).
+    private func catchUp() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { show() }
     }
 
     private func observe() {
@@ -212,6 +231,9 @@ final class SystemSampler<Reader: SystemReader> {
     private func run() async {
         // The time of the last read. Nil after a closed gate.
         var lastRead: ContinuousClock.Instant?
+        // The last read gave no number, or there was none since the last
+        // pause. The first read of a difference gives none.
+        var isFirstValue = true
         while !Task.isCancelled, !users.isEmpty {
             guard users.values.contains(where: { $0?() ?? true }) else {
                 lastRead = nil
@@ -224,6 +246,7 @@ final class SystemSampler<Reader: SystemReader> {
                 // and no sample that is older than the history's span, also
                 // when this read gives no value.
                 reader.reset()
+                isFirstValue = true
                 recorded.prune(at: now)
             }
             lastRead = now
@@ -238,7 +261,10 @@ final class SystemSampler<Reader: SystemReader> {
             } else {
                 recorded.noteMiss()
             }
-            if isWatched { show() }
+            if isWatched {
+                if isFirstValue { catchUp() } else { show() }
+            }
+            isFirstValue = !(value.map(Reader.hasNumber) ?? false)
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }

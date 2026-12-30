@@ -215,7 +215,7 @@ struct DiskCardContent: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    SystemCardNumber(text: space.map { Self.bytes($0.available) })
+                    SystemCardNumber(text: space.map { Self.bytes($0.available) }, value: space.map { Double($0.available) })
                     if let space { secondary(Self.freeOfTotal(space.total)) }
                 }
                 .layoutPriority(1)
