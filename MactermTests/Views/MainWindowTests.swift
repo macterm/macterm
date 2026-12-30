@@ -76,8 +76,129 @@ struct MainWindowTests {
         }
         let expected = Sidebar(collapsed: !visible, width: visible ? 300 : nil, plusButtons: visible ? 1 : 0)
         let shownAt = try #require(firstShown)
-        #expect(shownAt < WindowAppearance.sidebarHoldLimit, "shown at \(shownAt) s")
+        #expect(shownAt < WindowAppearance.restoreHoldLimit, "shown at \(shownAt) s")
         #expect(shown.allSatisfy { $0 == expected }, "expected \(expected), shown \(Set(shown.map(\.description)))")
+    }
+
+    /// The launch window gets its saved frame when it attaches, before the
+    /// restore, which waits for the server (issue 1447). The restore does
+    /// not move it again: the user can have moved it since.
+    @Test
+    func the_launch_window_has_its_saved_frame_before_the_restore() throws {
+        let screen = try #require(NSScreen.main)
+        let saved = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        saved.isReleasedWhenClosed = false
+        saved.setFrame(NSRect(x: screen.visibleFrame.minX + 40, y: screen.visibleFrame.minY + 30, width: 640, height: 420), display: false)
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: saved.frameDescriptor)]))
+        // Never ordered front: only its frame counts.
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            state.forgetWindowState(for: window)
+            window.close()
+            saved.close()
+        }
+        let model = state.canonicalWindowState(for: window, proposed: WindowState())
+        #expect(window.frame == saved.frame)
+        #expect(model.frame == saved.frameDescriptor)
+
+        let moved = window.frame.offsetBy(dx: 25, dy: 15)
+        window.setFrame(moved, display: false)
+        state.windowFrameDidChange(window)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: model)
+        #expect(window.frame == moved)
+    }
+
+    /// The window stays hidden while its sidebar is in place and its project
+    /// is not known yet (issue 1447). The restore shows it.
+    @Test
+    func the_window_stays_hidden_until_its_project_is_restored() async throws {
+        let (window, state, project) = try await windowBeforeTheRestore(holdLimit: 60)
+        defer { close(window, state) }
+        #expect(window.alphaValue == 0)
+        #expect(state.windows.first?.activeProjectID == nil)
+        try state.restoreWindows(adopting: #require(state.windows.first))
+        try await waitUntil { window.alphaValue > 0 }
+        #expect(window.alphaValue == 1)
+        #expect(state.windows.first?.activeProjectID == project)
+    }
+
+    /// A server that does not answer does not keep the window hidden.
+    @Test
+    func a_window_whose_restore_is_late_shows_at_the_limit() async throws {
+        let (window, state, _) = try await windowBeforeTheRestore(holdLimit: 0.3)
+        defer { close(window, state) }
+        try await waitUntil { window.alphaValue > 0 }
+        #expect(window.alphaValue == 1)
+        #expect(!state.hasRestoredWindows)
+    }
+
+    /// The launch window with its sidebar in place, while the restore of the
+    /// windows did not run: the test runs it, as a slow server does.
+    private func windowBeforeTheRestore(holdLimit: TimeInterval) async throws -> (NSWindow, AppState, UUID) {
+        let store = savedStore([])
+        let state = TestModel.appState(guiStateStore: store)
+        let project = TestModel.project(state, path: "", select: false)
+        let saved = WindowSnapshot(activeProjectID: project.id, sidebarVisible: true)
+        store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [saved]))
+        state.paneAreas.schedule = { _, _ in }
+        // The window's own launch task then does nothing.
+        state.restoreSelection(projects: [])
+        let limit = WindowAppearance.restoreHoldLimit
+        WindowAppearance.restoreHoldLimit = holdLimit
+        defer { WindowAppearance.restoreHoldLimit = limit }
+        let window = hostedWindow(state, alpha: 1)
+        window.orderFrontRegardless()
+        try await waitUntil { !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window) }
+        return (window, state, project.id)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let start = Date()
+        while !condition(), Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(condition())
+    }
+
+    /// A restored window is asked for only when the one before it registered,
+    /// so each view is built with the sidebar of its own window. When the
+    /// views of two windows were built at the same time, both had the width
+    /// of the first one, and the second slid to it and then jumped.
+    @Test
+    func restored_windows_open_one_after_the_other_each_with_its_own_sidebar() async throws {
+        let widths: [Double] = [300, 400, 200, 350]
+        let saved = widths.map { width in
+            var window = WindowSnapshot(sidebarVisible: false)
+            window.sidebarWidth = width
+            return window
+        }
+        let state = TestModel.appState(guiStateStore: savedStore(saved))
+        var built: [Double?] = [state.sidebarOfNextWindow?.width]
+        state.openNewWindow = { built.append(state.sidebarOfNextWindow?.width) }
+        defer { state.openNewWindow = nil }
+        let first = WindowState()
+        state.registerWindow(first)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: first)
+        var windows = [first]
+        for count in 2 ... widths.count {
+            let start = Date()
+            while built.count < count, Date().timeIntervalSince(start) < 10 {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            // The next window waits for this one, longer than the wait
+            // before a request.
+            try await Task.sleep(for: .milliseconds(800))
+            #expect(built.count == count)
+            let window = WindowState()
+            state.registerWindow(window)
+            windows.append(window)
+        }
+        #expect(built == widths)
+        #expect(windows.map(\.sidebarWidth) == widths)
+        #expect(state.showsRestoredWindows)
     }
 
     /// `gui-state.json` is the one record of the sidebar (issue 1358). With

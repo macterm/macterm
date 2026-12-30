@@ -283,12 +283,16 @@ struct MainWindow: View {
                 // saved sidebar (issue 1325), and the server's restore gives it
                 // the same values. Only at the first launch after v1 does the
                 // restore change it later.
-                WindowAppearance.armSidebarWidthRestore(for: window) {
-                    WindowAppearance.SidebarRestorePlan(
-                        width: CGFloat(resolved.sidebarWidth),
-                        visible: resolved.sidebarVisible
-                    )
-                }
+                WindowAppearance.armSidebarWidthRestore(
+                    for: window,
+                    hasContent: { appState.hasRestoredWindows },
+                    plan: {
+                        WindowAppearance.SidebarRestorePlan(
+                            width: CGFloat(resolved.sidebarWidth),
+                            visible: resolved.sidebarVisible
+                        )
+                    }
+                )
                 appState.appDelegate?.registerTerminalWindow(window)
                 attachedWindow = window
                 // Adopt the canonical state for this NSWindow. A second view
@@ -383,6 +387,12 @@ struct MainWindow: View {
             let modelVisible = windowState.sidebarVisible
             let column = Self.column(sidebarVisible: modelVisible)
             if columnVisibility != column { columnVisibility = column }
+        }
+        .onChange(of: appState.hasRestoredWindows) {
+            // A turn later: this update draws the restored project.
+            DispatchQueue.main.async {
+                if let attachedWindow { WindowAppearance.contentRestored(in: attachedWindow) }
+            }
         }
         .onChange(of: windowState.sidebarWidth) { _, width in
             // The restore can set another width than the one that this view
@@ -1106,7 +1116,9 @@ struct WindowContentView: View {
                     EmptyProjectView(project: project)
                         .id(project.id)
                 }
-            } else {
+            } else if appState.hasRestoredWindows {
+                // Before the restore, the window's project is not known. A
+                // slow launch shows an empty area, never "No project selected".
                 WelcomeView()
             }
         }
@@ -1722,8 +1734,8 @@ private struct WindowStyler: NSViewRepresentable {
         let view = WindowAttachmentView()
         let coordinator = context.coordinator
         // The attach comes after AppKit shows the window, so the window
-        // stays hidden until its sidebar is in place (issue 1325).
-        view.onFirstWindow = { WindowAppearance.holdUntilSidebarRestored($0) }
+        // stays hidden until it is restored (issues 1325 and 1447).
+        view.onFirstWindow = { WindowAppearance.holdUntilRestored($0) }
         view.onAttach = { window in style(window: window, coordinator: coordinator) }
         return view
     }
