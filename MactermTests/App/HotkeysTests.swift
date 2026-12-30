@@ -12,7 +12,7 @@ struct HotkeysTests {
     @Test
     func close_tab_keeps_its_id_and_remove_project_is_bindable() {
         #expect(HotkeyAction(rawValue: "close_tab") == .closeTab)
-        #expect(HotkeyAction.closeTab.defaultsKey == "macterm.hotkey.close_tab")
+        #expect(OldKeybinds.chordName(HotkeyAction.closeTab.rawValue) == "macterm.hotkey.close_tab")
         #expect(MactermKeybind(rawValue: "close_tab")?.hotkeyAction == .closeTab)
         #expect(AppCommand.removeProject.hotkeyAction == .removeProject)
         #expect(HotkeyAction.removeProject.appCommand == .removeProject)
@@ -497,12 +497,6 @@ struct HotkeysTests {
     func all_action_ids_are_unique() {
         let ids = HotkeyAction.allCases.map(\.rawValue)
         #expect(ids.count == Set(ids).count)
-    }
-
-    @Test
-    func all_action_defaultsKeys_are_unique() {
-        let keys = HotkeyAction.allCases.map(\.defaultsKey)
-        #expect(keys.count == Set(keys).count)
     }
 
     // MARK: - Arrow key support (layout-independent by position)
