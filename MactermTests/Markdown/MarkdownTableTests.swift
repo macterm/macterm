@@ -284,17 +284,83 @@ struct MarkdownTableTests {
         #expect(try lines(of: path, in: view).count <= 6)
     }
 
-    /// A line can break after each letter of these languages, so a column
-    /// needs only some letters.
+    /// A line can break after each letter of Chinese, so a column needs only
+    /// some letters.
     @Test
-    func koreanAndChineseBreakBetweenLetters() throws {
-        let korean = "터미널이각창에보관하는줄의수입니다"
+    func chineseBreaksBetweenLetters() throws {
         let chinese = "终端为每个窗格保留的行数和其他内容"
-        let view = try show("| 설정 | 说明 |\n| --- | --- |\n| \(korean) | \(chinese) |", width: 240)
+        let view = try show("| 设置 | 说明 |\n| --- | --- |\n| 滚动 | \(chinese) |", width: 220)
         #expect(view.tables.tables.first?.table.overflow == 0)
-        for text in [korean, chinese] {
-            let lines = try lines(of: text, in: view)
-            #expect(lines.count > 1 && lines.dropLast().allSatisfy { $0.count >= 3 })
+        let lines = try lines(of: chinese, in: view)
+        #expect(lines.count > 1 && lines.dropLast().allSatisfy { $0.count >= 3 })
+    }
+
+    /// Korean breaks at a space, not between letters (UI review 1420).
+    @Test(arguments: [300, 560, 820, 1400] as [CGFloat], [0.8, 1, 2] as [CGFloat])
+    func aKoreanWordStaysWhole(width: CGFloat, scale: CGFloat) throws {
+        let text = "매일 아침에 물을 줍니다 그리고 Macterm을 3번 엽니다 이름(설명)입니다 설정/경로 `파일`을 봅니다"
+        let view = try show(
+            "| 식물 | 물 주기 |\n| --- | --- |\n| 토마토 | \(text) |\n\n\(text.replacingOccurrences(of: "엽니다", with: "닫습니다"))",
+            width: width,
+            scale: scale
+        )
+        let string = view.string as NSString
+        let layoutManager = try #require(view.layoutManager)
+        layoutManager.enumerateLineFragments(forGlyphRange: NSRange(
+            location: 0,
+            length: layoutManager.numberOfGlyphs
+        )) { _, _, _, glyphs, _ in
+            let end = NSMaxRange(layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+            let last = string.substring(with: NSRange(location: end - 1, length: 1))
+            #expect([" ", "/", "\n"].contains(last), "a line ends after \(last)")
+        }
+    }
+
+    @Test
+    func aLineOfKoreanBreaksAsALineOfEnglish() {
+        func breaks(_ text: String) -> String {
+            let string = text as NSString
+            return (0 ..< string.length).map { index in
+                (index > 0 && MarkdownWords.canBreak(before: index, in: string) ? "|" : "") + string
+                    .substring(with: NSRange(location: index, length: 1))
+            }.joined()
+        }
+        #expect(breaks("물을 줘") == "물을 |줘")
+        #expect(breaks("값/설정-값") == "값/|설정-|값")
+        #expect(breaks("3번") == "3번")
+        #expect(breaks("값(가)를") == "값(가)를")
+        #expect(breaks("가\u{200B}나\u{FFFC}다") == "가\u{200B}|나|\u{FFFC}|다")
+        // AppKit has the rule of all other text.
+        #expect(breaks("每天") == "每|天")
+    }
+
+    /// The space after inline code is a part of its word (UI review 1420).
+    @Test(arguments: [220, 370, 440, 520, 600, 1200] as [CGFloat], [0.8, 0.9, 1, 1.1, 1.2, 1.5, 2] as [CGFloat])
+    func aFileNameInCodeStaysWhole(width: CGFloat, scale: CGFloat) throws {
+        let names = ["tomato.csv", "north-bed.yaml", "abcdefghijklmnopqrst.markdown", "a.b"]
+        let view = try show(
+            "| \(names.map { _ in "x" }.joined(separator: " | ")) |\n|\(names.map { _ in " --- |" }.joined())\n"
+                + "| \(names.map { "`~/garden/south/\($0)`" }.joined(separator: " | ")) |",
+            width: width,
+            scale: scale
+        )
+        for word in ["tomato.csv", "bed.yaml", "abcdefghijklmnopqrst.markdown", "a.b"] {
+            #expect(try lines(of: word, in: view) == [word])
+        }
+    }
+
+    /// The edges of the columns are on whole points, and each column still has
+    /// room for its word.
+    @Test
+    func aRoundedColumnHasRoomForItsWord() throws {
+        for step in 0 ..< 40 {
+            let scale = 0.8 + CGFloat(step) * 0.03
+            let words = (3 ... 12).map { "`" + String(repeating: "m", count: $0) + ".csv`" }
+            let row = "| " + words.joined(separator: " | ") + " |"
+            let view = try show(row + "\n|" + words.map { _ in " --- |" }.joined() + "\n" + row, width: 300, scale: scale)
+            for word in words.map({ $0.trimmingCharacters(in: ["`"]) }) {
+                #expect(try lines(of: word, in: view) == [word])
+            }
         }
     }
 
@@ -384,6 +450,11 @@ struct MarkdownTableTests {
         #expect(try #require(view.tables.tables.first?.table).overflow > 0)
         #expect(try lines(of: "33 kg", in: view) == ["33 kg"])
         #expect(try lines(of: "짧은 설명", in: view) == ["짧은 설명"])
+        let other = try show(
+            Self.settings + "\n\n| a | b | c |\n| --- | --- | --- |\n| the log of the bed | \(String(repeating: "x", count: 60)) | c |",
+            width: 300
+        )
+        #expect(try lines(of: "the log of the bed", in: other) == ["the log of the bed"])
         #expect(try lines(of: "세션 서버는 창을 닫아도 셸을 계속 실행하고", in: view).count > 1)
     }
 

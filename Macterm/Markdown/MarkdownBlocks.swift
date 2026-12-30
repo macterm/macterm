@@ -158,6 +158,10 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         return attributes.merging([.foregroundColor: color]) { own, _ in own }
     }
 
+    func layoutManager(_: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt index: Int) -> Bool {
+        textStorage.map { MarkdownWords.canBreak(before: index, in: $0.string as NSString) } ?? true
+    }
+
     /// The label of an image or a video has no glyph (`markdownMediaLabel`).
     /// AppKit gives the parameters.
     func layoutManager( // swiftlint:disable:this function_parameter_count

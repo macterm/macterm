@@ -348,15 +348,15 @@ private extension NSTextBlock {
 }
 
 /// The widths of the words in a text. A word ends where a line can break: at a
-/// space, after a slash or a hyphen, and between the letters of Korean,
-/// Chinese and Japanese.
-private struct MarkdownWords {
+/// space, after a slash or a hyphen, and between the letters of Chinese and
+/// Japanese.
+struct MarkdownWords {
     /// A text that breaks between its letters still shows some letters on a
     /// line.
     private static let shortestLine: CGFloat = 4
-    /// The width of the longest short value, in text sizes: about 15 Latin
+    /// The width of the longest short value, in text sizes: about 20 Latin
     /// letters.
-    private static let shortValue: CGFloat = 8
+    private static let shortValue: CGFloat = 10
 
     private let tokenizer: CFStringTokenizer?
 
@@ -366,6 +366,31 @@ private struct MarkdownWords {
         tokenizer = CFStringTokenizerCreate(nil, text, all, kCFStringTokenizerUnitLineBreak, nil)
     }
 
+    /// A line of Korean breaks at a space, and after a slash or a hyphen, as a
+    /// line of English does. AppKit breaks it between all its letters. With
+    /// `NSParagraphStyle.LineBreakStrategy.hangulWordPriority` it still breaks
+    /// "3번" and "Macterm을". The layout asks here too (`MarkdownLayoutManager`).
+    static func canBreak(before index: Int, in text: NSString) -> Bool {
+        guard index > 0, index < text.length else { return true }
+        let last = text.character(at: index - 1)
+        let next = text.character(at: index)
+        guard isKorean(last) || isKorean(next), next != 0xFFFC, let scalar = Unicode.Scalar(last) else { return true }
+        // The two sides of an image, a space with no width and a soft hyphen
+        // are places to break.
+        return scalar.properties.isWhitespace || "/\u{FFFC}\u{200B}\u{AD}".unicodeScalars.contains(scalar)
+            || scalar.properties.generalCategory == .dashPunctuation
+    }
+
+    private static func isKorean(_ character: unichar) -> Bool {
+        switch character {
+        case 0x1100 ... 0x11FF,
+             0x3130 ... 0x318F,
+             0xA960 ... 0xA97F,
+             0xAC00 ... 0xD7FF: true
+        default: false
+        }
+    }
+
     /// The width of the longest word of a paragraph, and the width of a short
     /// paragraph on one line. The second is 0 for a longer one.
     func widths(in range: NSRange, of text: NSAttributedString) -> (word: CGFloat, short: CGFloat) {
@@ -373,16 +398,26 @@ private struct MarkdownWords {
         let line = CTLineCreateWithAttributedString(text.attributedSubstring(from: range))
         let string = text.string as NSString
         let size = (text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)?.pointSize ?? NSFont.systemFontSize
-        // In a line with two directions, the letters of a word are not
-        // between its two offsets.
-        let isMixed = (CTLineGetGlyphRuns(line) as? [CTRun] ?? []).contains { CTRunGetStatus($0).contains(.rightToLeft) }
-        func width(from start: Int, to end: Int) -> CGFloat {
-            if isMixed {
-                let word = text.attributedSubstring(from: NSRange(location: start, length: end - start))
-                return CTLineGetTypographicBounds(CTLineCreateWithAttributedString(word), nil, nil, nil)
+        // The width of the text before each character. It adds the advances and
+        // does not ask for the place of the insertion point: that is in the
+        // middle of the space after inline code, and a line with two directions
+        // has it at another edge.
+        var offsets = [CGFloat](repeating: 0, count: range.length + 1)
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            let count = CTRunGetGlyphCount(run)
+            var advances = [CGSize](repeating: .zero, count: count)
+            var characters = [CFIndex](repeating: 0, count: count)
+            CTRunGetAdvances(run, CFRange(), &advances)
+            CTRunGetStringIndices(run, CFRange(), &characters)
+            for (advance, character) in zip(advances, characters) {
+                offsets[character + 1] += advance.width
             }
-            return CTLineGetOffsetForStringIndex(line, end - range.location, nil)
-                - CTLineGetOffsetForStringIndex(line, start - range.location, nil)
+        }
+        for index in 1 ... range.length {
+            offsets[index] += offsets[index - 1]
+        }
+        func width(from start: Int, to end: Int) -> CGFloat {
+            offsets[end - range.location] - offsets[start - range.location]
         }
         func isLetter(_ index: Int) -> Bool {
             Unicode.Scalar(string.character(at: index))?.properties.isAlphabetic == true
@@ -391,12 +426,17 @@ private struct MarkdownWords {
         var breaksInWords = false
         var start = range.location
         while start < NSMaxRange(range) {
-            CFStringTokenizerGoToTokenAtIndex(tokenizer, start)
-            let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
-            let next = token.location == kCFNotFound ? NSMaxRange(range) : min(token.location + token.length, NSMaxRange(range))
+            var next = start
+            repeat {
+                CFStringTokenizerGoToTokenAtIndex(tokenizer, next)
+                let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+                next = token.location == kCFNotFound ? NSMaxRange(range) : min(token.location + token.length, NSMaxRange(range))
+            } while next < NSMaxRange(range) && !Self.canBreak(before: next, in: string)
             // The space after a word can go over the edge.
             var end = next
-            while end > start, let space = Unicode.Scalar(string.character(at: end - 1)), space.properties.isWhitespace, space != "\u{A0}" {
+            while end > start, let space = Unicode.Scalar(string.character(at: end - 1)), space.properties.isWhitespace,
+                  space != "\u{A0}"
+            {
                 end -= 1
             }
             longest = max(longest, width(from: start, to: end))
