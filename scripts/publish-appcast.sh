@@ -11,11 +11,10 @@
 # the orphan `appcast` branch of macterm/macterm (named gh-pages before that).
 #
 # This is the script of the v1 branch. Version 2 (main) publishes to the same
-# feed, and its items name `<sparkle:hardwareRequirements>arm64`. The items of
-# v1 name no hardware: v1 is universal, and it is the only update that an Intel
-# Mac can take. Sparkle offers the item with the highest <sparkle:version> that
-# the Mac can run, so an Apple silicon Mac gets version 2 also when a v1 release
-# is newer by date.
+# feed, and its items name the arm64 hardware. The items of v1 name no
+# hardware: v1 is universal, and it is the only update that an Intel Mac can
+# take. Each item of v1 must sort below every item of version 2
+# (refuse_v1_above_version_2 in _lib.sh).
 #
 # Required env:
 #   SPARKLE_ED_PRIVATE_KEY — EdDSA private key (Sparkle format)
@@ -36,7 +35,7 @@
 #   CHANNEL                — Sparkle channel name for the new items. Empty =
 #                            the default channel (visible to everyone).
 #                            Defaults to "beta" when PRERELEASE is true, which
-#                            is the historical behaviour; release-tip.yml passes
+#                            is the historical behaviour; main's release-tip.yml passes
 #                            "tip". Only updaters whose allowedChannels includes
 #                            the name (Settings → Updates → Channel) see them.
 #   ROLLING                — "true" to REPLACE the channel's items instead of
@@ -232,10 +231,8 @@ if [[ ! -f appcast.xml ]]; then
 HEADER
 fi
 
-# An item of v1 must sort below every item of version 2 in the feed, or an
-# Apple silicon Mac on that item gets v1 as an update (refuse_v1_above_version_2
-# in _lib.sh). The release workflow checks this before the build too; this is
-# the check against the feed that this push changes.
+# See refuse_v1_above_version_2 in _lib.sh. The release workflow also checks it
+# before the build.
 refuse_v1_above_version_2 appcast.xml "$COMPARISON_VERSION"
 
 # A rolling channel replaces its own items rather than appending. Without this
@@ -251,7 +248,7 @@ refuse_v1_above_version_2 appcast.xml "$COMPARISON_VERSION"
 # On GitHub release assets there is no such immutable URL, so we keep one.)
 if [[ "$ROLLING" == "true" ]]; then
   # Refuse to move the channel BACKWARDS. Runs are single-flight
-  # (release-tip.yml's concurrency group), so this should be unreachable — but
+  # (the concurrency group of main's release-tip.yml), so this should be unreachable — but
   # if two runs ever did land out of order, silently republishing an older build
   # would offer every follower a downgrade they can't undo. Exit 0, not 1: it is
   # a superseded run, not a broken one.

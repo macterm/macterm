@@ -100,11 +100,8 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      # The feed is shared with version 2 (main). An item of v1 must sort below
-      # every item of version 2, or an Apple silicon Mac on that item gets v1 as
-      # an update (refuse_v1_above_version_2 in _lib.sh). Check it before the
-      # build, so that a wrong version stops before a release has assets.
-      # publish-appcast.sh checks it again against the feed that it changes.
+      # See refuse_v1_above_version_2 in _lib.sh. A wrong version stops here,
+      # before the release has assets. publish-appcast.sh checks it again.
       - name: Check the Version Against Version 2
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -281,8 +278,8 @@ jobs:
         env:
           SHA256: ${{ steps.hash.outputs.sha256 }}
         run: |
-          RESULT=$("$GITHUB_WORKSPACE/scripts/bump-cask.sh" Casks/macterm.rb "$VERSION" "$SHA256" | tee /dev/stderr | tail -1)
-          if [[ "$RESULT" != "bumped" ]] || git diff --quiet Casks/macterm.rb; then
+          "$GITHUB_WORKSPACE/scripts/bump-cask.sh" Casks/macterm.rb "$VERSION" "$SHA256"
+          if git diff --quiet Casks/macterm.rb; then
             echo "No change to the cask."
             exit 0
           fi
