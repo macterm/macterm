@@ -209,10 +209,8 @@ struct SettingsFileStoreTests {
     }
 
     @Test
-    func a_file_that_the_user_cannot_read_and_one_that_is_no_utf8_have_their_own_reason() throws {
+    func a_file_that_the_user_cannot_read_is_bad() throws {
         defer { removeFolder() }
-        try Data([0x61, 0x3A, 0x20, 0xFF, 0xFE]).write(to: location.file)
-        #expect(makeStore().state == .bad(.notUTF8))
         try write("terminal:\n  font-size: 14\n")
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: location.file.path)
         guard case .bad(.unreadable) = makeStore().state else {
@@ -256,10 +254,7 @@ struct SettingsFileStoreTests {
         defer { removeFolder() }
         try write("")
         try Data([0xFF, 0xFE, 0x00]).write(to: location.file)
-        guard case .bad(.unreadable) = makeStore().state else {
-            Issue.record("not .unreadable")
-            return
-        }
+        #expect(makeStore().state == .bad(.notUTF8))
     }
 
     // MARK: - Values and keys that Macterm does not use

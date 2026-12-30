@@ -332,7 +332,7 @@ struct PreferencesInFileTests {
     @Test
     func an_older_macterm_keeps_the_copied_look() {
         defer { removeFolder() }
-        defaults.set(16, forKey: "macterm.terminal.fontSize")
+        defaults.set(14, forKey: "macterm.terminal.fontSize")
         let preferences = launch()
         var look = TerminalSettings.defaults
         look.lightTheme = "Alabaster"
@@ -353,7 +353,7 @@ struct PreferencesInFileTests {
         #expect(keys.terminalLightTheme.readStored(defaults) == "Alabaster")
         #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
         #expect(keys.terminalFontFamily.readStored(defaults) == "Menlo")
-        #expect(keys.terminalFontSize.readStored(defaults) == 16, "the user's own value stays")
+        #expect(keys.terminalFontSize.readStored(defaults) == 14, "the user's own value stays")
         #expect(keys.terminalPaddingX.readStored(defaults) == 3)
         #expect(keys.terminalPaddingY.readStored(defaults) == 4)
         #expect(defaults.string(forKey: "macterm.closing.confirmCloseSurface") == "always")
