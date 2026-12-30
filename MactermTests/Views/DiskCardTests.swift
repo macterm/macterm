@@ -30,21 +30,55 @@ struct DiskCardTests {
 
     @Test
     func the_card_says_why_it_has_no_space() {
-        #expect(DiskCardContent.state(.noFolder, readings: []) == .unavailable(.noFolder))
-        #expect(DiskCardContent.state(.local("/x"), readings: []) == .reading)
-        #expect(DiskCardContent.state(.local("/x"), readings: [.unreadable]) == .unavailable(.unreadable(host: nil)))
-        #expect(DiskCardContent.state(Self.host, readings: []) == .reading)
-        #expect(DiskCardContent.state(Self.host, readings: [.unreadable]) == .unavailable(.unreadable(host: "box")))
-        #expect(DiskCardContent.state(Self.host, readings: [.unreachable]) == .unavailable(.noServer(host: "box")))
+        #expect(DiskCardContent.state(.noFolder, readings: [], link: nil) == .unavailable(.noFolder))
+        #expect(DiskCardContent.state(.local("/x"), readings: [], link: nil) == .reading)
+        #expect(DiskCardContent.state(.local("/x"), readings: [.unreadable], link: nil) == .unavailable(.unreadable(host: nil)))
+        #expect(DiskCardContent.state(Self.host, readings: [], link: .connected) == .reading)
+        #expect(DiskCardContent.state(Self.host, readings: [.unreadable], link: .connected) == .unavailable(.unreadable(host: "box")))
+        #expect(DiskCardContent
+            .state(Self.host, readings: [.unreachable], link: .unreachable) == .unavailable(.host(.noConnection(host: "box"))))
+        #expect(DiskCardContent.state(Self.host, readings: [.space(Self.space), .noServer], link: .noServer)
+            == .unavailable(.host(.noServer(host: "box"))))
+        // The user installed the server, and then the connection was lost.
+        #expect(DiskCardContent.state(Self.host, readings: [.noServer, .unreachable], link: .unreachable)
+            == .unavailable(.host(.noConnection(host: "box"))))
     }
 
     @Test
     func a_host_that_does_not_answer_keeps_the_last_space() {
         let old = DiskReader.Space(available: 1, total: 2, volumeName: "/")
-        #expect(DiskCardContent.state(Self.host, readings: [.space(old), .space(Self.space), .unreachable]) == .space(Self.space))
+        #expect(DiskCardContent
+            .state(Self.host, readings: [.space(old), .space(Self.space), .unreachable], link: .unreachable) == .space(Self.space))
         // A folder that went away is a fact, not a flaky link.
-        #expect(DiskCardContent.state(Self.host, readings: [.space(old), .unreadable, .unreachable])
+        #expect(DiskCardContent.state(Self.host, readings: [.space(old), .unreadable, .unreachable], link: .unreachable)
             == .unavailable(.unreadable(host: "box")))
+    }
+
+    /// UI review 1487: the reason is the one of the host's link now, not the
+    /// one of the last read.
+    @Test
+    func the_reason_follows_the_link_of_the_host() {
+        let noServer = DiskCardContent.State.unavailable(.host(.noServer(host: "box")))
+        let noConnection = DiskCardContent.State.unavailable(.host(.noConnection(host: "box")))
+        func state(_ link: HostLink.Status, _ readings: [DiskReader.Reading]) -> DiskCardContent.State {
+            DiskCardContent.state(Self.host, readings: readings, link: link)
+        }
+        // Before the first read.
+        #expect(state(.unreachable, []) == noConnection)
+        #expect(state(.noServer, []) == noServer)
+        #expect(state(.connecting, []) == .reading)
+        #expect(state(.connected, []) == .reading)
+        // The user declined the server, or installed it.
+        #expect(state(.noServer, [.space(Self.space)]) == noServer)
+        #expect(state(.connected, [.noServer]) == .reading)
+        // A lost host keeps its space for the time of the readings.
+        #expect(state(.unreachable, [.space(Self.space)]) == .space(Self.space))
+        #expect(state(.unreachable, [.unreadable]) == .unavailable(.unreadable(host: "box")))
+        // A connect keeps what the card says.
+        #expect(state(.connecting, [.noServer]) == noServer)
+        #expect(state(.connecting, [.unreachable]) == noConnection)
+        // The link is up, and the read got no answer.
+        #expect(state(.connected, [.unreachable]) == noConnection)
     }
 
     // MARK: - The texts
@@ -72,13 +106,14 @@ struct DiskCardTests {
     @Test
     func each_reason_fits_one_line_of_a_small_card() {
         let host = "build-server-eu-west-1.internal.example.com"
-        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: host), .noServer(host: host)] {
+        let ofHost: [HostUnavailable] = [.noServer(host: host), .noConnection(host: host), .tooOld(host: host)]
+        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: host)] + ofHost.map({ .host($0) }) {
             let width = NSHostingView(rootView: CardReasonView(line: reason.line, text: reason.text).fixedSize()).fittingSize.width
             #expect(width <= Self.smallBody, "\(reason.line): \(width) pt of \(Self.smallBody) pt")
         }
         #expect(DiskCardContent.Unavailable.unreadable(host: host).text.contains(host))
-        #expect(DiskCardContent.Unavailable.noServer(host: host).text.contains(host))
-        #expect(DiskCardContent.Unavailable.noServer(host: host).line == "No server")
+        #expect(ofHost.allSatisfy { $0.text.contains(host) })
+        #expect(ofHost.map(\.line) == ["No server", "No connection", "Old server"])
     }
 
     @Test

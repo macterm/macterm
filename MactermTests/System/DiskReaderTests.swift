@@ -56,6 +56,17 @@ struct DiskReaderTests {
         #expect(first.cadence == .seconds(30))
     }
 
+    /// UI review 1487: the slow cards of a host read at once at each change
+    /// of its link. This Mac has no link.
+    @Test
+    func the_disk_and_the_ports_of_a_host_follow_its_link() async {
+        let samplers = SystemSamplers()
+        #expect(samplers.disk(destination: "me@box", directory: "~/app").hasTrigger)
+        #expect(samplers.hostPorts(of: UUID(), on: "me@box", in: TestModel.appState()).hasTrigger)
+        let local = await samplers.disk(for: FileManager.default.temporaryDirectory)
+        #expect(!local.hasTrigger)
+    }
+
     // MARK: - A host
 
     private static func result(_ output: String, code: UInt8?) -> MactermProtocol.CommandRun.Result {
@@ -73,7 +84,7 @@ struct DiskReaderTests {
         let reader = DiskReader(destination: "me@box", directory: "~/a; b") { argv, destination, timeout in
             calls.append((argv, destination, timeout))
             return Self.result(Self.gnu, code: 0)
-        }
+        } link: { _ in .connected }
         #expect(await reader.read(at: .now) == .space(.init(
             available: 35_840_000 * 1024, total: 102_400_000 * 1024, volumeName: "/"
         )))
@@ -84,11 +95,32 @@ struct DiskReaderTests {
 
     @Test
     func a_host_with_no_answer_is_not_a_folder_that_does_not_read() async {
-        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil }.read(at: .now) == .unreachable)
+        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .unreachable }
+            .read(at: .now) == .unreachable)
+        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .noServer }
+            .read(at: .now) == .noServer)
         // 2: the folder is not there. No code: a signal ended the command.
         #expect(DiskReader.hostReading(code: 2, output: "") == .unreadable)
         #expect(DiskReader.hostReading(code: nil, output: Self.gnu) == .unreadable)
         #expect(DiskReader.hostReading(code: 0, output: "df: no file systems processed") == .unreadable)
+    }
+
+    @Test
+    func a_connect_keeps_the_reason_of_the_read_before() async {
+        var link = HostLink.Status.connecting
+        var result: MactermProtocol.CommandRun.Result?
+        let reader = DiskReader(destination: "box", directory: "/") { _, _, _ in result } link: { _ in link }
+        #expect(await reader.read(at: .now) == nil)
+        link = .unreachable
+        #expect(await reader.read(at: .now) == .unreachable)
+        link = .connecting
+        #expect(await reader.read(at: .now) == .unreachable)
+        result = Self.result(Self.gnu, code: 0)
+        link = .connected
+        _ = await reader.read(at: .now)
+        result = nil
+        link = .connecting
+        #expect(await reader.read(at: .now) == nil)
     }
 
     // MARK: - df

@@ -144,7 +144,11 @@ final class SystemSamplers {
         let reader = HostPortsReader(destination: destination) { [weak appState] in
             appState?.paneSessions(ofProject: projectID, on: destination) ?? []
         }
-        let sampler = SystemSampler(reader: reader, cadence: PortReader.cadence)
+        let sampler = SystemSampler(
+            reader: reader,
+            cadence: PortReader.cadence,
+            readsOnChangeOf: { HostLink.status(of: destination) }
+        )
         hostPorts[key] = sampler
         return sampler
     }
@@ -160,14 +164,20 @@ final class SystemSamplers {
 
     /// The sampler of the volume of a folder on a host.
     func disk(destination: String, directory: String) -> SystemSampler<DiskReader> {
-        disk(.host(destination: destination, directory: directory)) {
-            DiskReader(destination: destination, directory: directory)
-        }
+        disk(
+            .host(destination: destination, directory: directory),
+            readsOnChangeOf: { HostLink.status(of: destination) },
+            reader: { DiskReader(destination: destination, directory: directory) }
+        )
     }
 
-    private func disk(_ source: DiskSource, reader: () -> DiskReader) -> SystemSampler<DiskReader> {
+    private func disk(
+        _ source: DiskSource,
+        readsOnChangeOf trigger: (@MainActor () -> AnyHashable)? = nil,
+        reader: () -> DiskReader
+    ) -> SystemSampler<DiskReader> {
         if let sampler = disks[source] { return sampler }
-        let sampler = SystemSampler(reader: reader(), cadence: DiskReader.cadence)
+        let sampler = SystemSampler(reader: reader(), cadence: DiskReader.cadence, readsOnChangeOf: trigger)
         disks[source] = sampler
         return sampler
     }
