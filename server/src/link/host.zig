@@ -24,6 +24,7 @@
 //!   ends.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const c = std.c;
 const packet = @import("packet.zig");
 const stream = @import("stream.zig");
@@ -376,8 +377,19 @@ pub const Host = struct {
     }
 };
 
+/// Binds `fd` to `port` on every address, or returns false when the port is
+/// taken.
 fn bindAny(fd: i32, v6: bool, port: u16) bool {
     if (v6) {
+        // macOS lets a dual-stack socket bind a port that another program's
+        // IPv4 socket holds on every address. That socket then gets each IPv4
+        // packet for the port. An IPv4 bind finds it. The check keeps the port
+        // until the real bind is done, so nobody can take the port between the
+        // two. Linux refuses the dual-stack bind.
+        const darwin = comptime builtin.os.tag.isDarwin();
+        const check = if (darwin) c.socket(c.AF.INET, c.SOCK.DGRAM, 0) else -1;
+        defer if (check >= 0) lib_posix.close(check);
+        if (darwin and (check < 0 or !bindAny(check, false, port))) return false;
         var a: c.sockaddr.in6 = std.mem.zeroes(c.sockaddr.in6);
         a.family = c.AF.INET6;
         a.port = std.mem.nativeToBig(u16, port);
@@ -499,6 +511,27 @@ test "bytes go both ways through a link, and the client's address is learned" {
     try testing.expectEqualStrings("from the server", got.items);
     try testing.expectEqualStrings("to the server", at_server[0..at_server_len]);
     try testing.expect(h.links.items[0].remote != null);
+}
+
+test "a port that an IPv4 socket of another program holds is not used" {
+    const taken = c.socket(c.AF.INET, c.SOCK.DGRAM, 0);
+    try testing.expect(taken >= 0);
+    defer lib_posix.close(taken);
+    // The first port of the range that is free: the host tries it first.
+    var first: u16 = 62301;
+    while (!bindAny(taken, false, first)) first += 1;
+    try testing.expect(first < 62390);
+
+    var h = Host.init(testing.allocator);
+    defer h.deinit();
+    const o = try h.open(1, testKey(), 9, 1000, .{ first, 62399 }, 0);
+    defer lib_posix.close(o.peer_fd);
+    try testing.expect(o.port > first);
+
+    // With no other port, there is no link, and not a dead one.
+    var full = Host.init(testing.allocator);
+    defer full.deinit();
+    try testing.expectError(error.NoPort, full.open(1, testKey(), 9, 1000, .{ first, first }, 0));
 }
 
 test "a packet that does not authenticate gets no reply and moves nothing" {

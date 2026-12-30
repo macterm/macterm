@@ -281,6 +281,15 @@ final class SSHConnections {
         return SSHControlPath.directHostname(fromConfig: outcome.stdout).map(DirectHost.host) ?? .notDirect
     }
 
+    /// The `HostName` that `ssh -G` gives for `destination`: the address
+    /// for a link that another program opens, such as a browser. Nil when
+    /// `ssh -G` gives none.
+    func hostName(_ destination: String) async -> String? {
+        guard Self.isValidDestination(destination) else { return nil }
+        guard let outcome = await runSSH(["-G", "--", destination], timeout: .seconds(5)), outcome.status == 0 else { return nil }
+        return SSHControlPath.hostName(fromConfig: outcome.stdout)
+    }
+
     /// Where UDP can reach a host, from `ssh -G`.
     enum DirectHost: Equatable {
         case host(String)
@@ -701,6 +710,17 @@ enum SSHControlPath {
               !user.isEmpty, !hostname.isEmpty, !port.isEmpty
         else { return nil }
         return "\(user)@\(hostname):\(port)"
+    }
+
+    /// `hostname` from the output of `ssh -G`, also behind a jump host.
+    static func hostName(fromConfig output: String) -> String? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: " ", maxSplits: 1)
+            guard parts.count == 2, parts[0].lowercased() == "hostname" else { continue }
+            let host = parts[1].trimmingCharacters(in: .whitespaces)
+            return host.isEmpty ? nil : host
+        }
+        return nil
     }
 
     /// `hostname` from the output of `ssh -G`, or nil when the config names a

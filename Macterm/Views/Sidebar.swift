@@ -728,7 +728,9 @@ struct SidebarContent: View {
         case let (.moveOutOfProject, .project(id)?):
             projectStore.moveOut(id)
         case let (.applyLayout, .project(id)?):
-            if let project = projectStore.row(id) { appState.applyLayoutPresentingError(project) }
+            if let project = projectStore.row(id) {
+                Task { await appState.applyLayoutPresentingError(project) }
+            }
         case let (.saveLayout, .project(id)?):
             if let project = projectStore.row(id) {
                 Task { await appState.saveLayoutPresentingError(project, siblingProjects: projectStore.projects) }
@@ -1017,6 +1019,9 @@ private struct SidebarProjectRow: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
+                .onChange(of: focused) { _, focused in
+                    if !focused, isInteractive { commit(restoresFocus: false) }
+                }
                 .onAppear { focused = true }
         } else {
             HStack(spacing: 4) {
@@ -1062,16 +1067,22 @@ private struct SidebarProjectRow: View {
         guard isInteractive else { return }
         presentation.beginRename(
             renameTarget,
-            text: project.name
+            text: project.name,
+            originalCustomTitle: project.name,
+            commit: { commit(restoresFocus: false) }
         )
         appState.renamingProjectID = nil
     }
 
-    private func commit() {
+    /// Return, or a focus that goes to another place, ends the rename with
+    /// the typed text. That place keeps the focus.
+    private func commit(restoresFocus: Bool = true) {
         guard let draft = presentation.completeRename(renameTarget) else { return }
         let text = draft.text.trimmingCharacters(in: .whitespaces)
-        if !text.isEmpty { onRename(text) }
-        appState.restoreFocusToActivePane()
+        // An unchanged text writes nothing: the CLI can have renamed the
+        // project while the field was open.
+        if !text.isEmpty, text != draft.originalCustomTitle { onRename(text) }
+        if restoresFocus { appState.restoreFocusToActivePane() }
     }
 
     private func cancelRename() {
@@ -1112,6 +1123,9 @@ private struct SidebarTabRow: View {
                 .focused($focused)
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
+                .onChange(of: focused) { _, focused in
+                    if !focused, isInteractive { commit(restoresFocus: false) }
+                }
                 .onAppear { focused = true }
         } else {
             TabRowTitle(tab: tab)
@@ -1174,8 +1188,10 @@ private struct SidebarTabRow: View {
         // The title is only the name of the file, so a file on a host says
         // where it is.
         .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
-        .onChange(of: appState.renamingTabID) { _, id in
-            if id == tab.id { beginRename() }
+        // Not `onChange`: the request can come before the row is there (a
+        // rename with the sidebar hidden).
+        .task(id: appState.renamingTabID) {
+            if appState.renamingTabID == tab.id { beginRename() }
         }
     }
 
@@ -1184,19 +1200,22 @@ private struct SidebarTabRow: View {
         presentation.beginRename(
             renameTarget,
             text: tab.customTitle ?? "",
-            originalCustomTitle: tab.customTitle
+            originalCustomTitle: tab.customTitle,
+            commit: { commit(restoresFocus: false) }
         )
         appState.renamingTabID = nil
     }
 
-    private func commit() {
+    /// Return, or a focus that goes to another place, ends the rename with
+    /// the typed text. That place keeps the focus.
+    private func commit(restoresFocus: Bool = true) {
         guard let draft = presentation.completeRename(renameTarget) else { return }
         let text = draft.text.trimmingCharacters(in: .whitespaces)
         let newCustomTitle: String? = text.isEmpty ? nil : text
         if newCustomTitle != draft.originalCustomTitle {
             onRename(text)
         }
-        appState.restoreFocusToActivePane()
+        if restoresFocus { appState.restoreFocusToActivePane() }
     }
 
     private func cancelRename() {

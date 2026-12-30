@@ -2,7 +2,8 @@ name: Tip Build
 
 # The part of the tip channel that a newer commit can cancel: the gate, the
 # session server and the app. It changes neither the `tip` release nor the feed.
-# release-tip.yml calls it from one job and publishes the DMG in a second job.
+# release-tip.yml calls it from one job, then publishes the DMG in a second job
+# and runs the two Smoke jobs on it.
 #
 # A workflow of its own, not three jobs of release-tip.yml, because of the
 # concurrency group. The calling job holds the group from the start of the run
@@ -34,6 +35,11 @@ on:
       commit:
         description: The short SHA of the commit.
         value: ${{ jobs.build.outputs.commit }}
+      dmg:
+        description: >-
+          "true" when this run uploaded the artifact `dmg`. A version that the
+          feed has already gets no build and no artifact.
+        value: ${{ jobs.build.outputs.dmg }}
 
 jobs:
   # Decide whether this commit gets a tip build, before spending ~20 minutes of
@@ -108,10 +114,10 @@ jobs:
               skip "tip is already at $TIP_SHA, which is newer than $SHA"
             fi
 
-            # Nothing that ships changed since the last tip build. A universal
-            # Release build is ~20 minutes of macOS runner; spending it so
-            # followers can install a byte-identical app with a higher version
-            # number is pure waste. Mirrors ghostty's paths-filter with
+            # Nothing that ships changed since the last tip build. A Release
+            # build is many minutes of macOS runner; spending it so followers can
+            # install a byte-identical app with a higher version number is pure
+            # waste. Mirrors ghostty's paths-filter with
             # `base: tip`, expressed in git so a missing tag is simply "build".
             CHANGED=$(git diff --name-only "$TIP_SHA" "$SHA" \
               | grep -vE '^(README\.md|(.*/)?(AGENTS|CLAUDE)\.md$|LICENSE|\.github/(ISSUE_TEMPLATE/|.*\.md$))' \
@@ -155,6 +161,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       comparison: ${{ steps.version.outputs.comparison }}
       commit: ${{ steps.version.outputs.commit }}
+      dmg: ${{ steps.upload.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -194,13 +201,13 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # The same recipe as stable releases and as the "Release Build" check of
-      # every pull request, with the SAME certificate stable and beta use:
+      # The same recipe as stable releases, with the SAME certificate stable
+      # and beta use:
       # signing tip with a different identity (or ad-hoc) would reset the TCC
       # privacy grants of everyone who follows tip on every single build.
       # build.sh bakes MactermUpdateChannel=tip into the bundle, so this DMG
       # defaults to following tip even if someone downloads it by hand.
-      - name: Build Universal Tip Artifact
+      - name: Build Tip Artifact
         if: steps.published.outputs.published != 'true'
         uses: ./.github/actions/build-release
         with:
@@ -211,6 +218,7 @@ jobs:
           sparkle-public-key: ${{ secrets.SPARKLE_ED_PUBLIC_KEY }}
 
       - name: Upload the DMG
+        id: upload
         if: steps.published.outputs.published != 'true'
         uses: actions/upload-artifact@v7
         with:

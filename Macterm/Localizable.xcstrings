@@ -1684,18 +1684,18 @@
         }
       }
     },
-    "Apply layout?" : {
+    "Apply layout to %@?" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "레이아웃을 적용하시겠습니까?"
+            "value" : "%@에 레이아웃을 적용하시겠습니까?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要应用布局吗？"
+            "value" : "要将布局应用到 %@ 吗？"
           }
         }
       }
@@ -6088,13 +6088,29 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm이 %1$@에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@을(를) 종료한 다음 다시 저장하십시오."
+            "value" : "Macterm이 %1$@에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@ 명령을 종료한 다음 다시 저장하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法读取 %1$@ 正在运行的内容，因此未更改布局文件。请退出 %2$@，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what %@ runs." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@ 명령이 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 正在运行的内容。"
           }
         }
       }
@@ -6133,6 +6149,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法读取部分窗格中正在运行的内容，因此未更改布局文件。请在窗口中显示该项目，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs in some panes." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取部分窗格中正在运行的内容。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs on %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에서 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 上正在运行的内容。"
           }
         }
       }
@@ -6325,6 +6373,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 将删除“%@”。使用它的项目会保留，但会失去已存储的布局。"
+          }
+        }
+      }
+    },
+    "Macterm has no connection to %@." : {
+      "comment" : "Ports card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에 연결되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 未连接到 %@。"
           }
         }
       }
@@ -7907,6 +7972,23 @@
         }
       }
     },
+    "No connection" : {
+      "comment" : "Ports card of a remote project (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无连接"
+          }
+        }
+      }
+    },
     "No connection to a Macterm server on %@." : {
       "comment" : "Disk card: Macterm cannot read on the host of a remote project",
       "localizations" : {
@@ -8412,7 +8494,7 @@
       }
     },
     "Not available" : {
-      "comment" : "Disk and Ports cards: the card has nothing to show here (keep it short)",
+      "comment" : "Disk card: the card has nothing to show here (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8424,23 +8506,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不可用"
-          }
-        }
-      }
-    },
-    "Not available for a remote project" : {
-      "comment" : "Ports card: the card shows no port of a remote project",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "원격 프로젝트에서는 사용할 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不适用于远程项目"
           }
         }
       }
@@ -9688,6 +9753,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "播放 macOS 的提示音。ghostty 的 `bell-features = audio` 也会播放其自己的文件。"
+          }
+        }
+      }
+    },
+    "Port %@ listens only on the loopback address of %@. This Mac cannot open it." : {
+      "comment" : "Ports card of a remote project: the help text of a port that has no click",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Port %1$@ listens only on the loopback address of %2$@. This Mac cannot open it."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 포트는 %2$@의 루프백 주소에서만 수신 대기합니다. 이 Mac에서는 열 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口 %1$@ 只监听 %2$@ 的回环地址。这台 Mac 无法打开它。"
           }
         }
       }

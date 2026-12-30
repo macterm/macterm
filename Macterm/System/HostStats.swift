@@ -71,13 +71,16 @@ final class HostStatsReader: SystemReader {
     }
 
     static func answer(_ destination: String, hosts: RemoteHosts = .shared) async -> Answer? {
-        guard let host = hosts.hosts[destination] else { return .unreachable }
-        guard let link = host.link else { return host.state.isTrying ? nil : .unreachable }
-        guard link.connection.serverHello.level >= MactermProtocol.SystemStats.since else { return .tooOld }
-        do {
-            return try await .stats(link.connection.call(MactermProtocol.SystemStats.self, .init(), timeout: timeout))
-        } catch {
-            return .unreachable
+        switch HostLink(destination, level: MactermProtocol.SystemStats.since, hosts: hosts) {
+        case .connecting: return nil
+        case .unreachable: return .unreachable
+        case .tooOld: return .tooOld
+        case let .link(link):
+            do {
+                return try await .stats(link.connection.call(MactermProtocol.SystemStats.self, .init(), timeout: timeout))
+            } catch {
+                return .unreachable
+            }
         }
     }
 
@@ -120,6 +123,30 @@ final class HostStatsReader: SystemReader {
     }
 }
 
+/// The link that a card of a host reads on. It is one that is up: a card
+/// never opens a connection.
+@MainActor
+enum HostLink {
+    case link(RemoteServers.Link)
+    /// A connect runs, which is no reading.
+    case connecting
+    case unreachable
+    /// The host's server is under the protocol level of the method.
+    case tooOld
+
+    init(_ destination: String, level: UInt32, hosts: RemoteHosts = .shared) {
+        guard let host = hosts.hosts[destination] else {
+            self = .unreachable
+            return
+        }
+        guard let link = host.link else {
+            self = host.state.isTrying ? .connecting : .unreachable
+            return
+        }
+        self = link.connection.serverHello.level >= level ? .link(link) : .tooOld
+    }
+}
+
 extension MemoryReader.Use {
     /// The use of a host, which has no parts.
     init(total: UInt64, used: UInt64) {
@@ -132,17 +159,24 @@ extension MemoryReader.Use {
 enum HostUnavailable: Equatable {
     case noServer(host: String)
     case tooOld(host: String)
+    /// The Ports card only: the other cards of a host keep their last values.
+    case noConnection(host: String)
 
     var line: String {
         switch self {
         case let .noServer(host): DiskCardContent.Unavailable.noServer(host: host).line
         case .tooOld: String(localized: "Old server", comment: "System card of a remote project (keep it short)")
+        case .noConnection: String(localized: "No connection", comment: "Ports card of a remote project (keep it short)")
         }
     }
 
     var text: String {
         switch self {
         case let .noServer(host): DiskCardContent.Unavailable.noServer(host: host).text
+        case let .noConnection(host): String(
+                localized: "Macterm has no connection to \(host).",
+                comment: "Ports card of a remote project: the help text, with the host's name"
+            )
         case let .tooOld(host): String(
                 localized: "Macterm's server on \(host) is too old for this card. Macterm updates it at the next connection.",
                 comment: "System card of a remote project: the help text, with the host's name"
