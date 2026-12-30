@@ -302,6 +302,21 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.label(typed: nil, argv: ["tail", String(repeating: "x", count: 60)]).count == 40)
     }
 
+    @Test
+    func two_left_out_commands_have_a_count_and_a_list() {
+        let state = TestModel.appState()
+        let left = [LeftOutCommand(command: "tail -f a", tab: "one"), LeftOutCommand(command: "sh b.sh", tab: "two")]
+
+        state.presentLeftOut([left[0]])
+        #expect(state.activeToast?.action == nil)
+        #expect(state.activeToast?.subtitle == "Not written: tail -f a in the tab “one”")
+
+        state.presentLeftOut(left)
+        #expect(state.activeToast?.title == "Layout saved without 2 commands")
+        state.activeToast?.action?.run()
+        #expect(state.pendingDialog?.message == "tail -f a in the tab “one”\nsh b.sh in the tab “two”")
+    }
+
     // MARK: - Apply Layout (issue 1457)
 
     @Test

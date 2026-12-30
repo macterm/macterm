@@ -79,6 +79,20 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.isShellProcessName("macterm-definitely-not-a-shell"))
     }
 
+    /// The forms in which Macterm starts a shell: no save writes a `run:`
+    /// for one, also for a nushell that `/etc/shells` does not list.
+    @Test(arguments: [
+        ["-/Users/x/bin/nu", "--execute", "use ghostty *"],
+        ["-nu", "--execute", "use ghostty *"],
+        ["/Users/x/bin/nu", "--execute", "use ghostty *"],
+        ["-/opt/x/oksh"],
+        ["/opt/x/bin/bash", "--posix"],
+        ["/opt/x/bin/fish"],
+    ])
+    func a_shell_that_macterm_starts_is_idle(argv: [String]) {
+        #expect(ProcessInspector.isIdleShellInvocation(argv))
+    }
+
     @Test
     func shellScriptInvocation_isNotIdleShell() {
         #expect(ProcessInspector.isIdleShellInvocation(["/bin/bash"]))

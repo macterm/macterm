@@ -1159,8 +1159,8 @@ final class AppState {
 
     /// Show `toast`, replacing any toast already up (the newest outcome is the
     /// one worth reading).
-    func presentToast(_ title: String, subtitle: String? = nil) {
-        activeToast = Toast(title: title, subtitle: subtitle)
+    func presentToast(_ title: String, subtitle: String? = nil, action: Toast.Action? = nil) {
+        activeToast = Toast(title: title, subtitle: subtitle, action: action)
     }
 
     /// Dismiss the toast with `id` — a no-op if it was already replaced by a
@@ -4078,11 +4078,7 @@ final class AppState {
             leftOut(left)
             // What is missing shows also with a dialog up.
             if !left.isEmpty {
-                let list = left.map { String(localized: $0.resource) }.formatted(.list(type: .and))
-                presentToast(
-                    String(localized: "Layout saved without all commands"),
-                    subtitle: String(localized: "Not written: \(list)")
-                )
+                presentLeftOut(left)
             } else if pendingDialog == nil {
                 presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))
             }

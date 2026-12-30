@@ -46,7 +46,8 @@ struct LayoutPaneReading: Equatable {
             folder: ProcessInspector.workingDirectory(pid: pid),
             process: ProcessInspector.runningProcessName(pid: pid)
         )
-        guard !ProcessInspector.isIdleShellInvocation(args) else { return reading }
+        // The session knows its own shell, whatever its name is.
+        guard state?.busy != false, !ProcessInspector.isIdleShellInvocation(args) else { return reading }
         // The job of another group is of another moment.
         let current = state?.foregroundPid == Int64(pid) ? state : nil
         let job = current?.job.flatMap(processes)
@@ -244,6 +245,24 @@ extension AppState {
                 }
             }
         }
+    }
+
+    /// Says that a save left commands out. A toast shows one command. More do
+    /// not fit, so it has their count and a button that lists them.
+    func presentLeftOut(_ left: [LeftOutCommand]) {
+        let list = left.map { String(localized: $0.resource) }
+        guard list.count > 1 else {
+            presentToast(
+                String(localized: "Layout saved without all commands"),
+                subtitle: String(localized: "Not written: \(list.joined())")
+            )
+            return
+        }
+        let title = String(localized: "Layout saved without \(list.count) commands")
+        let show = Toast.Action(title: String(localized: "Show Commands")) { [weak self] in
+            self?.presentLayoutError(verb: .save, message: list.joined(separator: "\n"), title: title)
+        }
+        presentToast(title, action: show)
     }
 
     /// Throws when a save would write over `run` or `shell` lines of the

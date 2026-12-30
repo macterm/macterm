@@ -5761,6 +5761,22 @@
         }
       }
     },
+    "Layout saved without %lld commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 %lld개 없이 레이아웃을 저장했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局已存储，但缺少 %lld 个命令"
+          }
+        }
+      }
+    },
     "Layout saved without all commands" : {
       "localizations" : {
         "ko" : {
@@ -12359,6 +12375,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "Show Commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示命令"
           }
         }
       }

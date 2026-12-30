@@ -501,7 +501,11 @@ enum ProcessInspector {
     }
 
     static func isIdleShellInvocation(_ argv: [String]) -> Bool {
-        guard let first = argv.first, isShell(first) else { return false }
+        // A login shell (`-nu`), and a shell that a `command =` of the ghostty
+        // config names, are shells also when the system does not list them.
+        guard let first = argv.first,
+              isShell(first) || first.hasPrefix("-") || usualShells.contains(shellBasename(first))
+        else { return false }
         return !shellInvocationRunsCommand(argv)
     }
 
@@ -734,6 +738,8 @@ enum ProcessInspector {
         guard !basename.isEmpty else { return false }
         return knownShellBasenames.contains(basename)
     }
+
+    private static let usualShells: Set<String> = ["sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "tcsh", "csh"]
 
     /// Basename of a shell argv/path with a leading login-shell `-` stripped.
     private static func shellBasename(_ s: String) -> String {
