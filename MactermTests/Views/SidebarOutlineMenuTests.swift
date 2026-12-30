@@ -56,10 +56,18 @@ struct SidebarOutlineMenuTests {
         let item = SidebarOutlineMenu.colorItem(selection: .green) { _ in }
         let menu = try #require(item.submenu)
         let palette = try #require(menu.items.first?.submenu)
-        let index = try #require(ProjectColor.allCases.firstIndex(of: .green))
-        #expect(palette.items.count == ProjectColor.allCases.count)
+        let index = try #require(ProjectColor.choices.firstIndex(of: .green))
+        #expect(palette.items.count == ProjectColor.choices.count)
         #expect(palette.items[index].state == .on)
         #expect(palette.items.count(where: { $0.state == .on }) == 1)
         #expect(menu.items.last?.title == String(localized: "None"))
+    }
+
+    @Test
+    func only_a_cyan_project_is_offered_cyan() throws {
+        let item = SidebarOutlineMenu.colorItem(selection: .cyan) { _ in }
+        let palette = try #require(item.submenu?.items.first?.submenu)
+        #expect(palette.items.map(\.title) == ProjectColor.choices.map(\.displayName) + [ProjectColor.cyan.displayName])
+        #expect(palette.items.last?.state == .on)
     }
 }
