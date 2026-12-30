@@ -132,6 +132,23 @@ struct WindowAppearanceTests {
         #expect(panel.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (look == .dark ? .darkAqua : .aqua))
     }
 
+    /// The sweep removes the keys that SwiftUI's names with an address left,
+    /// and the sidebar keys of the builds that named the split view. It keeps
+    /// every other key.
+    @Test(arguments: [
+        ("NSSplitView Subview Frames MactermMainSidebar", true),
+        ("NSSplitView Subview Frames MactermMainSidebar.2", true),
+        ("NSSplitView Subview Frames Foo<(unknown context at $104a1b2c3)>, SidebarNavigationSplitView", true),
+        ("NSWindow Frame Foo<(unknown context at $104a1b2c3)>-1-AppWindow-1", true),
+        ("NSSplitView Subview Frames com_apple_SwiftUI_Settings_window, SidebarNavigationSplitView", false),
+        ("NSWindow Frame com_apple_SwiftUI_Settings_window", false),
+        ("NSSplitView Subview Frames MactermMainSidebarOther", false),
+        ("macterm.sidebar.width", false),
+    ])
+    func the_sweep_removes_only_the_stale_autosave_keys(key: String, isStale: Bool) {
+        #expect(WindowAppearance.isStaleAutosaveKey(key) == isStale)
+    }
+
     /// A window whose sidebar waits for its saved width lays out
     /// (`PaneAreas.isLayingOut`, issue 1219), and stops when the restore is
     /// forgotten. A window that never armed a restore does not.

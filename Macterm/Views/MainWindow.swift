@@ -43,6 +43,7 @@ struct MainWindow: View {
         }
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
+        _sidebarWidthHandoff = State(initialValue: SidebarWidthHandoff(width: CGFloat(state.sidebarWidth)))
     }
 
     /// The column of a window whose sidebar is `sidebarVisible`.
@@ -68,9 +69,7 @@ struct MainWindow: View {
     /// relaunch — see `WindowAppearance.restoreSidebarWidth`, which does the
     /// reopening. This end just records the value.
     @State
-    private var sidebarWidthHandoff = SidebarWidthHandoff(
-        width: CGFloat(Preferences.shared.launchSidebarWidth)
-    )
+    private var sidebarWidthHandoff: SidebarWidthHandoff
     /// When the running peek expand animation will have settled; a retraction
     /// requested before this waits (see `endPeek`).
     @State
@@ -372,12 +371,9 @@ struct MainWindow: View {
             guard visible != nil else { return }
             // The window's own record decides (#345): a restored window comes
             // back the way it was saved and a new window comes up with the
-            // sidebar shown. AppKit's autosaved collapse state used to win
-            // here (`SidebarPeekInteraction.launchResolution`), and it is per
-            // autosave SLOT, so a new window inherited whatever the last
-            // window at that slot had left. The column follows the model;
-            // `WindowAppearance.restoreSidebarWidth` uncollapses the native
-            // item to match before applying the width.
+            // sidebar shown. The column follows the model;
+            // `WindowAppearance.restoreSidebarWidth` does the same for the
+            // native item.
             initialSidebarVisibilityBeingApplied = nil
             let modelVisible = windowState.sidebarVisible
             let column = Self.column(sidebarVisible: modelVisible)

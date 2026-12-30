@@ -498,15 +498,14 @@ enum WindowAppearance {
     /// from then on the column carries SwiftUI's in-session metric, which a
     /// user drag owns and which the peek's expand restores.
     /// Per-window sidebar bookkeeping: whether the width has been restored,
-    /// the width it is waiting for, and its autosave slot.
+    /// and the width it is waiting for.
     ///
     /// These were a single app-wide flag and a single stored width, so only
     /// the FIRST window ever restored and every other opened at SwiftUI's
     /// content-derived default (#345). Keyed weakly by the window itself, not
     /// by `ObjectIdentifier`: an identifier is an address, and a closed
     /// window's address can be handed to the next window allocated — which
-    /// would then read as already restored, or inherit a slot, if the forget
-    /// path had not run. A weak-keyed table drops the record with the window.
+    /// would then read as already restored if the forget path had not run. A weak-keyed table drops the record with the window.
     /// What a window's sidebar should come up as, once the app knows.
     struct SidebarRestorePlan {
         let width: CGFloat
@@ -517,7 +516,6 @@ enum WindowAppearance {
         var restored = false
         /// nil until the snapshot has been read — the restore waits for it.
         var plan: (() -> SidebarRestorePlan?)?
-        var autosaveSlot: Int?
         /// The restore stopped trying (`retrySidebarRestore`).
         var gaveUp = false
         /// The alpha of the window while the restore holds it hidden
@@ -647,14 +645,10 @@ enum WindowAppearance {
 
     static func forgetSidebarWidthRestore(for window: NSWindow) {
         if let record = sidebarRecords.object(forKey: window) { release(window, record: record) }
-        if let slot = sidebarRecords.object(forKey: window)?.autosaveSlot {
-            clearSidebarAutosave(slot: slot)
-        }
         sidebarRecords.removeObject(forKey: window)
     }
 
-    /// The actual native sidebar state after AppKit has restored its split-view
-    /// autosave. SwiftUI's `columnVisibility` binding can still say `.automatic`
+    /// The actual native sidebar state. SwiftUI's `columnVisibility` binding can still say `.automatic`
     /// while this item is collapsed, so launch-time hover must synchronize from
     /// this native value rather than trusting the binding.
     static func sidebarIsVisible(window: NSWindow) -> Bool? {
@@ -672,23 +666,25 @@ enum WindowAppearance {
               split.bounds.width > 0,
               let sidebar = split.owningSplitViewController?.splitViewItems.first
         else { return }
+        disownSidebarAutosave(split: split)
         // The snapshot has not been read yet: the retry comes back.
         guard let plan = record.plan?() else { return }
-        pinSidebarAutosaveName(split: split, window: window)
-        // The window's own record decides visibility (#345), not the state
-        // AppKit autosaved for this slot. A hidden sidebar has no width to
-        // restore. Collapse it here: SwiftUI's column starts hidden, but
-        // SwiftUI collapses the item only some frames after the window
-        // shows.
+        // The window's own record decides visibility (#345). Collapse a
+        // hidden sidebar here: SwiftUI's column starts hidden, but SwiftUI
+        // collapses the item only some frames after the window shows. The
+        // width goes first: the item opens again at the width that it had
+        // when it collapsed, and the divider of a collapsed item does not
+        // move. So the item is open for this one step, with no frame.
         if !plan.visible {
+            sidebar.isCollapsed = false
+            split.setPosition(plan.width, ofDividerAt: 0)
             sidebar.isCollapsed = true
             record.restored = true
             record.plan = nil
             release(window, record: record)
             return
         }
-        // Visible by record but collapsed on screen — AppKit's autosaved
-        // state, or SwiftUI mid-uncollapse. Moving divider 0 on a collapsed
+        // Visible by record but collapsed on screen: SwiftUI mid-uncollapse. Moving divider 0 on a collapsed
         // item is what used to pop hidden sidebars open on every launch, so
         // uncollapse deliberately first; the width lands on the next pass.
         if sidebar.isCollapsed {
@@ -788,107 +784,52 @@ enum WindowAppearance {
         }
     }
 
-    /// Our own autosave name for the sidebar split view, and a sweep of the
-    /// keys SwiftUI's name left behind.
+    /// Stop AppKit autosaving the sidebar's split view.
     ///
     /// AppKit's autosave key is `NSSplitView Subview Frames <autosaveName>`,
-    /// so SwiftUI's address-bearing name (see above) doesn't just fail to
-    /// restore — it writes a **brand-new key on every launch**, forever. They
-    /// accumulate unread: 9 in one release domain, 51 in a debug one. Pinning
-    /// the name gives AppKit a single key it rewrites in place. The window's
-    /// own frame autosave had the same name and the same problem (#496); see
-    /// `disownFrameAutosave`.
-    ///
-    /// This is hygiene, not the restore: `restoreSidebarWidth` above stays the
-    /// authority on the launch width, because when AppKit consults its own
-    /// autosave relative to SwiftUI's layout pass is exactly what isn't
-    /// dependable here.
-    private static let sidebarAutosaveName = "MactermMainSidebar"
-
-    /// Per-window autosave slots, assigned lowest-free and reused when a
-    /// window closes.
-    ///
-    /// One shared name would have every window writing its frames to the same
-    /// AppKit key, so they fight. A per-window name has to stay BOUNDED,
-    /// though — an unstable one is exactly what produced the unbounded
-    /// `NSSplitView Subview Frames` accumulation `pruneChurnedAutosaveKeys`
-    /// below exists to clean up (49 keys in one real domain, one per launch).
-    /// A reused slot index is bounded by how many windows are open at once; a
-    /// UUID per window would not be.
-    ///
-    /// Slots colliding across windows would matter if AppKit's autosave were
-    /// the restore path. It is not — `restoreSidebarWidth` is — so this is
-    /// hygiene either way. Stored on the window's `SidebarRecord`.
-    private static func sidebarAutosaveSlot(for window: NSWindow) -> Int {
-        let record = sidebarRecord(for: window)
-        if let existing = record.autosaveSlot { return existing }
-        var taken: Set<Int> = []
-        for case let other as SidebarRecord in sidebarRecords.objectEnumerator() ?? NSEnumerator() {
-            if let slot = other.autosaveSlot { taken.insert(slot) }
-        }
-        var slot = 0
-        while taken.contains(slot) {
-            slot += 1
-        }
-        record.autosaveSlot = slot
-        return slot
+    /// and SwiftUI's name has a runtime address in it (see above), so it
+    /// writes a new key on every launch and never reads one back. A stable
+    /// name of our own was a second record of the sidebar next to
+    /// `WindowSnapshot`: AppKit applied the frames that another window saved
+    /// under that name (issues 1325 and 1358). `WindowSnapshot` is the one
+    /// record, as for the window's frame (`disownFrameAutosave`).
+    private static func disownSidebarAutosave(split: NSSplitView) {
+        guard split.autosaveName != nil else { return }
+        split.autosaveName = nil
+        pruneStaleAutosaveKeys()
     }
 
-    private static func autosaveName(forSlot slot: Int) -> String {
-        slot == 0 ? sidebarAutosaveName : "\(sidebarAutosaveName).\(slot)"
-    }
-
-    /// Give the sidebar's split view the stable autosave name of its slot.
-    /// AppKit then applies the frames that it saved for that name. Skipped
-    /// under a test run: the test host's own saved frames would open a
-    /// sidebar that a test hides (`MainWindowTests`).
-    private static func pinSidebarAutosaveName(split: NSSplitView, window: NSWindow) {
-        guard !Preferences.isTestRun else { return }
-        let name = autosaveName(forSlot: sidebarAutosaveSlot(for: window))
-        guard split.autosaveName != name else { return }
-        split.autosaveName = name
-        pruneChurnedAutosaveKeys()
-    }
-
-    /// Drop the frames AppKit autosaved for a closed window's slot.
-    ///
-    /// Slots are reused, and setting `autosaveName` on a new window's split
-    /// view REAPPLIES whatever the last window at that slot saved — which is
-    /// how a new window inherited a closed window's collapsed sidebar and
-    /// width. Skipped while terminating: the launch path still reads slot 0
-    /// before the window's own record takes over. Reads `UserDefaults.standard`
-    /// for the same reason `pruneChurnedAutosaveKeys` does — that is
-    /// the only domain AppKit wrote it to — and is likewise skipped under a
-    /// test run.
-    private static func clearSidebarAutosave(slot: Int) {
-        guard !AppTerminationState.isTerminating, !Preferences.isTestRun else { return }
-        UserDefaults.standard.removeObject(forKey: "NSSplitView Subview Frames \(autosaveName(forSlot: slot))")
-    }
-
-    /// Drop the per-launch keys SwiftUI's address-bearing names left behind:
-    /// the sidebar's `NSSplitView Subview Frames …` from before the name was
-    /// pinned, and every `NSWindow Frame …` the main window ever wrote (239 in
-    /// one release domain, over a thousand in a debug one — one per launch).
-    /// Matched on the address marker, so the stable names (ours, and the
-    /// Settings window's `com_apple_SwiftUI_Settings_window…`) are never
-    /// touched.
+    /// Drop the autosave keys that nothing reads (`isStaleAutosaveKey`).
     ///
     /// Reads `UserDefaults.standard` deliberately, against the usual rule:
     /// AppKit wrote these keys to the app's real domain, so that is the only
     /// place they exist. Skipped under a test run so a hosted suite can't
     /// reach into the developer's live domain.
-    private static func pruneChurnedAutosaveKeys() {
+    private static func pruneStaleAutosaveKeys() {
         guard !Preferences.isTestRun else { return }
         let defaults = UserDefaults.standard
-        let stale = defaults.dictionaryRepresentation().keys.filter { key in
-            (key.hasPrefix("NSSplitView Subview Frames ") || key.hasPrefix("NSWindow Frame "))
-                && key.contains("(unknown context at $")
-        }
+        let stale = defaults.dictionaryRepresentation().keys.filter(isStaleAutosaveKey)
         guard !stale.isEmpty else { return }
         for key in stale {
             defaults.removeObject(forKey: key)
         }
-        logger.info("pruned \(stale.count, privacy: .public) churned autosave keys")
+        logger.info("pruned \(stale.count, privacy: .public) stale autosave keys")
+    }
+
+    /// Whether `key` is an autosave key of a main window that nothing reads:
+    /// - a key that SwiftUI's address-bearing names left at a launch: the
+    ///   sidebar's `NSSplitView Subview Frames …` and every `NSWindow Frame …`
+    ///   (239 in one release domain, over a thousand in a debug one);
+    /// - the sidebar keys of the builds that gave the split view a stable
+    ///   name, `MactermMainSidebar` and `MactermMainSidebar.<n>`.
+    ///
+    /// The Settings window's keys (`com_apple_SwiftUI_Settings_window…`) are
+    /// not stale.
+    static func isStaleAutosaveKey(_ key: String) -> Bool {
+        let split = "NSSplitView Subview Frames "
+        let stable = split + "MactermMainSidebar"
+        if key == stable || key.hasPrefix(stable + ".") { return true }
+        return (key.hasPrefix(split) || key.hasPrefix("NSWindow Frame ")) && key.contains("(unknown context at $")
     }
 
     /// Stop AppKit autosaving this window's frame under SwiftUI's name.
@@ -913,7 +854,7 @@ enum WindowAppearance {
     static func disownFrameAutosave(window: NSWindow) {
         guard !window.frameAutosaveName.isEmpty else { return }
         window.setFrameAutosaveName("")
-        pruneChurnedAutosaveKeys()
+        pruneStaleAutosaveKeys()
     }
 
     /// Reopen a restored window at its saved frame. `setFrame(from:)` is the

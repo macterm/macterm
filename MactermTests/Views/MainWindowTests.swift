@@ -77,6 +77,48 @@ struct MainWindowTests {
         #expect(shown.allSatisfy { $0 == expected }, "expected \(expected), shown \(Set(shown.map(\.description)))")
     }
 
+    /// `gui-state.json` is the one record of the sidebar (issue 1358). With
+    /// an autosave name, AppKit applied the frames that another window saved
+    /// under it, also over a hidden sidebar.
+    @Test(arguments: [false, true])
+    func the_split_view_has_no_autosave_after_the_restore(visible: Bool) async throws {
+        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: visible))
+        defer { close(window, state) }
+        let split = try #require(window.contentView?.firstSplitView)
+        #expect(split.autosaveName == nil)
+        #expect(sidebar(of: window).collapsed == !visible)
+    }
+
+    /// A window with no saved width gets the width of the last drag in any
+    /// window, as before the split view lost its autosave.
+    @Test
+    func a_window_with_no_saved_width_gets_the_width_of_the_last_drag() async throws {
+        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: true))
+        defer { close(window, state) }
+        #expect(sidebar(of: window).width == CGFloat(Preferences.shared.sidebarWidth).rounded())
+    }
+
+    /// A sidebar that was hidden at the quit opens at its saved width. AppKit
+    /// opens it at the width that it had when it collapsed, so without the
+    /// restore's width it opened at 144 pt and then grew.
+    @Test
+    func a_sidebar_hidden_at_the_quit_opens_at_its_saved_width() async throws {
+        var saved = WindowSnapshot(sidebarVisible: false)
+        saved.sidebarWidth = 300
+        let (window, state) = try await restoredWindow(saved)
+        defer { close(window, state) }
+        // SwiftUI collapses its own column some frames after the restore.
+        try await Task.sleep(for: .milliseconds(500))
+        try #require(state.windows.first).sidebarVisible = true
+        var widths: Set<CGFloat> = []
+        let start = Date()
+        while Date().timeIntervalSince(start) < 1.5 {
+            if let width = sidebar(of: window).width { widths.insert(width) }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(widths == [300])
+    }
+
     /// At launch the window has no pane when it first orders front, so
     /// AppKit gives its keys to its first key view: the sidebar's outline
     /// view, whose selected row showed in the accent color (UI review 1376),
@@ -186,6 +228,24 @@ struct MainWindowTests {
         window.contentViewController = NSHostingController(rootView: root)
         window.setContentSize(NSSize(width: 1000, height: 600))
         return window
+    }
+
+    /// The launch window of a `gui-state.json` with `saved`, after its
+    /// sidebar is restored.
+    private func restoredWindow(_ saved: WindowSnapshot) async throws -> (NSWindow, AppState) {
+        let state = TestModel.appState(guiStateStore: savedStore([saved]))
+        TestModel.project(state)
+        state.paneAreas.schedule = { _, _ in }
+        let window = hostedWindow(state, alpha: 0)
+        window.orderFrontRegardless()
+        let start = Date()
+        while state.windows.isEmpty || WindowAppearance.isAwaitingSidebarWidthRestore(for: window),
+              Date().timeIntervalSince(start) < 5
+        {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!WindowAppearance.isAwaitingSidebarWidthRestore(for: window))
+        return (window, state)
     }
 
     private func close(_ window: NSWindow, _ state: AppState) {
