@@ -31,12 +31,12 @@ struct ProjectTabs {
 
 extension AppActions {
     /// The project of the selectors and its tabs. No project selector is the
-    /// active project, except with a session selector: a session names one
+    /// active project (an empty one too), except with a session selector: a session names one
     /// pane wherever it is, so it resolves in the project that holds it. A
     /// script in a background pane then still reaches its own pane while the
     /// user looks at another project.
     func resolveProjectTabs(_ selectors: PaneSelectors) throws -> (Project, ProjectTabs) {
-        if selectors.project == nil, let session = selectors.session, !session.isEmpty {
+        if (selectors.project ?? "").isEmpty, let session = selectors.session, !session.isEmpty {
             return try projectTabs(holding: session)
         }
         let project = try resolveProject(selectors.project)
