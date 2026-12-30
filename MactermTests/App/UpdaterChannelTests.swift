@@ -83,8 +83,12 @@ struct UpdaterChannelTests {
     /// — silently, since a feed that 404s surfaces nothing on a scheduled check.
     ///
     /// That is not hypothetical: this feed used to live on GitHub Pages, and
-    /// taking that site down stranded every install pinned to it. The three
-    /// files below cannot import each other, so this pins them together.
+    /// taking that site down stranded every install pinned to it. The files
+    /// below cannot import each other, so this pins them together. The site
+    /// itself (its `SITE_URL` and the Caddyfile's proxy of the feed) is in the
+    /// macterm/website repository, whose `check-feed.mjs` pins it to the same
+    /// names in main. The `website/` folder of this branch is not the site
+    /// any more.
     @Test
     func the_update_feed_and_the_website_name_one_origin() throws {
         let root = repoRoot()
@@ -96,43 +100,154 @@ struct UpdaterChannelTests {
             contentsOf: root.appendingPathComponent("scripts/publish-appcast.sh"),
             encoding: .utf8
         )
-        let siteBuild = try String(
-            contentsOf: root.appendingPathComponent("website/build-docs.mjs"),
-            encoding: .utf8
-        )
 
         // The website's own canonical origin is the authority; the app fetches
         // from it and the publisher writes URLs against it.
         let siteURL = "https://macterm.thdxg.dev"
-        #expect(siteBuild.contains("const SITE_URL = \"\(siteURL)\";"))
         #expect(infoPlist.contains("<string>\(siteURL)/appcast.xml</string>"))
         #expect(publishScript.contains("SITE_URL=\"\(siteURL)\""))
 
-        // The notes URL keeps its `.html`, which website/Caddyfile exempts from
-        // the redirect that strips the extension everywhere else. Drop either
-        // half and every published <sparkle:releaseNotesLink> 301s to a path
-        // that does not exist on the branch.
-        let caddyfile = try String(
-            contentsOf: root.appendingPathComponent("website/Caddyfile"),
-            encoding: .utf8
-        )
+        // The notes URL keeps its `.html`, which the website's Caddyfile
+        // exempts from the redirect that strips the extension everywhere
+        // else.
         #expect(publishScript.contains(#"NOTES_REL_PATH="notes/${TAG}.html""#))
-        #expect(caddyfile.contains("not path /notes/*"))
-        // ...and that the site proxies both paths at all, rather than serving
-        // them out of an image built long before the release that writes them.
-        #expect(caddyfile.contains("@updates path /appcast.xml /notes/*"))
-        #expect(caddyfile.contains("rewrite /thdxg/macterm/appcast{uri}"))
 
-        // The branch behind that proxy is the store the publisher writes and
-        // the tip workflow's "already published?" gate reads. All three name
-        // it by hand, so a rename on one side either publishes into a branch
-        // nobody serves or gates against one nobody writes.
+        // The repository behind that proxy is the store that the publisher
+        // writes and the tip workflow's "already published?" gate reads. Both
+        // name it by hand, so a rename on one side either publishes into a
+        // branch nobody serves or gates against one nobody writes. Before
+        // 2026-11 it was the `appcast` branch of this repository, which is
+        // deleted: a push there makes a new branch that nobody serves.
         let tipWorkflow = try String(
             contentsOf: root.appendingPathComponent(".github/workflows/release-tip.yml"),
             encoding: .utf8
         )
-        #expect(publishScript.contains(#"FEED_BRANCH="appcast""#))
-        #expect(tipWorkflow.contains("git fetch --depth=1 origin appcast"))
+        #expect(publishScript.contains(#"FEED_REPOSITORY="macterm/appcast""#))
+        #expect(publishScript.contains(#"FEED_BRANCH="main""#))
+        #expect(publishScript.contains("github.com/${FEED_REPOSITORY}.git"))
+        #expect(tipWorkflow.contains("git fetch --depth=1 https://github.com/macterm/appcast.git main"))
+        // The tip channel is main's: a run of this file from the v1 branch
+        // would replace main's one tip item in the shared feed.
+        #expect(tipWorkflow.contains("github.ref == 'refs/heads/main'"))
+    }
+
+    /// v1 is universal and is the only update that an Intel Mac can take after
+    /// version 2 (Apple silicon only, `<sparkle:hardwareRequirements>arm64`
+    /// in main's items). An item of v1 with that element would strand every
+    /// Intel Mac on its installed version.
+    @Test
+    func the_items_of_v1_name_no_hardware() throws {
+        let script = try String(
+            contentsOf: repoRoot().appendingPathComponent("scripts/publish-appcast.sh"),
+            encoding: .utf8
+        )
+        #expect(!script.contains("<sparkle:hardwareRequirements>"))
+    }
+
+    /// main numbers its tips from the newest tag of any kind, and
+    /// v1.34.0-beta.2 is such a tag: a tip of version 2 is `1.34.0-tip.N`
+    /// (1.34.0.2.N). A v1 release 1.34.0 (1.34.0.9999) would outrank it, and
+    /// an Apple silicon Mac on that tip would get v1 as an update. So no item
+    /// of v1 may sort at or above an item of version 2 (an item with
+    /// `<sparkle:hardwareRequirements>arm64`).
+    @Test(arguments: [
+        // v1 version, versions of version 2 in the feed, refused
+        ("1.34.0", ["1.34.0.2.1470"], true),
+        ("1.34.0-beta.3", ["1.34.0.2.1470"], false),
+        ("1.34.0-beta.3", ["1.34.0.2.1470", "1.34.0.3.1471"], true),
+        ("1.33.3", ["1.34.0.2.1470"], false),
+        ("1.34.0", ["2.0.0.9999", "2.0.1.9999.12"], false),
+        ("1.35.0", [], false),
+    ])
+    func a_v1_item_never_outranks_version_2(v1: String, version2: [String], refused: Bool) throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("v1-floor-\(v1)-\(version2.count)", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func item(_ version: String, arm64: Bool) -> String {
+            let hardware = arm64 ? "      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>\n" : ""
+            return "    <item>\n      <sparkle:version>\(version)</sparkle:version>\n" + hardware + "    </item>\n"
+        }
+        // A v1 item far above the rest: items with no hardware never count.
+        let items = [item("9.9.9.9999", arm64: false)] + version2.map { item($0, arm64: true) }
+        let feed = folder.appendingPathComponent("appcast.xml")
+        try ("<rss>\n  <channel>\n" + items.joined() + "  </channel>\n</rss>\n")
+            .write(to: feed, atomically: true, encoding: .utf8)
+
+        let lib = repoRoot().appendingPathComponent("scripts/_lib.sh").path
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [
+            "-c",
+            #"source "$0"; refuse_v1_above_version_2 "$1" "$(sparkle_comparison_version "$2")""#,
+            lib, feed.path, v1,
+        ]
+        process.standardError = Pipe()
+        try process.run()
+        process.waitUntilExit()
+        #expect((process.terminationStatus != 0) == refused)
+    }
+
+    /// A stable release of v1 bumps the Homebrew cask only while the cask is
+    /// on v1 and older. After version 2, the cask stays on version 2: a v1
+    /// release that set it back would take version 2 from every Homebrew user.
+    /// The cask files here are copies of the shape of `Casks/macterm.rb` in
+    /// macterm/homebrew-tap.
+    @Test(arguments: [
+        // cask version, release version, expected result, expected cask version
+        ("1.33.2", "1.34.0", "bumped", "1.34.0"),
+        ("1.9.0", "1.10.0", "bumped", "1.10.0"),
+        ("1.34.0", "1.34.0", "unchanged", "1.34.0"),
+        ("1.34.0", "1.33.3", "unchanged", "1.34.0"),
+        ("2.0.0", "1.34.0", "unchanged", "2.0.0"),
+        ("2.1.0", "1.35.0", "unchanged", "2.1.0"),
+    ])
+    func a_v1_release_never_moves_the_cask_off_version_2(
+        cask: String, release: String, result: String, after: String
+    ) throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bump-cask-\(cask)-\(release)", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("macterm.rb")
+        let oldSHA = String(repeating: "a", count: 64)
+        let newSHA = String(repeating: "b", count: 64)
+        let arch = cask.hasPrefix("2.") ? "  depends_on arch: :arm64\n" : ""
+        try """
+        cask "macterm" do
+          version "\(cask)"
+          sha256 "\(oldSHA)"
+
+          url "https://github.com/macterm/macterm/releases/download/v#{version}/Macterm-#{version}.dmg"
+        \(arch)  depends_on macos: :sonoma
+        end
+
+        """.write(to: file, atomically: true, encoding: .utf8)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = [
+            repoRoot().appendingPathComponent("scripts/bump-cask.sh").path,
+            file.path, release, newSHA,
+        ]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        let lastLine = String(decoding: data, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: "\n").last
+        #expect(lastLine == result)
+
+        let text = try String(contentsOf: file, encoding: .utf8)
+        #expect(text.contains("  version \"\(after)\"\n"))
+        #expect(text.contains(result == "bumped" ? newSHA : oldSHA))
+        // The script never adds or removes the arm64 line.
+        #expect(text.contains("depends_on arch: :arm64") == cask.hasPrefix("2."))
     }
 
     /// `publish-appcast.sh` no longer hardcodes a channel name — it interpolates

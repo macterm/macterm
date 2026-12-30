@@ -24,7 +24,7 @@ on:
     types: [completed]
     branches: [main]
   # Manual re-run for a wedged tip (a cancelled publish, a failed push to the
-  # appcast branch, a failed tag push). Builds whatever main is at now — or, if
+  # appcast, a failed tag push). Builds whatever main is at now — or, if
   # that exact version is already in the feed, only moves the tag (see the
   # build job's "Check whether this version is already published").
   workflow_dispatch:
@@ -44,10 +44,16 @@ jobs:
     # Test (the `branches:` filter above matches the head branch, so a PR whose
     # head branch is literally `main` in a fork would slip through — hence the
     # explicit event check as well).
+    #
+    # The tip channel is main's. The v1 branch has no tip: a fix of v1 is a
+    # stable release (release.yml). A manual run from v1 would replace main's
+    # one tip item in the shared feed (macterm/appcast) with a v1 build, so
+    # this file refuses any ref other than main.
     if: >-
-      github.event_name == 'workflow_dispatch'
+      github.ref == 'refs/heads/main'
+      && (github.event_name == 'workflow_dispatch'
       || (github.event.workflow_run.event == 'push'
-          && github.event.workflow_run.conclusion == 'success')
+          && github.event.workflow_run.conclusion == 'success'))
     outputs:
       build: ${{ steps.decide.outputs.build }}
       sha: ${{ steps.decide.outputs.sha }}
@@ -251,7 +257,8 @@ jobs:
       # an equal version and keeps the OLD edSignature and length. Every tip
       # follower's update then fails Sparkle's signature check.
       #
-      # Read from the appcast BRANCH, not the served feed: that is what
+      # Read from the feed's store (the main branch of macterm/appcast), not
+      # the served feed: that is what
       # publish-appcast.sh itself reads and writes, and the CDNs in front of the
       # site can serve a stale copy. A version missing from it (the upload
       # landed but the branch push failed) is republished in full, which is
@@ -263,9 +270,9 @@ jobs:
         run: |
           source scripts/_lib.sh
           COMPARISON="$(sparkle_comparison_version "$VERSION")"
-          if ! git fetch --depth=1 origin appcast; then
+          if ! git fetch --depth=1 https://github.com/macterm/appcast.git main; then
             echo "published=false" >> "$GITHUB_OUTPUT"
-            echo "No appcast branch to read; building."
+            echo "No appcast to read; building."
           elif git show FETCH_HEAD:appcast.xml 2>/dev/null \
             | grep -qF "<sparkle:version>${COMPARISON}</sparkle:version>"; then
             echo "published=true" >> "$GITHUB_OUTPUT"
@@ -312,7 +319,7 @@ jobs:
       # read through two CDNs (Cloudflare in front of the site, and raw
       # githubusercontent behind it), so reading it here could see a stale copy.
       # (publish-appcast.sh keeps its own version guard against the real
-      # appcast branch as the backstop.)
+      # appcast as the backstop.)
       #
       # `is-ancestor` is exact for main because PRs merge via squash only, so the
       # history is linear. A tip tag EQUAL to our commit passes (a commit is its

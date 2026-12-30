@@ -1,0 +1,46 @@
+name: Website Dispatch
+
+# The changelog of the site (macterm/website) shows the release notes. A
+# release event runs this file as the release's tag has it, so a release from
+# the v1 branch needs this file here too. It tells the site to build again. The
+# site's own workflow checks out macterm/macterm at main, so the build always
+# reads what main has. main has the same file (website-dispatch.yml).
+#
+# Events that GITHUB_TOKEN raises start no runs, so only a person's action on a
+# release fires this: publishing a release, editing its notes, promoting a
+# beta. That is every change to the notes that matters.
+
+on:
+  release:
+    types: [published, edited, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    name: Start a Site Build
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      # GITHUB_TOKEN cannot reach another repository. This is a token of the
+      # org's macterm-ci GitHub App, for macterm/website only, with contents
+      # write (what a repository_dispatch needs). It expires after an hour.
+      - name: App Token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.MACTERM_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MACTERM_APP_PRIVATE_KEY }}
+          repositories: website
+          permission-contents: write
+
+      - name: Send repository_dispatch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REASON: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh api repos/macterm/website/dispatches \
+            -f event_type=macterm-content \
+            -f "client_payload[reason]=$REASON" \
+            -f "client_payload[sha]=$SHA"

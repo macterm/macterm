@@ -87,6 +87,48 @@ sparkle_comparison_version() {
   fi
 }
 
+# The lowest <sparkle:version> among the items of version 2 in an appcast
+# file: the items that name <sparkle:hardwareRequirements>arm64. Prints
+# nothing when the file has none.
+#
+# The v1 branch uses it to refuse an item that outranks version 2 (issue
+# 1448). Sparkle offers each Mac the highest item that it can run, and the
+# items of v1 name no hardware. So a v1 item above an item of version 2 is an
+# update from version 2 back to v1 for an Apple silicon Mac on that item. main
+# numbers its tips from the newest tag of any kind, and v1.34.0-beta.2 is
+# such a tag: a tip of version 2 is `1.34.0-tip.N` (1.34.0.2.N), below a v1
+# release 1.34.0 (1.34.0.9999).
+#
+# Usage: appcast_version_2_floor <appcast.xml>
+appcast_version_2_floor() {
+  awk '
+    /<item>/ { ver = ""; arm = 0; next }
+    /<\/item>/ { if (arm && ver != "") print ver; next }
+    {
+      if (index($0, "<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>")) arm = 1
+      if (match($0, /<sparkle:version>[^<]*<\/sparkle:version>/)) {
+        ver = substr($0, RSTART + 17, RLENGTH - 17 - 18)
+      }
+    }
+  ' "$1" | LC_ALL=C sort -V | head -1
+}
+
+# Exits 1, with a message, when an item of v1 with this <sparkle:version>
+# would outrank an item of version 2 in the appcast file (see
+# appcast_version_2_floor).
+#
+# Usage: refuse_v1_above_version_2 <appcast.xml> <comparison version>
+refuse_v1_above_version_2() {
+  local floor lowest
+  floor=$(appcast_version_2_floor "$1")
+  [[ -z "$floor" ]] && return 0
+  lowest=$(printf '%s\n%s\n' "$floor" "$2" | LC_ALL=C sort -V | head -1)
+  if [[ "$lowest" == "$floor" ]]; then
+    echo "error: the v1 version $2 is not lower than $floor, an item of version 2 in the appcast. An Apple silicon Mac on that item would get v1 as an update. Use a lower version, such as the next patch of 1.33" >&2
+    return 1
+  fi
+}
+
 # Which update channel a build belongs to, derived from its marketing version.
 # Baked into the app bundle (see build.sh / Info.plist's MactermUpdateChannel)
 # so a tip DMG downloaded by hand defaults to following tip.
