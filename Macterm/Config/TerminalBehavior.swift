@@ -16,7 +16,7 @@ import AppKit
 /// terminal: a bar at the prompt and a block in programs, a cursor that
 /// blinks, both Option keys as Alt, a Dock bounce and badge with no sound,
 /// unfocused splits at 0.7, a new tab in the project folder and a new split
-/// in the folder of its pane, no copy to the clipboard on a selection,
+/// in the folder of its pane, a copy to the clipboard on a selection,
 /// ghostty's scroll speeds, the font's line height with its ligatures, no
 /// focus that follows the pointer, and sRGB colors.
 struct TerminalBehavior: Equatable {
@@ -35,9 +35,10 @@ struct TerminalBehavior: Equatable {
     var newTabFolder: WorkingFolder
     /// `split-inherit-working-directory`.
     var newSplitFolder: WorkingFolder
-    /// `copy-on-select = both` when on: a selection goes to the clipboard.
-    /// Off is ghostty's default, `primary`: a selection goes only to the
-    /// selection pasteboard of ghostty, which ⌘⇧V pastes.
+    /// `copy-on-select = clipboard` when on, `none` when off. A selection
+    /// goes to the general pasteboard: Macterm writes both clipboards of
+    /// libghostty there (`GhosttyCallbacks.writeClipboard`), so ghostty's
+    /// default, `primary`, copied each selection before the setting too.
     var copiesOnSelect: Bool
     /// The `precision:` part of `mouse-scroll-multiplier`: a trackpad or a
     /// Magic Mouse.
@@ -48,7 +49,9 @@ struct TerminalBehavior: Equatable {
     /// `adjust-cell-height`, as a percent of the font's height: 100 is the
     /// font's own height.
     var lineHeight: Int
-    /// The ligatures of the font (`font-feature`: `calt`, `liga`).
+    /// The programming ligatures of the font (`font-feature`: `calt`, the
+    /// feature that ghostty's docs name for them). The user's other
+    /// features, `liga` too, stay.
     var fontLigatures: Bool
     /// `focus-follows-mouse`.
     var focusFollowsMouse: Bool
@@ -64,7 +67,7 @@ struct TerminalBehavior: Equatable {
         dimsUnfocusedSplits: true,
         newTabFolder: .project,
         newSplitFolder: .pane,
-        copiesOnSelect: false,
+        copiesOnSelect: true,
         trackpadScrollSpeed: MouseScrollMultiplier.default.precision,
         wheelScrollSpeed: MouseScrollMultiplier.default.discrete,
         lineHeight: 100,
@@ -75,8 +78,8 @@ struct TerminalBehavior: Equatable {
 
     /// The range of each slider. A copied value out of a range is the
     /// nearest limit.
-    static let trackpadScrollRange = 0.1 ... 5.0
-    static let wheelScrollRange = 1.0 ... 10.0
+    static let trackpadScrollRange = 0.1 ... 10.0
+    static let wheelScrollRange = 0.1 ... 10.0
     static let lineHeightRange = 80 ... 200
 
     /// The scroll speeds as libghostty reads them, for the scroller drag
@@ -89,11 +92,6 @@ struct TerminalBehavior: Equatable {
     var colorSpace: NSColorSpace {
         displayP3Colors ? .displayP3 : .sRGB
     }
-
-    /// The features that turn the ligatures off, as ghostty's docs give
-    /// them, and the two that turn them on again over a user's line.
-    static let ligaturesOff = "-calt,-liga,-dlig"
-    static let ligaturesOn = "calt,liga"
 
     /// Ghostty's default of `unfocused-split-opacity`: the opacity of an
     /// unfocused split, so its dim is 0.3 of the fill color.
@@ -118,12 +116,12 @@ struct TerminalBehavior: Equatable {
             "unfocused-split-opacity = \(dimsUnfocusedSplits ? TerminalSettings.format(Self.dimmedSplitOpacity) : "1")",
             "tab-inherit-working-directory = \(newTabFolder == .pane)",
             "split-inherit-working-directory = \(newSplitFolder == .pane)",
-            "copy-on-select = \(copiesOnSelect ? "both" : "primary")",
+            "copy-on-select = \(copiesOnSelect ? "clipboard" : "none")",
             "mouse-scroll-multiplier = precision:\(TerminalSettings.format(trackpadScrollSpeed))"
                 + ",discrete:\(TerminalSettings.format(wheelScrollSpeed))",
             "adjust-cell-height = \(lineHeight == 100 ? "\"\"" : "\(lineHeight - 100)%")",
             // `font-feature` adds to a list, so the user's other features stay.
-            "font-feature = \(fontLigatures ? Self.ligaturesOn : Self.ligaturesOff)",
+            "font-feature = \(fontLigatures ? "calt" : "-calt")",
             "focus-follows-mouse = \(focusFollowsMouse)",
             "window-colorspace = \(displayP3Colors ? "display-p3" : "srgb")",
         ]
@@ -215,14 +213,14 @@ struct TerminalBehavior: Equatable {
     /// - Any opacity under 1 is on, at 0.7.
     /// - The tab folder: an empty value reset the defaults line of Macterm
     ///   (`false`), so ghostty's `true` applied.
-    /// - A selection copies to the clipboard with `clipboard` or `both`.
-    ///   `true` is `primary` on macOS, so it is off.
+    /// - A selection copies to the clipboard with each value but `none` and
+    ///   `false` (see `copiesOnSelect`).
     /// - The scroll speeds are `MouseScrollMultiplier.resolve`, in the
     ///   ranges of the sliders.
     /// - A line height in percent copies. A value in pixels has no setting,
     ///   so it keeps the font's height.
-    /// - The ligatures are off when the user's features turn `calt` or
-    ///   `liga` off (`ligaturesAreOn`).
+    /// - The ligatures are off when the user's features turn `calt` off
+    ///   (`ligaturesAreOn`).
     static func copied(userConfigText: String?, layoutID: String? = MacosOptionAsAlt.currentLayoutID()) -> TerminalBehavior {
         var behavior = TerminalBehavior.defaults
         guard let text = userConfigText else { return behavior }
@@ -258,7 +256,7 @@ struct TerminalBehavior: Equatable {
             behavior.newSplitFolder = .project
         }
         if let copy = GhosttyConfigText.lastValue(of: "copy-on-select", inConfigText: text) {
-            behavior.copiesOnSelect = copy == "clipboard" || copy == "both"
+            behavior.copiesOnSelect = copy != "none" && !GhosttyConfigText.falseLiterals.contains(copy)
         }
         let scroll = MouseScrollMultiplier.resolve(userConfigText: text)
         behavior.trackpadScrollSpeed = scroll.precision.clamped(to: trackpadScrollRange)
@@ -278,28 +276,28 @@ struct TerminalBehavior: Equatable {
         return behavior
     }
 
-    /// Whether the `font-feature` lines leave `calt` and `liga` on. The
-    /// lines add to one list, and an empty line clears it. A feature is off
-    /// as `-feat`, `feat off`, `feat=0` or `feat 0`, in quotes or not; the
-    /// last mention of a feature wins, as in HarfBuzz.
+    /// Whether the `font-feature` lines leave `calt` on. The lines add to
+    /// one list, and an empty line clears it. A feature is off as `-feat`,
+    /// `feat off`, `feat=0` or `feat 0`, in double or single quotes or not;
+    /// the last mention wins, as in HarfBuzz.
     static func ligaturesAreOn(_ lines: [String]) -> Bool {
-        var off: Set<String> = []
+        var on = true
         for line in lines {
             if line.isEmpty {
-                off = []
+                on = true
                 continue
             }
             for raw in line.split(separator: ",") {
-                let part = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\"", with: "")
+                let part = raw.trimmingCharacters(in: .whitespaces).filter { $0 != "\"" && $0 != "'" }
                 let disables = part.hasPrefix("-")
                 let body = part.drop { $0 == "-" || $0 == "+" }
                 let name = String(body.prefix { $0.isLetter || $0.isNumber })
-                guard name == "calt" || name == "liga" else { continue }
+                guard name == "calt" else { continue }
                 let rest = body.dropFirst(name.count).trimmingCharacters(in: CharacterSet(charactersIn: " ="))
-                if disables || rest == "off" || rest == "0" { off.insert(name) } else { off.remove(name) }
+                on = !(disables || rest == "off" || rest == "0")
             }
         }
-        return off.isEmpty
+        return on
     }
 
     /// One flag of a packed-struct value (`bell-features`), as libghostty

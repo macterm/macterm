@@ -18,10 +18,10 @@ struct TerminalBehaviorTests {
             "unfocused-split-opacity = 0.7",
             "tab-inherit-working-directory = false",
             "split-inherit-working-directory = true",
-            "copy-on-select = primary",
+            "copy-on-select = clipboard",
             "mouse-scroll-multiplier = precision:1,discrete:3",
             #"adjust-cell-height = """#,
-            "font-feature = calt,liga",
+            "font-feature = calt",
             "focus-follows-mouse = false",
             "window-colorspace = srgb",
         ])
@@ -44,10 +44,10 @@ struct TerminalBehaviorTests {
         #expect(Self.changed.overrideLines().suffix(8) == [
             "tab-inherit-working-directory = true",
             "split-inherit-working-directory = false",
-            "copy-on-select = both",
+            "copy-on-select = none",
             "mouse-scroll-multiplier = precision:0.5,discrete:6",
             "adjust-cell-height = 30%",
-            "font-feature = -calt,-liga,-dlig",
+            "font-feature = -calt",
             "focus-follows-mouse = true",
             "window-colorspace = display-p3",
         ])
@@ -61,7 +61,7 @@ struct TerminalBehaviorTests {
         var behavior = TerminalBehavior.defaults
         behavior.newTabFolder = .pane
         behavior.newSplitFolder = .project
-        behavior.copiesOnSelect = true
+        behavior.copiesOnSelect = false
         behavior.trackpadScrollSpeed = 0.5
         behavior.wheelScrollSpeed = 6
         behavior.lineHeight = 130
@@ -100,7 +100,7 @@ struct TerminalBehaviorTests {
         unfocused-split-opacity = 0.4
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
-        copy-on-select = clipboard
+        copy-on-select = none
         focus-follows-mouse = true
         window-colorspace = display-p3
         adjust-cell-height = 40%
@@ -118,7 +118,7 @@ struct TerminalBehaviorTests {
         #expect(!bell.contains(.system))
         #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: defaults) == false)
         #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: defaults) == true)
-        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "primary")
+        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "clipboard")
         #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: defaults) == false)
 
         let changed = try load(user + Self.changed.overrideLines().joined(separator: "\n"))
@@ -126,7 +126,7 @@ struct TerminalBehaviorTests {
         #expect(ghostty_config_diagnostics_count(changed) == 0)
         #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: changed) == true)
         #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: changed) == false)
-        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: changed) == "both")
+        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: changed) == "none")
         #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: changed) == true)
 
         for shape in CursorShape.allCases where shape != .default {
@@ -161,6 +161,31 @@ struct TerminalBehaviorTests {
         return config
     }
 
+    /// The adaptive chrome reads sampled pixels in the renderer's space. A
+    /// color sampled from a Display P3 surface and read as sRGB lands a
+    /// few counts off, a seam where the pane's paint meets the tint.
+    @Test
+    func the_color_space_follows_the_setting() throws {
+        #expect(TerminalBehavior.defaults.colorSpace == .sRGB)
+        #expect(Self.changed.colorSpace == .displayP3)
+        let painted = AdaptiveTerminalBackgroundDetector.Match(red: 40, green: 30, blue: 60, alpha: 221, coverage: 1)
+        let asP3 = try #require(painted.color(in: .displayP3).usingColorSpace(.sRGB))
+        let asSRGB = try #require(painted.color(in: .sRGB).usingColorSpace(.sRGB))
+        #expect(asP3.distance(to: asSRGB) > 2.0 / 255)
+    }
+
+    /// A stored number out of a slider's range reads as the nearest limit.
+    @Test
+    func a_stored_number_reads_in_its_range() {
+        let defaults = IsolatedDefaults.make()
+        defaults.set(50.0, forKey: Preferences.Keys.terminalTrackpadScrollSpeed.name)
+        defaults.set(0.0, forKey: Preferences.Keys.terminalWheelScrollSpeed.name)
+        defaults.set(400, forKey: Preferences.Keys.terminalLineHeight.name)
+        #expect(Preferences.Keys.terminalTrackpadScrollSpeed.read(defaults) == 10)
+        #expect(Preferences.Keys.terminalWheelScrollSpeed.read(defaults) == 0.1)
+        #expect(Preferences.Keys.terminalLineHeight.read(defaults) == 200)
+    }
+
     // MARK: - The copy from the ghostty config
 
     @Test
@@ -168,7 +193,7 @@ struct TerminalBehaviorTests {
         let text = """
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
-        copy-on-select = clipboard
+        copy-on-select = false
         mouse-scroll-multiplier = precision:0.5,discrete:6
         adjust-cell-height = 30%
         font-feature = -calt
@@ -180,9 +205,9 @@ struct TerminalBehaviorTests {
     }
 
     /// An empty tab line reset Macterm's defaults line, so ghostty's `true`
-    /// applied. `true` of copy-on-select is `primary` on macOS. A line
-    /// height in pixels has no setting. A speed out of the range of the
-    /// slider is its limit.
+    /// applied. Each copy-on-select value but `none` and `false` copied to
+    /// the general pasteboard. A line height in pixels has no setting. A
+    /// speed out of the range of the slider is its limit.
     @Test
     func the_later_values_copy_what_ghostty_did() {
         func copied(_ text: String) -> TerminalBehavior {
@@ -190,30 +215,35 @@ struct TerminalBehaviorTests {
         }
         #expect(copied("tab-inherit-working-directory =").newTabFolder == .pane)
         #expect(copied("tab-inherit-working-directory = false").newTabFolder == .project)
-        #expect(copied("copy-on-select = true").copiesOnSelect == false)
-        #expect(copied("copy-on-select = both").copiesOnSelect == true)
+        #expect(copied("copy-on-select = true").copiesOnSelect == true)
+        #expect(copied("copy-on-select = primary").copiesOnSelect == true)
+        #expect(copied("copy-on-select = none").copiesOnSelect == false)
         #expect(copied("adjust-cell-height = 4").lineHeight == 100)
         #expect(copied("adjust-cell-height = -10%").lineHeight == 90)
         #expect(copied("adjust-cell-height = 400%").lineHeight == 200)
         #expect(copied("mouse-scroll-multiplier = 2").trackpadScrollSpeed == 2)
         #expect(copied("mouse-scroll-multiplier = 2").wheelScrollSpeed == 2)
+        #expect(copied("mouse-scroll-multiplier = 0.5").wheelScrollSpeed == 0.5)
         #expect(copied("mouse-scroll-multiplier = 0.01").trackpadScrollSpeed == 0.1)
         #expect(copied("mouse-scroll-multiplier = discrete:50").wheelScrollSpeed == 10)
         #expect(copied("window-colorspace = srgb").displayP3Colors == false)
     }
 
-    /// The ligatures are off when the features turn `calt` or `liga` off, in
-    /// any syntax that ghostty takes. A later mention wins, and an empty
-    /// line clears the list.
+    /// The ligatures are off when the features turn `calt` off, in any
+    /// syntax that ghostty takes. A later mention wins, and an empty line
+    /// clears the list. `liga` is not the setting's, so the user's line
+    /// for it stays.
     @Test
     func the_ligatures_follow_the_features() {
         #expect(TerminalBehavior.ligaturesAreOn([]))
         #expect(TerminalBehavior.ligaturesAreOn(["ss01, zero"]))
+        #expect(TerminalBehavior.ligaturesAreOn(["-liga"]))
         #expect(!TerminalBehavior.ligaturesAreOn(["-calt"]))
         #expect(!TerminalBehavior.ligaturesAreOn(["-calt, -liga, -dlig"]))
-        #expect(!TerminalBehavior.ligaturesAreOn(["liga off"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["calt off"]))
         #expect(!TerminalBehavior.ligaturesAreOn(["calt=0"]))
         #expect(!TerminalBehavior.ligaturesAreOn(["\"calt\" 0"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["'calt' off"]))
         #expect(TerminalBehavior.ligaturesAreOn(["-calt", "+calt"]))
         #expect(TerminalBehavior.ligaturesAreOn(["-calt", ""]))
         #expect(TerminalBehavior.ligaturesAreOn(["calt=1"]))
@@ -271,7 +301,7 @@ struct TerminalBehaviorTests {
         bell-features = system
         bell-features =
         unfocused-split-opacity = dim
-        copy-on-select = clipboard
+        copy-on-select = none
         copy-on-select =
         focus-follows-mouse = maybe
         window-colorspace = cmyk
@@ -323,10 +353,13 @@ struct TerminalBehaviorTests {
             store.set(before, forKey: Preferences.Keys.copiedTerminalBehaviorFields)
         }
         store.removeObject(forKey: Preferences.Keys.copiedTerminalBehaviorFields)
-        let copied = TerminalBehavior(
-            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true,
-            dimsUnfocusedSplits: false
-        )
+        var copied = Self.changed
+        copied.cursorShape = .underline
+        copied.cursorBlink = .off
+        copied.optionAsAlt = .left
+        copied.bellAttention = false
+        copied.bellSound = true
+        copied.dimsUnfocusedSplits = false
         #expect(preferences.copyTerminalBehaviorOnce { copied })
         #expect(preferences.terminalBehavior == copied)
         #expect(!preferences.copyTerminalBehaviorOnce { .defaults })

@@ -776,10 +776,10 @@ final class GhosttyCallbacks: @unchecked Sendable {
         confirm: Bool
     ) {
         guard let content, len > 0 else { return }
-        // macOS has no separate X11-style selection clipboard, so both
-        // STANDARD and SELECTION target the general pasteboard (matching
-        // upstream Ghostty on macOS) — hence `location` is intentionally
-        // ignored here.
+        // Both STANDARD and SELECTION target the general pasteboard, so
+        // `location` is ignored here. Upstream Ghostty keeps a private
+        // pasteboard for SELECTION. Here a selection under `copy-on-select`
+        // goes to the clipboard (the Copy on select setting).
         for item in UnsafeBufferPointer(start: content, count: Int(len)) {
             guard item.len > 0, String(cString: item.mime).hasPrefix("text/plain") else { continue }
             // The wire data is length-delimited and not necessarily

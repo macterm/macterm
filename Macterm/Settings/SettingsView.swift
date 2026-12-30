@@ -562,14 +562,12 @@ private struct SettingsSlider: View {
     }
 }
 
-/// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
-/// in points). The value beside the track follows the drag. The setting
-/// changes when the drag ends. Each change reloads the whole ghostty config
-/// for every surface on the main thread: about 8 ms with 1 pane and 52 ms
-/// with 16 panes. A change that is not a drag applies at once. The reload
-/// gives open panes the new padding too (`GhosttyApp.reloadConfig`).
-/// A slider of a terminal setting. The setting changes when the drag ends,
-/// because each change loads the config again and open panes take it then.
+/// A slider of a terminal setting. The value beside the track follows the
+/// drag. The setting changes when the drag ends. Each change reloads the
+/// whole ghostty config for every surface on the main thread: about 8 ms
+/// with 1 pane and 52 ms with 16 panes. A change that is not a drag applies
+/// at once. The reload gives open panes the new value too
+/// (`GhosttyApp.reloadConfig`).
 private struct TerminalSettingSlider: View {
     let label: LocalizedStringKey
     @Binding var value: Double
@@ -624,6 +622,8 @@ private func wholeNumber(_ binding: Binding<Int>) -> Binding<Double> {
     Binding(get: { Double(binding.wrappedValue) }, set: { binding.wrappedValue = Int($0.rounded()) })
 }
 
+/// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
+/// in points).
 private struct TerminalPaddingSlider: View {
     let label: LocalizedStringKey
     @Binding var value: Int
@@ -854,7 +854,7 @@ private struct GeneralSettings: View {
             Section("Mouse and Trackpad") {
                 Toggle(isOn: $preferences.terminalCopiesOnSelect) {
                     Text("Copy on select")
-                    Text("Copies selected text to the clipboard. When it is off, ⌘⇧V pastes the last selection.")
+                    Text("Copies selected text to the clipboard.")
                         .settingsDescription()
                 }
                 Toggle(isOn: $preferences.terminalFocusFollowsMouse) {

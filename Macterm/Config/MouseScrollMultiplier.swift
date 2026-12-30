@@ -22,35 +22,35 @@ struct MouseScrollMultiplier: Equatable {
 
     static let `default` = MouseScrollMultiplier()
 
-    /// Parses ghostty's two accepted forms: a bare number, which sets both,
-    /// or `precision:X,discrete:Y` with either field present. An
-    /// unparseable value falls back to the default the way ghostty's parser
-    /// rejects it, and an unknown field is ignored rather than fatal.
-    static func parse(_ value: String?) -> MouseScrollMultiplier {
+    /// Parses one value over `base`, as ghostty parses each line over the
+    /// value of the lines before it: a bare number sets both, and
+    /// `precision:X,discrete:Y` sets the fields that it names, so a line
+    /// with one field keeps the other. A value with no number that ghostty
+    /// takes keeps `base`, and an unknown field is ignored.
+    static func parse(_ value: String?, over base: MouseScrollMultiplier = .default) -> MouseScrollMultiplier {
         guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else {
             return .default
         }
         if let bare = Double(value) { return MouseScrollMultiplier(precision: bare, discrete: bare) }
 
-        var result = MouseScrollMultiplier.default
-        var sawField = false
+        var result = base
         for field in value.split(separator: ",") {
             let parts = field.split(separator: ":", maxSplits: 1)
             guard parts.count == 2, let number = Double(parts[1].trimmingCharacters(in: .whitespaces))
             else { continue }
             switch parts[0].trimmingCharacters(in: .whitespaces).lowercased() {
             case "precision": result.precision = number
-                sawField = true
             case "discrete": result.discrete = number
-                sawField = true
             default: continue
             }
         }
-        return sawField ? result : .default
+        return result
     }
 
+    /// Every line of the key in the user's text, in order, from ghostty's
+    /// defaults. An empty line resets to the defaults.
     static func resolve(userConfigText: String?) -> MouseScrollMultiplier {
         guard let text = userConfigText else { return .default }
-        return parse(GhosttyConfigText.lastValue(of: key, inConfigText: text))
+        return GhosttyConfigText.values(of: key, inConfigText: text).reduce(.default) { parse($1, over: $0) }
     }
 }

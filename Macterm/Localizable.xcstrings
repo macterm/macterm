@@ -3374,18 +3374,18 @@
         }
       }
     },
-    "Copies selected text to the clipboard. When it is off, ⌘⇧V pastes the last selection." : {
+    "Copies selected text to the clipboard." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "선택한 텍스트를 클립보드에 복사합니다. 끄면 ⌘⇧V가 마지막 선택 항목을 붙여 넣습니다."
+            "value" : "선택한 텍스트를 클립보드에 복사합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将所选文本复制到剪贴板。关闭时，⌘⇧V 粘贴上一次选择的内容。"
+            "value" : "将所选文本复制到剪贴板。"
           }
         }
       }
