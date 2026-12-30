@@ -83,7 +83,7 @@ struct DiskCardTests {
 
     @Test
     func a_long_size_fits_a_small_card() {
-        let number = NSHostingView(rootView: SystemCardNumber(text: "8.88 TB").fixedSize()).fittingSize.width
+        let number = NSHostingView(rootView: SystemCardNumber(text: "8.88 TB", value: 8.88e12).fixedSize()).fittingSize.width
         #expect(number <= Self.smallBody, "\(number) pt of \(Self.smallBody) pt")
         // The line under it, in each language of the catalog.
         for text in ["free of 8.88 TB", "8.88 TB 중 여유", "可用，共 8.88 TB"] {

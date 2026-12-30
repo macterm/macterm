@@ -60,6 +60,10 @@ final class DiskReader: SystemReader {
 
     func reset() {}
 
+    static func hasNumber(_ value: Reading) -> Bool {
+        if case .space = value { true } else { false }
+    }
+
     func read(at _: ContinuousClock.Instant) async -> Reading? {
         await source()
     }

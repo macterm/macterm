@@ -308,8 +308,8 @@ private struct ExtensionCardRunsModifier: ViewModifier {
                 await ExtensionCardSchedule.run(
                     cards,
                     isActive: { CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState)) },
-                    refresh: { card in
-                        await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
+                    refresh: { card, isFirst in
+                        await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes, isFirst: isFirst)
                     }
                 )
             }
@@ -653,6 +653,9 @@ private struct ExtensionCardView: View {
                     let items = items(rows)
                     if items.indices.contains(index) { run(items[index]) }
                 }
+                // Another node (`at:`) has other numbers: a new size never
+                // rolls from those of the node before it.
+                .id(card.runID)
             }
         case let .problem(problem):
             // In the center of the body, as the palette's notice (Ethan,
@@ -904,6 +907,29 @@ struct ExtensionCardStats: View {
         Array(rows.indices.filter { rows[$0].detail != nil }.prefix(count(for: size)))
     }
 
+    /// The stats that show, each with an identity that stays with it when it
+    /// moves in the list, so that its number never rolls to that of another
+    /// stat: its title, and its place among the stats of the same title.
+    static func shown(_ rows: [CustomPaletteRow], size: CardSize) -> [Shown] {
+        var seen: [String: Int] = [:]
+        return shownIndices(rows, size: size).map { index in
+            let title = rows[index].title
+            defer { seen[title, default: 0] += 1 }
+            return Shown(id: .init(title: title, occurrence: seen[title, default: 0]), index: index)
+        }
+    }
+
+    struct Shown: Identifiable {
+        struct ID: Hashable {
+            let title: String
+            let occurrence: Int
+        }
+
+        let id: ID
+        /// The index of the row in the listing.
+        let index: Int
+    }
+
     /// The label under a stat's number: the row's `title:`. It is nil when
     /// it is the card's name, because the title line shows the name (UI
     /// review 1073).
@@ -913,7 +939,8 @@ struct ExtensionCardStats: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: ExtensionCardMetrics.gap) {
-            ForEach(Self.shownIndices(rows, size: size), id: \.self) { index in
+            ForEach(Self.shown(rows, size: size)) { stat in
+                let index = stat.index
                 Button {
                     pick(index)
                 } label: {
@@ -940,9 +967,11 @@ struct ExtensionCardStat: View {
     let label: String?
 
     var body: some View {
+        let number = row.detail ?? ""
         VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(verbatim: row.detail ?? "")
+                Text(verbatim: number)
+                    .rollingNumber(number, value: StatNumber.value(in: number))
                     .font(.largeTitle.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)

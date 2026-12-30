@@ -277,6 +277,78 @@ struct PinnedTabsTests {
         #expect(fx.state.liveTabs[p.id]?.tabs.map(\.id) == [tab.id])
     }
 
+    /// An older `gui-state.json` from a backup has a record of a tab that was
+    /// unpinned after it. The record must not take the entry of the tab that
+    /// was pinned in its place.
+    @Test
+    func an_older_gui_state_with_an_unpinned_tab_does_not_double_a_pinned_tab() async throws {
+        let fx = makeFixture()
+        fx.state.restoreSelection(projects: [])
+        let p = seedProject(fx.state)
+        let old = try addTab(fx.state, in: p)
+        let new = try addTab(fx.state, in: p)
+        fx.state.pinTab(old.id, fromProject: p.id)
+        fx.state.persistForTermination()
+        let backup = try Data(contentsOf: fx.storeURL)
+        fx.state.unpinTab(old.id, projects: [p])
+        fx.state.pinTab(new.id, fromProject: p.id)
+        fx.state.persistForTermination()
+        try backup.write(to: fx.storeURL)
+
+        for launch in 1 ... 2 {
+            let state = fx.relaunch()
+            state.sessionClient.isBundled = { true }
+            state.sessionClient.listSessions = { nil }
+            state.restoreSelection(projects: [])
+            await state.materializeRestoredPinnedTabs()
+            state.persistForTermination()
+
+            #expect(state.pinnedRecords.map(\.id) == [new.id], "launch \(launch)")
+            #expect(state.pinnedTabs.map(\.id) == [new.id], "launch \(launch)")
+            #expect(state.model.projectID(ofTab: old.id) == p.id, "launch \(launch)")
+            guard case let .file(tabs, _) = state.pinnedLayoutStore.read() else {
+                Issue.record("pinned.yaml does not read")
+                return
+            }
+            #expect(tabs.count == 1, "launch \(launch)")
+        }
+    }
+
+    /// The CLI moved the one pinned tab out, and made another one in another
+    /// folder, while the app was closed. The new tab does not take the entry,
+    /// and the entry starts no second tab.
+    @Test
+    func a_tab_moved_out_while_the_app_was_closed_keeps_its_row() async throws {
+        let fx = makeFixture()
+        fx.state.restoreSelection(projects: [])
+        let p = seedProject(fx.state)
+        let moved = try addTab(fx.state, in: p)
+        let paneIDs = moved.splitRoot.allPanes().map(\.id)
+        fx.state.pinTab(moved.id, fromProject: p.id)
+        let records = fx.savedRecords
+        #expect(records.map(\.id) == [moved.id])
+        let entry = LayoutTab(layout: .pane(LayoutPane(cwd: "/tmp", run: "make")))
+        let other = seedProject(fx.state, name: "other", path: "/usr")
+        let made = try addTab(fx.state, in: other)
+        fx.state.pinTab(made.id, fromProject: other.id)
+        fx.state.unpinTab(moved.id, projects: [p])
+        try fx.state.pinnedLayoutStore.write(tabs: [entry])
+
+        let state = fx.relaunch()
+        state.sessionClient.isBundled = { true }
+        state.sessionClient.listSessions = { nil }
+        state.restorePinnedState(records)
+        state.reconcilePinnedLayoutAtLaunch(projects: [])
+        await state.materializeRestoredPinnedTabs()
+
+        #expect(state.pinnedRecords.count == 2)
+        #expect(state.pinnedRecord(moved.id)?.declaration == entry)
+        #expect(state.pinnedRecord(made.id)?.declaration.layout == .pane(LayoutPane(cwd: "/usr")))
+        #expect(state.pinnedTabs.map(\.id) == [made.id])
+        #expect(state.model.projectID(ofTab: moved.id) == p.id)
+        #expect(state.model.tab(moved.id)?.splitRoot.allPanes().map(\.id) == paneIDs)
+    }
+
     /// Pinned tabs named a, b, c and on, in that order.
     private func pinThree(_ fx: Fixture, count: Int = 3) throws -> [TerminalTab] {
         let p = seedProject(fx.state)
