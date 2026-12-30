@@ -36,6 +36,11 @@ struct AppCommandMenuTests {
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
 
+    @Test
+    func the_menu_bar_opens_the_settings_file() async throws {
+        _ = try await menuBarItem(titled: "Open Settings File")
+    }
+
     /// The item in the menu bar of this moment.
     private static func liveItem(titled title: String) -> NSMenuItem? {
         NSApp.mainMenu.flatMap { item(titled: title, in: $0) }
