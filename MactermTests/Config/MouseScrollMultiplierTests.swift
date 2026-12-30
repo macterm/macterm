@@ -41,4 +41,15 @@ struct MouseScrollMultiplierTests {
         #expect(value.precision == 0.5)
         #expect(value.discrete == 6)
     }
+
+    /// ghostty parses each line over the lines before it, so a line with
+    /// one field keeps the other field of an earlier line, and an empty
+    /// line resets both.
+    @Test
+    func a_line_with_one_field_keeps_the_other() {
+        let text = "mouse-scroll-multiplier = precision:0.5\nmouse-scroll-multiplier = discrete:6\n"
+        #expect(MouseScrollMultiplier.resolve(userConfigText: text) == MouseScrollMultiplier(precision: 0.5, discrete: 6))
+        let reset = text + "mouse-scroll-multiplier =\n"
+        #expect(MouseScrollMultiplier.resolve(userConfigText: reset) == .default)
+    }
 }

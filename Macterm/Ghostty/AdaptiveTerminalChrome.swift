@@ -33,6 +33,10 @@ final class AdaptiveTerminalChrome {
     /// When each pane last emitted a pty output heartbeat, which is what makes
     /// a frame attributable to the program rather than to a viewer repaint.
     private var lastOutputAt: [UUID: Date] = [:]
+    /// The panes whose sampled color is from before a change of the color
+    /// space, with the stamp of the last frame that they showed before it
+    /// (`colorSpaceDidChange`). A pane leaves when it confirms a new state.
+    private var restyledPanes: [UUID: Int] = [:]
     private var sampleTimer: Timer?
     private var retryTimer: Timer?
     private var samplingBurst = AdaptiveTerminalSamplingBurst()
@@ -58,6 +62,7 @@ final class AdaptiveTerminalChrome {
         cancelTimers()
         stabilizers.removeAll()
         lastOutputAt.removeAll()
+        restyledPanes.removeAll()
         let windows = Set(GhosttyTerminalNSView.allLiveViews().compactMap(\.window))
         for view in GhosttyTerminalNSView.allLiveViews() {
             clearPresentation(of: view)
@@ -130,6 +135,45 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(delay: 0, retries: 2)
     }
 
+    /// The color space of the theme and of programs changed (Settings →
+    /// Appearance → Terminal → Display P3 colors). The renderer draws each
+    /// pane's paint again in other pixels, with no output from the program,
+    /// and the inference gate refuses such a frame for a confirmed color: the
+    /// frame kept the old color after the change (UI review 1451). So each
+    /// pane with a sampled color forgets it and takes the color of the frames
+    /// that it shows after the change, with the usual two observations. Until
+    /// then it presents its old color. A reported color keeps its numbers,
+    /// which the renderer now reads in the new space.
+    func colorSpaceDidChange() {
+        let views = GhosttyTerminalNSView.allLiveViews()
+        for view in views {
+            view.readReportedColor(in: GhosttyApp.shared.programColorSpace)
+        }
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        for view in views where view.sampledDominantBackgroundColor != nil {
+            restyledPanes[view.paneID] = view.shownFrame
+            stabilizers[view.paneID]?.forget()
+        }
+        refreshPresentation(for: monitoredViews())
+        requestSamplingBurst(delay: 0.12, retries: 3)
+    }
+
+    /// A preview (the sidebar's hover card, the tab switcher) asks for a
+    /// picture of `view`. The chrome samples only the panes that the front
+    /// window shows, so a pane of a tab behind keeps a color from before a
+    /// change of the color space, and its preview draws that old color
+    /// around the new picture (`PanePreviewCapture.background(of:)`, UI
+    /// review 1459). The renderer draws for the preview, so the preview's
+    /// frames confirm the new color, with the usual two observations, and
+    /// the pane presents it. Only such a pane is sampled here.
+    func previewWillCapture(_ view: GhosttyTerminalNSView) {
+        let id = view.paneID
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, restyledPanes[id] != nil else { return }
+        _ = sample(view)
+        guard restyledPanes[id] == nil else { return }
+        view.presentAdaptivePaneBackground(currentCandidate(for: view).flatMap(Self.paneFill))
+    }
+
     private func scheduleSample(delay: TimeInterval) {
         if let sampleTimer {
             // A tab switch asking for an immediate sample must not wait out a
@@ -180,12 +224,17 @@ final class AdaptiveTerminalChrome {
     /// observation and needs the short verification sample.
     private func sample(_ view: GhosttyTerminalNSView) -> Bool {
         let id = view.paneID
+        // A frame from before a change of the color space has the old pixels.
+        let restyledAt = restyledPanes[id]
+        if let restyledAt, view.shownFrame <= restyledAt { return false }
         // A pane returning from an occluded tab keeps its remembered color, so
         // seed the fresh stabilizer with it: re-observing the same color is a
         // no-op instead of a pending change, while a TUI that exited off-screen
-        // still clears through the normal two-observation path.
-        var stabilizer = stabilizers[id]
-            ?? AdaptiveTerminalBackgroundStabilizer(seededWith: view.sampledDominantBackgroundColor)
+        // still clears through the normal two-observation path. A pane whose
+        // color is from before a change of the color space confirms again.
+        var stabilizer = stabilizers[id] ?? (restyledAt == nil
+            ? AdaptiveTerminalBackgroundStabilizer(seededWith: view.sampledDominantBackgroundColor)
+            : .forgotten)
 
         // A reported (OSC 11) color is presented over whatever this finds
         // (`currentCandidate`) but never stops inference: the sampled color
@@ -207,7 +256,7 @@ final class AdaptiveTerminalChrome {
                     )
                 ).map { match in
                     paintedBounds = match.paintedUnitBounds
-                    return match.color(in: view.surfaceColorSpace)
+                    return match.color(in: RendererFrameColorSpace.of(surface))
                 }
             )
         } else {
@@ -239,9 +288,11 @@ final class AdaptiveTerminalChrome {
         case .applyColor:
             view.sampledDominantBackgroundColor = candidate
             view.sampledPaintedUnitBounds = paintedBounds
+            restyledPanes[id] = nil
         case .clear:
             view.sampledDominantBackgroundColor = nil
             view.sampledPaintedUnitBounds = nil
+            restyledPanes[id] = nil
         case nil:
             // A confirmed color that has not changed still moves with the pane:
             // a resize or a redraw shifts where the paint sits even when its

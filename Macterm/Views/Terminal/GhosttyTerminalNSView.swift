@@ -273,11 +273,20 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         return ghostty_surface_has_selection(surface)
     }
 
-    /// The color space the renderer paints this surface in. See
-    /// `GhosttyColorSpace` for why it is read from the user's config text and
-    /// not from the layer.
-    var surfaceColorSpace: NSColorSpace {
-        GhosttyApp.shared.surfaceColorSpace
+    /// The color space of the colors that a program reports (OSC 11). See
+    /// `GhosttyApp.programColorSpace`.
+    var programColorSpace: NSColorSpace {
+        GhosttyApp.shared.programColorSpace
+    }
+
+    /// Reads the numbers of the reported color again in `space`, after a
+    /// change of the color space (`AdaptiveTerminalChrome.colorSpaceDidChange`):
+    /// the renderer reads the same numbers in the new space.
+    func readReportedColor(in space: NSColorSpace) {
+        guard let color = reportedBackgroundColor, color.numberOfComponents == 4 else { return }
+        var components = [CGFloat](repeating: 0, count: 4)
+        color.getComponents(&components)
+        reportedBackgroundColor = NSColor(colorSpace: space, components: components, count: 4)
     }
 
     /// Where the sampled color sits in this view, as fractions of the frame
