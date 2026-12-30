@@ -599,9 +599,9 @@ private struct TerminalSurface: NSViewRepresentable {
             let projects = (projectStore ?? delegate?.projectStore)?.projects ?? []
             return state.openClickedLink(text, in: pane, projects: projects)
         }
-        view.onPromptTitle = { [weak appState, weak pane] in
+        view.onPromptTitle = { [weak appState, weak pane, weak view] in
             guard let pane else { return }
-            appState?.renameTab(containing: pane.id, projectID: pane.projectID)
+            appState?.renameTab(containing: pane.id, projectID: pane.projectID, in: view?.window)
         }
         view.onSetTabTitle = { [weak appState, weak pane] title in
             guard let pane else { return }

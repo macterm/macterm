@@ -160,4 +160,30 @@ struct GhosttyCallbacksTests {
         commandReturn.mods = GHOSTTY_MODS_SUPER
         #expect(ghostty_config_key_is_binding(config, commandReturn))
     }
+
+    #if DEBUG
+    /// The keybind asks in its own key press. A turn later, the next key is
+    /// in the shell already (UI review 1489).
+    @Test
+    func prompt_surface_title_asks_before_the_key_press_ends() throws {
+        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "prompt-title-test")
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        view.holdSurfaceCreation()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        try #require(view.makeManualSurfaceForTesting(callbacks: true))
+        var asked = false
+        view.onPromptTitle = { asked = true }
+        view.sendBindingAction("prompt_surface_title")
+        #expect(asked)
+    }
+    #endif
 }

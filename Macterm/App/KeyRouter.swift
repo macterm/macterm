@@ -72,7 +72,8 @@ final class KeyRouter {
         keyObservers.append(observer)
     }
 
-    private func dispatch(_ event: NSEvent) -> Bool {
+    /// Gives `event` to the responders. True when one of them consumed it.
+    func dispatch(_ event: NSEvent) -> Bool {
         // One owner per chord: a chord Carbon holds as a system-wide hot key
         // belongs to `GlobalHotkeys`, which will run its action from the
         // hot-key event. Yielding it here is what stops a global-flagged
