@@ -6391,22 +6391,6 @@
         }
       }
     },
-    "Macterm cannot write to the home folder on the host." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm이 호스트의 홈 폴더에 쓸 수 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 无法写入主机上的个人文件夹。"
-          }
-        }
-      }
-    },
     "Macterm cannot write the settings file." : {
       "localizations" : {
         "ko" : {
@@ -6419,6 +6403,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法写入设置文件。"
+          }
+        }
+      }
+    },
+    "Macterm cannot write to the home folder on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 호스트의 홈 폴더에 쓸 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法写入主机上的个人文件夹。"
           }
         }
       }
@@ -6599,22 +6599,6 @@
         }
       }
     },
-    "Macterm does not support Windows hosts." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm은 Windows 호스트를 지원하지 않습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 不支持 Windows 主机。"
-          }
-        }
-      }
-    },
     "Macterm did not save your last change." : {
       "localizations" : {
         "ko" : {
@@ -6659,6 +6643,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 不认识此键。"
+          }
+        }
+      }
+    },
+    "Macterm does not support Windows hosts." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 Windows 호스트를 지원하지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不支持 Windows 主机。"
           }
         }
       }
@@ -14596,22 +14596,6 @@
         }
       }
     },
-    "This build of Macterm has no server for hosts." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 Macterm 빌드에는 호스트용 서버가 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 Macterm 构建版本没有用于主机的服务器。"
-          }
-        }
-      }
-    },
     "This Mac does not have this font. Macterm shows another font." : {
       "localizations" : {
         "ko" : {
@@ -14640,6 +14624,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac 没有此主题。Macterm 显示其默认主题。"
+          }
+        }
+      }
+    },
+    "This build of Macterm has no server for hosts." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Macterm 빌드에는 호스트용 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Macterm 构建版本没有用于主机的服务器。"
           }
         }
       }
