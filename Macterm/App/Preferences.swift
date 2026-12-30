@@ -1017,6 +1017,9 @@ final class Preferences {
         didSet {
             Keys.terminalDisplayP3Colors.write(terminalDisplayP3Colors, to: defaults)
             terminalSettingDidChange()
+            if terminalDisplayP3Colors != oldValue, !isCopyingTerminalSettings {
+                AdaptiveTerminalChrome.shared.colorSpaceDidChange()
+            }
         }
     }
 

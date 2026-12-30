@@ -4635,13 +4635,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마우스를 따라 초점 이동"
+            "value" : "마우스를 따라 포커스 이동"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "焦点跟随鼠标"
+            "value" : "聚焦跟随鼠标"
           }
         }
       }
@@ -4651,13 +4651,13 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "활성 윈도우에서 포인터 아래의 페인에 초점을 맞춥니다."
+            "value" : "활성 윈도우에서 포인터 아래의 페인에 포커스를 줍니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "将焦点移到活跃窗口中指针下方的窗格。"
+            "value" : "聚焦活跃窗口中指针下方的窗格。"
           }
         }
       }

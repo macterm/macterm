@@ -111,13 +111,13 @@ final class GhosttyCallbacks: @unchecked Sendable {
                 green: CGFloat(change.g) / 255,
                 blue: CGFloat(change.b) / 255
             )
-            // Built on main, in the renderer's own color space (the user's
-            // `window-colorspace`): these are the numbers ghostty will paint
-            // with, so reading them as sRGB would tint the chrome a shade off
-            // the pane it is matching.
+            // Built on main, in the space in which the renderer reads a
+            // program's colors (the Display P3 colors setting): read in
+            // another space, the chrome would tint a shade off the pane that
+            // it must match.
             DispatchQueue.main.async {
                 let color = NSColor(
-                    colorSpace: view.surfaceColorSpace,
+                    colorSpace: view.programColorSpace,
                     components: [components.red, components.green, components.blue, 1],
                     count: 4
                 )

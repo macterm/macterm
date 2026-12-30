@@ -166,7 +166,7 @@ enum PanePreviewCapture {
         let surface = view.layer?.contents as? IOSurface
         let image = surface.flatMap {
             thumbnail(
-                from: $0, colorSpace: view.surfaceColorSpace,
+                from: $0, colorSpace: RendererFrameColorSpace.of($0),
                 over: fillsBackground ? background : nil, longEdge: longEdge
             )
         }

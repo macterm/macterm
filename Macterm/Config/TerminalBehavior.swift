@@ -88,7 +88,8 @@ struct TerminalBehavior: Equatable {
         MouseScrollMultiplier(precision: trackpadScrollSpeed, discrete: wheelScrollSpeed)
     }
 
-    /// The color space that the renderer paints in (`GhosttyApp.surfaceColorSpace`).
+    /// The color space in which the renderer reads the colors of the theme
+    /// and of programs (`GhosttyApp.programColorSpace`).
     var colorSpace: NSColorSpace {
         displayP3Colors ? .displayP3 : .sRGB
     }

@@ -161,9 +161,10 @@ struct TerminalBehaviorTests {
         return config
     }
 
-    /// The adaptive chrome reads sampled pixels in the renderer's space. A
-    /// color sampled from a Display P3 surface and read as sRGB lands a
-    /// few counts off, a seam where the pane's paint meets the tint.
+    /// The setting gives the space in which the renderer reads a program's
+    /// colors. The same numbers in the two spaces are different colors, so
+    /// an OSC 11 color read in the wrong space tints the chrome a few counts
+    /// off the pane.
     @Test
     func the_color_space_follows_the_setting() throws {
         #expect(TerminalBehavior.defaults.colorSpace == .sRGB)

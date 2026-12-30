@@ -564,14 +564,13 @@ final class GhosttyApp {
         return read(Keys.background) ?? Self.fallbackBackground
     }
 
-    /// The color space the renderer paints in (`window-colorspace`, the
-    /// P3 colors setting, which the overrides write). Sampled pixels and
-    /// OSC 11 colors are numbers in this space. Read as sRGB while ghostty
-    /// paints Display P3, the chrome tint lands about (-2, +0.5, -2) off
-    /// the pane that it must match, a seam where the pane meets the
-    /// padding. libghostty gives no value for this enum, so Macterm reads
-    /// its own setting.
-    var surfaceColorSpace: NSColorSpace {
+    /// The color space in which the renderer reads the colors of the theme
+    /// and of programs (`window-colorspace`, the Display P3 colors setting,
+    /// which the overrides write). An OSC 11 color is numbers in this space.
+    /// The renderer draws them in Display P3, so a sampled pixel is not in
+    /// this space: `RendererFrameColorSpace` reads it. libghostty gives no
+    /// value for this enum, so Macterm reads its own setting.
+    var programColorSpace: NSColorSpace {
         Preferences.shared.terminalBehavior.colorSpace
     }
 
