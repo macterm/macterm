@@ -257,7 +257,7 @@ struct PreferencesInFileTests {
         let config = location.file.deletingLastPathComponent()
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: config.path)
         let preferences = launch()
-        #expect(throws: SettingsFileError.self) { try preferences.file.makeFile() }
+        #expect(throws: SettingsFileError.folderReadOnly) { try preferences.file.makeFile() }
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: config.path)
         try preferences.file.makeFile()
         #expect(preferences.file.writeError == nil)
@@ -323,6 +323,46 @@ struct PreferencesInFileTests {
         #expect(next.terminalSettings == copied)
         #expect(next.terminalBehavior == behavior)
         #expect(!next.copyTerminalSettingsOnce { .defaults })
+    }
+
+    /// The names are of the build before, which has the flags and does not
+    /// copy again. It also reads each value as its own type.
+    @Test
+    func an_older_macterm_keeps_the_copied_look() {
+        defer { removeFolder() }
+        defaults.set(14, forKey: "macterm.terminal.fontSize")
+        let preferences = launch()
+        var look = TerminalSettings.defaults
+        look.lightTheme = "Alabaster"
+        look.darkTheme = "Dracula"
+        look.fontFamily = "Menlo"
+        look.fontSize = 18
+        look.paddingX = 3
+        look.paddingY = 4
+        #expect(preferences.copyTerminalSettingsOnce { look })
+        #expect(preferences.copyConfirmCloseSurfaceOnce { .always })
+        var behavior = TerminalBehavior.defaults
+        behavior.lineHeight = 120
+        behavior.copiesOnSelect.toggle()
+        #expect(preferences.copyTerminalBehaviorOnce { behavior })
+
+        let keys = Preferences.Keys.self
+        #expect(defaults.bool(forKey: "macterm.terminal.copiedWholeGhosttyConfig"))
+        #expect(keys.terminalLightTheme.readStored(defaults) == "Alabaster")
+        #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
+        #expect(keys.terminalFontFamily.readStored(defaults) == "Menlo")
+        #expect(keys.terminalFontSize.readStored(defaults) == 14, "the user's own value stays")
+        #expect(keys.terminalPaddingX.readStored(defaults) == 3)
+        #expect(keys.terminalPaddingY.readStored(defaults) == 4)
+        #expect(defaults.string(forKey: "macterm.closing.confirmCloseSurface") == "always")
+        #expect(keys.terminalLineHeight.readStored(defaults) == 120)
+        #expect(keys.terminalCopiesOnSelect.readStored(defaults) == behavior.copiesOnSelect)
+
+        // It is the look of the day of the move: a later change is not in it.
+        preferences.terminalDarkTheme = "Nord"
+        #expect(preferences.file.flush())
+        #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
+        #expect(launch().terminalDarkTheme == "Nord")
     }
 
     // MARK: - Settings writes the file

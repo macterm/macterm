@@ -147,12 +147,20 @@ enum SettingsFileText {
             String(localized: """
             The settings file has an error: \(detail). Macterm uses the last good settings until you correct the file.
             """)
-        case let .unreadable(detail):
-            String(localized: "Macterm cannot use the settings file: \(detail).")
+        case .unreadable:
+            String(localized: "Macterm cannot open the settings file. Make sure that you can read the file.")
+        case .notUTF8:
+            String(localized: "The settings file is not UTF-8 text. Save it as UTF-8.")
         case .newerVersion:
             String(localized: "A newer version of Macterm wrote the settings file. Update Macterm to change the settings.")
         case .readOnly:
             String(localized: "The settings file is read-only.")
+        case .folderReadOnly:
+            String(localized: "You cannot write to the folder of the settings file.")
+        case .diskFull:
+            String(localized: "The disk is full.")
+        case .unwritable:
+            String(localized: "Macterm cannot write the settings file.")
         case let .notEditable(path):
             String(localized: "Macterm cannot change \(path) in the settings file. Change it in the file.")
         case let .wrongValue(path):

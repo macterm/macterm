@@ -6137,6 +6137,22 @@
         }
       }
     },
+    "Macterm cannot open the settings file. Make sure that you can read the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일을 열 수 없습니다. 파일을 읽을 수 있는 권한이 있는지 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法打开设置文件。请确认你可以读取该文件。"
+          }
+        }
+      }
+    },
     "Macterm cannot read the disk of this project's folder on %@." : {
       "comment" : "Disk card: the folder of a remote project, on the named host",
       "localizations" : {
@@ -6294,18 +6310,18 @@
         }
       }
     },
-    "Macterm cannot use the settings file: %@." : {
+    "Macterm cannot write the settings file." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm이 설정 파일을 사용할 수 없습니다: %@."
+            "value" : "Macterm이 설정 파일을 쓸 수 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 无法使用设置文件：%@。"
+            "value" : "Macterm 无法写入设置文件。"
           }
         }
       }
@@ -13190,6 +13206,22 @@
         }
       }
     },
+    "The disk is full." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크가 가득 찼습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘已满。"
+          }
+        }
+      }
+    },
     "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style." : {
       "localizations" : {
         "ko" : {
@@ -13949,6 +13981,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置文件有错误：%@。在你更正文件之前，Macterm 使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "The settings file is not UTF-8 text. Save it as UTF-8." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일이 UTF-8 텍스트가 아닙니다. UTF-8로 저장하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件不是 UTF-8 文本。请将其存储为 UTF-8。"
           }
         }
       }
@@ -15801,6 +15849,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "现在无法更改这些设置"
+          }
+        }
+      }
+    },
+    "You cannot write to the folder of the settings file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일이 있는 폴더에 쓸 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你无法写入设置文件所在的文件夹。"
           }
         }
       }

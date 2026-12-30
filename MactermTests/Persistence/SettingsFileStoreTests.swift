@@ -191,6 +191,34 @@ struct SettingsFileStoreTests {
         #expect(store.value(for: fontSize) == .number(14))
     }
 
+    /// Settings shows the reason, so it has no code of macOS.
+    @Test
+    func a_folder_that_takes_no_file_gives_a_reason_in_plain_words() throws {
+        defer { removeFolder() }
+        try write("terminal:\n  font-size: 14\n")
+        let store = makeStore()
+        let folder = location.file.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder) }
+        #expect(throws: SettingsFileError.folderReadOnly) { try store.set(.number(15), for: fontSize) }
+        #expect(try text() == "terminal:\n  font-size: 14\n")
+        #expect(SettingsFileText.reason(of: .folderReadOnly) == "You cannot write to the folder of the settings file.")
+        let detail = "NSCocoaErrorDomain error 512"
+        #expect(!SettingsFileText.reason(of: .unwritable(detail: detail)).contains("512"))
+        #expect(!SettingsFileText.reason(of: .unreadable(detail: detail)).contains("512"))
+    }
+
+    @Test
+    func a_file_that_the_user_cannot_read_is_bad() throws {
+        defer { removeFolder() }
+        try write("terminal:\n  font-size: 14\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: location.file.path)
+        guard case .bad(.unreadable) = makeStore().state else {
+            Issue.record("the state is \(makeStore().state)")
+            return
+        }
+    }
+
     // MARK: - A bad file
 
     @Test
@@ -226,10 +254,7 @@ struct SettingsFileStoreTests {
         defer { removeFolder() }
         try write("")
         try Data([0xFF, 0xFE, 0x00]).write(to: location.file)
-        guard case .bad(.unreadable) = makeStore().state else {
-            Issue.record("not .unreadable")
-            return
-        }
+        #expect(makeStore().state == .bad(.notUTF8))
     }
 
     // MARK: - Values and keys that Macterm does not use

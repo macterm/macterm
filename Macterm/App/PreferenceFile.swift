@@ -147,6 +147,9 @@ struct AnyFilePreference {
     let old: OldSetting
     /// Sets the property to the value of the file, if it is another one.
     let apply: (Preferences) -> Void
+    /// Notes the value of now. The result writes a later value to
+    /// UserDefaults, if it is another one.
+    let noteForOldBuild: (Preferences) -> (UserDefaults) -> Void
 
     init(_ preference: FilePreference<some Any>) {
         key = preference.key
@@ -161,6 +164,13 @@ struct AnyFilePreference {
         apply = { preferences in
             let value = preferences.file.value(of: preference)
             if preferences[keyPath: preference.property] != value { preferences[keyPath: preference.property] = value }
+        }
+        noteForOldBuild = { preferences in
+            let before = preferences[keyPath: preference.property]
+            return { defaults in
+                let now = preferences[keyPath: preference.property]
+                if now != before { preference.old.write(now, to: defaults) }
+            }
         }
     }
 }
@@ -387,7 +397,7 @@ final class PreferenceFile {
 
     private func note(_ error: any Error) {
         logger.error("cannot write the settings file: \(EnglishErrorText.describe(error), privacy: .public)")
-        writeError = error as? SettingsFileError ?? .unreadable(detail: EnglishErrorText.describe(error))
+        writeError = error as? SettingsFileError ?? .unwritable(detail: EnglishErrorText.describe(error))
     }
 
     /// In the order of `SettingsKey.all`, so that a new file has it too. The
