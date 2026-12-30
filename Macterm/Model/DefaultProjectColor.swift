@@ -49,7 +49,7 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
         case .random: ProjectColor.choices.filter { $0 != .graphite }.map(\.nsColor)
         default: color.map { [$0.nsColor] } ?? []
         }
-        let image = NSImage(size: NSSize(width: Self.swatchSize, height: Self.swatchSize), flipped: false) { rect in
+        return NSImage(size: NSSize(width: Self.swatchSize, height: Self.swatchSize), flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
             let angle = 360 / CGFloat(colors.count)
             for (index, color) in colors.enumerated() {
@@ -71,7 +71,5 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
             }
             return true
         }
-        image.accessibilityDescription = displayName
-        return image
     }
 }

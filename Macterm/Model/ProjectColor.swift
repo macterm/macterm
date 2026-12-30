@@ -48,7 +48,8 @@ enum ProjectColor: String, CaseIterable, Codable {
 
     var color: Color { Color(nsColor: nsColor) }
 
-    /// The accent color of macOS with this name, in light and in dark.
+    /// The accent color of macOS with this name, in light and in dark, and
+    /// the system color for `cyan`, which is not an accent color.
     ///
     /// These are not the system colors (`systemPurple`, `systemPink`): those
     /// are brighter, and their pink and red look the same (ui-review 1464).
@@ -58,17 +59,27 @@ enum ProjectColor: String, CaseIterable, Codable {
     /// and for Graphite also `-AppleAquaColorVariant 6`).
     var nsColor: NSColor {
         switch self {
-        case .blue: Self.accent(light: 0x007AFF, dark: 0x007AFF)
-        case .purple: Self.accent(light: 0x953D96, dark: 0xA550A7)
-        case .pink: Self.accent(light: 0xF74F9E, dark: 0xF74F9E)
-        case .red: Self.accent(light: 0xE0383E, dark: 0xFF5257)
-        case .orange: Self.accent(light: 0xF7821B, dark: 0xF7821B)
-        case .yellow: Self.accent(light: 0xFFC726, dark: 0xFFC600)
-        case .green: Self.accent(light: 0x62BA46, dark: 0x62BA46)
-        case .graphite: Self.accent(light: 0x989898, dark: 0x8C8C8C)
+        case .blue: Self.blueAccent
+        case .purple: Self.purpleAccent
+        case .pink: Self.pinkAccent
+        case .red: Self.redAccent
+        case .orange: Self.orangeAccent
+        case .yellow: Self.yellowAccent
+        case .green: Self.greenAccent
+        case .graphite: Self.graphiteAccent
         case .cyan: .systemCyan
         }
     }
+
+    // One object for each color, so that two `Color`s of a tag are equal.
+    private static let blueAccent = accent(light: 0x007AFF, dark: 0x007AFF)
+    private static let purpleAccent = accent(light: 0x953D96, dark: 0xA550A7)
+    private static let pinkAccent = accent(light: 0xF74F9E, dark: 0xF74F9E)
+    private static let redAccent = accent(light: 0xE0383E, dark: 0xFF5257)
+    private static let orangeAccent = accent(light: 0xF7821B, dark: 0xF7821B)
+    private static let yellowAccent = accent(light: 0xFFC726, dark: 0xFFC600)
+    private static let greenAccent = accent(light: 0x62BA46, dark: 0x62BA46)
+    private static let graphiteAccent = accent(light: 0x989898, dark: 0x8C8C8C)
 
     private static func accent(light: Int, dark: Int) -> NSColor {
         NSColor(name: nil) { appearance in
