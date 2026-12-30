@@ -418,6 +418,8 @@ extension AppState {
     /// "remove everything" (editor truncate-then-write saves, mid-edit
     /// typos); unparseable additionally suspends auto-writes.
     func reconcilePinnedLayoutAtLaunch(projects: [Project]) {
+        let hadRecords = !pinnedRecords.isEmpty
+        forgetRecordsOfMovedTabs()
         switch pinnedLayoutStore.read() {
         case .absent:
             pinnedMembershipStamp = pinnedRecords.map(\.id)
@@ -426,21 +428,42 @@ extension AppState {
             suspendPinnedLayoutWrites(reason: reason)
             pinnedMembershipStamp = pinnedRecords.map(\.id)
         case let .file(tabs, text):
-            applyPinnedFileMembership(tabs, projects: projects)
+            applyPinnedFileMembership(tabs, projects: projects, hadRecords: hadRecords)
             pinnedLayoutLastWrittenText = text
             pinnedMembershipStamp = pinnedRecords.map(\.id)
             pinnedLayoutSuspended = false
         }
     }
 
-    private func applyPinnedFileMembership(_ fileTabs: [LayoutTab], projects: [Project]) {
+    /// Forget each record whose tab the model has in another project: that
+    /// tab is not pinned, as after a move while the app runs
+    /// (`tabsMovedInModel`). An older `gui-state.json` from a backup has such
+    /// records, and one could take the entry of a live pinned tab, which then
+    /// got a second row (issue 1405).
+    ///
+    /// The tab stays where it is. The entries of `pinned.yaml` stay too: an
+    /// entry can be the only trace of another pinned tab. A record whose tab
+    /// is in no project stays, because an unloaded pinned tab looks the same.
+    private func forgetRecordsOfMovedTabs() {
+        let pinned = pinnedProjectID
+        pinnedRecords.removeAll { record in
+            guard let project = model.projectID(ofTab: record.id), project != pinned else { return false }
+            logger.info("pinned record \(record.id, privacy: .public): its tab is in another project; forgotten")
+            return true
+        }
+    }
+
+    private func applyPinnedFileMembership(_ fileTabs: [LayoutTab], projects: [Project], hadRecords: Bool) {
         // Entries carry no wire-level id (hostile to hand-editing); they are
         // matched back to records by name → exact layout → position
         // (`PinnedLayoutMatcher`). A matched record keeps its internal
         // identity — and thus its live-session snapshot — while adopting the
         // entry's declaration.
         let matching = PinnedLayoutMatcher.match(entries: fileTabs, records: pinnedRecords)
-        var added = recordsForUnmatchedEntries(matching.pairs.filter { $0.record == nil }.map(\.entry))
+        var added = recordsForUnmatchedEntries(
+            matching.pairs.filter { $0.record == nil }.map(\.entry),
+            byPosition: !hadRecords
+        )
         let result: [PinnedTabRecord] = matching.pairs.map { entry, record in
             if var record {
                 record.declaration = entry
@@ -475,12 +498,12 @@ extension AppState {
     ///
     /// The commands do not count in the match: before its session attaches,
     /// a pane does not say what it runs. So two entries with no name and the
-    /// same folder can change places. The position counts only when every
-    /// record is lost: else a tab with no record is one that the CLI made
+    /// same folder can change places. The position counts (`byPosition`) only
+    /// when the launch read no record: else a tab with no record is one that the CLI made
     /// while the app was closed, and it must not take an entry that the user
     /// added by hand. A tab that no entry takes stays pinned:
     /// `syncPinnedRecordsWithModel` gives it a record.
-    private func recordsForUnmatchedEntries(_ entries: [LayoutTab]) -> [PinnedTabRecord] {
+    private func recordsForUnmatchedEntries(_ entries: [LayoutTab], byPosition: Bool) -> [PinnedTabRecord] {
         let known = Set(pinnedRecords.map(\.id))
         let live = pinnedTabs.filter { !known.contains($0.id) }.map { tab in
             PinnedTabRecord(
@@ -490,7 +513,7 @@ extension AppState {
             )
         }
         let plain = entries.map { LayoutTab(name: $0.name, layout: $0.layout.withoutCommands) }
-        let matching = PinnedLayoutMatcher.match(entries: plain, records: live, byPosition: pinnedRecords.isEmpty)
+        let matching = PinnedLayoutMatcher.match(entries: plain, records: live, byPosition: byPosition)
         return zip(entries, matching.pairs).map { entry, pair in
             PinnedTabRecord(id: pair.record?.id ?? UUID(), declaration: entry, originProjectID: nil)
         }
