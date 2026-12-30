@@ -68,6 +68,70 @@ struct MarkdownTableTests {
         }
     }
 
+    // MARK: A line has room
+
+    // AppKit starts a table row again when a line in a cell has no room, and
+    // the layout then never ends (UI review 1420). These tests ask for the
+    // rectangles only, because a layout with such a line holds the suite.
+
+    private func tableCell(_ text: NSAttributedString, at index: Int) throws -> NSTextTableBlock {
+        let style = text.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle
+        return try #require(style?.textBlocks.last as? NSTextTableBlock)
+    }
+
+    /// AppKit makes a layout before the first measure of the tables, also in a
+    /// pane that has no width yet.
+    @Test(arguments: [0, 10, 60] as [CGFloat])
+    func aCellNarrowerThanItsPaddingHasRoomForALine(room: CGFloat) throws {
+        let outline = MarkdownOutline(MarkdownParser.parse(Self.settings))
+        let text = MarkdownBuilder(outline: outline, document: Self.document, scale: 1).build()
+        // No measure of the tables yet.
+        let view = try show("", width: 400)
+        view.textStorage?.setAttributedString(text)
+        let range = (text.string as NSString).range(of: "Default")
+        let cell = try tableCell(text, at: range.location), table = try #require(cell.table as? MarkdownTable)
+        let content = try table.rect(
+            for: cell, layoutAt: .zero, in: NSRect(x: 0, y: 0, width: room, height: 1e7),
+            textContainer: #require(view.textContainer), characterRange: range
+        )
+        #expect(content.size.width >= MarkdownTextContainer.smallestLine)
+    }
+
+    /// The room can be as wide as the padding of the quote (14), or less.
+    @Test(arguments: [14, 0, -9] as [CGFloat])
+    func aQuoteInANarrowCellHasRoomForALine(width: CGFloat) throws {
+        let view = try show("> > > deep", width: 400, isLaidOut: false)
+        let style = try #require(view.textStorage?.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
+        #expect(style.textBlocks.count == 3)
+        let content = try #require(style.textBlocks.last).rectForLayout(
+            at: .zero, in: NSRect(x: 0, y: 0, width: width, height: 1e7),
+            textContainer: #require(view.textContainer), characterRange: NSRange(location: 0, length: 4)
+        )
+        #expect(content.size.width >= MarkdownTextContainer.smallestLine)
+    }
+
+    /// A cell can start after the end of the container until `setWidth`.
+    @Test
+    func aLineOfACellAfterTheEndOfTheContainerHasRoom() throws {
+        let view = try show(Self.settings, width: 400, isLaidOut: false)
+        let container = try #require(view.textContainer as? MarkdownTextContainer)
+        let line = container.lineFragmentRect(
+            forProposedRect: NSRect(x: container.size.width + 50, y: 10, width: 60, height: 17),
+            at: (view.string as NSString).range(of: "Default").location, writingDirection: .leftToRight, remaining: nil
+        )
+        #expect(line.size.width >= MarkdownTextContainer.smallestLine)
+    }
+
+    /// The column has padding at its two sides, so a table that is a little
+    /// narrower than the column does not fit in it either.
+    @Test(arguments: [0, 1, 5, 9, 10, 11] as [CGFloat])
+    func theContainerHasRoomForATableALittleNarrowerThanTheColumn(less: CGFloat) {
+        let container = MarkdownTextContainer(size: NSSize(width: 100, height: 1e7))
+        container.setWidth(column: 515, table: 515 - less, comfort: 200)
+        let room = 515 - 2 * container.lineFragmentPadding
+        #expect((container.size.width > 515) == (515 - less > room))
+    }
+
     @Test
     func aTableWithManyColumnsKeepsItsWords() throws {
         let names = (1 ... 14).map { "Column\($0)x" }

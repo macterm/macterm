@@ -67,7 +67,9 @@ final class MarkdownBlock: NSTextBlock {
         characterRange: NSRange
     ) -> NSRect {
         let room = MarkdownTextContainer.room(for: self, in: rect, of: textContainer, at: characterRange.location)
-        return super.rectForLayout(at: point, in: room, textContainer: textContainer, characterRange: characterRange)
+        var content = super.rectForLayout(at: point, in: room, textContainer: textContainer, characterRange: characterRange)
+        content.size.width = max(content.size.width, MarkdownTextContainer.smallestLine)
+        return content
     }
 
     override func boundsRect(

@@ -153,7 +153,7 @@ final class MarkdownTable: NSTextTable {
         var content = super.rect(for: cell, layoutAt: point, in: room, textContainer: textContainer, characterRange: characterRange)
         let place = place(of: cell, in: room)
         content.origin.x = place.x + cell.width(for: .padding, edge: .minX)
-        content.size.width = place.width - cell.sidePadding
+        content.size.width = max(place.width - cell.sidePadding, MarkdownTextContainer.smallestLine)
         return content
     }
 
@@ -418,6 +418,12 @@ final class MarkdownTextContainer: NSTextContainer {
     /// room, AppKit makes no lines, and the text has no height.
     private static let smallestRoom: CGFloat = 20
 
+    /// The text of a block and each line in it have at least this width. AppKit
+    /// starts the table row again when a line in it has no room, and the
+    /// layout then never ends. Compare it with `size.width`: `NSRect.width` has
+    /// no sign.
+    static let smallestLine: CGFloat = 1
+
     private(set) var columnWidth: CGFloat = 0
 
     /// `table` is the smallest width of the widest table, and `comfort` how
@@ -425,7 +431,8 @@ final class MarkdownTextContainer: NSTextContainer {
     func setWidth(column: CGFloat, table: CGFloat, comfort: CGFloat) {
         let column = max(column, Self.smallestRoom)
         // Each column has at least its share of the text column too.
-        let width = table > column ? column + table + comfort : column
+        // The padding at the two sides of the container is not room for a table.
+        let width = table > column - 2 * lineFragmentPadding ? column + table + comfort : column
         guard column != columnWidth || size.width != width else { return }
         columnWidth = column
         // A new size makes a new layout. The size stays the same when only the
@@ -450,8 +457,16 @@ final class MarkdownTextContainer: NSTextContainer {
     ) -> NSRect {
         var rect = rect
         // A block already has its width.
-        if Self.blocks(at: index, of: self).isEmpty { rect.size.width = min(rect.width, max(columnWidth - rect.minX, Self.smallestRoom)) }
-        return super.lineFragmentRect(forProposedRect: rect, at: index, writingDirection: writingDirection, remaining: remaining)
+        let isInBlock = !Self.blocks(at: index, of: self).isEmpty
+        if !isInBlock { rect.size.width = min(rect.width, max(columnWidth - rect.minX, Self.smallestRoom)) }
+        var line = super.lineFragmentRect(forProposedRect: rect, at: index, writingDirection: writingDirection, remaining: remaining)
+        // AppKit can make a layout after the columns of a table change and
+        // before `setWidth`. A cell can then start after the end of the container.
+        if isInBlock, line.size.width < Self.smallestLine {
+            line = rect
+            line.size.width = min(max(rect.size.width, Self.smallestLine), Self.smallestRoom)
+        }
+        return line
     }
 
     /// The room of a block. AppKit gives a block on the page the width of the

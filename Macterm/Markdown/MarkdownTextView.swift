@@ -207,7 +207,9 @@ final class MarkdownTextView: NSTextView {
     /// as an up or down scroll, to this view.
     var tableWheelEvent: NSEvent?
 
-    /// Call it after each change of the text, before its layout.
+    /// Call it after each change of the text. AppKit can make a layout inside
+    /// the change, before this call, with columns that have no smallest width
+    /// yet (`MarkdownTextContainer.smallestLine`).
     func measureTables() {
         guard let textStorage else { return }
         tables = MarkdownTable.measure(textStorage, limit: Self.lineWidth * scale)

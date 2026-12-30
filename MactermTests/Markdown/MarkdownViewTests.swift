@@ -806,6 +806,42 @@ struct MarkdownViewTests {
         #expect(sizes[1] == CGSize(width: 240, height: 136))
     }
 
+    /// Sizes that come later start one new layout after the change, never one
+    /// inside it.
+    @Test
+    func lateSizesOfPicturesMeasureTheTablesOneTime() async throws {
+        window.setContentSize(NSSize(width: 900, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 200, height: 100))
+        let view = try await view("| A | B | C |\n| --- | --- | --- |\n| ![a](pot.png) | ![b](pot.png) | ![c](pot.png) |")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        text.placeMedia()
+        let table = try table(view), old = table.minimums
+        var depth = 0, changes = 0
+        let change = text.onGeometryChange
+        text.onGeometryChange = { body in
+            if depth == 0 { changes += 1 }
+            depth += 1
+            change(body)
+            depth -= 1
+        }
+        let storage = try #require(text.textStorage)
+        var cells: [MarkdownMediaCell] = []
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell { cells.append(cell) }
+        }
+        #expect(cells.count == 3)
+        for cell in cells {
+            cell.scale = 0.5
+            cell.onSize()
+        }
+        #expect(changes == 0 && table.minimums == old)
+        await wait { changes > 0 }
+        #expect(changes == 1 && table.minimums != old)
+    }
+
     /// The space of a picture with a size in the file is there before the
     /// picture. When it does not load, its column is as narrow as its words.
     @Test
