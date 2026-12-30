@@ -14,6 +14,10 @@ Needs `podman`.
 
 ![Podman](screenshots/podman.png)
 
+### Project Screen
+
+![Project Screen](screenshots/project-screen.png)
+
 ### Container
 
 ![Container](screenshots/container.png)

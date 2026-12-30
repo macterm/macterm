@@ -1,5 +1,5 @@
 {
-  "level": 5,
+  "level": 6,
   "min_level": 1,
   "trust": [
     "local",
@@ -1151,6 +1151,18 @@
       "args": "SystemStats.Args",
       "result": "SystemStats.Result",
       "doc": "Gives the CPU, memory and network counters of the machine of the server.",
+      "debug_only": false
+    },
+    {
+      "name": "system.ports",
+      "type": "SystemPorts",
+      "since": 6,
+      "senders": [
+        "local"
+      ],
+      "args": "SystemPorts.Args",
+      "result": "SystemPorts.Result",
+      "doc": "Gives the TCP ports that the processes of the given sessions listen on.",
       "debug_only": false
     }
   ],
@@ -7025,6 +7037,66 @@
           "optional": false,
           "since": 5,
           "doc": "The sent packets."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SystemPorts.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "sessions",
+          "type": "[str]",
+          "optional": false,
+          "since": 6,
+          "doc": "The ids of the sessions. A process under the shell of another session does not count."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SystemPorts.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "ports",
+          "type": "[ListeningPort]",
+          "optional": false,
+          "default": "[]",
+          "since": 6,
+          "doc": "The ports, by number. Each port is there one time."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ListeningPort",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "port",
+          "type": "u16",
+          "optional": false,
+          "since": 6,
+          "doc": "The port."
+        },
+        {
+          "name": "process",
+          "type": "str",
+          "optional": false,
+          "since": 6,
+          "doc": "The name of the process that listens, the nearest one to a shell."
+        },
+        {
+          "name": "loopback",
+          "type": "bool",
+          "optional": false,
+          "since": 6,
+          "doc": "True when the port listens on loopback addresses only, so that only the machine of the server reaches it."
         }
       ],
       "cases": [],

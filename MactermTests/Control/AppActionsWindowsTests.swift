@@ -10,6 +10,7 @@ struct AppActionsWindowsTests {
         let appState = TestModel.appState()
         appState.desktopScreens = { [DesktopScreen(name: "Test", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))] }
         appState.nativeDesktopWidgetFrames = { [] }
+        appState.sessionClient.listSessions = { [] }
         let store = TestModel.projectStore(appState)
         store.onAdd = { [weak appState] in appState?.projectAdded($0) }
         return (AppActions(appState: appState, projectStore: store), appState)
@@ -137,14 +138,20 @@ struct AppActionsWindowsTests {
         appState.selectProject(project)
 
         // No file yet: apply says so.
-        #expect(failure { try actions.layoutApply(.init()) }?.code == "not_found")
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutApply(.init())
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+        #expect(refused?.code == "not_found")
 
         try await actions.layoutSave(.init())
         #expect(appState.projectFiles.find(forProjectPath: dir.path) != nil)
 
         // The project against its own save closes nothing: it applies with
         // no `--force`.
-        try actions.layoutApply(.init())
+        try await actions.layoutApply(.init())
         #expect(appState.pendingDialog == nil)
     }
 

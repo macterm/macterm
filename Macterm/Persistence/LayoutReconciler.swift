@@ -62,7 +62,8 @@ enum LayoutReconciler {
     /// `liveCommand` returns a pane's current foreground command (what's
     /// actually running), used as its match identity. Defaults to
     /// `ProcessInspector.runningCommand`; tests inject a stub since unit tests
-    /// have no live surface to inspect.
+    /// have no live surface to inspect. A pane of `unread` could not be read:
+    /// it is not an idle pane, so no leaf takes it, and the plan closes it.
     static func plan(
         layout file: LayoutFile,
         tabs liveTabs: [TerminalTab],
@@ -79,7 +80,8 @@ enum LayoutReconciler {
             LayoutBuilder.canonicalizeLocal(
                 pane.isRemote ? pane.projectPath : (SurfaceRegistry.shared.view(of: pane)?.currentPwd ?? pane.projectPath)
             )
-        }
+        },
+        unread: Set<UUID> = []
     ) -> Plan {
         var consumedTabIDs = Set<UUID>()
         var reusedPaneIDs = Set<UUID>()
@@ -95,7 +97,7 @@ enum LayoutReconciler {
             // identity. Order within an identity bucket is the tab's pane order
             // (stable, depth-first) so duplicate (run,cwd) pairs pair stably.
             var pool = PanePool(
-                panes: liveTab?.splitRoot.allPanes() ?? [],
+                panes: liveTab?.splitRoot.allPanes().filter { !unread.contains($0.id) } ?? [],
                 liveCommand: liveCommand,
                 liveShellName: liveShellName,
                 liveCwd: liveCwd

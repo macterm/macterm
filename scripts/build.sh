@@ -59,16 +59,17 @@ xcodegen generate --spec "$PROJECT_ROOT/project.yml" >/dev/null
 
 rm -rf "$ARCHIVE_PATH" "$EXPORT_PATH"
 
-# Archive: Xcode handles universal binary arch ($(ARCHS_STANDARD) is
-# arm64+x86_64 in Release), embeds Sparkle.framework, signs everything
-# (including Sparkle's XPC services) with the configured identity, and
-# substitutes our Info.plist build-setting tokens.
+# Archive: Xcode embeds Sparkle.framework, signs everything (including
+# Sparkle's XPC services) with the configured identity, and substitutes our
+# Info.plist build-setting tokens. ARCHS is here too, because the packages do
+# not read project.yml.
 xcodebuild \
   -project Macterm.xcodeproj \
   -scheme Macterm \
   -configuration Release \
   -derivedDataPath "$DERIVED_DATA" \
   -archivePath "$ARCHIVE_PATH" \
+  ARCHS=arm64 \
   MARKETING_VERSION="$VERSION" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   GIT_COMMIT="$GIT_COMMIT" \

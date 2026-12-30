@@ -181,16 +181,25 @@ struct AppStateSaveLayoutTests {
     }
 
     @Test
-    func a_host_that_does_not_answer_leaves_what_the_link_said() async throws {
+    func a_host_that_stops_answering_is_not_read_from_what_the_link_said() async throws {
         let f = try fixture(path: "devbox:~/dev/api")
         try f.writeFileWithRun()
+        let before = try #require(f.fileText())
         let pane = try #require(f.state.panes(inProject: f.project.id).first)
-        pane.applyForeground(SessionForeground(comm: "npm", isIdle: false, isShell: false, command: "npm run dev"))
+        pane.applyForeground(SessionForeground(comm: "sleep", isIdle: false, isShell: false, command: "sleep 888"))
         f.state.sessionClient.inspectSession = { _ in nil }
 
-        #expect(await f.state.saveLayout(project: f.project) == nil)
+        let error = await f.state.saveLayout(project: f.project)
 
-        #expect(try f.saved().run == "npm run dev")
+        guard case .unreadPanes(host: "devbox")? = error as? LayoutFileError else {
+            Issue.record("expected unreadPanes, got \(String(describing: error))")
+            return
+        }
+        #expect(f.fileText() == before)
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+        #expect(f.state.isLayoutApplyPending)
+        #expect(f.state.layoutApplyUnread == .host("devbox"))
     }
 
     @Test
@@ -217,7 +226,7 @@ struct AppStateSaveLayoutTests {
             LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "deploy.sh"]), reported: nil)
                 == LayoutPaneReading(command: "sh deploy.sh")
         )
-        // The link's command line is not cut, so it wins.
+        // The link's command line wins over the arguments.
         #expect(
             LayoutPaneReading.remote(terminal(busy: true, argv: ["npm"]), reported: "npm run dev")
                 == LayoutPaneReading(command: "npm run dev")
@@ -226,7 +235,193 @@ struct AppStateSaveLayoutTests {
         let cut = terminal(busy: true, argv: ["java", String(repeating: "x", count: 1018)])
         #expect(LayoutPaneReading.remote(cut, reported: nil) == nil)
         #expect(LayoutPaneReading.remote(nil, reported: nil) == nil)
+        #expect(LayoutPaneReading.remote(nil, reported: "npm run dev") == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: nil), reported: nil) == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: true), reported: nil) == nil)
+    }
+
+    // MARK: - Apply Layout (issue 1457)
+
+    @Test
+    func apply_keeps_a_never_shown_pane_that_runs_the_declared_command() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun()
+        let session = f.session
+        let pane = try #require(f.state.panes(inProject: f.project.id).first?.id)
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.state.panes(inProject: f.project.id).map(\.id) == [pane])
+    }
+
+    @Test(arguments: [true, false])
+    func apply_does_not_take_a_busy_or_unread_pane_as_idle(serverAnswers: Bool) async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        let session = f.session
+        f.state.sessionClient.listSessions = { serverAnswers ? [SessionInfo(name: session, shellPID: 4242)] : nil }
+        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: f.project.path) }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.isLayoutApplyPending)
+    }
+
+    @Test
+    func apply_takes_a_pane_with_no_session_as_idle() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        let pane = try #require(f.state.panes(inProject: f.project.id).first?.id)
+        f.state.sessionClient.listSessions = { [] }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.state.panes(inProject: f.project.id).map(\.id) == [pane])
+    }
+
+    @Test
+    func apply_keeps_a_never_shown_remote_pane_that_runs_the_declared_command() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun()
+        let state = terminal(busy: true, argv: ["sleep", "888"])
+        f.state.sessionClient.inspectSession = { _ in state }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+    }
+
+    @Test
+    func apply_with_no_connection_asks_before_it_replaces_a_remote_pane() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.inspectSession = { _ in nil }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.isLayoutApplyPending)
+    }
+
+    @Test
+    func a_project_behind_a_symlink_matches_the_folder_the_kernel_gives() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-tests-link-\(UUID().uuidString)", isDirectory: true)
+        let real = base.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real.appendingPathComponent("logs"), withIntermediateDirectories: true)
+        let link = base.appendingPathComponent("link").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: real.path)
+        let f = try fixture(path: link)
+        try f.writeFileWithRun(tab: "{ cwd: ./logs, run: sleep 888 }")
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: real.path + "/logs") }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+        #expect(f.state.pendingDialog == nil)
+
+        #expect(await f.state.saveLayout(project: f.project) == nil)
+        #expect(try f.saved().cwd == "./logs")
+    }
+
+    @Test
+    func apply_takes_a_plain_host_pane_that_no_window_showed_as_idle() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.isPlainHost = { _ in true }
+        f.state.sessionClient.inspectSession = { _ in nil }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+    }
+
+    @Test
+    func a_second_apply_while_the_first_reads_asks_nothing_more() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{ split: { direction: horizontal, first: {}, second: {} } }")
+        f.state.sessionClient.listSessions = {
+            try? await Task.sleep(for: .milliseconds(50))
+            return []
+        }
+
+        async let first = f.state.applyLayout(project: f.project)
+        async let second = f.state.applyLayout(project: f.project)
+        #expect(await first == nil)
+        #expect(await second == nil)
+
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.state.panes(inProject: f.project.id).count == 2)
+    }
+
+    @Test
+    func apply_asks_before_it_closes_a_command_that_does_not_show() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.isLayoutApplyPending)
+    }
+
+    @Test
+    func the_question_names_the_project_and_what_it_could_not_read() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.inspectSession = { _ in nil }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.layoutApplyUnread == .host("devbox"))
+        #expect(f.state.pendingDialog?.title == "Apply layout to proj?")
+        #expect(f.state.pendingDialog?.message.hasSuffix("Macterm cannot read what runs on devbox.") == true)
+    }
+
+    @Test
+    func a_second_cli_apply_fails_while_the_first_reads() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.listSessions = {
+            try? await Task.sleep(for: .milliseconds(200))
+            return []
+        }
+        let actions = AppActions(appState: f.state, projectStore: TestModel.projectStore(f.state))
+        let first = Task { try await actions.layoutApply(.init(project: "proj")) }
+        while !f.state.isApplyingLayout(f.project.id) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutApply(.init(project: "proj"))
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+
+        #expect(refused?.code == "busy")
+        try await first.value
+    }
+
+    @Test
+    func the_cli_says_why_it_refuses_an_apply() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.inspectSession = { _ in nil }
+        let actions = AppActions(appState: f.state, projectStore: TestModel.projectStore(f.state))
+
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutApply(.init(project: "proj"))
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+
+        #expect(refused?.message.hasSuffix("Macterm cannot read what runs on devbox.") == true)
     }
 }

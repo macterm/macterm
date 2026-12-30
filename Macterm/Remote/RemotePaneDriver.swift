@@ -457,12 +457,17 @@ final class RemotePaneDriver {
         plainOutput.set(owner: owner.host)
     }
 
+    /// Whether the wait status of a plain shell's ssh says that the
+    /// connection stopped: exit 255, or a signal that ended ssh itself. Then
+    /// the pane waits. Any other status is the shell's, and the pane ends.
+    nonisolated static func connectionStopped(_ status: Int32) -> Bool {
+        status & 0x7F != 0 || (status >> 8) & 0xFF == 255
+    }
+
     private func plainExited(_ status: Int32, run: Int) {
         guard run == plainRuns, case .plain = state else { return }
-        // ssh exits 255 when the connection stops: the pane waits. Any other
-        // status is the shell's: the pane ends.
         let code = (status >> 8) & 0xFF
-        if code == 255 {
+        if Self.connectionStopped(status) {
             end(.lost)
         } else {
             state = .closed
