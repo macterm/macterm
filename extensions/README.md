@@ -90,6 +90,15 @@ Take the screenshots with Macterm. Macterm frames the command palette in the sam
 
 The first time, macOS asks if Macterm can record the screen. The glass of the palette shows what is behind it. Only a screen capture can get that. Your theme and your background show through. The size and the framing are the same for everyone.
 
+### A picture of the cards
+
+An extension with `cards:` also shows its cards on the project screen. Make one picture of them, and put it second in the README, after the main screen of the palette. Macterm has no capture command for the project screen, so use the `screencapture` of macOS:
+
+1. Install your extension. Add its cards to the project screen from the card gallery, at the sizes that show a list. Put all the cards of the extension in the picture, and no other card. Use data that is not private: a test repository, made-up containers.
+2. Use a display with Retina scale (2×). Find the top-left corner of the area, in points from the top left of the screen. The area is 800 × 500 points, with the cards in its middle.
+3. Run `screencapture -x -R<x>,<y>,800,500 project-screen.png`. At 2×, the file is 1600 × 1000 pixels. Check the size with `sips -g pixelWidth -g pixelHeight project-screen.png`.
+4. Put the file in `screenshots/`, and show it in the README under `### Project Screen`.
+
 ## What each palette needs
 
 - **`name` and `description`.** The description is one line that starts with a verb. It says what the palette is for. For example: *Follow a running container's logs or open a shell in it*.

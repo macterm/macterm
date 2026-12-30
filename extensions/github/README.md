@@ -36,6 +36,12 @@ The screenshots show the real pull requests and issues of macterm/macterm. The V
 
 ![GitHub Pull Requests](screenshots/github-pull-requests.png)
 
+### Project Screen
+
+The Pull Requests and Issues cards on the project screen, with a made-up repository.
+
+![Project Screen](screenshots/project-screen.png)
+
 The search "demo in the VM" finds closed and merged pull requests.
 
 ![GitHub Pull Requests, a search](screenshots/github-pull-requests-search.png)

@@ -14,6 +14,10 @@ Needs `kubectl`.
 
 ![Kubernetes](screenshots/kubernetes.png)
 
+### Project Screen
+
+![Project Screen](screenshots/project-screen.png)
+
 ### Namespaces
 
 ![Namespaces](screenshots/namespaces.png)
@@ -25,10 +29,6 @@ Needs `kubectl`.
 ### Deployments
 
 ![Deployments](screenshots/deployments.png)
-
-### Deployment
-
-![Deployment](screenshots/deployment.png)
 
 ### Services
 

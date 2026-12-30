@@ -14,6 +14,10 @@ Needs `claude` and `jq`.
 
 ![Claude Code](screenshots/claude-code.png)
 
+### Project Screen
+
+![Project Screen](screenshots/project-screen.png)
+
 ### All Sessions
 
 ![All Sessions](screenshots/all-sessions.png)
