@@ -198,6 +198,9 @@ final class RemoteServers {
     /// at a time, so that two never install at once. With `login` false it
     /// uses only a connection that is up; with `install` false a host with
     /// no server of this build throws `notInstalled`, and nobody is asked.
+    /// With `ask`, the user is asked before the link is used, also when the
+    /// host has this build already: a name where the user declined the
+    /// server (issue 1414). No answer throws `declined`.
     ///
     /// `step` hears when the connect waits for the user's consent to the
     /// install, installs, and checks again: the host's state shows it
@@ -207,6 +210,7 @@ final class RemoteServers {
         _ destination: String,
         login: Bool = true,
         install: Bool = true,
+        ask: Bool = false,
         step: (@MainActor (RemoteHost.Step) -> Void)? = nil
     ) async throws -> Link {
         while let busy = connecting[destination] {
@@ -217,7 +221,7 @@ final class RemoteServers {
             // the finished task first removes it.
             if connecting[destination] == busy { connecting[destination] = nil }
         }
-        let task = Task { try await self.open(destination, login: login, install: install, step: step) }
+        let task = Task { try await self.open(destination, login: login, install: install, ask: ask, step: step) }
         connecting[destination] = task
         defer { if connecting[destination] == task { connecting[destination] = nil } }
         return try await task.value
@@ -227,6 +231,7 @@ final class RemoteServers {
         _ destination: String,
         login: Bool,
         install mayInstall: Bool,
+        ask: Bool,
         step: (@MainActor (RemoteHost.Step) -> Void)?
     ) async throws -> Link {
         guard let key = configuration.builds.key, let command = configuration.scripts?.attachCommand(key: key)
@@ -234,11 +239,23 @@ final class RemoteServers {
         var commands = 0
         var installed = false
         var replaced = false
+        // The user answered the question of `ask` in this connect.
+        var asked = !ask
         while true {
             commands += 1
             switch try await attach(destination, command: command, login: login) {
             case let .connected(connection, process):
                 let link = Link(connection: connection, process: process, installed: installed, commands: commands)
+                if !asked {
+                    asked = true
+                    step?(.awaitingConsent)
+                    guard await configuration.askConsent(destination) else {
+                        logger.info("server: host=\(destination, privacy: .public) use declined")
+                        link.close()
+                        throw Failure.declined
+                    }
+                    step?(.checking)
+                }
                 let hello = connection.serverHello
                 if !replaced, Self.shouldReplace(hello, key: key, installed: installed) {
                     let old = hello.build
@@ -275,7 +292,8 @@ final class RemoteServers {
                 case let .missing(host):
                     guard !installed else { throw Failure.installFailed("the server is not there after the install") }
                     guard mayInstall else { throw Failure.notInstalled }
-                    try await install(destination, key: key, host: host, step: step)
+                    try await install(destination, key: key, host: host, ask: !asked, step: step)
+                    asked = true
                     commands += 1
                     installed = true
                     step?(.checking)
@@ -389,6 +407,7 @@ final class RemoteServers {
         _ destination: String,
         key: String,
         host: HostCheck.Missing,
+        ask: Bool,
         step: (@MainActor (RemoteHost.Step) -> Void)?
     ) async throws {
         guard let scripts = configuration.scripts else { throw Failure.notBundled }
@@ -397,7 +416,7 @@ final class RemoteServers {
         }
         guard let build = await configuration.builds.build(for: target) else { throw Failure.noBuild(target.rawValue) }
         let resolved = await connections.resolvedDestination(destination)
-        if !Self.consented(configuration.consents.read(), destination: resolved, host: host) {
+        if ask || !Self.consented(configuration.consents.read(), destination: resolved, host: host) {
             step?(.awaitingConsent)
             guard await configuration.askConsent(destination) else {
                 logger.info("server: host=\(destination, privacy: .public) install declined")

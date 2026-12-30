@@ -966,6 +966,19 @@ struct RemoteHostsTests {
             #expect(fixture.host.link == nil)
             #expect(fixture.hosts.plainDestinations.contains("box"))
             #expect(host.asked == ["box", "alias"])
+
+            // Install Server on Host, or a Markdown pane's Connect, asks
+            // again, also with the server there. A No keeps the decline.
+            host.answer = false
+            await #expect(throws: RemoteServers.Failure.declined) { try await fixture.hosts.installServer("box") }
+            #expect(host.asked == ["box", "alias", "box"])
+            #expect(fixture.hosts.declined == ["box"])
+            #expect(fixture.host.link == nil)
+            host.answer = true
+            try await fixture.hosts.installServer("box")
+            #expect(host.asked == ["box", "alias", "box", "box"])
+            #expect(fixture.hosts.declined.isEmpty)
+            #expect(fixture.host.link != nil)
         }
     }
 

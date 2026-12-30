@@ -744,12 +744,15 @@ final class RemoteHost {
 
     /// Install the server on a host where the user declined it, after the
     /// user's click. New panes then get sessions; a plain shell stays plain.
-    /// A second decline keeps the host plain.
+    /// A second decline keeps the host plain. A name where the user declined
+    /// asks again, also when another name of the host installed the server,
+    /// and keeps the decline when the connect fails (issue 1414).
     func installServer() async throws {
-        owner.undecline(destination)
+        let wasDeclined = owner.declined.contains(destination)
         while opening != nil {
             _ = try await opened.wait()
         }
+        owner.undecline(destination)
         // The user's install drops the connection, which did not end.
         let ended = connectionEnded
         drop()
@@ -762,7 +765,7 @@ final class RemoteHost {
             let route = try await owner.connections.connect(destination)
             if opening?.token == token { state = .checking }
             do {
-                let link = try await owner.servers.connect(destination, step: { [weak self] step in
+                let link = try await owner.servers.connect(destination, ask: wasDeclined, step: { [weak self] step in
                     self?.show(step, of: token)
                 })
                 if opening?.token == token {
@@ -779,6 +782,7 @@ final class RemoteHost {
                 failure = RemoteServers.Failure.declined
             }
         } catch {
+            if wasDeclined { owner.decline(destination) }
             if opening?.token == token { state = .idle }
             failure = error
         }
