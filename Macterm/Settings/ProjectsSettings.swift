@@ -68,8 +68,6 @@ struct ProjectsSettings: View {
                         projectRow(project)
                     }
                 }
-                Text("Change the order in the menu of a row.")
-                    .settingsSecondaryText()
             } header: {
                 HStack {
                     Text("Projects")
@@ -115,8 +113,6 @@ struct ProjectsSettings: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 }
-                Text("Removing a layout deletes its file. The project stays.")
-                    .settingsSecondaryText()
             } header: {
                 Text("Layouts")
             }
