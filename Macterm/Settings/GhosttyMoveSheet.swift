@@ -127,7 +127,10 @@ enum GhosttyMoveText {
     /// The line, as much of it as the list has. Nil for a whole file.
     static func title(of item: GhosttyMoveItem) -> String? {
         guard let key = item.key else {
-            return item.line == nil ? nil : String(localized: "A line that Macterm does not show", comment: "In the list of Ghostty config lines")
+            return item.line == nil ? nil : String(
+                localized: "A line that Macterm does not show",
+                comment: "In the list of Ghostty config lines"
+            )
         }
         return item.value.map { "\(key) = \($0)" } ?? key
     }

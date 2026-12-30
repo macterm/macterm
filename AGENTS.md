@@ -23,7 +23,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/Control/` | the app's side of the CLI: the app actions |
 | `Macterm/Intents/` | App Intents, Shortcuts, Spotlight |
 | `Macterm/Palette/` | the palette, its screens, and extensions |
-| `Macterm/Config/` | the ghostty config pipeline |
+| `Macterm/Config/` | the config that libghostty gets, and the one-time move of the Ghostty config |
 | `Macterm/Ghostty/` | the GhosttyKit header, bundled resources, adaptive background |
 | `Macterm/Persistence/` | the GUI state, the v1 files, projects, layouts |
 | `Macterm/Settings/` | Settings panes |
@@ -118,7 +118,7 @@ The `Pane` is the record: its identity, its session, and the state that the sess
 - `Macterm/Memory/`: Project Insights.
 - `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
 - `Macterm/System/`: `ProcessInspector`, `SSHWrapper`, `OnDeviceModel`, `ProcessRunner` and other wrappers of system services.
-- `Macterm/Config/`: `MactermConfig`, `MactermConfigFile`, `GhosttyConfigSource`, `TerminalSettings`, `TerminalBehavior`, `TerminalThemeCatalog` and the readers of single ghostty keys.
+- `Macterm/Config/`: `MactermConfig`, `TerminalSettings`, `TerminalBehavior`, `TerminalThemeCatalog`, `TerminalThemeFiles`, the one-time move (`GhosttyMoveRun`, `GhosttyConfigSource`) and the readers of single ghostty keys.
 - `Macterm/Settings/`: the Settings panes.
 - `Macterm/Server/`: the client of a server (`ServerEndpoint`, `PaneSession`), and the local server.
 - `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`, `RemoteFileReader`, `V1HostSessions`.
@@ -201,9 +201,9 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 
 ### Adding a new feature
 
-**A feature request starts with the question "does ghostty already do this?" The answer goes to the user before you write any code**. The config surface of libghostty is large. An implementation in Macterm of something that a ghostty key already expresses is a second answer. It disagrees with the first, and the user must find it. #393 deleted the scroll-speed slider and the whole wheel path of Macterm after someone tried `mouse-scroll-multiplier`. It also deleted two Settings controls that `tab-inherit-working-directory` and `macos-shortcuts` had answered all along. Read the config reference of ghostty and `ghostty.h` first. Then choose one of these:
+**A feature request starts with the question "does ghostty already do this?" The answer goes to the user before you write any code**. The config surface of libghostty is large. An implementation in Macterm of something that a ghostty key already expresses is a second answer, and it disagrees with the first. #393 deleted the whole wheel path of Macterm after someone tried `mouse-scroll-multiplier`. Read the config reference of ghostty and `ghostty.h` first. Then choose one of these:
 
-- **A ghostty key covers it**. Read the key live from the loaded config (see `Macterm/Config/AGENTS.md`) and add **no Settings UI**. Where the default of Macterm must be different from the default of ghostty, that departure is a line in `MactermConfig.defaultsBody`. It is never a fallback in `Preferences`. Naming the key can be the whole answer. Say so, and do not build. The exceptions are the keys of `TerminalSettings` (the theme, the font family, the font size and the window padding) and of `TerminalBehavior` (the cursor, Option as Alt, the bell, the split dim, the folders of new tabs and splits, copy on select, the scroll speeds, the line height, the ligatures, focus follows mouse and P3 colors): Ethan wants them in Settings, where they win over the ghostty config.
+- **A ghostty key covers it**. Macterm reads no config file of Ghostty, so the key has a fixed value or a setting. A value that every user needs is a line in `MactermConfig.defaultsBody`. A value that users choose is a setting that writes the key (`TerminalBehavior`). The behavior stays libghostty's. Which of the two it is, is a product decision: ask.
 - **Ghostty can express it as a custom shader or a fork patch**. Prefer that to a reimplementation in Swift. Land it in Settings → Animations first, off by default.
 - **It is a concept of Macterm itself** (projects, tabs for each project, the sidebar, layouts, windows, the CLI, sessions). Build it here and follow *Adding a new setting*.
 
@@ -217,7 +217,7 @@ A feature that changes what a user reads in the docs also gets a docs PR in `mac
 
 ### Adding a new setting
 
-Macterm-side settings go through `Preferences`. Settings that have the shape of ghostty belong in the ghostty config of the user, with no UI. The exceptions are `TerminalSettings` (the theme of each side, the font family, the font size and the window padding) and `TerminalBehavior` (the cursor, Option as Alt, the bell, the split dim, the folders of new tabs and splits, copy on select, the scroll speeds, the line height, the ligatures, focus follows mouse and P3 colors). Settings sets them, and they win over the ghostty config (`Macterm/Config/AGENTS.md`).
+Every setting goes through `Preferences`. The settings that write ghostty keys are `TerminalSettings` (the look) and `TerminalBehavior` (`Macterm/Config/AGENTS.md`).
 
 1. Add a `Preferences` property. A setting that the user chooses and that means the same on each Mac goes in `settings.yaml`: a `SettingsKey`, the same key in `assets/settings.schema.json`, a `Preferences.InFile` entry, and a `didSet` that calls `save`. State, a size of one Mac, and a trust answer stay in UserDefaults, with a reason in `PreferencesInFileTests`, which fails for a setting in neither place.
 2. Only if libghostty must be forced: add `notifyConfigChanged()` in `didSet` and a line in `MactermConfig.regenerate()`.
@@ -230,6 +230,5 @@ Macterm-side settings go through `Preferences`. Settings that have the shape of 
 - **A second window on the same tab draws the same panes**. Its surface is blurred where the pty has the size of the other view.
 - **Adaptive background inference depends on the private renderer layout of ghostty** (BGRA8 IOSurface). It fails closed. Selections that a program renders (helix, or vim under mouse capture) remain a gap that we have not closed.
 - **Developer ID does not sign Macterm**. On first launch, you need `xattr -cr /Applications/Macterm.app`, or Homebrew. The stable self-signed certificate keeps TCC grants across updates.
-- **`macos-hidden = always` costs the menu bar**. Settings, Quit, About and Check for Updates have no route while it is on. Set the own preferences of Macterm before you switch it on.
 - **Desktop widgets are not in the widget gallery of the system**. See `Macterm/App/AGENTS.md`. They also do not take the monochrome look of the system while an app is in front.
 - **Macterm detects password prompts only where it can read the tty that prompts**. This means local panes, and remote panes whose host session reports its tty (`tty_mode`, protocol level 3). It does not see anything behind an `ssh` that you typed by hand. It does not see prompts in raw mode that draw their own `*` mask either.

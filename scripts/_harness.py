@@ -166,7 +166,7 @@ class MactermHarness:
         self.ssh_config = os.path.join(ssh_dir, "config")
         open(self.ssh_config, "w").close()
         os.chmod(self.ssh_config, 0o600)
-        # The user layer of the instance's ghostty config (`set_config`).
+        # A ghostty config that loads after Macterm's defaults (`set_config`).
         self.config_path = os.path.join(self.home, "config.ghostty")
         open(self.config_path, "w").close()
         self.env = {
@@ -410,7 +410,7 @@ class MactermHarness:
             return ""
 
     def set_config(self, text):
-        """Make `text` the user layer of the ghostty config and wait until
+        """Make `text` the harness layer of the ghostty config and wait until
         the app has read it. One notification can be dropped, so it is posted
         again at each poll."""
         with open(self.config_path, "w") as f:

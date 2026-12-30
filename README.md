@@ -74,11 +74,11 @@ After that, Sparkle installs updates. It checks an EdDSA signature on each updat
 - **Desktop widgets**: a terminal on your desktop, in the grid and shape of the macOS widgets.
 - **Password autofill**: Macterm saves the passwords that you type at a prompt and fills them in again.
 - **Adaptive background**: the window takes the background color of the running program.
-- **Ghostty compatibility**: your Ghostty config, theme, font and keybinds carry over.
+- **Your Ghostty settings come along**: at its first start, Macterm copies your theme, colors, font and other settings from your Ghostty config. It tells you what it could not copy.
 
 ## Configuration
 
-Macterm reads your existing Ghostty config. See the [configuration docs](https://macterm.thdxg.dev/docs/configuration) for the settings and the defaults.
+Your settings are in one file, `~/.config/macterm/settings.yaml`, which Settings writes too. See the [configuration docs](https://macterm.thdxg.dev/docs/configuration) for the settings and the defaults.
 
 ## Extensions
 
