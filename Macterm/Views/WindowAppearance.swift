@@ -505,7 +505,8 @@ enum WindowAppearance {
     /// content-derived default (#345). Keyed weakly by the window itself, not
     /// by `ObjectIdentifier`: an identifier is an address, and a closed
     /// window's address can be handed to the next window allocated — which
-    /// would then read as already restored if the forget path had not run. A weak-keyed table drops the record with the window.
+    /// would then read as already restored if the forget path had not run. A
+    /// weak-keyed table drops the record with the window.
     /// What a window's sidebar should come up as, once the app knows.
     struct SidebarRestorePlan {
         let width: CGFloat
@@ -687,9 +688,10 @@ enum WindowAppearance {
             release(window, record: record)
             return
         }
-        // Visible by record but collapsed on screen: SwiftUI mid-uncollapse. Moving divider 0 on a collapsed
-        // item is what used to pop hidden sidebars open on every launch, so
-        // uncollapse deliberately first; the width lands on the next pass.
+        // Visible by record but collapsed on screen: SwiftUI mid-uncollapse.
+        // Moving divider 0 on a collapsed item is what used to pop hidden
+        // sidebars open on every launch, so uncollapse deliberately first;
+        // the width lands on the next pass.
         if sidebar.isCollapsed {
             sidebar.isCollapsed = false
             return
@@ -736,9 +738,10 @@ enum WindowAppearance {
     /// resizes the window — and any width that slipped past before the
     /// re-assert landed is snapped back to the limit.
     ///
-    /// Only the maximum is enforced. The minimum is SwiftUI's to manage: a
-    /// drag-to-collapse legitimately passes below it, and pinning
-    /// `minimumThickness` would fight that animation.
+    /// Only the maximum is enforced. While the sidebar shows, the minimum is
+    /// SwiftUI's to manage: a drag-to-collapse legitimately passes below it,
+    /// and pinning `minimumThickness` would fight that animation.
+    /// `restoreSidebarWidth` raises it only for a sidebar that is hidden.
     private struct SidebarClamp {
         // A struct field, not a `static weak var` — the swiftformat and
         // swiftlint configs disagree on that modifier order and reject each

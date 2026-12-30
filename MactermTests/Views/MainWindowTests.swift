@@ -4,7 +4,10 @@ import SwiftUI
 import Testing
 
 /// The first frames of a window at launch (issue 1325).
+/// The windows write the one `Preferences.shared.sidebarWidth`, so the tests
+/// run one at a time.
 @MainActor
+@Suite(.serialized)
 struct MainWindowTests {
     /// A window whose sidebar was hidden at the quit gives its panes the
     /// whole width from its first size. A window that showed the sidebar
@@ -93,9 +96,12 @@ struct MainWindowTests {
     /// window, as before the split view lost its autosave.
     @Test
     func a_window_with_no_saved_width_gets_the_width_of_the_last_drag() async throws {
+        let width = Preferences.shared.sidebarWidth
+        Preferences.shared.sidebarWidth = 333
+        defer { Preferences.shared.sidebarWidth = width }
         let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: true))
         defer { close(window, state) }
-        #expect(sidebar(of: window).width == CGFloat(Preferences.shared.sidebarWidth).rounded())
+        #expect(sidebar(of: window).width == 333)
     }
 
     /// A sidebar that was hidden at the quit opens at its saved width from
@@ -110,15 +116,21 @@ struct MainWindowTests {
         // SwiftUI collapses its own column some frames after the restore.
         try await Task.sleep(for: .milliseconds(500))
         try #require(state.windows.first).sidebarVisible = true
+        let item = try #require(window.contentView?.firstSplitView?.owningSplitViewController?.splitViewItems.first)
         var widths: Set<CGFloat> = []
+        // The first minimum of the open sidebar is SwiftUI's own: the window
+        // hands the width over only after the animation.
+        var firstMinimum: CGFloat?
         let start = Date()
         while Date().timeIntervalSince(start) < 1.5 {
-            if let width = sidebar(of: window).width { widths.insert(width) }
+            if let width = sidebar(of: window).width {
+                widths.insert(width)
+                firstMinimum = firstMinimum ?? item.minimumThickness
+            }
             try await Task.sleep(for: .milliseconds(2))
         }
         #expect(widths == [300])
-        let item = window.contentView?.firstSplitView?.owningSplitViewController?.splitViewItems.first
-        #expect(item?.minimumThickness == CGFloat(Preferences.sidebarWidthRange.lowerBound))
+        #expect(firstMinimum == CGFloat(Preferences.sidebarWidthRange.lowerBound))
     }
 
     /// At launch the window has no pane when it first orders front, so

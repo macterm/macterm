@@ -630,18 +630,11 @@ final class Preferences {
         didSet { Keys.peekSidebarWhenHidden.write(peekSidebarWhenHidden, to: defaults) }
     }
 
-    /// Last width the user dragged the sidebar to, seeded into the column's
-    /// `ideal` at launch. We persist it ourselves because SwiftUI's own
-    /// autosave never survives a relaunch — see `MainWindow.sidebarWidth`.
+    /// Last width the user dragged the sidebar to, in any window. A restored
+    /// window with no width of its own opens at it.
     var sidebarWidth: Double {
         didSet { Keys.sidebarWidth.write(sidebarWidth, to: defaults) }
     }
-
-    /// `sidebarWidth` as it stood at launch, frozen. What the restore must
-    /// read: the column lays out (and `MainWindow`'s geometry callback writes
-    /// its content-derived width over the stored one) *before* the window is
-    /// styled, so by restore time the live property already says 144.
-    private(set) var launchSidebarWidth: Double = defaultSidebarWidth
 
     /// Bounds of the sidebar column, shared by the persisted width's clamp and
     /// `MainWindow`'s `navigationSplitViewColumnWidth` so a stored value can
@@ -1245,9 +1238,7 @@ final class Preferences {
         passwordManagerEnabled = Keys.passwordManagerEnabled.read(defaults)
         passwordAutofillAuthentication = Keys.passwordAutofillAuthentication.read(defaults)
         peekSidebarWhenHidden = Keys.peekSidebarWhenHidden.read(defaults)
-        let storedSidebarWidth = Keys.sidebarWidth.read(defaults)
-        sidebarWidth = storedSidebarWidth
-        launchSidebarWidth = storedSidebarWidth
+        sidebarWidth = Keys.sidebarWidth.read(defaults)
         updateChannel = Keys.updateChannel.read(defaults)
         tabSwitcherVisibility = Keys.tabSwitcherVisibility.read(defaults)
         tabSwitcherPosition = Keys.tabSwitcherPosition.read(defaults)

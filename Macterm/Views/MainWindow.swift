@@ -157,9 +157,8 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(
                 min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
                 // Measured to be ignored (the column comes up at its
-                // content width regardless) — kept as the honest request
-                // for the launch width AppKit actually installs.
-                ideal: CGFloat(Preferences.shared.launchSidebarWidth),
+                // content width regardless): `restoreSidebarWidth` sets it.
+                ideal: CGFloat(Preferences.defaultSidebarWidth),
                 // Also ignored — a drag sails straight past it. The cap
                 // that holds is `WindowAppearance.enforceSidebarWidthLimit`
                 // (NSSplitViewItem.maximumThickness, re-asserted per drag).
