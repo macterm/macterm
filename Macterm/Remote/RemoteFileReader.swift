@@ -256,16 +256,21 @@ extension RemoteHost {
     }
 
     /// The user asked for a file (Connect, Reload, a link, Back): it can ask for the login, and on a host
-    /// that needs the server it asks for the install again.
+    /// that needs the server it asks for the install again. A notice says why
+    /// an install failed.
     func connectForFiles() async {
         if case .needsServer = fileAccess {
-            // The state says what came of it.
-            try? await installServer()
+            do {
+                try await installServer()
+            } catch {
+                reportInstallFailure(error)
+            }
             return
         }
         // A link that ended with no pane on it.
         if let link, !link.connection.isOpen { drop() }
         checkQuietLink(prompts: true)
         await connectAsking()
+        if case .unreachable = state, let installFailure { reportInstallFailure(installFailure) }
     }
 }
