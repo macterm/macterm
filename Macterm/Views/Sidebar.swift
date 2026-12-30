@@ -266,7 +266,6 @@ struct SidebarContent: View {
                 },
                 title: { outlineTitle($0) },
                 menu: { outlineMenu(for: $0) },
-                onMenuShown: { $0 ? appState.renameKeys.menuOpened() : appState.renameKeys.menuClosed() },
                 onRename: { item in
                     guard isInteractive else { return }
                     switch item {
