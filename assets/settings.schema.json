@@ -1,0 +1,803 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://macterm.thdxg.dev/schemas/settings.schema.json",
+  "title": "Macterm settings",
+  "description": "The settings of Macterm, in ~/.config/macterm/settings.yaml. Macterm writes a value here when you change it in Settings, and applies a change that you make here. A key that is not here has its default.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the format of this file. Macterm does not write a file with a version that is newer than it knows."
+    },
+    "general": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Settings of the window, the tabs and the files.",
+      "additionalProperties": false,
+      "properties": {
+        "auto-tile": {
+          "type": "boolean",
+          "default": false,
+          "description": "Give all panes the same size when you split or close a pane."
+        },
+        "sidebar-tab-icon": {
+          "type": "string",
+          "enum": [
+            "none",
+            "number.circle.fill",
+            "number.circle",
+            "number.square.fill",
+            "number.square",
+            "number.plain",
+            "terminal",
+            "chevron.right",
+            "chevron.compact.right",
+            "circle.fill",
+            "circle",
+            "command"
+          ],
+          "default": "terminal",
+          "description": "The icon of a tab in the sidebar. A number icon shows the position of the tab. none shows no icon."
+        },
+        "sidebar-icon-size": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "default": "medium",
+          "description": "The size of the icons in the sidebar."
+        },
+        "sidebar-tab-preview": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a preview of a tab when the pointer rests on its row."
+        },
+        "sidebar-peek": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show a hidden sidebar when the pointer is at the edge of the window."
+        },
+        "sidebar-peek-style": {
+          "type": "string",
+          "enum": [
+            "resize-terminal",
+            "overlay-terminal"
+          ],
+          "default": "resize-terminal",
+          "description": "How a hidden sidebar shows: next to the terminal, or over it."
+        },
+        "scratch-tab-lifetime": {
+          "type": "string",
+          "enum": [
+            "off",
+            "3h",
+            "6h",
+            "12h",
+            "24h"
+          ],
+          "default": "off",
+          "description": "Close a scratch tab after this time with no use."
+        },
+        "confirm-close": {
+          "type": "string",
+          "enum": [
+            "never",
+            "when-running",
+            "always"
+          ],
+          "default": "never",
+          "description": "Ask before you close a pane: never, only when a program runs, or always."
+        },
+        "open-text-files": {
+          "type": "string",
+          "enum": [
+            "split",
+            "tab"
+          ],
+          "default": "split",
+          "description": "Where a text file opens in the editor."
+        },
+        "preview-markdown": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open Markdown files in a Markdown pane."
+        },
+        "auto-project-colors": {
+          "type": "boolean",
+          "default": false,
+          "description": "Give each new project a color."
+        },
+        "reconnect-remote-panes": {
+          "type": "boolean",
+          "default": true,
+          "description": "Connect the remote panes again after the connection is lost."
+        },
+        "copy-mode-keys": {
+          "type": "string",
+          "enum": [
+            "vim",
+            "helix"
+          ],
+          "default": "vim",
+          "description": "The keys of copy mode."
+        }
+      }
+    },
+    "appearance": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The look of the window.",
+      "additionalProperties": false,
+      "properties": {
+        "window-opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.8,
+          "description": "The opacity of the window background. 1 is opaque."
+        },
+        "blur": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 50,
+          "description": "The blur behind a translucent window, in percent."
+        },
+        "glass": {
+          "type": "boolean",
+          "default": false,
+          "description": "Use Liquid Glass behind a translucent window. It needs macOS 26 or later."
+        },
+        "glass-style": {
+          "type": "string",
+          "enum": [
+            "regular",
+            "clear"
+          ],
+          "default": "regular",
+          "description": "The style of Liquid Glass."
+        },
+        "adaptive-background": {
+          "type": "boolean",
+          "default": false,
+          "description": "Give the window the background color of each full-screen program."
+        },
+        "hide-title-bar": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hide the title bar."
+        },
+        "app-icon": {
+          "type": "string",
+          "enum": [
+            "original",
+            "black",
+            "white",
+            "from-your-theme"
+          ],
+          "default": "from-your-theme",
+          "description": "The colors of the app icon."
+        },
+        "tab-switcher": {
+          "type": "string",
+          "enum": [
+            "always",
+            "when-multiple",
+            "hidden"
+          ],
+          "default": "when-multiple",
+          "description": "When the tab switcher shows in the toolbar."
+        },
+        "tab-switcher-position": {
+          "type": "string",
+          "enum": [
+            "leading",
+            "trailing"
+          ],
+          "default": "trailing",
+          "description": "The side of the toolbar that has the tab switcher."
+        },
+        "recent-tab-overlay": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the cards of the tabs while you hold the Recent Tab keybind."
+        },
+        "recent-tab-count": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 12
+            },
+            {
+              "const": "all"
+            }
+          ],
+          "default": "all",
+          "description": "The number of tabs that the Recent Tab keybind goes through."
+        },
+        "project-insights-button": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Project Insights button in the toolbar."
+        }
+      }
+    },
+    "terminal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The theme, the font and the padding of the terminal.",
+      "additionalProperties": false,
+      "properties": {
+        "light-theme": {
+          "$ref": "#/$defs/theme",
+          "default": "eyesclosed",
+          "description": "The name of the theme in the light look."
+        },
+        "dark-theme": {
+          "$ref": "#/$defs/theme",
+          "default": "eyesclosed",
+          "description": "The name of the theme in the dark look."
+        },
+        "font-family": {
+          "$ref": "#/$defs/fonts",
+          "description": "The name of the font, or a list. The names after the first are fallback fonts, in order. With no name, the terminal has its built-in font."
+        },
+        "font-family-bold": {
+          "$ref": "#/$defs/font",
+          "default": "",
+          "description": "The name of the font of bold text. Without this key, it comes from font-family."
+        },
+        "font-family-italic": {
+          "$ref": "#/$defs/font",
+          "default": "",
+          "description": "The name of the font of italic text. Without this key, it comes from font-family."
+        },
+        "font-family-bold-italic": {
+          "$ref": "#/$defs/font",
+          "default": "",
+          "description": "The name of the font of bold italic text. Without this key, it comes from font-family."
+        },
+        "font-size": {
+          "type": "number",
+          "minimum": 4,
+          "maximum": 128,
+          "default": 16,
+          "description": "The font size, in points."
+        },
+        "padding-x": {
+          "$ref": "#/$defs/padding",
+          "default": 12,
+          "description": "The space at the left and right of a pane, in points. Use \"left,right\" for two values."
+        },
+        "padding-y": {
+          "$ref": "#/$defs/padding",
+          "default": 12,
+          "description": "The space at the top and bottom of a pane, in points. Use \"top,bottom\" for two values."
+        }
+      }
+    },
+    "animations": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The animations of the terminal.",
+      "additionalProperties": false,
+      "properties": {
+        "smooth-scrolling": {
+          "type": "boolean",
+          "default": true,
+          "description": "Scroll by pixels, not by rows."
+        },
+        "whole-rows": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stop a scroll at a whole row."
+        },
+        "smooth-cursor": {
+          "type": "boolean",
+          "default": false,
+          "description": "Move the cursor smoothly to its new place."
+        },
+        "cursor-morph": {
+          "type": "boolean",
+          "default": false,
+          "description": "Change a block cursor to a comet while it moves."
+        },
+        "cursor-trail": {
+          "type": "boolean",
+          "default": false,
+          "description": "Draw a trail behind the cursor."
+        },
+        "splits": {
+          "type": "boolean",
+          "default": true,
+          "description": "Animate the panes when a split opens or closes."
+        }
+      }
+    },
+    "quick-terminal": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The size and the place of the quick terminal.",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 1,
+          "default": 0.6,
+          "description": "The width, as a part of the screen."
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "The height, as a part of the screen."
+        },
+        "size-mode": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "dynamic"
+          ],
+          "default": "fixed",
+          "description": "fixed uses width and height. dynamic keeps the size that you dragged."
+        },
+        "position-mode": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "dynamic"
+          ],
+          "default": "fixed",
+          "description": "fixed uses x and y. dynamic keeps the place that you dragged it to."
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "The horizontal place. 0 is the left edge of the screen and 1 is the right edge."
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.5,
+          "description": "The vertical place, as in Settings. 0 is the top edge of the screen and 1 is the bottom edge."
+        }
+      }
+    },
+    "intelligence": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The features that use the on-device model.",
+      "additionalProperties": false,
+      "properties": {
+        "project-insights": {
+          "type": "boolean",
+          "default": false,
+          "description": "Turn on Project Insights."
+        }
+      }
+    },
+    "passwords": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The password manager. Macterm never writes a password in this file.",
+      "additionalProperties": false,
+      "properties": {
+        "offer-to-save": {
+          "type": "boolean",
+          "default": true,
+          "description": "Turn on the password manager: offer to save a password and to fill a saved one."
+        }
+      }
+    },
+    "keys": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The keybinds that are different from the defaults. palette:<id> is the keybind of an extension.",
+      "additionalProperties": false,
+      "properties": {
+        "passthrough-programs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": [],
+          "description": "The programs that get the keybinds of passthrough while they run in the focused pane."
+        },
+        "passthrough": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keybind"
+          },
+          "default": [],
+          "description": "The keybinds that a program of passthrough-programs gets in place of Macterm."
+        },
+        "global": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/keybind"
+          },
+          "default": [],
+          "description": "The keybinds that also work while another app is in front."
+        },
+        "new_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "close_pane": {
+          "$ref": "#/$defs/chord"
+        },
+        "close_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "split_right": {
+          "$ref": "#/$defs/chord"
+        },
+        "split_down": {
+          "$ref": "#/$defs/chord"
+        },
+        "split_auto": {
+          "$ref": "#/$defs/chord"
+        },
+        "toggle_sidebar": {
+          "$ref": "#/$defs/chord"
+        },
+        "toggle_project_memory": {
+          "$ref": "#/$defs/chord"
+        },
+        "edit_cards": {
+          "$ref": "#/$defs/chord"
+        },
+        "toggle_toolbar": {
+          "$ref": "#/$defs/chord"
+        },
+        "recent_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "next_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "previous_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "next_global_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "previous_global_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "next_tab_in_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "previous_tab_in_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "focus_pane_left": {
+          "$ref": "#/$defs/chord"
+        },
+        "focus_pane_down": {
+          "$ref": "#/$defs/chord"
+        },
+        "focus_pane_up": {
+          "$ref": "#/$defs/chord"
+        },
+        "focus_pane_right": {
+          "$ref": "#/$defs/chord"
+        },
+        "next_pane": {
+          "$ref": "#/$defs/chord"
+        },
+        "previous_pane": {
+          "$ref": "#/$defs/chord"
+        },
+        "resize_pane_left": {
+          "$ref": "#/$defs/chord"
+        },
+        "resize_pane_down": {
+          "$ref": "#/$defs/chord"
+        },
+        "resize_pane_up": {
+          "$ref": "#/$defs/chord"
+        },
+        "resize_pane_right": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_tab_up": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_tab_down": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_pane_left": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_pane_down": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_pane_up": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_pane_right": {
+          "$ref": "#/$defs/chord"
+        },
+        "new_window": {
+          "$ref": "#/$defs/chord"
+        },
+        "close_window": {
+          "$ref": "#/$defs/chord"
+        },
+        "open_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "zoom_pane": {
+          "$ref": "#/$defs/chord"
+        },
+        "settings": {
+          "$ref": "#/$defs/chord"
+        },
+        "toggle_command_palette": {
+          "$ref": "#/$defs/chord"
+        },
+        "reload_ghostty_config": {
+          "$ref": "#/$defs/chord"
+        },
+        "open_macterm_config": {
+          "$ref": "#/$defs/chord"
+        },
+        "whats_new": {
+          "$ref": "#/$defs/chord"
+        },
+        "toggle_quick_terminal": {
+          "$ref": "#/$defs/chord"
+        },
+        "rename_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "rename_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "remove_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "change_project_directory": {
+          "$ref": "#/$defs/chord"
+        },
+        "copy_session_id": {
+          "$ref": "#/$defs/chord"
+        },
+        "capture_pane": {
+          "$ref": "#/$defs/chord"
+        },
+        "copy_mode": {
+          "$ref": "#/$defs/chord"
+        },
+        "read_only_mode": {
+          "$ref": "#/$defs/chord"
+        },
+        "reset_zoom": {
+          "$ref": "#/$defs/chord"
+        },
+        "restart_session": {
+          "$ref": "#/$defs/chord"
+        },
+        "explain_output": {
+          "$ref": "#/$defs/chord"
+        },
+        "preview_markdown_file": {
+          "$ref": "#/$defs/chord"
+        },
+        "apply_layout": {
+          "$ref": "#/$defs/chord"
+        },
+        "save_layout": {
+          "$ref": "#/$defs/chord"
+        },
+        "separate_all_panes": {
+          "$ref": "#/$defs/chord"
+        },
+        "separate_current_pane": {
+          "$ref": "#/$defs/chord"
+        },
+        "pin_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "unpin_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "new_scratch_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "new_pinned_tab": {
+          "$ref": "#/$defs/chord"
+        },
+        "autofill_password": {
+          "$ref": "#/$defs/chord"
+        },
+        "password_manager": {
+          "$ref": "#/$defs/chord"
+        },
+        "files": {
+          "$ref": "#/$defs/chord"
+        },
+        "new_project_inside": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_to_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_project_to_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_project_up": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_project_down": {
+          "$ref": "#/$defs/chord"
+        },
+        "move_out_of_project": {
+          "$ref": "#/$defs/chord"
+        },
+        "capture_palette_screenshot": {
+          "$ref": "#/$defs/chord"
+        }
+      },
+      "patternProperties": {
+        "^palette:.+$": {
+          "$ref": "#/$defs/chord"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "theme": {
+      "type": "string",
+      "description": "The name of a theme, not a path.",
+      "pattern": "^[^\"/,]+$"
+    },
+    "font": {
+      "type": "string",
+      "pattern": "^[^\"]+$"
+    },
+    "fonts": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/font"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/font"
+          }
+        }
+      ],
+      "default": []
+    },
+    "padding": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40
+        },
+        {
+          "type": "string",
+          "pattern": "^ *[0-9]+ *, *[0-9]+ *$"
+        }
+      ]
+    },
+    "chord": {
+      "type": "string",
+      "description": "The keys, with at least one modifier, such as cmd+shift+d. none removes the keybind."
+    },
+    "keybind": {
+      "type": "string",
+      "anyOf": [
+        {
+          "enum": [
+            "new_tab",
+            "close_pane",
+            "close_tab",
+            "split_right",
+            "split_down",
+            "split_auto",
+            "toggle_sidebar",
+            "toggle_project_memory",
+            "edit_cards",
+            "toggle_toolbar",
+            "recent_tab",
+            "next_project",
+            "previous_project",
+            "next_global_tab",
+            "previous_global_tab",
+            "next_tab_in_project",
+            "previous_tab_in_project",
+            "focus_pane_left",
+            "focus_pane_down",
+            "focus_pane_up",
+            "focus_pane_right",
+            "next_pane",
+            "previous_pane",
+            "resize_pane_left",
+            "resize_pane_down",
+            "resize_pane_up",
+            "resize_pane_right",
+            "move_tab_up",
+            "move_tab_down",
+            "move_pane_left",
+            "move_pane_down",
+            "move_pane_up",
+            "move_pane_right",
+            "new_window",
+            "close_window",
+            "open_project",
+            "zoom_pane",
+            "settings",
+            "toggle_command_palette",
+            "reload_ghostty_config",
+            "open_macterm_config",
+            "whats_new",
+            "toggle_quick_terminal",
+            "rename_tab",
+            "rename_project",
+            "remove_project",
+            "change_project_directory",
+            "copy_session_id",
+            "capture_pane",
+            "copy_mode",
+            "read_only_mode",
+            "reset_zoom",
+            "restart_session",
+            "explain_output",
+            "preview_markdown_file",
+            "apply_layout",
+            "save_layout",
+            "separate_all_panes",
+            "separate_current_pane",
+            "pin_tab",
+            "unpin_tab",
+            "new_scratch_tab",
+            "new_pinned_tab",
+            "autofill_password",
+            "password_manager",
+            "files",
+            "new_project_inside",
+            "move_to_project",
+            "move_project_to_project",
+            "move_project_up",
+            "move_project_down",
+            "move_out_of_project",
+            "capture_palette_screenshot"
+          ]
+        },
+        {
+          "pattern": "^palette:.+$"
+        }
+      ]
+    }
+  }
+}

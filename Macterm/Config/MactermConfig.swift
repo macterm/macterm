@@ -109,6 +109,7 @@ final class MactermConfig {
                 trail: Preferences.shared.cursorTrail
             ),
             terminal: Preferences.shared.terminalSettings,
+            behavior: Preferences.shared.terminalBehavior,
             confirmCloseSurface: BenchmarkControl.confirmCloseSurface ?? Preferences.shared.confirmCloseSurface
         )
         write(Data(body.utf8), to: overridesURL)
@@ -193,8 +194,9 @@ final class MactermConfig {
     /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
     /// config overrides any line here without needing to know it exists. Two
     /// kinds of line live in it (the theme, the font, the font size, the
-    /// padding and `confirm-close-surface` are Macterm's settings, in the
-    /// overrides: `TerminalSettings`, `Preferences.confirmCloseSurface`):
+    /// padding, the cursor, the Option key, the bell, the split dim and
+    /// `confirm-close-surface` are Macterm's settings, in the overrides:
+    /// `TerminalSettings`, `TerminalBehavior`, `Preferences.confirmCloseSurface`):
     ///
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
@@ -215,10 +217,6 @@ final class MactermConfig {
     /// `desktop-notifications = true`: the template shows the notification
     /// keys together. `MactermConfigTests` pins the departures.
     static let defaults: [Default] = [
-        .init(
-            line: "macos-option-as-alt = true",
-            note: "The Option key sends Alt to the program in the pane. Set false to type special characters with it."
-        ),
         // A new tab starts at the project root; ghostty would start it in the
         // focused surface's cwd. Splits keep ghostty's `true`.
         .init(
@@ -285,6 +283,7 @@ final class MactermConfig {
         shimDirectory: String,
         animations: Animations = .none,
         terminal: TerminalSettings = .defaults,
+        behavior: TerminalBehavior = .defaults,
         confirmCloseSurface: ConfirmCloseSurface = .false
     ) -> String {
         var overrides = [
@@ -321,15 +320,17 @@ final class MactermConfig {
         // `path` is always forced off: its sole effect is putting
         // GHOSTTY_BIN_DIR on PATH, and the shim answers nothing but `+ssh` —
         // exposing it as a bare `ghostty` would impersonate the real CLI.
-        let disabledFeatures = ["no-path"]
+        // `cursor` belongs to the cursor shape setting
+        // (`TerminalBehavior.shellCursorFlag`).
+        let forcedFeatures = ["no-path", behavior.shellCursorFlag]
         // A bare `shell-integration-features = no-path` would replace the
         // user's own value entirely — libghostty re-parses the key from
-        // defaults on every occurrence — wiping user flags like `no-cursor`.
+        // defaults on every occurrence — wiping user flags like `no-sudo`.
         // Re-emit the user's effective value with our forced flags appended
         // so only those change. (#75)
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: userConfigText,
-            disabled: disabledFeatures
+            forced: forcedFeatures
         )
         if let value {
             overrides.append("shell-integration-features = \(value)")
@@ -342,6 +343,7 @@ final class MactermConfig {
         // Settings → Appearance → Terminal: Macterm's settings win over the
         // ghostty config for these keys, with no state where they are not set.
         overrides.append(contentsOf: terminal.overrideLines)
+        overrides.append(contentsOf: behavior.overrideLines(userConfigText: userConfigText))
 
         return overrides.joined(separator: "\n") + "\n"
     }
