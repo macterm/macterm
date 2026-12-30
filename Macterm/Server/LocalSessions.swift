@@ -52,8 +52,10 @@ actor LocalSessions: ServerEndpoint {
         }
     }
 
-    /// Less than the 8 s that the server gives the app for `layout.save`.
-    private static let inspectTimeout: Duration = .seconds(5)
+    /// A user waits for a save with no sign, so a host that does not answer
+    /// gets a short time. It is also well under the 8 s that the server gives
+    /// the app for `layout.save`.
+    private static let inspectTimeout: Duration = .seconds(2)
 
     /// Ends a session and takes its exit status. A session that is not
     /// there is no error.

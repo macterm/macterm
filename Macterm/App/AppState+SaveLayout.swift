@@ -9,6 +9,9 @@ struct LayoutPaneReading: Equatable {
     var shell: String?
     /// The folder of a local pane, nil for the folder where it was made.
     var folder: String?
+    /// The name of a process whose arguments do not read, such as `sudo`. The
+    /// pane then counts as not read.
+    var hidden: String?
 
     /// A local pane from the shell of its session: what a pane reads that no
     /// window drew since the launch, so it has no view and no link. nil when
@@ -18,11 +21,13 @@ struct LayoutPaneReading: Equatable {
         return local(front: pid)
     }
 
-    /// A local pane from the leader of its foreground group. nil when its
-    /// arguments do not read, as those of a command of root (`sudo`): that is
-    /// a command, not a prompt.
+    /// A local pane from the leader of its foreground group. Arguments that
+    /// do not read, as those of a command of root (`sudo`), are a command and
+    /// not a prompt: the reading then has only its name. nil with no name.
     static func local(front pid: pid_t) -> LayoutPaneReading? {
-        guard let args = ProcessInspector.argv(pid: pid), !args.isEmpty else { return nil }
+        guard let args = ProcessInspector.argv(pid: pid), !args.isEmpty else {
+            return ProcessInspector.runningProcessName(pid: pid).map { LayoutPaneReading(hidden: $0) }
+        }
         return LayoutPaneReading(
             command: ProcessInspector.runningCommand(pid: pid),
             shell: ProcessInspector.runningShell(pid: pid),
@@ -107,7 +112,11 @@ extension AppState {
     /// project's file while a pane could not be read. A file that does not
     /// read can have such lines too.
     func refuseLossySave(of project: Project, readings: [UUID: LayoutPaneReading]) throws {
-        guard let unread = panes(inProject: project.id).first(where: { $0.sessionName != nil && readings[$0.id] == nil })
+        let unreadPanes = panes(inProject: project.id).filter { pane in
+            pane.sessionName != nil && (readings[pane.id] == nil || readings[pane.id]?.hidden != nil)
+        }
+        // A command that does not show has its own advice, so it comes first.
+        guard let unread = unreadPanes.first(where: { readings[$0.id]?.hidden != nil }) ?? unreadPanes.first
         else { return }
         do {
             let file = try layoutFiles.layout(for: project)
@@ -117,6 +126,7 @@ extension AppState {
         } catch {
             logger.warning("saveLayout: the file does not read: \(EnglishErrorText.describe(error), privacy: .public)")
         }
+        if let command = readings[unread.id]?.hidden { throw LayoutFileError.unreadCommand(command) }
         guard case let .remote(user, host, _)? = unread.remoteSpec else { throw LayoutFileError.unreadPanes(host: nil) }
         if isPlainHost(HostCommands.destination(user: user, host: host)) { throw LayoutFileError.plainHost(host) }
         throw LayoutFileError.unreadPanes(host: host)

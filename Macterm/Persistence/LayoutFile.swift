@@ -246,6 +246,8 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
     /// `shell` lines that it would remove. `host` is the host of the pane,
     /// nil for a pane of this Mac.
     case unreadPanes(host: String?)
+    /// As `unreadPanes`, for a command of this Mac whose arguments do not read.
+    case unreadCommand(String)
     /// As `unreadPanes`, for a host whose panes are plain ssh shells, which
     /// Macterm cannot read at all.
     case plainHost(String)
@@ -263,12 +265,17 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
         case .unreadPanes(nil):
             """
             Macterm cannot read what runs in some panes, so it did not change the layout file. \
-            Show the project in a window, or quit the commands that run as root, then save again.
+            Show the project in a window, then save again.
             """
         case let .unreadPanes(host?):
             """
             Macterm cannot read what runs in some panes on \(host), so it did not change the layout file. \
-            Connect to \(host), then save again.
+            Connect to \(host), then save again. If \(host) runs plain shells, edit the file instead.
+            """
+        case let .unreadCommand(command):
+            """
+            Macterm cannot read what \(command) runs, so it did not change the layout file. \
+            Quit \(command), then save again.
             """
         case let .plainHost(host):
             """

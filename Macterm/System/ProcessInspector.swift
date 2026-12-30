@@ -368,6 +368,10 @@ enum ProcessInspector {
     @MainActor
     static func runningProcessName(forPane pane: Pane) -> String? {
         guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return runningProcessName(pid: pid)
+    }
+
+    static func runningProcessName(pid: pid_t) -> String? {
         guard var comm = comm(pid: pid), !comm.isEmpty else { return nil }
         // A login shell's comm may carry a leading `-` (e.g. `-zsh`).
         if comm.hasPrefix("-") { comm.removeFirst() }
