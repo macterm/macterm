@@ -466,12 +466,13 @@ struct MarkdownTableTests {
 
     /// A row of text is never higher in a wider pane, and a short value is on one line
     /// in each pane (UI review 1466).
-    @Test(arguments: [plants, files, manyColumns], [0.8, 1, 1.5] as [CGFloat])
+    @Test(arguments: [plants, files, manyColumns, beds], [0.8, 1, 1.5] as [CGFloat])
     func aRowIsNeverHigherInAWiderPane(source: String, scale: CGFloat) throws {
         let view = try show(source, width: 200, scale: scale)
         let scrollView = try #require(view.enclosingScrollView)
         let table = try #require(view.tables.tables.first)
-        let short = ["물 주기", "하루 여섯 시간 이상", "每天早上浇水一次", "두 주에 한 번", "Tomato", "33 kg", "짧은 설명"].filter(source.contains)
+        let short = ["물 주기", "하루 여섯 시간 이상", "每天早上浇水一次", "두 주에 한 번", "Tomato", "33 kg", "짧은 설명", "~/garden/south/tomato.csv"]
+            .filter(source.contains)
         var last = CGFloat.greatestFiniteMagnitude
         for width: CGFloat in stride(from: 200, through: 1300, by: 20) {
             scrollView.setFrameSize(NSSize(width: width, height: 600))
@@ -519,6 +520,29 @@ struct MarkdownTableTests {
         let view = try show("| Name | Text |\n| --- | --- |\n| \(String(repeating: "x", count: 32)) | \(long) |", width: 560)
         let table = try #require(view.tables.tables.first?.table)
         #expect(table.minimums[0] > 220 && table.overflow == 0)
+    }
+
+    nonisolated private static let beds = """
+    | Bed | Plant | Sown | Came up | Water | Soil | Pests | Harvest | Weight | Notes |
+    |---|---|---|---|---|---|---|---|---|---|
+    | North | Carrot | 2026-03-12 | 2026-03-29 | twice a week | sandy loam | carrot fly | 2026-07-04 | 33 kg | the log of the bed |
+    | South | Tomato | 2026-04-02 | 2026-04-11 | each day | compost | aphids | 2026-08-19 | 41 kg | `~/garden/south/tomato.csv` |
+    """
+
+    /// A short path or file name is on one line, and a long one still wraps
+    /// (UI review 1478).
+    @Test(arguments: [300, 600, 1030] as [CGFloat], [0.8, 1, 1.5] as [CGFloat])
+    func aShortPathStaysOnOneLine(width: CGFloat, scale: CGFloat) throws {
+        let view = try show(Self.beds, width: width, scale: scale)
+        #expect(try #require(view.tables.tables.first?.table).overflow > 0)
+        #expect(try lines(of: "~/garden/south/tomato.csv", in: view) == ["~/garden/south/tomato.csv"])
+        let others = try show(
+            Self.beds + "\n\n| a | b |\n| --- | --- |\n| `south-bed-watering-plan.yaml` | `~/garden/records/south/tomato.csv` |",
+            width: 300,
+            scale: scale
+        )
+        #expect(try lines(of: "south-bed-watering-plan.yaml", in: others) == ["south-bed-watering-plan.yaml"])
+        #expect(try lines(of: "~/garden/records/south/tomato.csv", in: others).count > 1)
     }
 
     /// Each line of a cell can be a short value.
