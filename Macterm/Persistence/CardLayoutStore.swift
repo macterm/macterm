@@ -107,6 +107,7 @@ struct CardLayoutFile: Codable, Equatable {
     func yaml() throws -> String {
         let encoder = YAMLEncoder()
         encoder.options.sortKeys = false
+        encoder.options.allowUnicode = true
         return try "\(Self.schemaModeline)\n\(encoder.encode(self))"
     }
 }
@@ -174,7 +175,7 @@ struct CardLayoutStore {
             }
             return (key, .sequence(Node.Sequence(renamed)))
         }
-        guard let body = try? Yams.serialize(node: .mapping(Node.Mapping(pairs))) else { return text }
+        guard let body = try? Yams.serialize(node: .mapping(Node.Mapping(pairs)), allowUnicode: true) else { return text }
         return "\(CardLayoutFile.schemaModeline)\n\(body)"
     }
 

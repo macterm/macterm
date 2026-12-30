@@ -299,7 +299,25 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.label(typed: nil, argv: ["/bin/sh", "a.sh"]) == "sh a.sh")
         // The line of the outer shell does not name the job of a shell in it.
         #expect(LayoutPaneReading.label(typed: "/bin/bash", argv: ["tail", "-f", "a.log"]) == "tail -f a.log")
-        #expect(LayoutPaneReading.label(typed: nil, argv: ["tail", String(repeating: "x", count: 60)]).count == 40)
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["tail"] + Array(repeating: "a.log", count: 20)).count == 40)
+    }
+
+    @Test
+    func an_apply_compares_the_quoted_form_of_a_command_that_a_save_leaves_out() {
+        let reading = LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "a.sh", "two words"]), reported: nil)
+        #expect(reading?.command == "sh a.sh 'two words'")
+        #expect(reading?.unwritten != nil)
+    }
+
+    @Test
+    func a_message_never_has_the_value_of_a_variable() {
+        let argv = ["curl", "-s", "-H", "Authorization: Bearer tok_Fake123", "tok_Fake123"]
+        #expect(LayoutPaneReading.label(typed: nil, argv: argv) == "curl -s -H …")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["curl tok_Fake123", "", ""]) == "curl …")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["curl tok_Fake123", ""]) == "curl …")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["node /srv/api tok_Fake123", "", "", ""]) == "node …")
+        // The line of another program does not show the arguments either.
+        #expect(LayoutPaneReading.label(typed: "api $TOKEN", argv: argv) == "curl -s -H …")
     }
 
     @Test
