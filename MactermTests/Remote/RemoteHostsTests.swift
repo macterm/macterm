@@ -1056,9 +1056,14 @@ struct RemoteHostsTests {
             }
             #expect(host.asked.count == 1)
             #expect(failures == [.installFailed("no-home")])
-            // An action of the user gets its notice.
+            // An action of the user gets its notice: Connect, and then a key
+            // in a lost pane.
             await fixture.host.connectForFiles()
             #expect(failures.count == 2)
+            let pane = fixture.pane()
+            fixture.host.retry(pane.session)
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await fixture.ask(pane) }
+            #expect(failures.count == 3)
 
             try FileManager.default.removeItem(at: bin)
             try FileManager.default.moveItem(at: aside, to: bin)
@@ -1081,9 +1086,18 @@ struct RemoteHostsTests {
             }
             #expect(host.asked.count == 2)
 
-            // The host is plain: a file pane and the menu ask together.
+            // The menu's question is up when the user presses Connect.
+            let answer = AsyncSignal<Bool>()
+            host.answerLater = { await (try? answer.wait()) ?? false }
             let menu = Task { try await fixture.host.installServer() }
-            let press = Task { await fixture.host.connectForFiles() }
+            try await waitUntil { host.asked.count == 3 }
+            var pressed = false
+            let press = Task {
+                pressed = true
+                await fixture.host.connectForFiles()
+            }
+            try await waitUntil { pressed }
+            answer.fire(false)
             await #expect(throws: RemoteServers.Failure.declined) { try await menu.value }
             await press.value
             #expect(host.asked.count == 3)

@@ -163,8 +163,9 @@ final class RemoteHost {
     private(set) var isQuiet = false
     private(set) var sessions: [String: SessionState] = [:]
 
-    /// A launch starts the panes one after another. A pane that installs
-    /// again in this time after a notice, with no question, shows none.
+    /// A launch starts the panes one after another. A pane that starts and
+    /// installs again in this time after a notice, with no question, shows
+    /// none. A key in a lost pane and each Connect always get their notice.
     static let installNoticePause: Duration = .seconds(10)
     @ObservationIgnored private var installNoticeAt: ContinuousClock.Instant?
 
@@ -518,6 +519,7 @@ final class RemoteHost {
     /// (`LostHost.connect`): connect at once, and the login may ask.
     /// Every view of the pane tries.
     func retry(_ session: String) {
+        installNoticeAt = nil
         if sessions[session]?.lost == true, sessions[session]?.reconnecting == false {
             sessions[session]?.reconnecting = true
         }

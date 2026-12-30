@@ -1136,8 +1136,8 @@ final class AppState {
         }
     }
 
-    /// The notice of an install that ended. An install that a connect started
-    /// shows only its failure (`RemoteHosts.onInstallFailed`): after a
+    /// The notice of an install that ended. An install that a pane or a connect
+    /// started shows only its failure (`RemoteHosts.onInstallFailed`): after a
     /// success, the pane shows its session or its file.
     func showInstallNotice(on destination: String, failure: Error?) {
         guard let toast = Self.installToast(on: destination, failure: failure) else { return }
