@@ -166,6 +166,28 @@
         }
       }
     },
+    "%@ in the tab “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in the tab “%2$@”"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%2$@” 탭의 %1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%2$@”标签页中的 %1$@"
+          }
+        }
+      }
+    },
     "%@ is missing the `path: %@` marker. Macterm does not touch it" : {
       "localizations" : {
         "en" : {
@@ -6281,44 +6303,6 @@
         }
       }
     },
-    "Macterm cannot write the command of %@ so that it runs the same again, so it did not change the layout file. Quit %@, then save again, or edit the file." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Macterm cannot write the command of %1$@ so that it runs the same again, so it did not change the layout file. Quit %2$@, then save again, or edit the file."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm이 %1$@의 명령을 똑같이 다시 실행되도록 적을 수 없어 레이아웃 파일을 바꾸지 않았습니다. %2$@을(를) 종료한 다음 다시 저장하거나 파일을 편집하십시오."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 无法写入 %1$@ 的命令以使其按原样再次运行，因此未更改布局文件。请退出 %2$@ 后再次存储，或编辑该文件。"
-          }
-        }
-      }
-    },
-    "Macterm cannot write the command of %@." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm이 %@의 명령을 적을 수 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 无法写入 %@ 的命令。"
-          }
-        }
-      }
-    },
     "Macterm cannot write to the home folder on the host." : {
       "localizations" : {
         "ko" : {
@@ -6507,6 +6491,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 将删除“%@”。使用它的项目会保留，但会失去已存储的布局。"
+          }
+        }
+      }
+    },
+    "Macterm did not change the layout file, because it cannot write these commands so that they run the same again: %@. Quit them, then save again, or edit the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 똑같이 다시 실행되도록 적을 수 없는 명령: %@. 레이아웃 파일은 바꾸지 않았습니다. 각 명령을 종료한 다음 다시 저장하거나 파일을 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下命令无法写入为按原样再次运行的形式：%@。Macterm 未更改布局文件。请退出这些命令后再次存储，或编辑该文件。"
           }
         }
       }
@@ -8784,6 +8784,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未运行。选择它以从存储的布局恢复。"
+          }
+        }
+      }
+    },
+    "Not written: %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "적지 못한 명령: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入的命令：%@"
           }
         }
       }
