@@ -460,8 +460,9 @@ final class GhosttyApp {
     /// (`TerminalSettings.copied`), so the look does not change at the
     /// update. Then the same for `confirm-close-surface`
     /// (`ConfirmCloseSurface.copied`), with a flag of its own, so a user who
-    /// set it to ask keeps the question. One time for this install each,
-    /// never under a hermetic run.
+    /// set it to ask keeps the question, and for the cursor, the Option key,
+    /// the bell and the split dim (`TerminalBehavior.copied`). One time for
+    /// this install each, never under a hermetic run.
     private func copyTerminalSettingsOnce() {
         guard !MactermConfig.isHermetic else { return }
         // Its init adds `~/.config/macterm/config.ghostty` to the custom
@@ -482,6 +483,11 @@ final class GhosttyApp {
             let value = ConfirmCloseSurface.copied(userConfigText: MactermConfig.userGhosttyConfigText())
             logger.info("copied confirm-close-surface: \(value?.rawValue ?? "none", privacy: .public)")
             return value
+        }
+        Preferences.shared.copyTerminalBehaviorOnce {
+            let behavior = TerminalBehavior.copied(userConfigText: MactermConfig.userGhosttyConfigText())
+            logger.info("copied the cursor, the Option key, the bell and the split dim: \(behavior.overrideLines(), privacy: .public)")
+            return behavior
         }
     }
 
@@ -601,7 +607,8 @@ final class GhosttyApp {
     }
 
     /// The alpha of the overlay that dims an unfocused split pane, derived
-    /// from the user's `unfocused-split-opacity`. Ghostty defines that key as
+    /// from the loaded `unfocused-split-opacity` (the Dim unfocused splits
+    /// setting, `TerminalBehavior`). Ghostty defines that key as
     /// the unfocused *pane's* opacity (1 = no dimming; libghostty clamps it to
     /// 0.15…1 at load), so the overlay draws at its complement — the same
     /// reading Ghostty.app applies.

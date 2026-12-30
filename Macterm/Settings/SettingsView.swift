@@ -663,6 +663,9 @@ private func anchorName(_ value: Double, zero: String, one: String) -> String {
 private struct GeneralSettings: View {
     @Environment(AppState.self)
     private var appState
+    /// The Option key and the bell bind to `Preferences` directly, as the
+    /// terminal settings of Appearance do.
+    @Bindable private var preferences = Preferences.shared
 
     /// Seeded from and written back through `Preferences` (the single
     /// UserDefaults seam that redirects to a wiped side-suite under XCTest).
@@ -798,6 +801,31 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: autoTilingEnabled) { _, v in
                     Preferences.shared.autoTilingEnabled = v
+                }
+            }
+
+            Section("Keyboard") {
+                Picker(selection: $preferences.terminalOptionAsAlt) {
+                    ForEach(OptionAsAlt.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Option as Alt")
+                    Text("The Option keys that send Alt to the program in a pane. The other Option keys type special characters.")
+                        .settingsDescription()
+                }
+            }
+
+            Section("Bell") {
+                Toggle(isOn: $preferences.terminalBellAttention) {
+                    Text("Show in the Dock")
+                    Text("Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell.")
+                        .settingsDescription()
+                }
+                Toggle(isOn: $preferences.terminalBellSound) {
+                    Text("Play a sound")
+                    Text("Plays the alert sound of macOS.")
+                        .settingsDescription()
                 }
             }
 
@@ -1437,6 +1465,29 @@ private struct AppearanceSettings: View {
                 )
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
+                Picker(selection: $preferences.terminalCursorShape) {
+                    ForEach(CursorShape.allCases) { shape in
+                        Text(shape.displayName).tag(shape)
+                    }
+                } label: {
+                    Text("Cursor shape")
+                    Text("With Default, the prompt shows a bar and a program shows a block. A shell or a program can set its own shape. A shell that is open can keep the shape of its prompt until it starts again.")
+                        .settingsDescription()
+                }
+                Picker(selection: $preferences.terminalCursorBlink) {
+                    ForEach(CursorBlink.allCases) { blink in
+                        Text(blink.displayName).tag(blink)
+                    }
+                } label: {
+                    Text("Cursor blink")
+                    Text("With Default, the cursor blinks, and a program can change the blink. With On or Off, a program that uses DEC mode 12 cannot change it. A shell that is open can keep the blink of its prompt until it starts again.")
+                        .settingsDescription()
+                }
+                Toggle(isOn: $preferences.terminalDimsUnfocusedSplits) {
+                    Text("Dim unfocused splits")
+                    Text("Dims each pane of a split that does not have the focus.")
+                        .settingsDescription()
+                }
             }
             .task {
                 // About 900 small files: read off the main thread.

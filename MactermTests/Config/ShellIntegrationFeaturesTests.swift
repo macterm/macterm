@@ -104,46 +104,46 @@ struct ShellIntegrationFeaturesTests {
     }
 
     @Test
-    func no_disabled_features_needs_no_override() {
+    func no_forced_features_needs_no_override() {
         let text = "shell-integration-features = no-cursor\n"
-        #expect(ShellIntegrationFeatures.overrideValue(userConfigText: text, disabled: []) == nil)
+        #expect(ShellIntegrationFeatures.overrideValue(userConfigText: text, forced: []) == nil)
     }
 
     @Test
-    func no_user_config_emits_only_disabled() {
+    func no_user_config_emits_only_forced() {
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: nil,
-            disabled: ["no-ssh-env", "no-ssh-terminfo"]
+            forced: ["no-ssh-env", "no-ssh-terminfo"]
         )
         #expect(value == "no-ssh-env,no-ssh-terminfo")
     }
 
     @Test
-    func no_user_line_emits_only_disabled() {
+    func no_user_line_emits_only_forced() {
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: "font-size = 16\n",
-            disabled: ["no-path"]
+            forced: ["no-path"]
         )
         #expect(value == "no-path")
     }
 
     @Test
-    func user_flags_are_preserved_before_disabled() {
+    func user_flags_are_preserved_before_forced() {
         // The issue #75 case: user's no-cursor must survive the override.
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: "shell-integration-features = no-cursor\n",
-            disabled: ["no-ssh-env", "no-ssh-terminfo"]
+            forced: ["no-ssh-env", "no-ssh-terminfo"]
         )
         #expect(value == "no-cursor,no-ssh-env,no-ssh-terminfo")
     }
 
     @Test
-    func disabled_flags_come_last_so_they_win() {
+    func forced_flags_come_last_so_they_win() {
         // ghostty applies parts left to right; a user-enabled ssh-env must
         // still lose to our forced no-ssh-env.
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: "shell-integration-features = ssh-env,no-cursor\n",
-            disabled: ["no-ssh-env"]
+            forced: ["no-ssh-env"]
         )
         #expect(value == "ssh-env,no-cursor,no-ssh-env")
     }
@@ -154,20 +154,21 @@ struct ShellIntegrationFeaturesTests {
         // become an explicit list before our flags can be appended.
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: "shell-integration-features = true\n",
-            disabled: ["no-path"]
+            forced: ["no-path"]
         )
         #expect(value == "cursor,sudo,title,ssh-env,ssh-terminfo,path,no-path")
     }
 
+    /// "All off" expands too, so a forced `cursor` (the default cursor
+    /// shape) can follow it.
     @Test
-    func bare_false_stays_false() {
-        // Everything off already includes everything we'd disable.
+    func bare_false_expands_to_all_features_off() {
         for literal in ["false", "0", "f", "F"] {
             let value = ShellIntegrationFeatures.overrideValue(
                 userConfigText: "shell-integration-features = \(literal)\n",
-                disabled: ["no-ssh-env"]
+                forced: ["no-path", "cursor"]
             )
-            #expect(value == "false")
+            #expect(value == "no-cursor,no-sudo,no-title,no-ssh-env,no-ssh-terminfo,no-path,no-path,cursor")
         }
     }
 
@@ -176,7 +177,7 @@ struct ShellIntegrationFeaturesTests {
         for literal in ["1", "t", "T", "true"] {
             let value = ShellIntegrationFeatures.overrideValue(
                 userConfigText: "shell-integration-features = \(literal)\n",
-                disabled: ["no-ssh-env"]
+                forced: ["no-ssh-env"]
             )
             #expect(value == "cursor,sudo,title,ssh-env,ssh-terminfo,path,no-ssh-env")
         }
@@ -187,7 +188,7 @@ struct ShellIntegrationFeaturesTests {
         let text = "shell-integration-features = no-title\nshell-integration-features = no-cursor\n"
         let value = ShellIntegrationFeatures.overrideValue(
             userConfigText: text,
-            disabled: ["no-path"]
+            forced: ["no-path"]
         )
         #expect(value == "no-cursor,no-path")
     }

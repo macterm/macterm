@@ -899,6 +899,88 @@ final class Preferences {
         }
     }
 
+    /// The shape of the cursor. With the other values of `TerminalBehavior`,
+    /// it wins over the ghostty config.
+    var terminalCursorShape: CursorShape {
+        didSet {
+            Keys.terminalCursorShape.write(terminalCursorShape, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The blink of the cursor.
+    var terminalCursorBlink: CursorBlink {
+        didSet {
+            Keys.terminalCursorBlink.write(terminalCursorBlink, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The Option keys that send Alt.
+    var terminalOptionAsAlt: OptionAsAlt {
+        didSet {
+            Keys.terminalOptionAsAlt.write(terminalOptionAsAlt, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The bell bounces the Dock icon and shows the Dock badge.
+    var terminalBellAttention: Bool {
+        didSet {
+            Keys.terminalBellAttention.write(terminalBellAttention, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The bell plays the alert sound of macOS.
+    var terminalBellSound: Bool {
+        didSet {
+            Keys.terminalBellSound.write(terminalBellSound, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// An unfocused split is dimmed.
+    var terminalDimsUnfocusedSplits: Bool {
+        didSet {
+            Keys.terminalDimsUnfocusedSplits.write(terminalDimsUnfocusedSplits, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    var terminalBehavior: TerminalBehavior {
+        TerminalBehavior(
+            cursorShape: terminalCursorShape,
+            cursorBlink: terminalCursorBlink,
+            optionAsAlt: terminalOptionAsAlt,
+            bellAttention: terminalBellAttention,
+            bellSound: terminalBellSound,
+            dimsUnfocusedSplits: terminalDimsUnfocusedSplits
+        )
+    }
+
+    /// Copies the cursor, the Option key, the bell and the split dim of the
+    /// user's ghostty config into the settings, one time for this install,
+    /// before the first config load (`GhosttyApp`), with a flag of its own:
+    /// an install where `copyTerminalSettingsOnce` ran gets them too. These
+    /// settings are new, so each has its default and takes the copied value.
+    /// Returns true when it copied.
+    @discardableResult
+    func copyTerminalBehaviorOnce(_ copied: () -> TerminalBehavior) -> Bool {
+        guard !defaults.bool(forKey: Keys.hasCopiedTerminalBehavior) else { return false }
+        defaults.set(true, forKey: Keys.hasCopiedTerminalBehavior)
+        let behavior = copied()
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        terminalCursorShape = behavior.cursorShape
+        terminalCursorBlink = behavior.cursorBlink
+        terminalOptionAsAlt = behavior.optionAsAlt
+        terminalBellAttention = behavior.bellAttention
+        terminalBellSound = behavior.bellSound
+        terminalDimsUnfocusedSplits = behavior.dimsUnfocusedSplits
+        return true
+    }
+
     /// True while `copyTerminalSettingsOnce` sets the values, which happens
     /// before the first config load: no reload then.
     @ObservationIgnored private var isCopyingTerminalSettings = false
@@ -1191,6 +1273,12 @@ final class Preferences {
         terminalFontSize = Keys.terminalFontSize.read(defaults)
         terminalPaddingX = Keys.terminalPaddingX.read(defaults)
         terminalPaddingY = Keys.terminalPaddingY.read(defaults)
+        terminalCursorShape = Keys.terminalCursorShape.read(defaults)
+        terminalCursorBlink = Keys.terminalCursorBlink.read(defaults)
+        terminalOptionAsAlt = Keys.terminalOptionAsAlt.read(defaults)
+        terminalBellAttention = Keys.terminalBellAttention.read(defaults)
+        terminalBellSound = Keys.terminalBellSound.read(defaults)
+        terminalDimsUnfocusedSplits = Keys.terminalDimsUnfocusedSplits.read(defaults)
         windowBlurRadius = Keys.windowBlurRadius.read(defaults)
         windowGlassEnabled = Keys.windowGlassEnabled.read(defaults)
         windowGlassStyle = Keys.windowGlassStyle.read(defaults)
@@ -1302,9 +1390,8 @@ final class Preferences {
             defaults.removeObject(forKey: "macterm.session.terminateOnQuit")
             defaults.set(true, forKey: Keys.migrationRetiredToggleKeys)
         }
-        // The unfocused-split dim is now driven by the user's ghostty config
-        // (`unfocused-split-opacity` / `unfocused-split-fill`), so the
-        // Macterm-side slider key is dead.
+        // The old dim slider key is dead: the dim is the ghostty
+        // `unfocused-split-opacity` and `unfocused-split-fill`.
         if !defaults.bool(forKey: Keys.migrationRetiredPaneDimKey) {
             defaults.removeObject(forKey: "macterm.pane.dimOpacity")
             defaults.set(true, forKey: Keys.migrationRetiredPaneDimKey)
@@ -1415,7 +1502,24 @@ final class Preferences {
             min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
         }
 
+        static let terminalCursorShape = PreferenceStorageKey(
+            "macterm.terminal.cursorShape", default: TerminalBehavior.defaults.cursorShape
+        )
+        static let terminalCursorBlink = PreferenceStorageKey(
+            "macterm.terminal.cursorBlink", default: TerminalBehavior.defaults.cursorBlink
+        )
+        static let terminalOptionAsAlt = PreferenceStorageKey(
+            "macterm.terminal.optionAsAlt", default: TerminalBehavior.defaults.optionAsAlt
+        )
+        static let terminalBellAttention = PreferenceStorageKey(
+            "macterm.terminal.bellAttention", default: TerminalBehavior.defaults.bellAttention
+        )
+        static let terminalBellSound = PreferenceStorageKey("macterm.terminal.bellSound", default: TerminalBehavior.defaults.bellSound)
+        static let terminalDimsUnfocusedSplits = PreferenceStorageKey(
+            "macterm.terminal.dimsUnfocusedSplits", default: TerminalBehavior.defaults.dimsUnfocusedSplits
+        )
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
+        static let hasCopiedTerminalBehavior = "macterm.terminal.copiedBehaviorGhosttyConfig"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default, and a
