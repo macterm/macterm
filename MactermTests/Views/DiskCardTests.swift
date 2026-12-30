@@ -38,6 +38,9 @@ struct DiskCardTests {
         #expect(DiskCardContent.state(Self.host, readings: [.unreachable]) == .unavailable(.host(.noConnection(host: "box"))))
         #expect(DiskCardContent.state(Self.host, readings: [.space(Self.space), .noServer])
             == .unavailable(.host(.noServer(host: "box"))))
+        // The user installed the server, and then the connection was lost.
+        #expect(DiskCardContent.state(Self.host, readings: [.noServer, .unreachable])
+            == .unavailable(.host(.noConnection(host: "box"))))
     }
 
     @Test

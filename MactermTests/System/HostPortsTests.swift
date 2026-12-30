@@ -62,7 +62,7 @@ struct HostPortsTests {
     }
 
     @Test
-    func a_host_out_of_reach_has_no_connection_and_a_plain_host_no_server() {
+    func a_host_with_no_link_gives_its_reason() {
         #expect(HostPortsReader.reading(without: .unreachable, listed: false) == .unreachable)
         #expect(HostPortsReader.reading(without: .noServer, listed: false) == .noServer)
         #expect(HostPortsReader.reading(without: .tooOld, listed: false) == .tooOld)

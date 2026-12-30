@@ -485,6 +485,47 @@ struct RemoteHostTests {
         #expect(failures == (installs ? [.attachFailed("fake")] : []))
     }
 
+    /// Issue 1446: what the cards of a host read on, and why not.
+    @Test
+    func the_cards_know_a_connect_a_link_and_a_lost_host() async throws {
+        try await withFakeHost { fake in
+            fake.holdsConnect = true
+            let connect = Task { await fake.host.connectAsking() }
+            try await until { fake.connects == [true] }
+            guard case .connecting = HostLink("fake", level: 0, hosts: fake.hosts) else {
+                Issue.record("no connect runs")
+                return
+            }
+            fake.releaseConnect()
+            await connect.value
+            guard case .link = HostLink("fake", level: 0, hosts: fake.hosts) else {
+                Issue.record("no link")
+                return
+            }
+            fake.host.drop()
+            guard case .unreachable = HostLink("fake", level: 0, hosts: fake.hosts) else {
+                Issue.record("a lost host is not out of reach")
+                return
+            }
+        }
+    }
+
+    /// The panes run plain shells and the user declined nothing: the host has
+    /// no build. It stays so when the connection is lost.
+    @Test
+    func the_cards_say_that_a_plain_host_has_no_server() async {
+        let hosts = RemoteHosts(connections: .shared, servers: .shared, configuration: .init(key: "k", declines: .memory()))
+        hosts.configuration.open = { _, _, _ in .plain(.init(controlPath: "/nowhere", isUsersOwn: false)) }
+        await hosts.host("box").connectAsking()
+        for _ in 0 ..< 2 {
+            guard case .noServer = HostLink("box", level: 0, hosts: hosts) else {
+                Issue.record("the plain host has a server")
+                return
+            }
+            hosts.host("box").drop()
+        }
+    }
+
     @Test
     func more_file_panes_leave_a_live_link_alone() async throws {
         try await withFakeHost { fake in

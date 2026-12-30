@@ -137,8 +137,8 @@ enum HostLink {
     case connecting
     /// The host has no connection, which says nothing about its server.
     case unreachable
-    /// The panes of the host are plain ssh shells: the user declined the
-    /// server, also in an earlier run, or the host has no build.
+    /// The panes of the host are plain ssh shells, or will be: the user
+    /// declined the server, also in an earlier run, or it cannot run there.
     case noServer
     /// The host's server is under the protocol level of the method.
     case tooOld

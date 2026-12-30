@@ -149,16 +149,18 @@ struct DiskCardContent: View {
     /// time, so that a flaky link does not blank the card.
     static func state(_ place: Place, readings: [DiskReader.Reading]) -> State {
         if place == .noFolder { return .unavailable(.noFolder) }
+        // The newest read only: the user can install the server later.
+        if readings.last == .noServer, case let .host(_, host, _) = place {
+            return .unavailable(.host(.noServer(host: host)))
+        }
         for reading in readings.reversed() {
             switch reading {
             case let .space(space): return .space(space)
             case .unreadable:
                 guard case let .host(_, host, _) = place else { return .unavailable(.unreadable(host: nil)) }
                 return .unavailable(.unreadable(host: host))
-            case .noServer:
-                guard case let .host(_, host, _) = place else { continue }
-                return .unavailable(.host(.noServer(host: host)))
-            case .unreachable: continue
+            case .noServer,
+                 .unreachable: continue
             }
         }
         guard !readings.isEmpty, case let .host(_, host, _) = place else { return .reading }

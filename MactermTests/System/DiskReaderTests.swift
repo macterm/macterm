@@ -88,13 +88,26 @@ struct DiskReaderTests {
             .read(at: .now) == .unreachable)
         #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .noServer }
             .read(at: .now) == .noServer)
-        // A connect that runs is no reading.
-        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .connecting }
-            .read(at: .now) == nil)
         // 2: the folder is not there. No code: a signal ended the command.
         #expect(DiskReader.hostReading(code: 2, output: "") == .unreadable)
         #expect(DiskReader.hostReading(code: nil, output: Self.gnu) == .unreadable)
         #expect(DiskReader.hostReading(code: 0, output: "df: no file systems processed") == .unreadable)
+    }
+
+    @Test
+    func a_connect_keeps_the_reason_of_the_read_before() async {
+        var link = HostLink.connecting
+        var result: MactermProtocol.CommandRun.Result?
+        let reader = DiskReader(destination: "box", directory: "/") { _, _, _ in result } link: { _ in link }
+        #expect(await reader.read(at: .now) == nil)
+        link = .unreachable
+        #expect(await reader.read(at: .now) == .unreachable)
+        link = .connecting
+        #expect(await reader.read(at: .now) == .unreachable)
+        result = Self.result(Self.gnu, code: 0)
+        _ = await reader.read(at: .now)
+        result = nil
+        #expect(await reader.read(at: .now) == nil)
     }
 
     // MARK: - df

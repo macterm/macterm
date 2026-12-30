@@ -2,8 +2,7 @@ import Foundation
 
 /// The space of the volume of one folder (design 021 §1): what is free, and
 /// the total. The folder is on this Mac or on the host of a remote project.
-/// Each read gives a reading, also when it found no space, so that the Disk
-/// card can say why. The read goes off the main actor, because a volume can
+/// A read that found no space says why, for the Disk card. The read goes off the main actor, because a volume can
 /// be slow to answer.
 @MainActor
 final class DiskReader: SystemReader {
@@ -32,7 +31,7 @@ final class DiskReader: SystemReader {
     /// The time limit of a read on a host.
     static let hostTimeout: Duration = .seconds(8)
 
-    /// Nil while a connect to the host runs, which is no reading.
+    /// Nil while a connect to the host runs and there is no reason to keep.
     private let source: @MainActor () async -> Reading?
 
     init(source: @escaping @MainActor () async -> Reading?) {
@@ -48,25 +47,30 @@ final class DiskReader: SystemReader {
 
     /// Reads the volume of a folder on a host, with `df` through the host's
     /// server (`RemoteHosts.run`). It uses only a connection that is up and
-    /// never asks for a login.
+    /// never asks for a login. While a connect runs, the reason of the read
+    /// before stays: with no reading for 2 minutes, the card would lose it.
     convenience init(
         destination: String,
         directory: String,
         run: @escaping HostRun = { await RemoteHosts.shared.run($0, destination: $1, timeout: $2) },
         link: @escaping @MainActor (_ destination: String) -> HostLink = { HostLink($0, level: 0) }
     ) {
+        var reason: Reading?
         self.init {
             let result = await run(HostCommands.diskProbeArgv(directory: directory), destination, DiskReader.hostTimeout)
             guard let result else {
-                return switch link(destination) {
-                case .connecting: nil
-                case .noServer: .noServer
+                switch link(destination) {
+                case .connecting: break
+                case .noServer: reason = .noServer
                 case .link,
                      .unreachable,
-                     .tooOld: .unreachable
+                     .tooOld: reason = .unreachable
                 }
+                return reason
             }
-            return DiskReader.hostReading(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
+            let reading = DiskReader.hostReading(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
+            reason = if case .space = reading { nil } else { reading }
+            return reading
         }
     }
 
