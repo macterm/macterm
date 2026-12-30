@@ -16,18 +16,20 @@ struct SettingsPaneSpeedBench {
         defer { window.close() }
         try await Task.sleep(for: .seconds(2))
         let table = try #require(Self.views(in: window.contentView).lazy.compactMap { $0 as? NSTableView }.first)
+        let updates = try #require(SettingsPane.visible.firstIndex(of: .updates))
+        // From Updates each time, so that the end of a heavy pane does not
+        // count for the next one.
         for visit in 1 ... 3 {
-            for (row, pane) in SettingsPane.visible.enumerated().reversed() where pane != .extensions {
-                let line = await Self.time(window) {
-                    table.selectRowIndexes([row], byExtendingSelection: false)
-                }
-                Self.write("visit \(visit) \(pane.rawValue): \(line)")
-                if visit == 1, pane == .keymaps { Self.write(Self.census(window)) }
+            for (row, pane) in SettingsPane.visible.enumerated() where ![.extensions, .updates].contains(pane) {
+                let open = await Self.time(window) { table.selectRowIndexes([row], byExtendingSelection: false) }
+                Self.write("visit \(visit) \(pane.rawValue): \(open)")
+                if visit == 1 { try Self.picture(window, Self.output + ".\(pane).png") }
+                let leave = await Self.time(window) { table.selectRowIndexes([updates], byExtendingSelection: false) }
+                Self.write("visit \(visit) \(pane.rawValue) → Updates: \(leave)")
             }
         }
         // The stacks of the main thread while one pane opens again and again.
-        let updates = try #require(SettingsPane.visible.firstIndex(of: .updates))
-        for pane in [SettingsPane.keymaps, .appearance, .passwords, .general, .widgets] {
+        for pane in [SettingsPane.keymaps, .appearance, .passwords, .general, .animations] {
             let row = try #require(SettingsPane.visible.firstIndex(of: pane))
             let sample = Process()
             sample.executableURL = URL(filePath: "/usr/bin/sample")
@@ -185,6 +187,13 @@ struct SettingsPaneSpeedBench {
         handle.seekToEndOfFile()
         handle.write(Data((line + "\n").utf8))
         try? handle.close()
+    }
+
+    private static func picture(_ window: NSWindow, _ path: String) throws {
+        let view = try #require(window.contentView)
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: path))
     }
 
     private static func ms(since start: CFAbsoluteTime) -> String {
