@@ -71,13 +71,16 @@ final class HostStatsReader: SystemReader {
     }
 
     static func answer(_ destination: String, hosts: RemoteHosts = .shared) async -> Answer? {
-        guard let host = hosts.hosts[destination] else { return .unreachable }
-        guard let link = host.link else { return host.state.isTrying ? nil : .unreachable }
-        guard link.connection.serverHello.level >= MactermProtocol.SystemStats.since else { return .tooOld }
-        do {
-            return try await .stats(link.connection.call(MactermProtocol.SystemStats.self, .init(), timeout: timeout))
-        } catch {
-            return .unreachable
+        switch HostLink(destination, level: MactermProtocol.SystemStats.since, hosts: hosts) {
+        case .connecting: return nil
+        case .unreachable: return .unreachable
+        case .tooOld: return .tooOld
+        case let .link(link):
+            do {
+                return try await .stats(link.connection.call(MactermProtocol.SystemStats.self, .init(), timeout: timeout))
+            } catch {
+                return .unreachable
+            }
         }
     }
 
@@ -117,6 +120,30 @@ final class HostStatsReader: SystemReader {
             },
             uniquingKeysWith: { first, _ in first }
         )
+    }
+}
+
+/// The link that a card of a host reads on. It is one that is up: a card
+/// never opens a connection.
+@MainActor
+enum HostLink {
+    case link(RemoteServers.Link)
+    /// A connect runs, which is no reading.
+    case connecting
+    case unreachable
+    /// The host's server is under the protocol level of the method.
+    case tooOld
+
+    init(_ destination: String, level: UInt32, hosts: RemoteHosts = .shared) {
+        guard let host = hosts.hosts[destination] else {
+            self = .unreachable
+            return
+        }
+        guard let link = host.link else {
+            self = host.state.isTrying ? .connecting : .unreachable
+            return
+        }
+        self = link.connection.serverHello.level >= level ? .link(link) : .tooOld
     }
 }
 

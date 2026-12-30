@@ -583,6 +583,60 @@ assert c.call("session.list") == {"sessions": []}
 PY
 }
 
+@test "server: system.ports gives the listeners of the named sessions only, and says which are on loopback" {
+  "$ZMX" _internal server
+  cat >"$RT/listen.py" <<'PY'
+import socket, sys, time
+family = socket.AF_INET6 if ":" in sys.argv[1] else socket.AF_INET
+s = socket.socket(family, socket.SOCK_STREAM)
+s.bind((sys.argv[1], 0))
+s.listen()
+with open(sys.argv[2], "w") as f:
+    f.write(str(s.getsockname()[1]))
+while True:
+    time.sleep(1)
+PY
+  python3 - <<'PY'
+import os, sys, time
+from v2client import ServerClient
+rt = os.environ["RT"]
+c = ServerClient()
+
+def listener(session, address, name):
+    path = os.path.join(rt, name)
+    command = [b"/bin/sh", b"-c", b'"$0" "$1" "$2" "$3"; true', sys.executable.encode(),
+               os.path.join(rt, "listen.py").encode(), address.encode(), path.encode()]
+    c.call("session.create", id=session, command=command)
+    deadline = time.time() + 10
+    while not (os.path.exists(path) and open(path).read()):
+        assert time.time() < deadline, "no port from " + name
+        time.sleep(0.05)
+    return int(open(path).read())
+
+everywhere = listener("all4", "0.0.0.0", "p1")
+local = listener("local4", "127.0.0.1", "p2")
+everywhere6 = listener("all6", "::", "p3")
+local6 = listener("local6", "::1", "p4")
+other = listener("other", "0.0.0.0", "p5")
+
+def ports(*sessions):
+    return {p["port"]: p for p in c.call("system.ports", sessions=list(sessions))["ports"]}
+
+found = ports("all4", "local4", "all6", "local6")
+assert sorted(found) == sorted([everywhere, local, everywhere6, local6]), (found, other)
+assert not found[everywhere]["loopback"] and not found[everywhere6]["loopback"], found
+assert found[local]["loopback"] and found[local6]["loopback"], found
+# Linux gives the name of comm (python3), and macOS the name of the file (Python).
+assert all("python" in p["process"].lower() for p in found.values()), found
+assert list(ports("other")) == [other]
+assert ports() == {} and ports("nope") == {}
+
+# A port that stops goes away.
+c.call("session.kill", id="all4")
+assert list(ports("all4", "local4")) == [local]
+PY
+}
+
 @test "server: attention flags survive a server restart, and pane.seen clears them with an event to a second client" {
   "$ZMX" _internal server
   python3 - <<'PY'

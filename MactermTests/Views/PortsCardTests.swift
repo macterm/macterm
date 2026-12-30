@@ -9,7 +9,27 @@ struct PortsCardTests {
 
     @Test
     func a_port_opens_its_address_on_this_mac() {
-        #expect(PortsCardContent.address(ListeningPort(number: 5173, process: "node")) == "http://localhost:5173")
+        #expect(PortLink(ListeningPort(number: 5173, process: "node"), on: nil) == .open("http://localhost:5173"))
+        // The loopback of this Mac opens.
+        let local = ListeningPort(number: 80, process: "web", loopbackOnly: true)
+        #expect(PortLink(local, on: nil) == .open("http://localhost:80"))
+    }
+
+    @Test
+    func a_port_of_a_host_opens_at_the_address_of_the_host() {
+        let port = ListeningPort(number: 3000, process: "node")
+        #expect(PortLink(port, on: PortHost(name: "box", address: "10.0.0.5")) == .open("http://10.0.0.5:3000"))
+        #expect(PortLink(port, on: PortHost(name: "box", address: "fe80::1")) == .open("http://[fe80::1]:3000"))
+    }
+
+    @Test
+    func a_loopback_port_of_a_host_has_no_click_and_says_why() {
+        let port = ListeningPort(number: 3000, process: "node", loopbackOnly: true)
+        guard case let .closed(reason) = PortLink(port, on: PortHost(name: "box", address: "10.0.0.5")) else {
+            Issue.record("it opens")
+            return
+        }
+        #expect(reason.contains("3000") && reason.contains("box"))
     }
 
     @Test
@@ -20,12 +40,6 @@ struct PortsCardTests {
         // Not a port that no card shows.
         #expect(PortsCardContent.accessibilityLabel(Self.ports).contains("65509"))
         #expect(!PortsCardContent.accessibilityLabel(Self.ports).contains("65510"))
-    }
-
-    @Test
-    func a_small_card_has_the_short_line_of_a_remote_project() {
-        #expect(PortsCardContent.remoteLine(.small) == "Not available")
-        #expect(PortsCardContent.remoteLine(.medium) == "Not available for a remote project")
     }
 
     // MARK: - The hover
@@ -102,7 +116,7 @@ struct PortsCardTests {
         ProjectScreenGrid.length(size.span.columns) - 2 * (ExtensionCardMetrics.inset + 5)
     }
 
-    @Test(arguments: [("No open ports", CardSize.small), ("Not available", .small), ("Not available for a remote project", .medium)])
+    @Test(arguments: [("No open ports", CardSize.small), ("No server", .small), ("Old server", .small)])
     func each_line_fits_its_card(line: String, size: CardSize) {
         let width = NSHostingView(rootView: CardReasonView(line: line, text: "").fixedSize()).fittingSize.width
         #expect(width <= Self.body(size), "\(line): \(width) pt of \(Self.body(size)) pt")

@@ -33,7 +33,7 @@ const model = @import("../model/model.zig");
 const Raw = msgpack.Raw;
 
 /// The level that this build speaks. It counts additions to the protocol.
-pub const level: u32 = 5;
+pub const level: u32 = 6;
 
 /// The lowest level that this build accepts from a peer.
 pub const min_level: u32 = 1;
@@ -3025,6 +3025,40 @@ pub const SystemStats = struct {
     };
 };
 
+/// The TCP ports that the processes of some sessions listen on, for the Ports
+/// card of a remote project. The server walks the processes under the shells
+/// of the sessions and reads their sockets in its own process (`ports.zig`).
+pub const SystemPorts = struct {
+    pub const name = "system.ports";
+    pub const doc = "Gives the TCP ports that the processes of the given sessions listen on.";
+    pub const since = 6;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .sessions = "The ids of the sessions. A process under the shell of another session does not count." };
+
+        sessions: []const []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ports = "The ports, by number. Each port is there one time." };
+
+        ports: []const ListeningPort = &.{},
+    };
+};
+
+/// A TCP port that a process listens on.
+pub const ListeningPort = struct {
+    pub const field_doc = .{
+        .port = "The port.",
+        .process = "The name of the process that listens, the nearest one to a shell.",
+        .loopback = "True when the port listens on loopback addresses only, so that only the machine of the server reaches it.",
+    };
+
+    port: u16,
+    process: []const u8,
+    loopback: bool,
+};
+
 /// The ticks of all cores together, since the boot.
 pub const CpuTicks = struct {
     pub const field_doc = .{
@@ -3098,7 +3132,7 @@ pub const methods = .{
     TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
     PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
     HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,    PaneRestart,
-    FileOpen,       SystemStats,
+    FileOpen,       SystemStats,    SystemPorts,
 };
 
 /// The methods that change the model. The server answers one of them sent
