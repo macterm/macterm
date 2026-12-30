@@ -112,7 +112,7 @@ enum TestModel {
     /// The project store of `state`'s model.
     static func projectStore(_ state: AppState) -> ProjectStore {
         let store = ProjectStore(writer: state.writer)
-        store.autoAssignsColors = { false }
+        store.assignsRandomColors = { false }
         return store
     }
 

@@ -1,17 +1,12 @@
 import Foundation
-import SwiftUI
 
-/// A UserDefaults-backed setting: its key, its default and any
-/// normalization, declared once.
+/// A value in UserDefaults: its key, its default and any normalization,
+/// declared once. `read` is the one read (absent → default, present →
+/// normalized), `write` the one write.
 ///
-/// Before this, every `Preferences` property spelled its key in `Keys`, its
-/// default in `init`, its read shape there too (`defaults.bool` for one,
-/// `object(forKey:) as? Bool ?? false` for the next), its write in `didSet`,
-/// and — for the sidebar views bound through `@AppStorage` — the default a
-/// third time as a literal. Four places to disagree per setting. Here the
-/// key owns all of it: `read` is the one read (absent → default, present →
-/// normalized), `write` the one write, and `AppStorage.init(_:)` below feeds
-/// the same default and store to a view.
+/// A setting that the user chose is in `settings.yaml` (`FilePreference`).
+/// Its `PreferenceStorageKey` then gives the default, the normalization and
+/// the old value.
 struct PreferenceStorageKey<Value: PreferenceValue> {
     let name: String
     let defaultValue: Value
@@ -36,6 +31,11 @@ struct PreferenceStorageKey<Value: PreferenceValue> {
     /// panel never moved.
     func readStored(_ defaults: UserDefaults) -> Value? {
         Value.readPreference(from: defaults, key: name).map(normalize)
+    }
+
+    /// `value` in the limits of the setting.
+    func normalized(_ value: Value) -> Value {
+        normalize(value)
     }
 
     func write(_ value: Value, to defaults: UserDefaults) {
@@ -111,27 +111,5 @@ extension PreferenceValue where Self: RawRepresentable, RawValue: PreferenceValu
 
     func writePreference(to defaults: UserDefaults, key: String) {
         rawValue.writePreference(to: defaults, key: key)
-    }
-}
-
-/// A view binding to a preference by its key — the way the sidebar rows
-/// already bind — now with the key's own default and `Preferences.defaults`
-/// (the test-isolated store), so a row and `Preferences` can never disagree
-/// about either.
-extension AppStorage where Value == Bool {
-    init(_ key: PreferenceStorageKey<Value>) {
-        self.init(wrappedValue: key.defaultValue, key.name, store: Preferences.defaults)
-    }
-}
-
-extension AppStorage where Value == String {
-    init(_ key: PreferenceStorageKey<Value>) {
-        self.init(wrappedValue: key.defaultValue, key.name, store: Preferences.defaults)
-    }
-}
-
-extension AppStorage where Value: PreferenceValue, Value: RawRepresentable, Value.RawValue == String {
-    init(_ key: PreferenceStorageKey<Value>) {
-        self.init(wrappedValue: key.defaultValue, key.name, store: Preferences.defaults)
     }
 }

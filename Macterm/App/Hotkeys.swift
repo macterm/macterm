@@ -52,6 +52,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case openProject = "open_project"
     case zoomPane = "zoom_pane"
     case settings
+    case openSettingsFile = "open_settings_file"
     case toggleCommandPalette = "toggle_command_palette"
     case reloadGhosttyConfig = "reload_ghostty_config"
     /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
@@ -112,19 +113,6 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         if !HotkeyRegistry.displaySymbols(for: shortcut).isEmpty { fields.append(shortcut) }
         return fields
     }
-
-    var defaultsKey: String { "macterm.hotkey.\(rawValue)" }
-
-    /// Per-action opt-in (default off): while a full-screen program owns the
-    /// focused pane's keyboard, hand this binding's chord to the program
-    /// instead of firing the action. Separate key from `defaultsKey` so a
-    /// rebind and a passthrough change don't clobber each other.
-    var passthroughDefaultsKey: String { "macterm.hotkey.\(rawValue).passthrough" }
-
-    /// Per-action opt-in (default off): register this binding's chord as a
-    /// system-wide hot key so it fires while another app is frontmost (see
-    /// `GlobalHotkeys`). Its own key for the same reason as passthrough.
-    var globalDefaultsKey: String { "macterm.hotkey.\(rawValue).global" }
 
     /// Global by construction, with no flag to turn off: the quick terminal
     /// exists to be summoned from other apps, and its chord has been a Carbon
@@ -196,6 +184,8 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // The macOS chord for an app's settings. The app menu's Settings…
         // item renders from this command, so a rebind moves the menu too.
         case .settings: "cmd+,"
+        // As Open Ghostty Config below.
+        case .openSettingsFile: "none"
         case .reloadGhosttyConfig: "cmd+shift+,"
         // Unbound by default: it opens an editor pane, which is a palette
         // action rather than a reflex, and ⌘, already belongs to Settings.
@@ -569,7 +559,9 @@ enum HotkeyRegistry {
     /// disabled/empty shortcut. Used to render each key as its own cap; the
     /// joined form is `displayString`.
     static func displaySymbols(for shortcut: String) -> [String] {
-        let cleaned = shortcut.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // The words and symbols of `parseShortcut`: a user can write a chord
+        // in `settings.yaml` by hand.
+        let cleaned = shortcut.lowercased().filter { !$0.isWhitespace }
         if cleaned.isEmpty || cleaned == "disabled" || cleaned == "none" {
             return []
         }
@@ -581,13 +573,17 @@ enum HotkeyRegistry {
         for token in tokens.dropLast() {
             switch token {
             case "cmd",
-                 "command": symbols.append("⌘")
+                 "command",
+                 "⌘": symbols.append("⌘")
             case "ctrl",
-                 "control": symbols.append("⌃")
-            case "shift": symbols.append("⇧")
+                 "control",
+                 "⌃": symbols.append("⌃")
+            case "shift",
+                 "⇧": symbols.append("⇧")
             case "opt",
                  "option",
-                 "alt": symbols.append("⌥")
+                 "alt",
+                 "⌥": symbols.append("⌥")
             default: break
             }
         }
@@ -609,117 +605,59 @@ enum HotkeyRegistry {
         return symbols
     }
 
+    // MARK: - The keybinds of the user (`Keybinds`)
+
+    @MainActor
+    private static var keybinds: Keybinds { Preferences.shared.keybinds }
+
+    @MainActor
     static func selectedShortcutString(for action: HotkeyAction) -> String {
-        Preferences.defaults.string(forKey: action.defaultsKey) ?? action.defaultShortcut
-    }
-
-    /// Cache of parsed shortcuts keyed by action. `MainAppResponder.handle`
-    /// evaluates ~20 `matches` calls PER KEYSTROKE typed into a terminal, and
-    /// each used to read UserDefaults + re-run `parseShortcut` (lowercasing,
-    /// splitting, dictionary builds). Parsed shortcuts only change on a rebind,
-    /// so cache them and invalidate in `setShortcutString`. `.some(nil)`
-    /// distinguishes "parsed to disabled/invalid" from "not yet cached".
-    private static let shortcutCache = OSAllocatedUnfairLock<[HotkeyAction: HotkeyShortcut?]>(initialState: [:])
-
-    static func selectedShortcut(for action: HotkeyAction) -> HotkeyShortcut? {
-        shortcutCache.withLock { cache in
-            if let cached = cache[action] { return cached }
-            let parsed = parseShortcut(selectedShortcutString(for: action))
-            cache[action] = parsed
-            return parsed
-        }
+        keybinds.chord(action.rawValue)
     }
 
     @MainActor
-    static func setShortcutString(_ shortcut: String, for action: HotkeyAction) {
-        Preferences.defaults.set(shortcut, forKey: action.defaultsKey)
-        // A rebind is the only thing that changes a parsed shortcut — drop the
-        // stale cache entry so the next `matches` re-parses it once.
-        shortcutCache.withLock { $0[action] = nil }
-        // Bindings live in raw defaults keys, so SwiftUI can't see this write.
-        // Bump the observable version so views that render a binding (the
-        // shortcut hints in WelcomeView/EmptyProjectView) refresh.
-        Preferences.shared.bumpHotkeyVersion()
+    static func selectedShortcut(for action: HotkeyAction) -> HotkeyShortcut? {
+        keybinds.shortcut(action.rawValue)
+    }
+
+    /// What follows each change of a chord or a flag, from Settings or from
+    /// an edit of `settings.yaml`.
+    @MainActor
+    static func keybindsDidChange() {
         // SwiftUI writes the menu bar keys only at the next open of the
         // menu. Set the live NSMenuItems now, so a closed menu does not fire
         // a cleared chord.
         HotkeyMenuSync.sync()
-        // A global-flagged action's Carbon registration follows its chord: the
-        // old chord is released and the new one registered (a cleared binding
-        // just unregisters). Called here, AFTER the cache invalidation, rather
-        // than from a `UserDefaults.didChangeNotification` observer — that
-        // notification's timing relative to this write is not ours to rely on,
-        // and an observer that reads `selectedShortcut` before the stale entry
-        // is dropped sees the OLD chord and misses the rebind entirely. (The
-        // quick terminal's own observer, which this replaces, worked around
-        // exactly that by comparing binding ids.)
+        // The Carbon registration of a global binding follows its chord. It
+        // follows both flags too: they contradict each other, because a
+        // registration takes the chord before any pane sees it, so a global
+        // one is refused while passthrough is on.
         GlobalHotkeys.shared.sync()
     }
 
-    /// Actions the user flagged to pass through to a running program.
-    ///
-    /// Cached for the same reason `shortcutCache` exists, and it matters more
-    /// here: the passthrough gate runs on EVERY keystroke, ahead of the action
-    /// branches, and matching an action costs an `eventToken` string
-    /// normalization per candidate. Scanning only the flagged actions keeps the
-    /// default configuration — nothing flagged — at one `isEmpty` check instead
-    /// of a second full 32-action scan per typed character. `nil` means "not yet
-    /// built"; an empty array is a real (and typical) answer.
-    private static let passthroughCache = OSAllocatedUnfairLock<[HotkeyAction]?>(initialState: nil)
-
+    /// Actions the user flagged to pass through to a running program. The
+    /// gate runs on EVERY keystroke, ahead of the action branches, so it
+    /// scans only these.
+    @MainActor
     static func passthroughActions() -> [HotkeyAction] {
-        passthroughCache.withLock { cache in
-            if let cache { return cache }
-            let flagged = HotkeyAction.allCases.filter {
-                Preferences.defaults.bool(forKey: $0.passthroughDefaultsKey)
-            }
-            cache = flagged
-            return flagged
-        }
-    }
-
-    static func passesThroughToPrograms(for action: HotkeyAction) -> Bool {
-        Preferences.defaults.bool(forKey: action.passthroughDefaultsKey)
+        keybinds.passthroughActions
     }
 
     @MainActor
-    static func setPassesThroughToPrograms(_ enabled: Bool, for action: HotkeyAction) {
-        Preferences.defaults.set(enabled, forKey: action.passthroughDefaultsKey)
-        passthroughCache.withLock { $0 = nil }
-        // The two flags contradict each other — a Carbon registration takes
-        // the chord before any pane sees it — so a global registration is
-        // refused while passthrough is on. Re-sync so flipping either flag
-        // settles the pair (and clears or raises the refusal) immediately.
-        GlobalHotkeys.shared.sync()
+    static func passesThroughToPrograms(for action: HotkeyAction) -> Bool {
+        keybinds.passthrough.contains(action.rawValue)
     }
 
     /// Actions whose chord is registered system-wide: the user-flagged ones
-    /// plus the always-global quick terminal. Cached like `passthroughActions`,
-    /// and read by `GlobalHotkeys.sync` on every rebind and flag change.
-    private static let globalCache = OSAllocatedUnfairLock<[HotkeyAction]?>(initialState: nil)
-
-    static func globalActions() -> [HotkeyAction] {
-        globalCache.withLock { cache in
-            if let cache { return cache }
-            let flagged = HotkeyAction.allCases.filter(isGlobal)
-            cache = flagged
-            return flagged
-        }
-    }
-
-    static func isGlobal(_ action: HotkeyAction) -> Bool {
-        action.isAlwaysGlobal || Preferences.defaults.bool(forKey: action.globalDefaultsKey)
-    }
-
-    /// Flag or unflag `action` as global and reconcile the Carbon
-    /// registrations at once, so the toggle in Settings takes effect without a
-    /// relaunch. A no-op for an always-global action.
+    /// plus the always-global quick terminal.
     @MainActor
-    static func setGlobal(_ enabled: Bool, for action: HotkeyAction) {
-        guard !action.isAlwaysGlobal else { return }
-        Preferences.defaults.set(enabled, forKey: action.globalDefaultsKey)
-        globalCache.withLock { $0 = nil }
-        GlobalHotkeys.shared.sync()
+    static func globalActions() -> [HotkeyAction] {
+        keybinds.globalActions
+    }
+
+    @MainActor
+    static func isGlobal(_ action: HotkeyAction) -> Bool {
+        action.isAlwaysGlobal || keybinds.global.contains(action.rawValue)
     }
 
     static func isValidShortcutString(_ shortcut: String) -> Bool {
@@ -730,6 +668,7 @@ enum HotkeyRegistry {
         return parseShortcut(cleaned) != nil
     }
 
+    @MainActor
     static func matches(_ event: NSEvent, action: HotkeyAction) -> Bool {
         // No `shortcut.id != "none"` check: parseShortcut already returns nil
         // for none/disabled/empty, so a shortcut with id "none" is unreachable.

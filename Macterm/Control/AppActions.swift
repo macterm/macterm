@@ -92,8 +92,7 @@ final class AppActions {
             try await layoutApply(decode(request, Proto.LayoutApply.self))
             return reply(request, Proto.LayoutApply.self, .init())
         case Proto.LayoutSave.name:
-            try await layoutSave(decode(request, Proto.LayoutSave.self))
-            return reply(request, Proto.LayoutSave.self, .init())
+            return try await reply(request, Proto.LayoutSave.self, layoutSave(decode(request, Proto.LayoutSave.self)))
         case Proto.PaneSurface.name:
             let args = try decode(request, Proto.PaneSurface.self)
             // The server asks this before the CLI types into a pane or

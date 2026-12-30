@@ -12,7 +12,7 @@ final class HostPortsReader: SystemReader {
         case ports([ListeningPort], address: String)
         /// No link to the host, or its server gave no answer.
         case unreachable
-        /// The host has no server: its panes are plain ssh shells.
+        /// The host has no server (`HostLink.noServer`).
         case noServer
         /// The host's server has no `system.ports`.
         case tooOld
@@ -36,8 +36,7 @@ final class HostPortsReader: SystemReader {
             guard case let .link(link) = host else {
                 // A new connect reads the ssh config again, so the address can change.
                 address = nil
-                let isPlain = RemoteHosts.shared.hosts[destination]?.isPlain == true
-                let reading = Self.reading(without: host, isPlain: isPlain, listed: listed)
+                let reading = Self.reading(without: host, listed: listed)
                 if reading != nil { listed = false }
                 return reading
             }
@@ -57,11 +56,12 @@ final class HostPortsReader: SystemReader {
     /// The reading of a host with no link to read on. A connect is no reading,
     /// so that the card keeps the line that it has. It does end a list: a port
     /// of a lost host must not look open.
-    static func reading(without host: HostLink, isPlain: Bool, listed: Bool) -> Reading? {
+    static func reading(without host: HostLink, listed: Bool) -> Reading? {
         switch host {
         case .link: nil
         case .connecting: listed ? .unreachable : nil
-        case .unreachable: isPlain ? .noServer : .unreachable
+        case .unreachable: .unreachable
+        case .noServer: .noServer
         case .tooOld: .tooOld
         }
     }

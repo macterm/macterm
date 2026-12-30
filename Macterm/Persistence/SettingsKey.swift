@@ -34,6 +34,8 @@ struct SettingsKey {
         /// One name or a list. One name is written as text.
         case names
         case list
+        /// A list of words, each of them known.
+        case words([String])
         /// A list of keybind names (`isBinding`). An unknown name stays in
         /// the value: a newer build on another Mac can know it.
         case bindings
@@ -88,7 +90,11 @@ extension SettingsKey {
         SettingsKey("general", "confirm-close", .choice(["never", "when-running", "always"]), .text("never")),
         SettingsKey("general", "open-text-files", .choice(["split", "tab"]), .text("split")),
         SettingsKey("general", "preview-markdown", .bool, .bool(Stored.previewMarkdownFiles.defaultValue)),
-        SettingsKey("general", "auto-project-colors", .bool, .bool(Stored.autoAssignProjectColors.defaultValue)),
+        SettingsKey(
+            "general", "default-project-color",
+            .choice(DefaultProjectColor.allCases.map(\.rawValue)),
+            .text(Stored.defaultProjectColor.defaultValue.rawValue)
+        ),
         SettingsKey("general", "reconnect-remote-panes", .bool, .bool(Stored.reconnectRemotePanes.defaultValue)),
         SettingsKey("general", "copy-mode-keys", .choice(["vim", "helix"]), .text("vim")),
 
@@ -118,6 +124,28 @@ extension SettingsKey {
         SettingsKey("terminal", "font-size", .number(TerminalSettings.fontSizeRange), .number(TerminalSettings.defaults.fontSize)),
         SettingsKey("terminal", "padding-x", .padding(TerminalSettings.paddingRange), .integer(TerminalSettings.defaults.paddingX)),
         SettingsKey("terminal", "padding-y", .padding(TerminalSettings.paddingRange), .integer(TerminalSettings.defaults.paddingY)),
+
+        // No shape and no blink are "not set", as for the fonts above.
+        SettingsKey("terminal", "cursor-shape", .choice(["block", "bar", "underline"]), .text("")),
+        SettingsKey("terminal", "cursor-blink", .bool, .text("")),
+        SettingsKey("terminal", "option-as-alt", .choice(["both", "left", "right", "off"]), .text("both")),
+        SettingsKey("terminal", "bell", .words(["attention", "sound"]), .list(["attention"])),
+        SettingsKey("terminal", "dim-unfocused-splits", .bool, .bool(TerminalBehavior.defaults.dimsUnfocusedSplits)),
+        SettingsKey("terminal", "new-tab-folder", .choice(["project", "pane"]), .text("project")),
+        SettingsKey("terminal", "new-split-folder", .choice(["project", "pane"]), .text("pane")),
+        SettingsKey("terminal", "copy-on-select", .bool, .bool(TerminalBehavior.defaults.copiesOnSelect)),
+        SettingsKey(
+            "terminal", "trackpad-speed", .number(TerminalBehavior.trackpadScrollRange),
+            .number(TerminalBehavior.defaults.trackpadScrollSpeed)
+        ),
+        SettingsKey(
+            "terminal", "mouse-wheel-speed", .number(TerminalBehavior.wheelScrollRange),
+            .number(TerminalBehavior.defaults.wheelScrollSpeed)
+        ),
+        SettingsKey("terminal", "line-height", .integer(TerminalBehavior.lineHeightRange), .integer(TerminalBehavior.defaults.lineHeight)),
+        SettingsKey("terminal", "font-ligatures", .bool, .bool(TerminalBehavior.defaults.fontLigatures)),
+        SettingsKey("terminal", "focus-follows-mouse", .bool, .bool(TerminalBehavior.defaults.focusFollowsMouse)),
+        SettingsKey("terminal", "display-p3-colors", .bool, .bool(TerminalBehavior.defaults.displayP3Colors)),
 
         SettingsKey("animations", "smooth-scrolling", .bool, .bool(Stored.smoothScrolling.defaultValue)),
         SettingsKey("animations", "whole-rows", .bool, .bool(Stored.snapScrollToRow.defaultValue)),
@@ -172,7 +200,7 @@ extension SettingsKey {
     func read(_ node: Node) -> Reading {
         let wrong = Reading(value: nil, problems: [.wrongValue])
         if case let .sequence(items) = node {
-            guard [.names, .list, .bindings].contains(kind) else { return wrong }
+            guard takesList else { return wrong }
             let texts = items.map { Self.text(of: $0) }
             let names = texts.compactMap(\.self)
             guard names.count == texts.count else { return wrong }
@@ -200,8 +228,19 @@ extension SettingsKey {
             return Double(text).map { checked(.number($0)) } ?? wrong
         case .names,
              .list,
+             .words,
              .bindings:
             return checked(.list([text]))
+        }
+    }
+
+    private var takesList: Bool {
+        switch kind {
+        case .names,
+             .list,
+             .words,
+             .bindings: true
+        default: false
         }
     }
 
@@ -246,11 +285,14 @@ extension SettingsKey {
             // A key with no modifier would take that letter from each pane.
             let isChord = HotkeyRegistry.parseShortcut(text)?.modifiers.isEmpty == false
             return isUnbound || isChord ? Reading(value: value) : wrong
-        case let (.names, .list(names)),
-             let (.list, .list(names)):
+        case let (.names, .list(names)):
             return names.allSatisfy(Self.isName) ? Reading(value: value) : wrong
+        case let (.list, .list(names)):
+            return names.allSatisfy(Self.isPlain) ? Reading(value: value) : wrong
+        case let (.words(words), .list(names)):
+            return names.allSatisfy(words.contains) ? Reading(value: value) : wrong
         case let (.bindings, .list(names)):
-            guard names.allSatisfy(Self.isName) else { return wrong }
+            guard names.allSatisfy(Self.isPlain) else { return wrong }
             return Reading(value: value, problems: names.filter { !Self.isBinding($0) }.map { .unknownName($0) })
         default:
             return wrong
@@ -273,8 +315,12 @@ extension SettingsKey {
     /// A name goes on one line of the config that libghostty reads. A line
     /// break or a quote in it could add a line of its own there.
     private static func isName(_ text: String) -> Bool {
+        isPlain(text) && !text.contains("\"")
+    }
+
+    /// One line of text, for a name that libghostty does not read.
+    private static func isPlain(_ text: String) -> Bool {
         !text.trimmingCharacters(in: .whitespaces).isEmpty
-            && !text.contains("\"")
             && !text.unicodeScalars.contains { CharacterSet.controlCharacters.union(.newlines).contains($0) }
     }
 }

@@ -156,13 +156,17 @@ final class AppState {
 
     /// The sidebar at the last quit of the next window that opens: the first
     /// saved window for the launch window, then the next window that
-    /// `restoreWindows` opens. Nil for a window the user opens, also one that
-    /// opens before the restore ends. The window starts with it
+    /// `restoreWindows` opens. A window that the user opens gets the values of
+    /// `registerWindow` for a new window. Nil for one that the user opens
+    /// before the restore ends. The window starts with it
     /// (`MainWindow.init`), so its first frame has that sidebar (issue
     /// 1325). The restore waits for the server, and a window that showed its
     /// sidebar at the default width until then gave its panes another size
     /// first. `gui-state.json` needs no server.
     var sidebarOfNextWindow: SavedSidebar? {
+        if hasRestoredWindows, pendingWindowRestores.isEmpty {
+            return SavedSidebar(visible: true, width: Preferences.defaultSidebarWidth)
+        }
         let next = hasRestoredWindows
             ? pendingWindowRestores.first
             : windows.isEmpty ? launchWindowSnapshots.first : nil
@@ -1132,35 +1136,35 @@ final class AppState {
             } catch {
                 failure = error
             }
-            if let toast = Self.installToast(on: destination, failure: failure) {
-                presentToast(toast.title, subtitle: toast.subtitle)
-            }
+            showInstallNotice(on: destination, failure: failure)
         }
     }
 
-    /// The notice after Install Server on Host…: nil after a No, because No
-    /// is the user's own answer, not a failure (issue 1414).
+    /// The notice of an install that ended. An install that a pane or a connect
+    /// started shows only its failure (`RemoteHosts.onInstallFailed`): after a
+    /// success, the pane shows its session or its file.
+    func showInstallNotice(on destination: String, failure: Error?) {
+        guard let toast = Self.installToast(on: destination, failure: failure) else { return }
+        presentToast(toast.title, subtitle: toast.subtitle)
+    }
+
+    /// nil after a No or a Cancel, which are the user's own answers and not
+    /// failures (issue 1414).
     static func installToast(on destination: String, failure: Error?) -> Toast? {
-        switch failure {
-        case nil:
-            Toast(
+        guard let failure else {
+            return Toast(
                 title: String(localized: "Macterm installed its server on \(destination)"),
                 subtitle: String(localized: "Sessions in new panes keep running when the connection stops.")
             )
-        case RemoteServers.Failure.declined?:
-            nil
-        case let failure?:
-            Toast(
-                title: String(localized: "Macterm cannot install its server on \(destination)"),
-                subtitle: String(describing: failure)
-            )
         }
+        guard let sentence = ServerInstallNotice.sentence(for: failure) else { return nil }
+        return Toast(title: ServerInstallNotice.title(on: destination), subtitle: sentence)
     }
 
     /// Show `toast`, replacing any toast already up (the newest outcome is the
     /// one worth reading).
-    func presentToast(_ title: String, subtitle: String? = nil) {
-        activeToast = Toast(title: title, subtitle: subtitle)
+    func presentToast(_ title: String, subtitle: String? = nil, action: Toast.Action? = nil) {
+        activeToast = Toast(title: title, subtitle: subtitle, action: action)
     }
 
     /// Dismiss the toast with `id` — a no-op if it was already replaced by a
@@ -1412,7 +1416,9 @@ final class AppState {
     /// What a pane runs, from the shell of its session, for Save and Apply Layout. A
     /// test reads no process table.
     @ObservationIgnored
-    var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
+    var readLocalShell: (pid_t, MactermProtocol.TerminalState?) -> LayoutPaneReading? = {
+        LayoutPaneReading.local(shell: $0, state: $1)
+    }
 
     /// The projects whose Apply Layout reads the panes now.
     @ObservationIgnored
@@ -4039,7 +4045,11 @@ final class AppState {
     /// callers pass it; the default empty list keeps the shared-path check
     /// inert for callers that don't have it (and for tests that don't care).
     @discardableResult
-    func saveLayout(project: Project, siblingProjects: [Project] = []) async -> Error? {
+    func saveLayout(
+        project: Project,
+        siblingProjects: [Project] = [],
+        leftOut: ([LeftOutCommand]) -> Void = { _ in }
+    ) async -> Error? {
         logger.info("saveLayout: project=\(project.name, privacy: .public)")
         do {
             let readings = await layoutReadings(of: panes(inProject: project.id))
@@ -4051,7 +4061,7 @@ final class AppState {
                 tabs: tabs,
                 projectName: project.name,
                 projectRoot: project.path,
-                liveCommand: { readings[$0.id]?.command },
+                liveCommand: { readings[$0.id].flatMap { $0.unwritten == nil ? $0.command : nil } },
                 liveShell: { readings[$0.id]?.shell },
                 liveFolder: { readings[$0.id]?.folder }
             )
@@ -4068,12 +4078,22 @@ final class AppState {
             // directory isn't somewhere the user necessarily has in mind, so a
             // bare filename doesn't tell them where to go look. `~` keeps it
             // readable (and keeps the username out of a screenshot).
-            if pendingDialog == nil {
+            let left = leftOutCommands(of: project, readings: readings)
+            leftOut(left)
+            // What is missing shows also with a dialog up.
+            if !left.isEmpty {
+                presentLeftOut(left)
+            } else if pendingDialog == nil {
                 presentToast(String(localized: "Layout saved"), subtitle: ProjectPath.homeContracted(saved.target.path))
             }
             return nil
         } catch {
-            logger.error("saveLayout failed: \(error, privacy: .public)")
+            // A command line can hold a secret, so the log has the count only.
+            if case let .unwritableCommands(left) = error as? LayoutFileError {
+                logger.error("saveLayout failed: \(left.count, privacy: .public) commands cannot be written")
+            } else {
+                logger.error("saveLayout failed: \(error, privacy: .public)")
+            }
             return error
         }
     }

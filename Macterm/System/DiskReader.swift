@@ -2,8 +2,7 @@ import Foundation
 
 /// The space of the volume of one folder (design 021 §1): what is free, and
 /// the total. The folder is on this Mac or on the host of a remote project.
-/// Each read gives a reading, also when it found no space, so that the Disk
-/// card can say why. The read goes off the main actor, because a volume can
+/// A read that found no space says why, for the Disk card. The read goes off the main actor, because a volume can
 /// be slow to answer.
 @MainActor
 final class DiskReader: SystemReader {
@@ -18,8 +17,10 @@ final class DiskReader: SystemReader {
         case space(Space)
         /// The folder or its volume does not read.
         case unreadable
-        /// No server answered on the host.
+        /// No link to the host, or its server gave no answer.
         case unreachable
+        /// The host has no server (`HostLink.noServer`).
+        case noServer
     }
 
     typealias HostRun = @MainActor (_ argv: [String], _ destination: String, _ timeout: Duration) async
@@ -30,9 +31,10 @@ final class DiskReader: SystemReader {
     /// The time limit of a read on a host.
     static let hostTimeout: Duration = .seconds(8)
 
-    private let source: @MainActor () async -> Reading
+    /// Nil while a connect to the host runs and there is no reason to keep.
+    private let source: @MainActor () async -> Reading?
 
-    init(source: @escaping @MainActor () async -> Reading) {
+    init(source: @escaping @MainActor () async -> Reading?) {
         self.source = source
     }
 
@@ -44,17 +46,34 @@ final class DiskReader: SystemReader {
     }
 
     /// Reads the volume of a folder on a host, with `df` through the host's
-    /// server (`RemoteHosts.run`). It uses only a connection that is up and
-    /// never asks for a login.
+    /// server (`RemoteHosts.run`). It uses only a link that is up, as the
+    /// other cards of a host, and never asks for a login. While a connect
+    /// runs, the reason of the read before stays: with no reading for 2
+    /// minutes, the card would lose it.
     convenience init(
         destination: String,
         directory: String,
-        run: @escaping HostRun = { await RemoteHosts.shared.run($0, destination: $1, timeout: $2) }
+        run: @escaping HostRun = { await RemoteHosts.shared.run($0, destination: $1, timeout: $2) },
+        link: @escaping @MainActor (_ destination: String) -> HostLink.Status = { HostLink.status(of: $0) }
     ) {
+        var reason: Reading?
         self.init {
-            let result = await run(HostCommands.diskProbeArgv(directory: directory), destination, DiskReader.hostTimeout)
-            guard let result else { return .unreachable }
-            return DiskReader.hostReading(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
+            var result: MactermProtocol.CommandRun.Result?
+            if link(destination) == .connected {
+                result = await run(HostCommands.diskProbeArgv(directory: directory), destination, DiskReader.hostTimeout)
+            }
+            guard let result else {
+                switch link(destination) {
+                case .connecting: break
+                case .noServer: reason = .noServer
+                case .connected,
+                     .unreachable: reason = .unreachable
+                }
+                return reason
+            }
+            let reading = DiskReader.hostReading(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
+            reason = if case .space = reading { nil } else { reading }
+            return reading
         }
     }
 

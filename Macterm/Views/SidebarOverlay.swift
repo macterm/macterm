@@ -207,7 +207,7 @@ struct SidebarWidthHandoff {
 
     /// Take the width that the window saved, when its restore sets it.
     ///
-    /// `width` starts at the app-wide launch width, and only native
+    /// `width` starts at the width that the window opens with, and only native
     /// measurements and overlay drags change it after that. A window that is
     /// restored with its sidebar hidden is never measured, so showing it or
     /// peeking used the width of another window (#552). Returns nil when

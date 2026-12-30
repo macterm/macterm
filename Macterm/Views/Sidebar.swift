@@ -948,10 +948,17 @@ private struct SidebarProjectRow: View {
     @Environment(\.controlActiveState)
     private var activeState
 
-    /// The untagged folder, as a sidebar `List` draws the icon of a
-    /// `Label`: the system accent color (System Settings →
-    /// Appearance) while the window is active, dim while it is not, and the
-    /// row's own color on a selected row of a focused outline view.
+    /// The project's own color, else the fixed default color
+    /// (`Preferences.defaultProjectColor`), also in an inactive window.
+    private var folderColor: Color? {
+        let defaultColor = isOutlineRow ? Preferences.shared.defaultProjectColor : .system
+        return defaultColor.folderColor(own: project.color, onProminentSelection: backgroundProminence == .increased)
+    }
+
+    /// The folder with no `folderColor`, as a sidebar `List` draws the icon
+    /// of a `Label`: the row's own color on a selected row of a focused
+    /// outline view, else the accent color of the system, which is dim in an
+    /// inactive window.
     private var outlineFolderStyle: AnyShapeStyle {
         if backgroundProminence == .increased { return AnyShapeStyle(.primary) }
         return activeState == .inactive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint)
@@ -1046,11 +1053,11 @@ private struct SidebarProjectRow: View {
         Label {
             titleContent
         } icon: {
-            // Only when tagged: forcing a color on an untagged row
-            // would flatten the styling AppKit gives a selected row.
-            if let color = project.color {
+            // Only with a color: forcing one on another row would flatten
+            // the styling AppKit gives a selected row.
+            if let folderColor {
                 TabRowIcon(symbol: "folder", index: 1)
-                    .foregroundStyle(color.color)
+                    .foregroundStyle(folderColor)
             } else if isOutlineRow {
                 TabRowIcon(symbol: "folder", index: 1)
                     .foregroundStyle(outlineFolderStyle)
@@ -1106,10 +1113,11 @@ private struct SidebarTabRow: View {
     /// the pinned rows, which belong to none.
     var projectColor: ProjectColor?
     let onRename: (String) -> Void
+    @Environment(\.backgroundProminence)
+    private var backgroundProminence
     @Environment(AppState.self)
     private var appState
-    @AppStorage(Preferences.Keys.tabIconSymbol)
-    private var tabIconSymbol: String
+    private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
     @FocusState
     private var focused: Bool
 
@@ -1147,7 +1155,7 @@ private struct SidebarTabRow: View {
     /// brand colors included.
     @MainActor
     private var tagColor: Color? {
-        projectColor.map(\.color)
+        projectColor?.iconColor(onProminentSelection: backgroundProminence == .increased)
     }
 
     /// The icon's style: the tag when tagged, else the hierarchical
@@ -1310,8 +1318,7 @@ struct SidebarDragIconLabel<Title: View>: View {
     let icon: SidebarDragIcon
     let index: Int
     @ViewBuilder let title: Title
-    @AppStorage(Preferences.Keys.tabIconSymbol)
-    private var tabIconSymbol: String
+    private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
 
     var body: some View {
         switch icon {

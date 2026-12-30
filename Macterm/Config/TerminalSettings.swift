@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// The terminal keys that Macterm's Settings own: the theme of each side, the
 /// font family, the font size and the window padding.
@@ -27,6 +27,21 @@ struct TerminalSettings: Equatable {
     /// In points: left and right, and top and bottom.
     var paddingX: Int
     var paddingY: Int
+    var onlyInFile = OnlyInFile()
+
+    /// What `settings.yaml` can say and Settings has no control for
+    /// (design 022, "The font").
+    struct OnlyInFile: Equatable {
+        /// The names after the first one in `font-family`.
+        var fallbackFonts: [String] = []
+        /// The fonts of bold, italic and bold italic text. An empty name
+        /// takes the style from `font-family`.
+        var styleFonts = ["", "", ""]
+        /// The right and the bottom padding, when they are not `paddingX`
+        /// and `paddingY`.
+        var secondPaddingX: Int?
+        var secondPaddingY: Int?
+    }
 
     /// Macterm's defaults. The bundle has no light partner of `eyesclosed`,
     /// so both sides start with it.
@@ -81,9 +96,38 @@ struct TerminalSettings: Equatable {
     var overrideLines: [String] {
         ["theme = \(themeValue)"] + fontFamilyLines + [
             "font-size = \(Self.format(fontSize))",
-            "window-padding-x = \(paddingX)",
-            "window-padding-y = \(paddingY)",
+            "window-padding-x = \(Self.padding(paddingX, onlyInFile.secondPaddingX))",
+            "window-padding-y = \(Self.padding(paddingY, onlyInFile.secondPaddingY))",
         ]
+    }
+
+    /// Macterm's theme in place of one that this Mac does not have, for
+    /// example from the settings file of another Mac. libghostty would show
+    /// its own default colors.
+    func onThisMac(themeDirectories: [String] = TerminalThemeCatalog.directories) -> TerminalSettings {
+        var settings = self
+        if !Self.hasTheme(lightTheme, in: themeDirectories) { settings.lightTheme = Self.defaults.lightTheme }
+        if !Self.hasTheme(darkTheme, in: themeDirectories) { settings.darkTheme = Self.defaults.darkTheme }
+        return settings
+    }
+
+    /// `name` is a path only when it came from a ghostty config.
+    nonisolated static func hasTheme(_ name: String, in directories: [String]) -> Bool {
+        let path = (name as NSString).expandingTildeInPath
+        if path.hasPrefix("/") { return FileManager.default.fileExists(atPath: path) }
+        return directories.contains { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(name)) }
+    }
+
+    /// Whether libghostty finds a font by `name`: a family, or one font of it.
+    nonisolated static func hasFont(_ name: String) -> Bool {
+        if name.caseInsensitiveCompare(TerminalFontCatalog.builtInName) == .orderedSame { return true }
+        let family = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: name] as CFDictionary)
+        if CTFontDescriptorCreateMatchingFontDescriptor(family, NSSet(object: kCTFontFamilyNameAttribute) as CFSet) != nil { return true }
+        return NSFont(name: name, size: 12) != nil
+    }
+
+    private static func padding(_ first: Int, _ second: Int?) -> String {
+        second.map { "\(first),\($0)" } ?? "\(first)"
     }
 
     /// An empty value clears a font list of libghostty, so the user's
@@ -95,9 +139,13 @@ struct TerminalSettings: Equatable {
     var fontFamilyLines: [String] {
         var lines = [#"font-family = """#]
         if !fontFamily.isEmpty {
-            lines.append("font-family = \"\(fontFamily)\"")
+            lines += ([fontFamily] + onlyInFile.fallbackFonts).map { "font-family = \"\($0)\"" }
         }
-        return lines + ["font-family-bold", "font-family-italic", "font-family-bold-italic"].map { "\($0) = \"\"" }
+        for (key, name) in zip(["font-family-bold", "font-family-italic", "font-family-bold-italic"], onlyInFile.styleFonts) {
+            lines.append("\(key) = \"\"")
+            if !name.isEmpty { lines.append("\(key) = \"\(name)\"") }
+        }
+        return lines
     }
 
     /// A quote or a line break would end the quoted value of the line.
@@ -175,7 +223,8 @@ struct TerminalSettings: Equatable {
             fontFamily: fontFamily == defaults.fontFamily ? copied.fontFamily : fontFamily,
             fontSize: fontSize == defaults.fontSize ? copied.fontSize : fontSize,
             paddingX: paddingX == defaults.paddingX ? copied.paddingX : paddingX,
-            paddingY: paddingY == defaults.paddingY ? copied.paddingY : paddingY
+            paddingY: paddingY == defaults.paddingY ? copied.paddingY : paddingY,
+            onlyInFile: onlyInFile
         )
     }
 

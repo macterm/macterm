@@ -7,10 +7,8 @@
 #   ./scripts/record-demos/record-demos.sh web            re-encode them into assets/demo/ of the website checkout
 #   ./scripts/record-demos/record-demos.sh remote-up [password]  bring the ssh container up alone
 #   ./scripts/record-demos/record-demos.sh remote-down    and tear it down
-#   ./scripts/record-demos/record-demos.sh quick-prefs    set the quick-terminal geometry (needs an app restart)
-#   ./scripts/record-demos/record-demos.sh quick-restore  put that geometry back
-#   ./scripts/record-demos/record-demos.sh anim-prefs     turn every animation on (needs an app restart)
-#   ./scripts/record-demos/record-demos.sh anim-restore   put the animation settings back
+#   ./scripts/record-demos/record-demos.sh quick-prefs    print the quick-terminal settings that demo 4 needs
+#   ./scripts/record-demos/record-demos.sh anim-prefs     print the animation settings that demo 7 needs
 #   ./scripts/record-demos/record-demos.sh claude-up      start demo 7's offline Claude Code alone
 #   ./scripts/record-demos/record-demos.sh claude-down    and stop it
 #   ./scripts/record-demos/record-demos.sh scroll-test    one trackpad scroll into the window, to check direction
@@ -95,6 +93,9 @@ ORBIT_DIR=/tmp/orbit
 ORBIT_MARK="$ORBIT_DIR/.written-by-record-demos"
 
 MACTERM=/Applications/Macterm.app/Contents/Resources/bin/macterm
+# The settings of the installed app. The script reads this file and never
+# writes it: quick-prefs and anim-prefs print the lines that you put in it.
+SETTINGS_FILE="$HOME/.config/macterm/settings.yaml"
 # opencode offers its own update in a dialog over the TUI when one is out,
 # which is not what demos 2 and 6 are about (the prefix is nushell's syntax,
 # and every POSIX shell's)
@@ -108,6 +109,16 @@ OUT="${MACTERM_DEMOS_OUT:-$HOME/Desktop/macterm-demos}"
 WORK="$OUT/.work"; RAW="$WORK/raw"
 PODMAN_MARK="$WORK/podman-machine-started"
 mkdir -p "$RAW"
+
+# setting <section.key> <default>: the value of the installed app
+# (settings.rb). Call settings_check first: a die in $(...) stops only the
+# subshell.
+setting() { /usr/bin/ruby "$HERE/settings.rb" "$SETTINGS_FILE" "$1" "$2"; }
+
+settings_check() {
+  /usr/bin/ruby "$HERE/settings.rb" "$SETTINGS_FILE" \
+    || die "Macterm cannot use $SETTINGS_FILE: correct it (Settings shows the error)"
+}
 
 say() { printf '\033[1m==\033[0m %s\n' "$*"; }
 die() { printf '\033[31m!!\033[0m %s\n' "$*" >&2; exit 1; }
@@ -185,9 +196,10 @@ EOF
     exit 1
   fi
   say "window ${wx},${wy} ${ww}x${wh}  →  capture ${REGION_X},${REGION_Y} ${REGION_W}x${REGION_H}"
+  settings_check
   # the clips show the window taking on the running program's background
-  [ "$(defaults read com.thdxg.macterm macterm.window.adaptiveTerminalChromeEnabled 2>/dev/null)" = 1 ] \
-    || die "adaptive background is off — turn it on (Settings → Appearance), or: defaults write com.thdxg.macterm macterm.window.adaptiveTerminalChromeEnabled -bool true, then relaunch"
+  [ "$(setting appearance.adaptive-background false)" = true ] \
+    || die "adaptive background is off — turn it on (Settings → Appearance), or set adaptive-background: true under appearance: in $SETTINGS_FILE"
 
   local shown; shown="$(shown_repo)"
   if [ -n "$shown" ] && ! git -C "$shown" diff --quiet -- AGENTS.md; then
@@ -522,6 +534,7 @@ drive4() {
 
 demo4() {  # quick terminal: summon, split, dismiss, summon again
   say "demo 4 — quick terminal"
+  quick_check
   focus_app; sleep 0.4
   if qt_visible; then                              # start from hidden
     kc $K_BACKTICK "$CTRL"; sleep 1.2
@@ -750,7 +763,7 @@ web_assets() {
 # CGEvent level instead, from osascript, which already holds the Accessibility
 # grant those need.
 recent_tab_chord() {
-  defaults read com.thdxg.macterm macterm.hotkey.recent_tab 2>/dev/null || echo "ctrl+tab"
+  setting keys.recent_tab ctrl+tab
 }
 
 hold_cycle() {  # hold_cycle <taps> [seconds to leave the overlay up]
@@ -818,7 +831,8 @@ app_has_anim_kit() {  # does the installed app link a GhosttyKit with the region
   [ "$(strings /Applications/Macterm.app/Contents/MacOS/Macterm 2>/dev/null | grep -c "$ANIM_KIT_SYMBOL")" -gt 0 ]
 }
 
-anim_pref() { defaults read com.thdxg.macterm "macterm.terminal.$1" 2>/dev/null || echo default; }
+# The animation settings of demo 7, each with its default.
+ANIM_KEYS="smooth-scrolling:true smooth-cursor:false cursor-trail:false splits:true"
 
 # The control socket does not say whether the sidebar is showing, but the
 # toolbar button does: its description reads "Show Sidebar" while hidden and
@@ -840,11 +854,13 @@ restore_sidebar() {
 }
 
 claude_up() {
+  settings_check
   command -v claude >/dev/null || die "claude (Claude Code) not on PATH — demo 7 needs it"
   app_has_anim_kit \
     || die "installed Macterm ($(app_version)) predates the scrolling animation; demo 7 needs 1.29.3 or newer"
-  local k; for k in smoothScrolling smoothCursor cursorTrail animatedSplits; do
-    [ "$(anim_pref $k)" = 1 ] || die "macterm.terminal.$k is off — run: $0 anim-prefs, then relaunch Macterm"
+  local k; for k in $ANIM_KEYS; do
+    [ "$(setting "animations.${k%%:*}" "${k#*:}")" = true ] \
+      || die "animations.${k%%:*} is off — run: $0 anim-prefs, and put its lines in $SETTINGS_FILE"
   done
   mkdir -p "$CDEMO/claude-home"
   "$HERE/claude-mock/seed-project.sh" "$CPROJ" >/dev/null
@@ -1673,9 +1689,9 @@ demo12() {  # copy mode scrolls up a long traceback, and Explain Output explains
   local model; model="$(model_status)"
   [ "$model" = available ] || die "Apple Intelligence cannot explain output on this Mac now ($model)"
   local keymap chord
-  keymap="$(defaults read com.thdxg.macterm macterm.copyMode.keymap 2>/dev/null || echo vim)"
+  keymap="$(setting general.copy-mode-keys vim)"
   [ "$keymap" = vim ] || die "copy mode uses the $keymap keys; demo 12 types Vim keys (Settings → Keymaps → Copy Mode)"
-  chord="$(defaults read com.thdxg.macterm macterm.hotkey.copy_mode 2>/dev/null || echo cmd+shift+space)"
+  chord="$(setting keys.copy_mode cmd+shift+space)"
   [ "$chord" = cmd+shift+space ] || die "Copy Mode is bound to $chord; demo 12 presses ⌘⇧Space"
   orbit_up
   local longest
@@ -1703,50 +1719,68 @@ demo12() {  # copy mode scrolls up a long traceback, and Explain Output explains
   rm -rf "$ORBIT_DIR"
 }
 
-anim_prefs() {
-  local k; for k in smoothScrolling smoothCursor cursorTrail animatedSplits; do
-    anim_pref $k > "$WORK/anim.$k.was"
-    defaults write com.thdxg.macterm "macterm.terminal.$k" -bool true
-    echo "  macterm.terminal.$k = 1  (was $(cat "$WORK/anim.$k.was"))"
-  done
+anim_prefs() {  # print what demo 7 needs; the script never writes the file
+  settings_check
   cat <<EOF
-   written. Quit and relaunch Macterm so the cursor shaders load (sessions
-   persist), then put the window back and record. anim-restore undoes this.
+   Demo 7 needs every animation on. Put these values in $SETTINGS_FILE,
+   in its animations: section if it has one (or turn the animations on in
+   Settings → Animations). Macterm applies a change of the file at once.
+   After the take, put back the values that the comments give.
+
+animations:
 EOF
-}
-
-anim_restore() {
-  local k was; for k in smoothScrolling smoothCursor cursorTrail animatedSplits; do
-    was="$(cat "$WORK/anim.$k.was" 2>/dev/null || echo default)"
-    if [ "$was" = default ]; then
-      defaults delete com.thdxg.macterm "macterm.terminal.$k" 2>/dev/null || true
-    else
-      defaults write com.thdxg.macterm "macterm.terminal.$k" -bool "$([ "$was" = 1 ] && echo true || echo false)"
-    fi
-    echo "  macterm.terminal.$k -> $was"
+  local k; for k in $ANIM_KEYS; do
+    echo "  ${k%%:*}: true    # was $(setting "animations.${k%%:*}" "${k#*:}")"
   done
-  say "restored — relaunch Macterm to pick it up"
 }
 
-quick_prefs() {  # panel geometry as fractions of the screen, for the rect above
+# The quick-terminal settings that put the panel at the rect above, as
+# "width height x y". y counts from the top of the screen, as in Settings.
+quick_values() {
   read -r sw sh <<< "$(screen_size)"; read -r vw vh <<< "$(visible_size)"
   python3 - "$sw" "$sh" "$vw" "$vh" $QT_X $QT_Y $QT_W $QT_H <<'PY'
-import subprocess, sys
+import sys
 sw, sh, vw, vh, x, y, w, h = map(float, sys.argv[1:9])
-vals = {
-    "width": w / vw, "height": h / vh,
-    "fixedX": x / (vw - w),
-    "fixedY": (sh - y - h) / (vh - h),   # AppKit origin is bottom-left
-}
-for k, v in vals.items():
-    subprocess.run(["defaults", "write", "com.thdxg.macterm",
-                    f"macterm.quickTerminal.{k}", "-float", f"{v:.4f}"], check=True)
-    print(f"  macterm.quickTerminal.{k} = {v:.4f}")
+# from the bottom of the screen, as AppKit counts, then turned over
+from_bottom = (sh - y - h) / (vh - h)
+print(f"{w / vw:.4f} {h / vh:.4f} {x / (vw - w):.4f} {1 - from_bottom:.4f}")
 PY
+}
+
+quick_prefs() {  # print what demo 4 needs; the script never writes the file
+  settings_check
+  local want key i=0
+  read -r -a want <<< "fixed fixed $(quick_values)"
   cat <<EOF
-   written. Quit and relaunch Macterm for the panel to pick them up
-   (sessions persist), then put the window back and record.
+   Demo 4 needs the quick terminal at the frame of the clip. Put these values
+   in $SETTINGS_FILE, in its quick-terminal: section if it has one. Macterm
+   applies a change of the file at once. After the take, put back the values
+   that the comments give.
+
+quick-terminal:
 EOF
+  for key in size-mode:fixed position-mode:fixed width:0.6 height:0.5 x:0.5 y:0.5; do
+    echo "  ${key%%:*}: ${want[i]}    # was $(setting "quick-terminal.${key%%:*}" "${key#*:}")"
+    i=$((i + 1))
+  done
+}
+
+quick_check() {  # stop unless the settings put the panel at the rect above
+  settings_check
+  local want got key value i=0
+  read -r -a want <<< "$(quick_values)"
+  for key in size-mode position-mode; do
+    value="$(setting "quick-terminal.$key" fixed)"
+    [ "$value" = fixed ] || die "quick-terminal.$key is $value — run: $0 quick-prefs"
+  done
+  # each with the default that a key not in the file has
+  for key in width:0.6 height:0.5 x:0.5 y:0.5; do
+    got="$(setting "quick-terminal.${key%%:*}" "${key#*:}")"
+    python3 -c 'import sys; sys.exit(0 if abs(float(sys.argv[1]) - float(sys.argv[2])) <= 0.002 else 1)' \
+      "$got" "${want[i]}" 2>/dev/null \
+      || die "quick-terminal.${key%%:*} is $got, the clip needs ${want[i]} — run: $0 quick-prefs"
+    i=$((i + 1))
+  done
 }
 
 # -------------------------------------------------------------------- main --
@@ -1758,16 +1792,9 @@ case "${1:-all}" in
   web) web_assets; exit 0 ;;
   quick-prefs) quick_prefs; exit 0 ;;
   anim-prefs) anim_prefs; exit 0 ;;
-  anim-restore) anim_restore; exit 0 ;;
   claude-up) claude_up; exit 0 ;;
   claude-down) claude_down; exit 0 ;;
   scroll-test) focus_app; sleep 0.5; tscroll 600 0.8; say "scrolled 600px toward older content"; exit 0 ;;
-  quick-restore)  # half the screen, centred — what it was before recording
-    defaults write com.thdxg.macterm macterm.quickTerminal.width -float 0.5
-    defaults write com.thdxg.macterm macterm.quickTerminal.height -float 0.5
-    defaults write com.thdxg.macterm macterm.quickTerminal.fixedX -float 0.5
-    defaults delete com.thdxg.macterm macterm.quickTerminal.fixedY 2>/dev/null || true
-    say "restored — relaunch Macterm to pick it up"; exit 0 ;;
   all) preflight; demo1; demo2; demo3; demo4; demo5; demo6; demo7; demo8; demo9; demo10; demo11; demo12 ;;
   *) preflight; for n in "$@"; do "demo$n"; done ;;
 esac

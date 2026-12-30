@@ -109,7 +109,7 @@ struct HostStatsTests {
     }
 
     @Test
-    func a_lost_host_keeps_its_whole_chart_still_for_2_minutes_and_then_says_no_server() {
+    func a_lost_host_keeps_its_whole_chart_still_for_2_minutes_and_then_says_no_connection() {
         let values: [Any] = Array(1 ... 60)
         let lost: [Any] = Array(repeating: Reading.unreachable, count: 59)
         let (readings, now) = steps(values + lost)
@@ -118,7 +118,7 @@ struct HostStatsTests {
         #expect(shown.at == now - .seconds(118))
         #expect(shown.unavailable == nil)
         let later = HostStatsShown(readings, at: shown.at + .seconds(121), host: "box")
-        #expect(later.unavailable == .noServer(host: "box"))
+        #expect(later.unavailable == .noConnection(host: "box"))
         #expect(used(later).isEmpty)
     }
 
@@ -129,9 +129,38 @@ struct HostStatsTests {
     }
 
     @Test
-    func a_host_that_never_answered_says_no_server() {
+    func a_host_that_never_answered_says_no_connection() {
         let (readings, now) = steps([Reading.unreachable])
-        #expect(HostStatsShown(readings, at: now, host: "box").unavailable == .noServer(host: "box"))
+        #expect(HostStatsShown(readings, at: now, host: "box").unavailable == .noConnection(host: "box"))
+    }
+
+    @Test
+    func a_host_with_no_server_says_so_at_once() {
+        let (readings, now) = steps([1, Reading.noServer])
+        let shown = HostStatsShown(readings, at: now, host: "box")
+        #expect(shown.unavailable == .noServer(host: "box"))
+        #expect(used(shown).isEmpty)
+    }
+
+    /// The cards of a host share one rule. A name that the user declined in
+    /// an earlier run has no server, also with no connection at a launch.
+    @Test
+    func a_declined_host_has_no_server_and_a_host_out_of_reach_no_connection() async {
+        let declines = RemoteHosts.DeclineStore.memory()
+        declines.write(["plain"])
+        let hosts = RemoteHosts(
+            connections: .shared, servers: .shared, configuration: .init(key: "k", declines: declines)
+        )
+        for _ in 0 ..< 2 {
+            guard case .noServer = await HostStatsReader.answer("plain", hosts: hosts),
+                  case .unreachable = await HostStatsReader.answer("box", hosts: hosts)
+            else {
+                Issue.record("the wrong reason")
+                return
+            }
+            // The second time, with the hosts in the table and no link.
+            _ = (hosts.host("plain"), hosts.host("box"))
+        }
     }
 
     @Test

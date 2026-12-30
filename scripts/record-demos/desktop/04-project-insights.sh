@@ -66,8 +66,7 @@ PY
 }
 
 desk_begin 04-project-insights
-desk_pref macterm.sidebar.outline -bool true
-desk_pref macterm.memory.enabled -bool true
+desk_pref intelligence.project-insights true
 DESK_ENV=(--env GIT_PAGER=cat)
 desk_app "$APP"
 take_log "server: $(desk_cli status | tr '\n' ' ')"

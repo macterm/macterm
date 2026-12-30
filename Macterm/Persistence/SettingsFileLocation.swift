@@ -13,6 +13,8 @@ struct SettingsFileLocation: Equatable {
     var lastGood: URL
     /// The file that a missing `file` starts from (`copySource`).
     var source: URL?
+    /// The keys whose old value of UserDefaults is copied (`PreferenceFile`).
+    var copied: URL { lastGood.deletingLastPathComponent().appendingPathComponent("settings.copied.json") }
 
     init(file: URL, lastGood: URL, source: URL? = nil) {
         self.file = file

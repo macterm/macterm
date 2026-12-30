@@ -27,8 +27,8 @@ struct KeybindPassthroughTests {
     /// Restore the flag so a later test's `passthroughActions()` — a cached,
     /// process-wide read — doesn't inherit this one's state.
     private func withPassthrough(_ action: HotkeyAction, _ body: () throws -> Void) rethrows {
-        HotkeyRegistry.setPassesThroughToPrograms(true, for: action)
-        defer { HotkeyRegistry.setPassesThroughToPrograms(false, for: action) }
+        Preferences.shared.keybinds.setPassthrough(true, for: action.rawValue)
+        defer { Preferences.shared.keybinds.setPassthrough(false, for: action.rawValue) }
         try body()
     }
 
@@ -178,8 +178,8 @@ struct KeybindPassthroughTests {
     @Test
     func matched_action_finds_a_flagged_binding_by_its_chord() throws {
         let event = try ctrlH()
-        HotkeyRegistry.setShortcutString("ctrl+h", for: .focusPaneLeft)
-        defer { HotkeyRegistry.setShortcutString(HotkeyAction.focusPaneLeft.defaultShortcut, for: .focusPaneLeft) }
+        Preferences.shared.keybinds.setChord("ctrl+h", for: HotkeyAction.focusPaneLeft.rawValue)
+        defer { Preferences.shared.keybinds.setChord(HotkeyAction.focusPaneLeft.defaultShortcut, for: HotkeyAction.focusPaneLeft.rawValue) }
 
         // Flagged but bound elsewhere: the chord must not match it.
         withPassthrough(.focusPaneRight) {

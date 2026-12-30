@@ -509,6 +509,21 @@
                 "type": "boolean",
                 "description": "The shell exited.",
                 "default": false
+              },
+              "command": {
+                "type": "string",
+                "description": "The command line that the shell ran and that goes on, from its OSC 133 marks. Null with no such mark. A program in the pane can write those marks, so check it against `job`."
+              },
+              "home": {
+                "type": "string",
+                "description": "The home folder of the server's user, which `~` and `$HOME` in `command` stand for. Null when the server has none."
+              },
+              "job": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/JobProcess"
+                },
+                "description": "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all."
               }
             },
             "required": [
@@ -518,6 +533,27 @@
               "scrollback_offset",
               "scrollback_len",
               "alt_screen"
+            ],
+            "additionalProperties": false
+          },
+          "JobProcess": {
+            "type": "object",
+            "properties": {
+              "argv": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Its arguments, cut at 1 KiB in all."
+              },
+              "on_terminal": {
+                "type": "boolean",
+                "description": "Its standard input and output are a terminal, with no pipe and no redirect."
+              }
+            },
+            "required": [
+              "argv",
+              "on_terminal"
             ],
             "additionalProperties": false
           },
@@ -3023,7 +3059,15 @@
       },
       "outputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "unwritten": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The programs whose command the save left out, because no `run:` line runs them the same again."
+          }
+        },
         "additionalProperties": false
       },
       "annotations": {

@@ -166,6 +166,28 @@
         }
       }
     },
+    "%@ in the tab “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in the tab “%2$@”"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%2$@” 탭의 %1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%2$@”标签页中的 %1$@"
+          }
+        }
+      }
+    },
     "%@ is missing the `path: %@` marker. Macterm does not touch it" : {
       "localizations" : {
         "en" : {
@@ -232,6 +254,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 不是项目，因此没有洞察。"
+          }
+        }
+      }
+    },
+    "%@ is not a valid ssh host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@은(는) 올바른 ssh 호스트가 아닙니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 不是有效的 ssh 主机。"
           }
         }
       }
@@ -513,6 +551,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@、%2$@ 以及另外 1 项功能将被删除。"
+          }
+        }
+      }
+    },
+    "%@, line %lld" : {
+      "comment" : "Settings → Settings File: a key of the file and its line",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, line %2$lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld번 줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，第 %2$lld 行"
           }
         }
       }
@@ -811,6 +872,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选中了“传递给 TUI”的快捷键会发送给这些程序，不执行操作。用逗号分隔名称。"
+          }
+        }
+      }
+    },
+    "A newer version of Macterm wrote the settings file. Update Macterm to change the settings." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "더 새로운 버전의 Macterm이 설정 파일을 작성했습니다. 설정을 변경하려면 Macterm을 업데이트하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件由更新版本的 Macterm 写入。若要更改设置，请更新 Macterm。"
           }
         }
       }
@@ -1761,22 +1838,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在填充或显示已存储的密码之前，要求 Touch ID 或你的登录密码。"
-          }
-        }
-      }
-    },
-    "Auto-assign project colors" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 색상 자동 지정"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动分配项目颜色"
           }
         }
       }
@@ -3667,6 +3728,22 @@
         }
       }
     },
+    "Default project color" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본 프로젝트 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认项目颜色"
+          }
+        }
+      }
+    },
     "Deny" : {
       "comment" : "Button of a permission alert",
       "localizations" : {
@@ -5034,6 +5111,23 @@
         }
       }
     },
+    "Graphite" : {
+      "comment" : "Project color tag. Use the name that macOS has for this accent color.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "흑색"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "石墨色"
+          }
+        }
+      }
+    },
     "Green" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -5706,6 +5800,38 @@
         }
       }
     },
+    "Layout saved without %lld commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 %lld개 없이 레이아웃을 저장했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局已存储，但缺少 %lld 个命令"
+          }
+        }
+      }
+    },
+    "Layout saved without all commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부 명령 없이 레이아웃을 저장했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局已存储，但缺少部分命令"
+          }
+        }
+      }
+    },
     "Layouts" : {
       "localizations" : {
         "ko" : {
@@ -5800,6 +5926,44 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浅色主题"
+          }
+        }
+      }
+    },
+    "Line %lld of the settings file has an error. Macterm uses the last good settings until you correct the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일의 %lld번 줄에 오류가 있습니다. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件的第 %lld 行有错误。在你更正文件之前，Macterm 使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "Line %lld of the settings file has the key %@ a second time. Macterm uses the last good settings until you correct the file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Line %1$lld of the settings file has the key %2$@ a second time. Macterm uses the last good settings until you correct the file."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일의 %1$lld번 줄에 키 %2$@이(가) 두 번째로 나옵니다. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件的第 %1$lld 行第二次出现键 %2$@。在你更正文件之前，Macterm 使用上一次正确的设置。"
           }
         }
       }
@@ -5980,6 +6144,22 @@
         }
       }
     },
+    "Macterm cannot change %@ in the settings file. Change it in the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일의 %@을(를) 변경할 수 없습니다. 파일에서 직접 변경하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法更改设置文件中的 %@。请在文件中更改。"
+          }
+        }
+      }
+    },
     "Macterm cannot check for updates" : {
       "localizations" : {
         "ko" : {
@@ -6044,6 +6224,54 @@
         }
       }
     },
+    "Macterm cannot make its folder in ~/.local on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 호스트의 ~/.local에 폴더를 만들 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法在主机的 ~/.local 中创建其文件夹。"
+          }
+        }
+      }
+    },
+    "Macterm cannot make the settings file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일을 만들 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法创建设置文件。"
+          }
+        }
+      }
+    },
+    "Macterm cannot open the settings file. Make sure that you can read the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일을 열 수 없습니다. 파일을 읽을 수 있는 권한이 있는지 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法打开设置文件。请确认你可以读取该文件。"
+          }
+        }
+      }
+    },
     "Macterm cannot read the disk of this project's folder on %@." : {
       "comment" : "Disk card: the folder of a remote project, on the named host",
       "localizations" : {
@@ -6073,6 +6301,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法读取此项目文件夹所在的磁盘。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read the server in its own app." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 앱에 들어 있는 서버를 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取其应用中的服务器。"
           }
         }
       }
@@ -6185,6 +6429,22 @@
         }
       }
     },
+    "Macterm cannot start ssh." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 ssh를 시작할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法启动 ssh。"
+          }
+        }
+      }
+    },
     "Macterm cannot type the path of that worktree." : {
       "localizations" : {
         "ko" : {
@@ -6197,6 +6457,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法输入该工作树的路径。"
+          }
+        }
+      }
+    },
+    "Macterm cannot write the settings file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일을 쓸 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法写入设置文件。"
+          }
+        }
+      }
+    },
+    "Macterm cannot write to the home folder on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 호스트의 홈 폴더에 쓸 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法写入主机上的个人文件夹。"
           }
         }
       }
@@ -6377,8 +6669,88 @@
         }
       }
     },
+    "Macterm did not change the layout file, because it cannot write these commands so that they run the same again: %@. Quit each one, then save again, or edit the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 똑같이 다시 실행되도록 적을 수 없는 명령: %@. 레이아웃 파일은 변경하지 않았습니다. 각 명령을 종료한 다음 다시 저장하거나 파일을 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法将以下命令写成能按原样再次运行的形式，因此未更改布局文件：%@。请逐一退出这些命令后再次存储，或编辑该文件。"
+          }
+        }
+      }
+    },
+    "Macterm did not save your last change." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 마지막 변경 사항을 저장하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 没有存储你的上一次更改。"
+          }
+        }
+      }
+    },
+    "Macterm does not know the keybind %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 모르는 단축키입니다: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不认识快捷键 %@。"
+          }
+        }
+      }
+    },
+    "Macterm does not know this key." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 모르는 키입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不认识此键。"
+          }
+        }
+      }
+    },
+    "Macterm does not support Windows hosts." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 Windows 호스트를 지원하지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不支持 Windows 主机。"
+          }
+        }
+      }
+    },
     "Macterm has no connection to %@." : {
-      "comment" : "Ports card of a remote project: the help text, with the host's name",
+      "comment" : "System card of a remote project: the help text, with the host's name",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6406,6 +6778,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 没有通知权限"
+          }
+        }
+      }
+    },
+    "Macterm has no server for %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm에는 %@용 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 没有适用于 %@ 的服务器。"
+          }
+        }
+      }
+    },
+    "Macterm has no server on %@." : {
+      "comment" : "System card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 Macterm 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上没有 Macterm 服务器。"
           }
         }
       }
@@ -7973,7 +8378,7 @@
       }
     },
     "No connection" : {
-      "comment" : "Ports card of a remote project (keep it short)",
+      "comment" : "System card of a remote project (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7985,23 +8390,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无连接"
-          }
-        }
-      }
-    },
-    "No connection to a Macterm server on %@." : {
-      "comment" : "Disk card: Macterm cannot read on the host of a remote project",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@의 Macterm 서버에 연결되어 있지 않습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未连接到 %@ 上的 Macterm 服务器。"
           }
         }
       }
@@ -8329,7 +8717,7 @@
       }
     },
     "No server" : {
-      "comment" : "Disk card: no Macterm server answers on the host (short; the help text names the host)",
+      "comment" : "System card of a remote project (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8618,6 +9006,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未运行。选择它以从存储的布局恢复。"
+          }
+        }
+      }
+    },
+    "Not written: %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "적지 못한 명령: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入的命令：%@"
           }
         }
       }
@@ -8978,6 +9382,22 @@
         }
       }
     },
+    "Open Settings File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开设置文件"
+          }
+        }
+      }
+    },
     "Open System Settings…" : {
       "localizations" : {
         "ko" : {
@@ -9313,6 +9733,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他"
+          }
+        }
+      }
+    },
+    "Other lines with a problem: %lld" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문제가 있는 다른 줄: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他有问题的行：%lld"
           }
         }
       }
@@ -10218,6 +10654,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要退出 %@ 吗？"
+          }
+        }
+      }
+    },
+    "Random" : {
+      "comment" : "Default project color: each new project gets a different color",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무작위"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随机"
           }
         }
       }
@@ -12065,6 +12518,22 @@
         }
       }
     },
+    "Settings File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "ko" : {
@@ -12143,6 +12612,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "Show Commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示命令"
           }
         }
       }
@@ -12790,7 +13275,7 @@
       }
     },
     "System" : {
-      "comment" : "Settings → General → Language: follow the language of macOS",
+      "comment" : "A choice in Settings that follows macOS: its language or its accent color",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -13129,6 +13614,54 @@
         }
       }
     },
+    "The copied server does not run on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복사한 서버가 호스트에서 실행되지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝的服务器无法在主机上运行。"
+          }
+        }
+      }
+    },
+    "The copy on the host is damaged. Try again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 사본이 손상되었습니다. 다시 시도하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机上的副本已损坏。请重试。"
+          }
+        }
+      }
+    },
+    "The copy to the host failed." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트로 복사하지 못했습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法拷贝到主机。"
+          }
+        }
+      }
+    },
     "The cursor glides between positions. It does not jump." : {
       "localizations" : {
         "ko" : {
@@ -13157,6 +13690,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认为文件夹的名称。"
+          }
+        }
+      }
+    },
+    "The disk is full." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크가 가득 찼습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘已满。"
           }
         }
       }
@@ -13193,6 +13742,38 @@
         }
       }
     },
+    "The host answered: %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 응답: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机的响应：%@"
+          }
+        }
+      }
+    },
+    "The host cannot move the server into its folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트에서 서버를 폴더로 옮길 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机无法将服务器移到其文件夹中。"
+          }
+        }
+      }
+    },
     "The host has no Macterm server, so this shell runs in one window only." : {
       "comment" : "Under 'Showing in another window', in a pane whose ssh shell runs in another window",
       "localizations" : {
@@ -13206,6 +13787,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主机上没有 Macterm 服务器，因此此 shell 只在一个窗口中运行。"
+          }
+        }
+      }
+    },
+    "The host has no server that it can run." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트에 실행할 수 있는 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机上没有可以运行的服务器。"
+          }
+        }
+      }
+    },
+    "The install stopped before its end. Try again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설치가 끝나기 전에 중단되었습니다. 다시 시도하세요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安装在完成前停止。请重试。"
           }
         }
       }
@@ -13716,6 +14329,54 @@
         }
       }
     },
+    "The server on the host did not answer." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 서버가 응답하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机上的服务器没有响应。"
+          }
+        }
+      }
+    },
+    "The server on the host is too old for this version of Macterm." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 서버가 이 버전의 Macterm에는 너무 오래되었습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机上的服务器对此版本的 Macterm 来说太旧。"
+          }
+        }
+      }
+    },
+    "The server on the host needs a newer version of Macterm." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 서버에는 더 새로운 버전의 Macterm이 필요합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机上的服务器需要更新版本的 Macterm。"
+          }
+        }
+      }
+    },
     "The session server is not available. Macterm tries again." : {
       "localizations" : {
         "ko" : {
@@ -13728,6 +14389,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "会话服务器不可用。Macterm 会重试。"
+          }
+        }
+      }
+    },
+    "The settings file has an error. Macterm uses the last good settings until you correct the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일에 오류가 있습니다. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件有错误。在你更正文件之前，Macterm 使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "The settings file is not UTF-8 text. Save it as UTF-8." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일이 UTF-8 텍스트가 아닙니다. UTF-8로 저장하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件不是 UTF-8 文本。请将其存储为 UTF-8。"
+          }
+        }
+      }
+    },
+    "The settings file is read-only." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일이 읽기 전용입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件为只读。"
           }
         }
       }
@@ -13828,6 +14537,22 @@
         }
       }
     },
+    "The value of %@ is not correct." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 값이 올바르지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的值不正确。"
+          }
+        }
+      }
+    },
     "The web target does not contain a valid host." : {
       "localizations" : {
         "ko" : {
@@ -13840,6 +14565,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网页目标不包含有效的主机。"
+          }
+        }
+      }
+    },
+    "There is no connection to the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트에 연결되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有与主机的连接。"
           }
         }
       }
@@ -13973,6 +14714,54 @@
         }
       }
     },
+    "This Mac does not have this font. Macterm shows another font." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 없는 서체입니다. Macterm은 다른 서체를 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 没有此字体。Macterm 显示其他字体。"
+          }
+        }
+      }
+    },
+    "This Mac does not have this theme. Macterm shows its default theme." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 없는 테마입니다. Macterm은 기본 테마를 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 没有此主题。Macterm 显示其默认主题。"
+          }
+        }
+      }
+    },
+    "This build of Macterm has no server for hosts." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Macterm 빌드에는 호스트용 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Macterm 构建版本没有用于主机的服务器。"
+          }
+        }
+      }
+    },
     "This command had a secret. Macterm cannot run it again." : {
       "localizations" : {
         "ko" : {
@@ -14065,6 +14854,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此链接将在“%@”中打开。仅当你了解并信任目标时才继续。"
+          }
+        }
+      }
+    },
+    "This must be a group of keys." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 항목은 키 그룹이어야 합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项必须是一组键。"
           }
         }
       }
@@ -14331,6 +15136,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴此文本可能会运行命令。"
+          }
+        }
+      }
+    },
+    "This value is not correct. Macterm uses the default." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 값은 올바르지 않습니다. Macterm은 기본값을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此值不正确。Macterm 使用默认值。"
+          }
+        }
+      }
+    },
+    "This value is out of range. Macterm uses %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 값은 범위를 벗어났습니다. Macterm은 %@을(를) 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此值超出范围。Macterm 使用 %@。"
           }
         }
       }
@@ -15452,6 +16289,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你已有名为 %@ 的面板。"
+          }
+        }
+      }
+    },
+    "You cannot change these settings now" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금은 이 설정을 변경할 수 없습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在无法更改这些设置"
+          }
+        }
+      }
+    },
+    "You cannot write to the folder of the settings file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일이 있는 폴더에 쓸 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你无法写入设置文件所在的文件夹。"
           }
         }
       }
@@ -16635,6 +17504,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加"
+          }
+        }
+      }
+    },
+    "ssh cannot log in to the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ssh가 호스트에 로그인할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ssh 无法登录主机。"
+          }
+        }
+      }
+    },
+    "ssh cannot read its config file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ssh가 설정 파일을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ssh 无法读取其配置文件。"
           }
         }
       }

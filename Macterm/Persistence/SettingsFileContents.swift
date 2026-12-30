@@ -24,17 +24,34 @@ struct SettingsProblem: Equatable {
 
 /// Why `settings.yaml` does not read, or why Macterm does not write it.
 enum SettingsFileError: Error, Equatable {
-    /// Not YAML, or not a file with groups. `detail` is English.
+    /// Not YAML, or not a file with groups. `detail` is for the log.
     case syntax(line: Int?, detail: String)
-    /// The file is there, but it does not open or is not UTF-8.
+    /// A group has the key two times, or the file has the group two times.
+    /// `line` has the second one.
+    case repeatedKey(String, line: Int)
+    /// The file is there, but it does not open. `detail` is for the log.
     case unreadable(detail: String)
+    case notUTF8
     /// A newer Macterm wrote the file.
     case newerVersion(Int)
     /// The user does not let Macterm write the file.
     case readOnly
+    case folderReadOnly
+    case diskFull
+    /// Any other failed write. `detail` is for the log.
+    case unwritable(detail: String)
     /// The key has a form that the line editor does not change safely.
     case notEditable(path: String)
     case wrongValue(path: String)
+
+    /// The line to look at in the editor.
+    var line: Int? {
+        switch self {
+        case let .syntax(line, _): line
+        case let .repeatedKey(_, line): line
+        default: nil
+        }
+    }
 }
 
 /// What a text of `settings.yaml` says.
@@ -138,19 +155,36 @@ extension Node {
 private extension SettingsFileError {
     init(_ error: YamlError) {
         switch error {
-        case let .scanner(_, problem, mark, _),
-             let .parser(_, problem, mark, _),
-             let .composer(_, problem, mark, _):
-            self = .syntax(line: mark.line, detail: problem)
+        case let .scanner(context, problem, mark, yaml):
+            // The start of the text that does not end, or that has no colon.
+            self = .syntax(line: Self.line(context?.mark ?? mark, in: yaml), detail: problem)
+        case let .parser(context, problem, mark, yaml):
+            // A `[` or `{` with no end shows as an error in a later line.
+            let isOpen = context?.text.contains("flow") == true
+            self = .syntax(line: Self.line(isOpen ? context?.mark ?? mark : mark, in: yaml), detail: problem)
+        case let .composer(_, problem, mark, yaml):
+            self = .syntax(line: Self.line(mark, in: yaml), detail: problem)
         case let .duplicatedKeysInMapping(duplicates, _):
             // The second of the two is the one to look at.
             let repeats = duplicates.values.flatMap { $0.dropFirst() }
             let first = repeats.min { ($0.mark?.line ?? 0) < ($1.mark?.line ?? 0) }
-            self = .syntax(line: first?.mark?.line, detail: "the key \(first?.string ?? "") is there two times")
+            if let name = first?.string, let line = first?.mark?.line {
+                self = .repeatedKey(name, line: line)
+            } else {
+                self = .syntax(line: nil, detail: "a key is there two times")
+            }
         case let .reader(problem, _, _, _):
             self = .syntax(line: nil, detail: problem)
         default:
             self = .syntax(line: nil, detail: EnglishErrorText.describe(error))
         }
+    }
+
+    /// The line of `mark`, or the last line with text: an error at the end
+    /// of the text has the line after it.
+    private static func line(_ mark: Mark, in yaml: String) -> Int {
+        let lines = yaml.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let last = lines.lastIndex { !$0.allSatisfy(\.isWhitespace) } ?? 0
+        return min(mark.line, last + 1)
     }
 }

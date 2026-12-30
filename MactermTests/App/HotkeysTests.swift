@@ -12,7 +12,7 @@ struct HotkeysTests {
     @Test
     func close_tab_keeps_its_id_and_remove_project_is_bindable() {
         #expect(HotkeyAction(rawValue: "close_tab") == .closeTab)
-        #expect(HotkeyAction.closeTab.defaultsKey == "macterm.hotkey.close_tab")
+        #expect(OldKeybinds.chordName(HotkeyAction.closeTab.rawValue) == "macterm.hotkey.close_tab")
         #expect(MactermKeybind(rawValue: "close_tab")?.hotkeyAction == .closeTab)
         #expect(AppCommand.removeProject.hotkeyAction == .removeProject)
         #expect(HotkeyAction.removeProject.appCommand == .removeProject)
@@ -36,19 +36,6 @@ struct HotkeysTests {
         #expect(MactermKeybind(rawValue: "open_macterm_config")?.hotkeyAction == .openGhosttyConfig)
         #expect(AppCommand.openGhosttyConfig.englishTitle == "Open Ghostty Config")
         #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
-    }
-
-    @Test
-    func a_close_tab_keybind_saved_before_still_matches() throws {
-        let action = HotkeyAction.closeTab
-        let prior = Preferences.defaults.string(forKey: "macterm.hotkey.close_tab")
-        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
-        // A keybind saved by an earlier build, under the old key.
-        Preferences.defaults.set("cmd+shift+k", forKey: "macterm.hotkey.close_tab")
-        HotkeyRegistry.setShortcutString("cmd+shift+k", for: action)
-        #expect(HotkeyRegistry.selectedShortcutString(for: action) == "cmd+shift+k")
-        let chord = try keyEvent("K", [.command, .shift], keyCode: 40)
-        #expect(HotkeyRegistry.matches(chord, action: .closeTab))
     }
 
     // MARK: - parseShortcut
@@ -512,12 +499,6 @@ struct HotkeysTests {
         #expect(ids.count == Set(ids).count)
     }
 
-    @Test
-    func all_action_defaultsKeys_are_unique() {
-        let keys = HotkeyAction.allCases.map(\.defaultsKey)
-        #expect(keys.count == Set(keys).count)
-    }
-
     // MARK: - Arrow key support (layout-independent by position)
 
     @Test
@@ -962,9 +943,9 @@ struct HotkeysTests {
         // Rebinding must invalidate the cached parse so the next match uses the
         // new binding. Save/restore the (test-suite) defaults to avoid leakage.
         let action = HotkeyAction.splitRight
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        let prior = HotkeyRegistry.selectedShortcutString(for: action)
         defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            Preferences.shared.keybinds.setChord(prior, for: action.rawValue)
         }
 
         // Prime the cache with the default (cmd+d).
@@ -972,32 +953,17 @@ struct HotkeysTests {
         #expect(HotkeyRegistry.matches(cmdD, action: action))
 
         // Rebind to cmd+e; the old key must stop matching and the new one start.
-        HotkeyRegistry.setShortcutString("cmd+e", for: action)
+        Preferences.shared.keybinds.setChord("cmd+e", for: action.rawValue)
         let cmdE = try keyEvent("e", [.command], keyCode: 14)
         #expect(!HotkeyRegistry.matches(cmdD, action: action))
         #expect(HotkeyRegistry.matches(cmdE, action: action))
     }
 
-    @Test
-    func rebinding_bumps_the_observable_hotkey_version() {
-        // Hotkey bindings live in raw defaults keys, invisible to SwiftUI, so
-        // the shortcut hints in WelcomeView/EmptyProjectView only refresh when
-        // this version bumps. The menu bar items read it too
-        // (AppCommandMenuTests).
-        let action = HotkeyAction.splitRight
-        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
-        defer {
-            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
-        }
-
-        let before = Preferences.shared.hotkeyVersion
-        HotkeyRegistry.setShortcutString("cmd+e", for: action)
-        #expect(Preferences.shared.hotkeyVersion != before)
-
-        // Clearing a binding is the reported bug's exact path — it must bump too.
-        let afterRebind = Preferences.shared.hotkeyVersion
-        HotkeyRegistry.setShortcutString("disabled", for: action)
-        #expect(Preferences.shared.hotkeyVersion != afterRebind)
+    /// A user can write a chord by hand in `settings.yaml`.
+    @Test(arguments: ["cmd + shift + k", "⌘+⇧+k", "Command+Shift+K"])
+    func each_way_to_write_a_chord_shows_its_keys(chord: String) {
+        #expect(HotkeyRegistry.parseShortcut(chord)?.modifiers == [.command, .shift])
+        #expect(HotkeyRegistry.displaySymbols(for: chord) == ["⌘", "⇧", "K"])
     }
 
     // MARK: - printableText (CLI-driven keys)

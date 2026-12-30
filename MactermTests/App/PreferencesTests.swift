@@ -19,12 +19,9 @@ struct PreferencesTests {
 
         #expect(Preferences.shared.recentTabCandidates == Preferences.unlimitedRecentTabCandidates)
         Preferences.shared.recentTabCandidates = 8
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.recentTabCandidates.name) as? Int == 8)
+        #expect(Preferences.shared.file.current(Preferences.InFile.recentTabCandidates.key) == .integer(8))
         Preferences.shared.recentTabCandidates = Preferences.unlimitedRecentTabCandidates
-        #expect(
-            Preferences.defaults.object(forKey: Preferences.Keys.recentTabCandidates.name) as? Int
-                == Preferences.unlimitedRecentTabCandidates
-        )
+        #expect(Preferences.shared.file.current(Preferences.InFile.recentTabCandidates.key) == .text("all"))
     }
 
     @Test
@@ -36,8 +33,7 @@ struct PreferencesTests {
         #expect(ScratchTabLifetime.off.duration == nil)
         #expect(ScratchTabLifetime.allCases.compactMap(\.duration) == [3, 6, 12, 24].map { $0 * 3600 })
         Preferences.shared.scratchTabLifetime = .twelveHours
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.scratchTabLifetime.name) as? Int == 12)
-        #expect(Preferences.Keys.scratchTabLifetime.read(Preferences.defaults) == .twelveHours)
+        #expect(Preferences.shared.file.current(Preferences.InFile.scratchTabLifetime.key) == .text("12h"))
     }
 
     @Test
@@ -46,10 +42,10 @@ struct PreferencesTests {
         defer { Preferences.shared.sidebarPeekStyle = prior }
 
         Preferences.shared.sidebarPeekStyle = .overlayTerminal
-        #expect(Preferences.defaults.string(forKey: Preferences.Keys.sidebarPeekStyle.name) == "overlay_on_hover")
+        #expect(Preferences.shared.file.current(Preferences.InFile.sidebarPeekStyle.key) == .text("overlay-terminal"))
 
         Preferences.shared.sidebarPeekStyle = .resizeTerminal
-        #expect(Preferences.defaults.string(forKey: Preferences.Keys.sidebarPeekStyle.name) == "resize_content")
+        #expect(Preferences.shared.file.current(Preferences.InFile.sidebarPeekStyle.key) == .text("resize-terminal"))
     }
 
     @Test
@@ -61,7 +57,7 @@ struct PreferencesTests {
         #expect(Preferences.shared.reconnectRemotePanes)
 
         Preferences.shared.reconnectRemotePanes = false
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.reconnectRemotePanes.name) as? Bool == false)
+        #expect(Preferences.shared.file.current(Preferences.InFile.reconnectRemotePanes.key) == .bool(false))
     }
 
     @Test
@@ -73,7 +69,7 @@ struct PreferencesTests {
         #expect(Preferences.shared.showSidebarTabPreview)
 
         Preferences.shared.showSidebarTabPreview = false
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.showSidebarTabPreview.name) as? Bool == false)
+        #expect(Preferences.shared.file.current(Preferences.InFile.showSidebarTabPreview.key) == .bool(false))
     }
 
     @Test
@@ -85,7 +81,7 @@ struct PreferencesTests {
         #expect(Preferences.shared.showProjectInsightsButton)
 
         Preferences.shared.showProjectInsightsButton = false
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.showProjectInsightsButton.name) as? Bool == false)
+        #expect(Preferences.shared.file.current(Preferences.InFile.showProjectInsightsButton.key) == .bool(false))
     }
 
     /// The toggles of the sidebar's plus button and of the New Tab button of
@@ -114,7 +110,7 @@ struct PreferencesTests {
         #expect(Preferences.shared.previewMarkdownFiles)
 
         Preferences.shared.previewMarkdownFiles = false
-        #expect(Preferences.defaults.object(forKey: Preferences.Keys.previewMarkdownFiles.name) as? Bool == false)
+        #expect(Preferences.shared.file.current(Preferences.InFile.previewMarkdownFiles.key) == .bool(false))
     }
 
     @Test
@@ -230,6 +226,33 @@ struct PreferencesTests {
         // A name from a later build, and the old toggle off from before it.
         defaults.set(false, forKey: Preferences.Keys.legacyAdaptiveIcon.name)
         #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
+    }
+
+    /// The old Auto-assign project colors toggle: on is Random, off is
+    /// System. A stored choice wins over it. The toggle stays for an older
+    /// Macterm.
+    @Test
+    func default_project_color_maps_the_old_toggle() {
+        let key = Preferences.Keys.defaultProjectColor
+        let legacy = Preferences.Keys.legacyAutoAssignProjectColors
+        #expect(key.name == "macterm.projects.defaultColor")
+        #expect(legacy.name == "macterm.projects.autoAssignColors")
+
+        for (toggle, choice) in [(true, DefaultProjectColor.random), (false, .system)] {
+            let defaults = IsolatedDefaults.make()
+            defaults.set(toggle, forKey: legacy.name)
+            #expect(Preferences.readDefaultProjectColor(from: defaults) == choice)
+            #expect(defaults.object(forKey: legacy.name) as? Bool == toggle)
+            #expect(Preferences.readDefaultProjectColor(from: defaults) == choice)
+        }
+
+        let defaults = IsolatedDefaults.make()
+        #expect(Preferences.readDefaultProjectColor(from: defaults) == .system)
+        defaults.set("green", forKey: key.name)
+        defaults.set(true, forKey: legacy.name)
+        #expect(Preferences.readDefaultProjectColor(from: defaults) == .green)
+        defaults.set("cyan", forKey: key.name)
+        #expect(Preferences.readDefaultProjectColor(from: defaults) == .system)
     }
 
     /// The keys are stored names: never rename one.

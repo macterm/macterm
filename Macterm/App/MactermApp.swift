@@ -327,6 +327,7 @@ struct PendingDialogAlert: ViewModifier {
         } message: { dialog in
             Text(dialog.message)
         }
+        .returnClosesNotice(dialog != nil && dialog?.confirmTitle == nil)
     }
 }
 
@@ -895,6 +896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appState.performWhenRestored { appState.extensionAutoUpdater.start() }
         }
         RemoteHosts.shared.pane = { [weak appState] in appState?.remotePane(session: $0) }
+        RemoteHosts.shared.onInstallFailed = { [weak appState] in appState?.showInstallNotice(on: $0, failure: $1) }
         let actions = AppActions(appState: appState, projectStore: projectStore)
         appState.modelConnection.serveAppActions { await actions.respond(to: $0) }
         // The sheets of a login, and the question before a server install.

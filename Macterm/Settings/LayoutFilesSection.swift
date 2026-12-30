@@ -116,6 +116,7 @@ struct LayoutFilesSection: View {
         } message: {
             Text(createFailure ?? "")
         }
+        .returnClosesNotice(deleteFailure != nil || createFailure != nil)
     }
 
     private func reloadLayouts() async {
