@@ -283,6 +283,13 @@ final class MarkdownImageView: NSImageView {
     }
 }
 
+private extension NSView {
+    /// The nearest view of this type around the view.
+    func superview<V: NSView>(of _: V.Type) -> V? {
+        sequence(first: self) { $0.superview }.lazy.compactMap { $0 as? V }.first
+    }
+}
+
 /// The view of a video, with round corners.
 final class MarkdownPlayerView: AVPlayerView {
     let video: MarkdownVideoPlayer
@@ -306,9 +313,7 @@ final class MarkdownPlayerView: AVPlayerView {
 
     /// The text around the video. In a wide table, the scroller of the table is
     /// between them.
-    private var textView: MarkdownTextView? {
-        sequence(first: self as NSView) { $0.superview }.lazy.compactMap { $0 as? MarkdownTextView }.first
-    }
+    private var textView: MarkdownTextView? { superview(of: MarkdownTextView.self) }
 
     static let cornerRadius: CGFloat = 8
 
@@ -346,9 +351,12 @@ final class MarkdownPlayerView: AVPlayerView {
     /// A video with no controls takes each click itself. The views of
     /// AVPlayerView inside it take a click after the first one, and the
     /// click then does nothing (UI review 1054).
+    ///
+    /// Each video takes the wheel itself, because the views of the controls
+    /// keep a wheel event and the document then does not scroll (issue 1292).
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !video.showsControls else { return super.hitTest(point) }
-        return frame.contains(point) ? self : nil
+        guard !video.showsControls || NSApp.currentEvent?.type == .scrollWheel else { return super.hitTest(point) }
+        return !isHiddenOrHasHiddenAncestor && frame.contains(point) ? self : nil
     }
 
     /// A press on the picture of a video with controls comes here after the
@@ -438,6 +446,13 @@ final class MarkdownVideoBox: NSBox {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) is not used")
+    }
+
+    /// A press on the box ends here. The text view would start a selection at
+    /// it (issue 1292). It gives the keys to the text, as a press on the text.
+    override func mouseDown(with _: NSEvent) {
+        guard let text = superview(of: MarkdownTextView.self) else { return }
+        window?.makeFirstResponder(text)
     }
 
     @objc
