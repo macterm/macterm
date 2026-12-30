@@ -155,7 +155,7 @@ struct MarkdownTableTests {
     @Test(arguments: [0, 1, 5, 9, 10, 11] as [CGFloat])
     func theContainerHasRoomForATableALittleNarrowerThanTheColumn(less: CGFloat) {
         let container = MarkdownTextContainer(size: NSSize(width: 100, height: 1e7))
-        container.setWidth(column: 515, table: 515 - less, comfort: 200)
+        container.setWidth(column: 515, table: 515 - less)
         let room = 515 - 2 * container.lineFragmentPadding
         #expect((container.size.width > 515) == (515 - less > room))
     }
@@ -272,8 +272,8 @@ struct MarkdownTableTests {
         #expect(blocks() == moved)
     }
 
-    /// A path in a table that scrolls takes no more lines than its share of the
-    /// pane gives it.
+    /// A path in a table that scrolls keeps the most of its share of the pane.
+    /// With only its longest word, it takes 12 lines or more.
     @Test
     func aTableThatScrollsKeepsTheShareOfEachColumn() throws {
         let path = "/Users/" + (0 ..< 12).map { "folder\($0)" }.joined(separator: "/")
@@ -281,7 +281,7 @@ struct MarkdownTableTests {
         let view = try show("| a | b |\n| --- | --- |\n| \(path) | \(long) |", width: 420)
         let table = try #require(view.tables.tables.first?.table)
         #expect(table.overflow > 0)
-        #expect(try lines(of: path, in: view).count <= 6)
+        #expect(try lines(of: path, in: view).count <= 7)
     }
 
     /// A line can break after each letter of Chinese, so a column needs only
@@ -413,29 +413,82 @@ struct MarkdownTableTests {
         #expect(try lines(of: word, in: view) == [word])
     }
 
-    /// Only a text that breaks between letters asks for more than its words.
-    @Test
-    func shortWordsNeedLittleRoom() throws {
-        let row = "|" + String(repeating: " a b c d e f |", count: 10)
-        let view = try show(row + "\n|" + String(repeating: " --- |", count: 10) + "\n" + row, width: 450)
-        #expect(view.tables.tables.first?.table.overflow == 0)
-    }
-
-    /// The columns share the width by their longest cell while the words fit.
+    /// The columns share the width by their longest cell while each has its
+    /// smallest width.
     @Test
     func onlyANarrowColumnGetsItsSmallestWidth() {
-        #expect(MarkdownTable.widths(room: 400, shares: [1, 3], minimums: [50, 50], comforts: [150, 50]) == [100, 300])
-        #expect(MarkdownTable.widths(room: 400, shares: [1, 3, 4], minimums: [90, 50, 50], comforts: [90, 50, 50]).map { $0.rounded() } == [
-            90,
-            133,
-            177,
-        ])
-        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50], comforts: [90, 50]) == [90, 75])
-        #expect(MarkdownTable.widths(room: 100, shares: [1, 3], minimums: [90, 50], comforts: [95, 80]) == [95, 80])
-        #expect(MarkdownTable.widths(room: 400, shares: [], minimums: [], comforts: []).isEmpty)
+        func widths(_ room: CGFloat, _ shares: [CGFloat], _ minimums: [CGFloat]) -> [CGFloat] {
+            MarkdownTable.widths(room: room, shares: shares, minimums: minimums, fulls: shares.map { _ in 1000 }).map { $0.rounded() }
+        }
+        #expect(widths(400, [1, 3], [50, 50]) == [100, 300])
+        #expect(widths(400, [1, 3, 4], [90, 50, 50]) == [90, 133, 177])
+        #expect(widths(100, [1, 3], [90, 50]) == [90, 56])
+        #expect(widths(100, [1, 3], [95, 80]) == [95, 80])
+        #expect(widths(400, [], []).isEmpty)
     }
 
-    static let manyColumns: String = {
+    /// No column gets narrower in a wider pane, also where the table stops to
+    /// scroll (UI review 1466).
+    @Test
+    func noColumnGetsNarrowerInAWiderRoom() {
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0 ..< 300 {
+            let count = Int.random(in: 1 ... 12, using: &generator)
+            let shares = (0 ..< count).map { _ in CGFloat.random(in: 1 ... 63, using: &generator) }
+            let minimums = (0 ..< count).map { _ in CGFloat.random(in: 20 ... 260, using: &generator) }
+            let fulls = minimums.map { $0 + CGFloat.random(in: 0 ... 400, using: &generator) }
+            let fitting = MarkdownTable.fittingRoom(shares: shares, minimums: minimums, fulls: fulls)
+            #expect(fitting >= minimums.reduce(0, +) - 0.01)
+            var last = minimums
+            for room in stride(from: 20, through: fitting + 400, by: 7) {
+                let widths = MarkdownTable.widths(room: room, shares: shares, minimums: minimums, fulls: fulls)
+                #expect(zip(widths, last).allSatisfy { $0 >= $1 - 0.51 }, "\(shares) \(minimums) at \(room)")
+                #expect(widths.reduce(0, +) >= room - 0.51)
+                // Only a table that does not fit is wider than its room.
+                if room >= fitting { #expect(abs(widths.reduce(0, +) - room) < 0.51) }
+                last = widths
+            }
+        }
+    }
+
+    nonisolated private static let plants = """
+    | 식물 | 물 주기 | 햇빛 | 植物名称 | 浇水频率 | 光照条件 | 비료 | 收获时间 | 보관 방법 | 备注 |
+    |---|---|---|---|---|---|---|---|---|---|
+    | 토마토 | 매일 아침에 물을 줍니다 | 하루 여섯 시간 이상 | 番茄 | 每天早上浇水一次 | 充足的直射阳光 | 두 주에 한 번 | 七月到九月 | 서늘한 곳에 보관 | 支架要结实 |
+    | 바질 | 흙이 마르면 물을 줍니다 | 밝은 창가 | 罗勒 | 土壤干燥时浇水 | 明亮的散射光 | 한 달에 한 번 | 全年可采 | 냉장고에 넣지 않기 | 及时摘花 |
+    """
+    nonisolated private static let files = """
+    | Bed | Crop | File | Note |
+    |---|---|---|---|
+    | North | Tomato | /srv/garden/records/2026/spring/north-bed/tomato/watering-schedule-final.csv | Water early in the morning, not at noon |
+    | South | Basil | /srv/garden/records/2026/summer/south-bed/basil/pruning-and-harvest-notes.csv | Pinch the flowers when they show |
+    """
+
+    /// A row is never higher in a wider pane, and a short value is on one line
+    /// in each pane (UI review 1466).
+    @Test(arguments: [plants, files, manyColumns], [0.8, 1, 1.5] as [CGFloat])
+    func aRowIsNeverHigherInAWiderPane(source: String, scale: CGFloat) throws {
+        let view = try show(source, width: 200, scale: scale)
+        let scrollView = try #require(view.enclosingScrollView)
+        let table = try #require(view.tables.tables.first)
+        let short = ["물 주기", "하루 여섯 시간 이상", "每天早上浇水一次", "두 주에 한 번", "Tomato", "33 kg", "짧은 설명"].filter(source.contains)
+        var last = CGFloat.greatestFiniteMagnitude
+        for width: CGFloat in stride(from: 200, through: 1300, by: 20) {
+            scrollView.setFrameSize(NSSize(width: width, height: 600))
+            try layOut(view)
+            let layoutManager = try #require(view.layoutManager)
+            let glyphs = layoutManager.glyphRange(forCharacterRange: table.range, actualCharacterRange: nil)
+            let height = try layoutManager.boundingRect(forGlyphRange: glyphs, in: #require(view.textContainer)).height
+            // The space of the scroll bar goes when the table fits.
+            #expect(height <= last + 1, "\(last) to \(height) at \(width)")
+            last = height
+            for value in short {
+                #expect(try lines(of: value, in: view) == [value], "at \(width)")
+            }
+        }
+    }
+
+    nonisolated static let manyColumns: String = {
         let long = "세션 서버는 창을 닫아도 셸을 계속 실행하고 다음 실행에서 다시 연결합니다. 그래서 긴 작업이 끝까지 남아 있습니다."
         let rows = (1 ... 8)
             .map { "| 항목\($0) | \($0.isMultiple(of: 2) ? long : "짧은 설명") | \($0.isMultiple(of: 3) ? long : "값") | 33 kg | \(long) |" }

@@ -236,8 +236,7 @@ final class MarkdownTextView: NSTextView {
             super.setFrameSize(size)
             (textContainer as? MarkdownTextContainer)?.setWidth(
                 column: max(0, size.width - 2 * side),
-                table: tables.widest,
-                comfort: tables.comfort
+                table: tables.widest
             )
         }
     }
