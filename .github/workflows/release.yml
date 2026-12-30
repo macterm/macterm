@@ -115,7 +115,8 @@ jobs:
 
       # The same recipe as tip: the pinned Xcode, the GhosttyKit cache, the
       # stable signing certificate (TCC grants survive updates) and the
-      # Sparkle key. Only this job compiles — `release` and `bump-cask` never invoke xcodebuild.
+      # Sparkle key. Only this job compiles — `release` and `bump-cask` never
+      # invoke xcodebuild.
       - name: Build Universal Release Artifact
         uses: ./.github/actions/build-release
         with:

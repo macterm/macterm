@@ -1,8 +1,8 @@
 name: Build Release
 description: >-
   Build the universal Release app and its DMG with scripts/build.sh: the
-  setup of app-setup, and, for a build that ships, the stable signing
-  certificate and the Sparkle public key.
+  setup of app-setup, the stable signing certificate and the Sparkle public
+  key.
 
 # One recipe for every Release build. release.yml (stable and beta) and
 # tip-build.yml (tip) use it. Each build ships: it requires the certificate

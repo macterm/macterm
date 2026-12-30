@@ -367,7 +367,8 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" dmgs/*.dmg
           mkdir -p build
           ditto "$RUNNER_TEMP/dmg/Macterm.app" build/Macterm.app
-          hdiutil detach "$RUNNER_TEMP/dmg"
+          # A busy volume must not fail the test: the copy is done.
+          hdiutil detach "$RUNNER_TEMP/dmg" || true
 
       - name: Smoke Test
         run: scripts/older-macos-smoke.sh build/Macterm.app
@@ -396,7 +397,8 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" dmgs/*.dmg
           mkdir -p build
           ditto "$RUNNER_TEMP/dmg/Macterm.app" build/Macterm.app
-          hdiutil detach "$RUNNER_TEMP/dmg"
+          # A busy volume must not fail the test: the copy is done.
+          hdiutil detach "$RUNNER_TEMP/dmg" || true
 
       - name: Smoke Test
         run: scripts/older-macos-smoke.sh build/Macterm.app

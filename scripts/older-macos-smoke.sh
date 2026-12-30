@@ -24,6 +24,10 @@
 # runs without MACTERM_BENCHMARK, which would turn the adaptive icon off.
 # UserDefaults is NOT isolated (cfprefsd ignores HOME): on a developer Mac the
 # run reads and writes the real defaults domain of that build.
+#
+# CI runs the signed tip app, which has the real Sparkle key, so Sparkle can
+# read the live feed during the run. A newer tip can then install itself when
+# the script stops the app. That changes only the runner's copy.
 set -euo pipefail
 
 APP="${1:?usage: older-macos-smoke.sh <Macterm.app>}"
