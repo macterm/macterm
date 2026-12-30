@@ -149,8 +149,7 @@ enum ProcessInspector {
         // client, so the answer comes from the remote foreground probe's
         // cached command line instead (`ps -o args=` on the host — the same
         // full-argv shape, nil while idle at the remote prompt or before any
-        // probe result has landed). Both layout seams read this function, so
-        // save and apply stay symmetric.
+        // probe result has landed).
         if pane.isRemote { return pane.remoteForegroundCommand }
         guard let pid = foregroundPID(forPane: pane) else { return nil }
         return runningCommand(pid: pid)

@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-/// What a pane runs now, for Save Layout.
+/// What a pane runs now, for Save and Apply Layout.
 struct LayoutPaneReading: Equatable {
     /// The command in front, nil at a shell prompt.
     var command: String?
@@ -37,6 +37,16 @@ struct LayoutPaneReading: Equatable {
         )
     }
 
+    /// `folder` with the spelling of `root`. The kernel gives the folder of a
+    /// process with no symlinks, and a project can be at a path that has one.
+    static func spelled(_ folder: String, under root: String) -> String {
+        let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().path
+        let path = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+        if path == base { return root }
+        if path.hasPrefix(base + "/") { return root + path.dropFirst(base.count) }
+        return folder
+    }
+
     /// The most bytes of arguments that a session gives (`args_max` of the
     /// server's `foreground.zig`), less the bytes of one character.
     private static let argumentsCut = 1020
@@ -66,18 +76,21 @@ extension AppState {
     /// command does not show. A pane that shows a file runs nothing.
     func layoutReadings(of panes: [Pane]) async -> [UUID: LayoutPaneReading] {
         var readings: [UUID: LayoutPaneReading] = [:]
-        var unshown: [(pane: UUID, session: String)] = []
+        var unshown: [(pane: Pane, session: String)] = []
         var remote: [(pane: Pane, session: String)] = []
         for pane in panes {
             guard let session = pane.sessionName else { continue }
-            if pane.isRemote {
+            if let host = pane.remoteDestination, isPlainHost(host), SurfaceRegistry.shared.view(of: pane) == nil {
+                // A plain ssh shell runs in a view, and no window made one.
+                readings[pane.id] = LayoutPaneReading(hasSession: false)
+            } else if pane.isRemote {
                 remote.append((pane, session))
             } else if let front = ProcessInspector.foregroundPID(forPane: pane) {
                 var reading = LayoutPaneReading.local(front: front)
                 if let folder = SurfaceRegistry.shared.view(of: pane)?.currentPwd { reading?.folder = folder }
                 readings[pane.id] = reading
             } else {
-                unshown.append((pane.id, session))
+                unshown.append((pane, session))
             }
         }
         // The hosts are asked at once: the CLI waits a few seconds only.
@@ -98,7 +111,8 @@ extension AppState {
             readings[pane.id] = .remote(states[pane.id], reported: pane.remoteForegroundCommand)
         }
         guard !unshown.isEmpty, let listed = await sessionClient.listSessions() else { return readings }
-        for (id, name) in unshown {
+        for (pane, name) in unshown {
+            let id = pane.id
             guard let session = listed.first(where: { $0.name == name }) else {
                 readings[id] = LayoutPaneReading(hasSession: false)
                 continue
@@ -106,7 +120,9 @@ extension AppState {
             if !session.isRunning {
                 readings[id] = LayoutPaneReading()
             } else if let shell = session.shellPID {
-                readings[id] = readLocalShell(shell)
+                var reading = readLocalShell(shell)
+                if let folder = reading?.folder { reading?.folder = LayoutPaneReading.spelled(folder, under: pane.projectPath) }
+                readings[id] = reading
             }
         }
         return readings

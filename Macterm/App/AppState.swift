@@ -1409,10 +1409,14 @@ final class AppState {
     @ObservationIgnored
     var sessionClient: SessionClient = .live
 
-    /// What a pane runs, from the shell of its session, for Save Layout. A
+    /// What a pane runs, from the shell of its session, for Save and Apply Layout. A
     /// test reads no process table.
     @ObservationIgnored
     var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
+
+    /// The Apply Layout of each project that reads its panes now.
+    @ObservationIgnored
+    private var layoutApplies: [UUID: Task<Error?, Never>] = [:]
 
     /// Whether the panes of a host are plain ssh shells (`RemoteHost.isPlain`),
     /// which have no session to ask. A seam for a test.
@@ -3922,6 +3926,16 @@ final class AppState {
     /// be read is not an idle one, so the apply asks before it closes it.
     @discardableResult
     func applyLayout(project: Project) async -> Error? {
+        // A second apply while the first reads would ask to close the panes
+        // that the first one made: it takes the first one's result.
+        if let running = layoutApplies[project.id] { return await running.value }
+        let apply = Task { await readAndApplyLayout(project: project) }
+        layoutApplies[project.id] = apply
+        defer { layoutApplies[project.id] = nil }
+        return await apply.value
+    }
+
+    private func readAndApplyLayout(project: Project) async -> Error? {
         logger.info("applyLayout: project=\(project.name, privacy: .public)")
         let layout: LayoutFile
         do {
@@ -3990,7 +4004,7 @@ final class AppState {
         // A destructive plan is staged, not applied — its confirmation dialog is
         // up, and the toast belongs to whatever the user chooses there
         // (`confirmPendingDialog`), not to merely opening the prompt.
-        if !isLayoutApplyPending {
+        if !isLayoutApplyPending, model.project(project.id) != nil {
             presentToast(String(localized: "Layout applied"))
         }
     }

@@ -277,4 +277,55 @@ struct AppStateSaveLayoutTests {
 
         #expect(f.state.isLayoutApplyPending)
     }
+
+    @Test
+    func a_project_behind_a_symlink_matches_the_folder_the_kernel_gives() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-tests-link-\(UUID().uuidString)", isDirectory: true)
+        let real = base.appendingPathComponent("real", isDirectory: true)
+        try FileManager.default.createDirectory(at: real.appendingPathComponent("logs"), withIntermediateDirectories: true)
+        let link = base.appendingPathComponent("link").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: real.path)
+        let f = try fixture(path: link)
+        try f.writeFileWithRun(tab: "{ cwd: ./logs, run: sleep 888 }")
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(command: "sleep 888", folder: real.path + "/logs") }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+        #expect(f.state.pendingDialog == nil)
+
+        #expect(await f.state.saveLayout(project: f.project) == nil)
+        #expect(try f.saved().cwd == "./logs")
+    }
+
+    @Test
+    func apply_takes_a_plain_host_pane_that_no_window_showed_as_idle() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.isPlainHost = { _ in true }
+        f.state.sessionClient.inspectSession = { _ in nil }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.pendingDialog == nil)
+    }
+
+    @Test
+    func a_second_apply_while_the_first_reads_asks_nothing_more() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{ split: { direction: horizontal, first: {}, second: {} } }")
+        f.state.sessionClient.listSessions = {
+            try? await Task.sleep(for: .milliseconds(50))
+            return []
+        }
+
+        async let first = f.state.applyLayout(project: f.project)
+        async let second = f.state.applyLayout(project: f.project)
+        #expect(await first == nil)
+        #expect(await second == nil)
+
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.state.panes(inProject: f.project.id).count == 2)
+    }
 }

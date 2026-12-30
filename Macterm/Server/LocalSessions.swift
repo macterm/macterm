@@ -52,7 +52,7 @@ actor LocalSessions: ServerEndpoint {
         }
     }
 
-    /// Less than the 8 s that the server gives the app for `layout.save`.
+    /// Less than the 8 s that the server gives the app for `layout.save` and `layout.apply`.
     private static let inspectTimeout: Duration = .seconds(5)
 
     /// Ends a session and takes its exit status. A session that is not
