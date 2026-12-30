@@ -67,7 +67,8 @@ struct DefaultProjectColorTests {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        choice.swatch.draw(in: NSRect(x: 0, y: 0, width: side, height: side))
+        let circle = NSRect(x: 0, y: 0, width: DefaultProjectColor.swatchSize, height: DefaultProjectColor.swatchSize)
+        choice.swatch.draw(in: NSRect(x: 0, y: 0, width: side, height: side), from: circle, operation: .copy, fraction: 1)
         return rep
     }
 }

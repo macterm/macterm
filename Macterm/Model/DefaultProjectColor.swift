@@ -45,6 +45,9 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
     }
 
     static let swatchSize: CGFloat = 16
+    /// Clear space after the circle. The closed pop-up button puts the name
+    /// right after the image.
+    static let swatchGap: CGFloat = 2
 
     /// The circle of the choice in Settings. `random` has a sector of each
     /// color, as Multicolor has in System Settings. The white ring keeps the
@@ -57,8 +60,8 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
         case .random: ProjectColor.choices.filter { $0 != .graphite }.map(\.nsColor)
         default: color.map { [$0.nsColor] } ?? []
         }
-        return NSImage(size: NSSize(width: Self.swatchSize, height: Self.swatchSize), flipped: false) { bounds in
-            let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        return NSImage(size: NSSize(width: Self.swatchSize + Self.swatchGap, height: Self.swatchSize), flipped: false) { _ in
+            let rect = NSRect(x: 0, y: 0, width: Self.swatchSize, height: Self.swatchSize).insetBy(dx: 0.5, dy: 0.5)
             let center = NSPoint(x: rect.midX, y: rect.midY)
             let angle = 360 / CGFloat(colors.count)
             for (index, color) in colors.enumerated() {
