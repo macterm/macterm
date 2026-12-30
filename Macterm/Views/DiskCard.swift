@@ -103,7 +103,7 @@ struct DiskCardContent: View {
     enum Unavailable: Equatable {
         case noFolder
         case unreadable(host: String?)
-        case noServer(host: String)
+        case host(HostUnavailable)
 
         var line: String {
             switch self {
@@ -112,10 +112,7 @@ struct DiskCardContent: View {
                     comment: "Disk card: a project with no folder, such as Scratch Tabs (keep it short)"
                 )
             case .unreadable: CardReasonView.notAvailable
-            case .noServer: String(
-                    localized: "No server",
-                    comment: "Disk card: no Macterm server answers on the host (short; the help text names the host)"
-                )
+            case let .host(reason): reason.line
             }
         }
 
@@ -130,10 +127,7 @@ struct DiskCardContent: View {
                     localized: "Macterm cannot read the disk of this project's folder on \(host).",
                     comment: "Disk card: the folder of a remote project, on the named host"
                 )
-            case let .noServer(host): String(
-                    localized: "No connection to a Macterm server on \(host).",
-                    comment: "Disk card: Macterm cannot read on the host of a remote project"
-                )
+            case let .host(reason): reason.text
             }
         }
     }
@@ -161,11 +155,14 @@ struct DiskCardContent: View {
             case .unreadable:
                 guard case let .host(_, host, _) = place else { return .unavailable(.unreadable(host: nil)) }
                 return .unavailable(.unreadable(host: host))
+            case .noServer:
+                guard case let .host(_, host, _) = place else { continue }
+                return .unavailable(.host(.noServer(host: host)))
             case .unreachable: continue
             }
         }
         guard !readings.isEmpty, case let .host(_, host, _) = place else { return .reading }
-        return .unavailable(.noServer(host: host))
+        return .unavailable(.host(.noConnection(host: host)))
     }
 
     /// The used part of the volume, from 0 to 1.

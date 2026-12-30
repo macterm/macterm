@@ -6491,7 +6491,7 @@
       }
     },
     "Macterm has no connection to %@." : {
-      "comment" : "Ports card of a remote project: the help text, with the host's name",
+      "comment" : "System card of a remote project: the help text, with the host's name",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6535,6 +6535,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 没有适用于 %@ 的服务器。"
+          }
+        }
+      }
+    },
+    "Macterm has no server on %@." : {
+      "comment" : "System card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 Macterm 서버가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上没有 Macterm 服务器。"
           }
         }
       }
@@ -8102,7 +8119,7 @@
       }
     },
     "No connection" : {
-      "comment" : "Ports card of a remote project (keep it short)",
+      "comment" : "System card of a remote project (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8114,23 +8131,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无连接"
-          }
-        }
-      }
-    },
-    "No connection to a Macterm server on %@." : {
-      "comment" : "Disk card: Macterm cannot read on the host of a remote project",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@의 Macterm 서버에 연결되어 있지 않습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未连接到 %@ 上的 Macterm 服务器。"
           }
         }
       }
@@ -8458,7 +8458,7 @@
       }
     },
     "No server" : {
-      "comment" : "Disk card: no Macterm server answers on the host (short; the help text names the host)",
+      "comment" : "System card of a remote project (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

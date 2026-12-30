@@ -84,7 +84,13 @@ struct DiskReaderTests {
 
     @Test
     func a_host_with_no_answer_is_not_a_folder_that_does_not_read() async {
-        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil }.read(at: .now) == .unreachable)
+        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .unreachable }
+            .read(at: .now) == .unreachable)
+        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .noServer }
+            .read(at: .now) == .noServer)
+        // A connect that runs is no reading.
+        #expect(await DiskReader(destination: "box", directory: "/") { _, _, _ in nil } link: { _ in .connecting }
+            .read(at: .now) == nil)
         // 2: the folder is not there. No code: a signal ended the command.
         #expect(DiskReader.hostReading(code: 2, output: "") == .unreadable)
         #expect(DiskReader.hostReading(code: nil, output: Self.gnu) == .unreadable)

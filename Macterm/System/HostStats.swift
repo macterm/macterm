@@ -21,6 +21,8 @@ final class HostStatsReader: SystemReader {
         case values(Values)
         /// No link to the host's server, or it gave no answer.
         case unreachable
+        /// The host has no server (`HostLink.noServer`).
+        case noServer
         /// The host's server has no `system.stats`.
         case tooOld
     }
@@ -29,6 +31,7 @@ final class HostStatsReader: SystemReader {
     enum Answer {
         case stats(MactermProtocol.SystemStats.Result)
         case unreachable
+        case noServer
         case tooOld
     }
 
@@ -63,6 +66,7 @@ final class HostStatsReader: SystemReader {
         switch await source() {
         case nil: return nil
         case .unreachable: return .unreachable
+        case .noServer: return .noServer
         case .tooOld: return .tooOld
         case let .stats(new):
             defer { last = new }
@@ -74,6 +78,7 @@ final class HostStatsReader: SystemReader {
         switch HostLink(destination, level: MactermProtocol.SystemStats.since, hosts: hosts) {
         case .connecting: return nil
         case .unreachable: return .unreachable
+        case .noServer: return .noServer
         case .tooOld: return .tooOld
         case let .link(link):
             do {
@@ -130,17 +135,22 @@ enum HostLink {
     case link(RemoteServers.Link)
     /// A connect runs, which is no reading.
     case connecting
+    /// The host has no connection, which says nothing about its server.
     case unreachable
+    /// The panes of the host are plain ssh shells: the user declined the
+    /// server, also in an earlier run, or the host has no build.
+    case noServer
     /// The host's server is under the protocol level of the method.
     case tooOld
 
     init(_ destination: String, level: UInt32, hosts: RemoteHosts = .shared) {
-        guard let host = hosts.hosts[destination] else {
-            self = .unreachable
-            return
-        }
-        guard let link = host.link else {
-            self = host.state.isTrying ? .connecting : .unreachable
+        let host = hosts.hosts[destination]
+        guard let link = host?.link else {
+            if host?.state.isTrying == true {
+                self = .connecting
+            } else {
+                self = host?.isPlain == true || hosts.declined.contains(destination) ? .noServer : .unreachable
+            }
             return
         }
         self = link.connection.serverHello.level >= level ? .link(link) : .tooOld
@@ -154,28 +164,32 @@ extension MemoryReader.Use {
     }
 }
 
-/// Why a system card of a remote project has no value: a short line, and the
-/// whole reason as its help text, as in the Disk card.
+/// Why a card of a remote project has no value from the host (CPU, Memory,
+/// Network, Disk and Ports): a short line, and the whole reason as its help
+/// text (`CardReasonView`). The line has no host name, because a long name
+/// was cut (UI review 1172).
 enum HostUnavailable: Equatable {
     case noServer(host: String)
     case tooOld(host: String)
-    /// The Ports card only: the other cards of a host keep their last values.
     case noConnection(host: String)
 
     var line: String {
         switch self {
-        case let .noServer(host): DiskCardContent.Unavailable.noServer(host: host).line
+        case .noServer: String(localized: "No server", comment: "System card of a remote project (keep it short)")
         case .tooOld: String(localized: "Old server", comment: "System card of a remote project (keep it short)")
-        case .noConnection: String(localized: "No connection", comment: "Ports card of a remote project (keep it short)")
+        case .noConnection: String(localized: "No connection", comment: "System card of a remote project (keep it short)")
         }
     }
 
     var text: String {
         switch self {
-        case let .noServer(host): DiskCardContent.Unavailable.noServer(host: host).text
+        case let .noServer(host): String(
+                localized: "Macterm has no server on \(host).",
+                comment: "System card of a remote project: the help text, with the host's name"
+            )
         case let .noConnection(host): String(
                 localized: "Macterm has no connection to \(host).",
-                comment: "Ports card of a remote project: the help text, with the host's name"
+                comment: "System card of a remote project: the help text, with the host's name"
             )
         case let .tooOld(host): String(
                 localized: "Macterm's server on \(host) is too old for this card. Macterm updates it at the next connection.",
@@ -204,13 +218,16 @@ struct HostStatsShown {
         case nil,
              .values:
             return
+        case .noServer:
+            history = SampleHistory(cadence: readings.cadence)
+            unavailable = .noServer(host: host)
         case .tooOld:
             history = SampleHistory(cadence: readings.cadence)
             unavailable = .tooOld(host: host)
         case .unreachable:
             guard let newest = readings.latest(at: now) else {
                 history = SampleHistory(cadence: readings.cadence)
-                unavailable = .noServer(host: host)
+                unavailable = .noConnection(host: host)
                 return
             }
             history = readings.standing()

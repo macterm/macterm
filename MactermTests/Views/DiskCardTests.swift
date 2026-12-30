@@ -35,7 +35,9 @@ struct DiskCardTests {
         #expect(DiskCardContent.state(.local("/x"), readings: [.unreadable]) == .unavailable(.unreadable(host: nil)))
         #expect(DiskCardContent.state(Self.host, readings: []) == .reading)
         #expect(DiskCardContent.state(Self.host, readings: [.unreadable]) == .unavailable(.unreadable(host: "box")))
-        #expect(DiskCardContent.state(Self.host, readings: [.unreachable]) == .unavailable(.noServer(host: "box")))
+        #expect(DiskCardContent.state(Self.host, readings: [.unreachable]) == .unavailable(.host(.noConnection(host: "box"))))
+        #expect(DiskCardContent.state(Self.host, readings: [.space(Self.space), .noServer])
+            == .unavailable(.host(.noServer(host: "box"))))
     }
 
     @Test
@@ -72,13 +74,14 @@ struct DiskCardTests {
     @Test
     func each_reason_fits_one_line_of_a_small_card() {
         let host = "build-server-eu-west-1.internal.example.com"
-        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: host), .noServer(host: host)] {
+        let ofHost: [HostUnavailable] = [.noServer(host: host), .noConnection(host: host), .tooOld(host: host)]
+        for reason in [DiskCardContent.Unavailable.noFolder, .unreadable(host: host)] + ofHost.map({ .host($0) }) {
             let width = NSHostingView(rootView: CardReasonView(line: reason.line, text: reason.text).fixedSize()).fittingSize.width
             #expect(width <= Self.smallBody, "\(reason.line): \(width) pt of \(Self.smallBody) pt")
         }
         #expect(DiskCardContent.Unavailable.unreadable(host: host).text.contains(host))
-        #expect(DiskCardContent.Unavailable.noServer(host: host).text.contains(host))
-        #expect(DiskCardContent.Unavailable.noServer(host: host).line == "No server")
+        #expect(ofHost.allSatisfy { $0.text.contains(host) })
+        #expect(ofHost.map(\.line) == ["No server", "No connection", "Old server"])
     }
 
     @Test

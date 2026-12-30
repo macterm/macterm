@@ -18,8 +18,10 @@ final class DiskReader: SystemReader {
         case space(Space)
         /// The folder or its volume does not read.
         case unreadable
-        /// No server answered on the host.
+        /// No link to the host, or its server gave no answer.
         case unreachable
+        /// The host has no server (`HostLink.noServer`).
+        case noServer
     }
 
     typealias HostRun = @MainActor (_ argv: [String], _ destination: String, _ timeout: Duration) async
@@ -30,9 +32,10 @@ final class DiskReader: SystemReader {
     /// The time limit of a read on a host.
     static let hostTimeout: Duration = .seconds(8)
 
-    private let source: @MainActor () async -> Reading
+    /// Nil while a connect to the host runs, which is no reading.
+    private let source: @MainActor () async -> Reading?
 
-    init(source: @escaping @MainActor () async -> Reading) {
+    init(source: @escaping @MainActor () async -> Reading?) {
         self.source = source
     }
 
@@ -49,11 +52,20 @@ final class DiskReader: SystemReader {
     convenience init(
         destination: String,
         directory: String,
-        run: @escaping HostRun = { await RemoteHosts.shared.run($0, destination: $1, timeout: $2) }
+        run: @escaping HostRun = { await RemoteHosts.shared.run($0, destination: $1, timeout: $2) },
+        link: @escaping @MainActor (_ destination: String) -> HostLink = { HostLink($0, level: 0) }
     ) {
         self.init {
             let result = await run(HostCommands.diskProbeArgv(directory: directory), destination, DiskReader.hostTimeout)
-            guard let result else { return .unreachable }
+            guard let result else {
+                return switch link(destination) {
+                case .connecting: nil
+                case .noServer: .noServer
+                case .link,
+                     .unreachable,
+                     .tooOld: .unreachable
+                }
+            }
             return DiskReader.hostReading(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
         }
     }
