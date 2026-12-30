@@ -1487,8 +1487,11 @@ private struct AppearanceSettings: View {
                     }
                 } label: {
                     Text("Shape")
-                    Text("With Default, the prompt shows a bar and a program shows a block. A shell or a program can set its own shape. A shell that is open can keep the shape of its prompt until it starts again.")
-                        .settingsDescription()
+                    Text("""
+                    With Default, the prompt shows a bar and a program shows a block. \
+                    A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again.
+                    """)
+                    .settingsDescription()
                 }
                 Picker(selection: $preferences.terminalCursorBlink) {
                     ForEach(CursorBlink.allCases) { blink in
@@ -1496,8 +1499,11 @@ private struct AppearanceSettings: View {
                     }
                 } label: {
                     Text("Blink")
-                    Text("With Default, the cursor blinks, and a program can change the blink. With On or Off, a program that uses DEC mode 12 cannot change it. A shell that is open can keep the blink of its prompt until it starts again.")
-                        .settingsDescription()
+                    Text("""
+                    With Default, the cursor blinks and a program can change it. With On or Off, DEC mode 12 cannot change it. \
+                    An open shell keeps its prompt blink until it starts again.
+                    """)
+                    .settingsDescription()
                 }
             }
 

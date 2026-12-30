@@ -64,7 +64,8 @@ struct TerminalBehavior: Equatable {
     /// the whole list, with which the flags of the settings can follow.
     static func userBellValue(in text: String?) -> String? {
         guard let text, let value = GhosttyConfigText.lastValue(of: "bell-features", inConfigText: text),
-              !value.isEmpty else { return nil }
+              !value.isEmpty
+        else { return nil }
         if GhosttyConfigText.trueLiterals.contains(value) { return bellFlags.joined(separator: ",") }
         if GhosttyConfigText.falseLiterals.contains(value) { return bellFlags.map { "no-\($0)" }.joined(separator: ",") }
         return value
@@ -90,9 +91,9 @@ struct TerminalBehavior: Equatable {
     /// alone, and the settings copied before keep the user's choices.
     struct Field {
         let name: String
-        let take: (inout TerminalBehavior, TerminalBehavior) -> Void
+        let take: @Sendable (inout TerminalBehavior, TerminalBehavior) -> Void
 
-        init(_ name: String, _ keyPath: WritableKeyPath<TerminalBehavior, some Any>) {
+        init(_ name: String, _ keyPath: WritableKeyPath<TerminalBehavior, some Any> & Sendable) {
             self.name = name
             take = { $0[keyPath: keyPath] = $1[keyPath: keyPath] }
         }
@@ -197,7 +198,11 @@ enum CursorShape: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .default: String(localized: "settings.terminal.cursorShape.default", defaultValue: "Default", comment: "Settings → Terminal → Cursor shape: a bar at the prompt and a block in programs")
+        case .default: String(
+                localized: "settings.terminal.cursorShape.default",
+                defaultValue: "Default",
+                comment: "Settings → Terminal → Cursor shape: a bar at the prompt and a block in programs"
+            )
         case .block: String(localized: "Block", comment: "Settings → Terminal → Cursor shape")
         case .bar: String(localized: "Bar", comment: "Settings → Terminal → Cursor shape")
         case .underline: String(localized: "Underline", comment: "Settings → Terminal → Cursor shape")
@@ -229,9 +234,21 @@ enum CursorBlink: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .default: String(localized: "settings.terminal.cursorBlink.default", defaultValue: "Default", comment: "Settings → Terminal → Cursor blink: the cursor blinks and a program can stop it")
-        case .on: String(localized: "settings.terminal.cursorBlink.on", defaultValue: "On", comment: "Settings → Terminal → Cursor blink: the cursor always blinks")
-        case .off: String(localized: "settings.terminal.cursorBlink.off", defaultValue: "Off", comment: "Settings → Terminal → Cursor blink: the cursor never blinks")
+        case .default: String(
+                localized: "settings.terminal.cursorBlink.default",
+                defaultValue: "Default",
+                comment: "Settings → Terminal → Cursor blink: the cursor blinks and a program can stop it"
+            )
+        case .on: String(
+                localized: "settings.terminal.cursorBlink.on",
+                defaultValue: "On",
+                comment: "Settings → Terminal → Cursor blink: the cursor always blinks"
+            )
+        case .off: String(
+                localized: "settings.terminal.cursorBlink.off",
+                defaultValue: "Off",
+                comment: "Settings → Terminal → Cursor blink: the cursor never blinks"
+            )
         }
     }
 }
@@ -263,10 +280,26 @@ enum OptionAsAlt: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .both: String(localized: "settings.keyboard.optionAsAlt.both", defaultValue: "Both", comment: "Settings → Option as Alt: both Option keys send Alt")
-        case .left: String(localized: "settings.keyboard.optionAsAlt.left", defaultValue: "Left", comment: "Settings → Option as Alt: the left Option key sends Alt")
-        case .right: String(localized: "settings.keyboard.optionAsAlt.right", defaultValue: "Right", comment: "Settings → Option as Alt: the right Option key sends Alt")
-        case .off: String(localized: "settings.keyboard.optionAsAlt.off", defaultValue: "Off", comment: "Settings → Option as Alt: no Option key sends Alt")
+        case .both: String(
+                localized: "settings.keyboard.optionAsAlt.both",
+                defaultValue: "Both",
+                comment: "Settings → Option as Alt: both Option keys send Alt"
+            )
+        case .left: String(
+                localized: "settings.keyboard.optionAsAlt.left",
+                defaultValue: "Left",
+                comment: "Settings → Option as Alt: the left Option key sends Alt"
+            )
+        case .right: String(
+                localized: "settings.keyboard.optionAsAlt.right",
+                defaultValue: "Right",
+                comment: "Settings → Option as Alt: the right Option key sends Alt"
+            )
+        case .off: String(
+                localized: "settings.keyboard.optionAsAlt.off",
+                defaultValue: "Off",
+                comment: "Settings → Option as Alt: no Option key sends Alt"
+            )
         }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import GhosttyKit
 @testable import Macterm
 import Testing
 
@@ -66,7 +67,7 @@ struct TerminalBehaviorTests {
         #expect(GhosttyConfigKey.tag("cursor-style").read(from: defaults) == "block")
         #expect(GhosttyConfigKey.tag("macos-option-as-alt").read(from: defaults) == "true")
         #expect(GhosttyConfigKey.double("unfocused-split-opacity").read(from: defaults) == 0.7)
-        let bell = GhosttyApp.BellFeatures(rawValue: try #require(GhosttyConfigKey.packed("bell-features").read(from: defaults)))
+        let bell = try GhosttyApp.BellFeatures(rawValue: #require(GhosttyConfigKey.packed("bell-features").read(from: defaults)))
         #expect(bell.contains(.attention))
         #expect(!bell.contains(.system))
 
@@ -182,7 +183,8 @@ struct TerminalBehaviorTests {
         }
         store.removeObject(forKey: Preferences.Keys.copiedTerminalBehaviorFields)
         let copied = TerminalBehavior(
-            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
+            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true,
+            dimsUnfocusedSplits: false
         )
         #expect(preferences.copyTerminalBehaviorOnce { copied })
         #expect(preferences.terminalBehavior == copied)
@@ -198,7 +200,8 @@ struct TerminalBehaviorTests {
             cursorShape: .bar, cursorBlink: .on, optionAsAlt: .right, bellAttention: true, bellSound: false, dimsUnfocusedSplits: true
         )
         let copied = TerminalBehavior(
-            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
+            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true,
+            dimsUnfocusedSplits: false
         )
         let done = Set(TerminalBehavior.fields.map(\.name)).subtracting(["dimsUnfocusedSplits"])
         var expected = user
@@ -224,9 +227,9 @@ struct TerminalBehaviorTests {
     }
 }
 
-extension Preferences {
+private extension Preferences {
     /// Puts the values back with no config reload, through the copy.
-    fileprivate func copyTerminalBehaviorRestoring(_ behavior: TerminalBehavior) {
+    func copyTerminalBehaviorRestoring(_ behavior: TerminalBehavior) {
         Preferences.defaults.removeObject(forKey: Keys.copiedTerminalBehaviorFields)
         copyTerminalBehaviorOnce { behavior }
     }
