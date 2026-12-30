@@ -449,9 +449,10 @@ extension AppState {
             guard let record = matching.pairs[index].record else { return true }
             return model.projectID(ofTab: record.id).map { $0 != pinnedProjectID } ?? false
         }
-        let live = Dictionary(uniqueKeysWithValues: zip(open, livePinnedTabs(fitting: open.map { matching.pairs[$0].entry })))
+        let fitting = livePinnedTabs(fitting: open.map { matching.pairs[$0].entry })
+        let live = Dictionary(uniqueKeysWithValues: zip(open, fitting).compactMap { index, tab in tab.map { (index, $0) } })
         let result: [PinnedTabRecord] = matching.pairs.enumerated().map { index, pair in
-            if let tab = live[index] ?? nil {
+            if let tab = live[index] {
                 return PinnedTabRecord(id: tab, declaration: pair.entry, originProjectID: nil)
             }
             guard var record = pair.record else {
