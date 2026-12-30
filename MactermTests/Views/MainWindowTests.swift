@@ -127,18 +127,23 @@ struct MainWindowTests {
     /// AppKit can show it, and a move before the show does not change it
     /// (issue 1428). The window is never ordered front.
     @Test
-    func a_restored_window_has_its_saved_frame_before_it_shows() throws {
+    func a_restored_window_has_its_saved_frame_before_it_shows() async throws {
         let visible = try #require(NSScreen.main).visibleFrame
-        let frame = NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 1000, height: 620)
-        let descriptor = "\(Int(frame.minX)) \(Int(frame.minY)) 1000 620 0 0 \(Int(visible.width)) \(Int(visible.height)) "
-        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: descriptor)]))
+        let saved = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        saved.isReleasedWhenClosed = false
+        saved.keepOffTiling()
+        saved.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 900, height: 560), display: false)
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: saved.frameDescriptor)]))
         TestModel.project(state)
         let window = hostedWindow(state, alpha: 0)
         defer { close(window, state) }
         window.layoutIfNeeded()
-        window.setFrameOrigin(NSPoint(x: frame.minX + 90, y: frame.minY + 60))
+        window.setFrameOrigin(NSPoint(x: saved.frame.minX + 90, y: saved.frame.minY + 60))
         #expect(!window.isVisible)
-        #expect(window.frame == frame)
+        #expect(window.frame == saved.frame)
+        // The window registers a turn later. Closed before that, it would
+        // register after its close.
+        try await waitUntil { !state.windows.isEmpty }
     }
 
     /// The window stays hidden while its sidebar is in place and its project

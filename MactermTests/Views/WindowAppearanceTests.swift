@@ -32,27 +32,28 @@ struct WindowAppearanceTests {
         let visible = try #require(NSScreen.main).visibleFrame
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.keepOffTiling()
         window.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 640, height: 420), display: false)
         let saved = (window.frame, window.frameDescriptor)
         window.setFrame(NSRect(x: visible.minX, y: visible.minY, width: 900, height: 500), display: false)
         return (window, saved)
     }
 
-    /// SwiftUI counts the place of a window from the top left of the first
-    /// screen, and AppKit from its bottom left.
+    /// The scene makes a window at the frame that `restoreFrame` then gives
+    /// it, also when a window manager parked the window or its display is
+    /// gone. If the two differ, AppKit records the wrong one (issue 1428).
     @Test
-    func a_saved_frame_is_placed_from_the_top_left_of_the_first_screen() {
-        let screens = [CGRect(x: 0, y: 0, width: 1440, height: 900), CGRect(x: 1440, y: 100, width: 1920, height: 1080)]
-        func placement(_ descriptor: String) -> CGRect? {
-            WindowAppearance.placement(of: descriptor, screens: screens)
+    func the_scene_and_the_restore_agree_on_the_frame() throws {
+        let (window, saved) = try unshownWindow()
+        defer { window.close() }
+        let screen = try #require(NSScreen.main).frame
+        let tail = "\(Int(screen.minX)) \(Int(screen.minY)) \(Int(screen.width)) \(Int(screen.height)) "
+        let parked = "\(Int(screen.maxX) - 1) \(Int(screen.minY) - 419) 640 420 \(tail)"
+        for descriptor in [saved.descriptor, parked, "90000 100 640 420 89000 0 1920 1080 "] {
+            WindowAppearance.restoreFrame(descriptor, window: window)
+            #expect(WindowAppearance.restoredFrame(of: descriptor) == window.frame, "\(descriptor)")
         }
-        #expect(placement("20 100 600 500 0 0 1440 870 ") == CGRect(x: 20, y: 300, width: 600, height: 500))
-        #expect(placement("1500 700 600 400 1440 100 1920 1080 ") == CGRect(x: 1500, y: -200, width: 600, height: 400))
-        // The display is gone, or a window manager parked the window.
-        #expect(placement("5000 100 600 500 4000 0 1920 1080 ") == nil)
-        #expect(placement("1439 -499 600 500 0 0 1440 870 ") == nil)
-        #expect(placement("") == nil)
-        #expect(placement("20 100 0 0") == nil)
+        #expect(WindowAppearance.restoredFrame(of: "") == nil)
     }
 
     /// A window that waits for its sidebar stays hidden for

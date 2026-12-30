@@ -925,12 +925,12 @@ enum WindowAppearance {
 
     /// Give a restored window its saved frame before AppKit shows it.
     ///
-    /// AppKit records the frame at which a window first shows, and a later
-    /// `setFrame` does not change that record. When the menu bar or the Dock
-    /// hides or comes back, as for a full screen, AppKit puts each window at
-    /// its recorded frame. The windows then went to the default size, and a
-    /// quit kept it (issue 1428). `restoreFrame` at the attach is too late,
-    /// because AppKit shows the window first.
+    /// AppKit records a frame for each window, at its first show at the
+    /// latest, and a later `setFrame` does not change that record. When the
+    /// menu bar or the Dock hides or comes back, as for a full screen, AppKit
+    /// puts each window at its recorded frame. The windows then went to the
+    /// default size, and a quit kept it (issue 1428). `restoreFrame` at the
+    /// attach is too late, because AppKit shows the window first.
     ///
     /// SwiftUI cascades a new window after its view is in it and before it
     /// shows, in the same turn, so each move in this turn is undone.
@@ -949,16 +949,17 @@ enum WindowAppearance {
         DispatchQueue.main.async { NotificationCenter.default.removeObserver(token) }
     }
 
-    /// Where SwiftUI makes the window of an AppKit `frameDescriptor`: its
-    /// first four numbers, from the top left of the first screen. Nil when
-    /// too little of the frame is on a screen: `restoreFrame` then centers
-    /// the window.
-    static func placement(of descriptor: String, screens: [CGRect]) -> CGRect? {
-        let numbers = descriptor.split(separator: " ").compactMap { Double($0) }
-        guard let first = screens.first, numbers.count >= 4, numbers[2] > 0, numbers[3] > 0 else { return nil }
-        let frame = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
-        guard DesktopWidgetGrid.isReachable(frame, on: screens) else { return nil }
-        return CGRect(x: frame.minX, y: first.maxY - frame.maxY, width: frame.width, height: frame.height)
+    /// The frame that `restoreFrame` gives a window, for a caller with no
+    /// window yet. A window that never shows gets the frame, so AppKit fits it
+    /// to the displays in the same way. Nil for text that is not a frame.
+    static func restoredFrame(of descriptor: String) -> CGRect? {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let unset = window.frame
+        window.setFrame(from: descriptor)
+        guard window.frame != unset else { return nil }
+        restoreFrame(descriptor, window: window)
+        return window.frame
     }
 
     /// Kill NSSplitView's windowed "proactive peek" of the collapsed sidebar:

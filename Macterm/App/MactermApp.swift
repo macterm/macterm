@@ -1130,21 +1130,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 private extension Scene {
     /// Make each restored window at its saved frame (issue 1428). AppKit
-    /// records the frame of the launch window before its view is in it, so
-    /// `WindowAppearance.setFirstFrame` is too late for that window. For each
-    /// other window, SwiftUI's cascade moves the window from the saved place,
-    /// and `setFirstFrame` puts it back.
+    /// records the frame of the launch window before that window has its
+    /// view, so `WindowAppearance.setFirstFrame` is too late for it. SwiftUI's
+    /// cascade then moves each other window, and `setFirstFrame` puts it back.
     ///
     /// macOS 14 has no such call. There, the launch window goes to the
     /// default size when a window goes to full screen.
     func opensAtSavedFrame(_ descriptor: @escaping @MainActor () -> String?) -> some Scene {
         if #available(macOS 15.0, *) {
             return defaultWindowPlacement { _, _ in
-                let placement = MainActor.assumeIsolated {
-                    descriptor().flatMap { WindowAppearance.placement(of: $0, screens: NSScreen.screens.map(\.frame)) }
+                let frame: CGRect? = MainActor.assumeIsolated {
+                    guard let frame = descriptor().flatMap(WindowAppearance.restoredFrame(of:)),
+                          let primary = NSScreen.screens.first?.frame else { return nil }
+                    // SwiftUI counts from the top left of the first screen.
+                    return CGRect(x: frame.minX, y: primary.maxY - frame.maxY, width: frame.width, height: frame.height)
                 }
-                guard let placement else { return WindowPlacement(size: MactermApp.defaultWindowSize) }
-                return WindowPlacement(placement.origin, size: placement.size)
+                guard let frame else { return WindowPlacement(size: MactermApp.defaultWindowSize) }
+                return WindowPlacement(frame.origin, size: frame.size)
             }
         }
         return self

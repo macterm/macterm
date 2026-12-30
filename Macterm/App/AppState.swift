@@ -170,8 +170,8 @@ final class AppState {
         return nextWindowSnapshot.map { SavedSidebar(visible: $0.sidebarVisible ?? true, width: $0.sidebarWidth) }
     }
 
-    /// The frame at the last quit of the next window that opens, as
-    /// `sidebarOfNextWindow`. Nil for a window that the user opens.
+    /// The frame at the last quit of the next window that opens. Nil when no
+    /// saved window waits: the next window then gets the default frame.
     var frameOfNextWindow: String? { nextWindowSnapshot?.frame }
 
     private var nextWindowSnapshot: WindowSnapshot? {
