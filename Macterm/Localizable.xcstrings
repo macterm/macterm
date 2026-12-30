@@ -517,6 +517,29 @@
         }
       }
     },
+    "%@, line %lld" : {
+      "comment" : "Settings → Settings File: a key of the file and its line",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, line %2$lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$lld번 줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，第 %2$lld 行"
+          }
+        }
+      }
+    },
     "%@/s" : {
       "comment" : "Network card: a rate in bytes each second, for example 3.2 MB/s",
       "localizations" : {
@@ -603,6 +626,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 小时"
+          }
+        }
+      }
+    },
+    "Other lines with a problem: %lld" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문제가 있는 다른 줄: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他有问题的行：%lld"
           }
         }
       }
@@ -811,6 +850,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选中了“传递给 TUI”的快捷键会发送给这些程序，不执行操作。用逗号分隔名称。"
+          }
+        }
+      }
+    },
+    "A newer version of Macterm wrote the settings file. Update Macterm to change the settings." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "더 새로운 버전의 Macterm이 설정 파일을 작성했습니다. 설정을 변경하려면 Macterm을 업데이트하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件由更新版本的 Macterm 写入。若要更改设置，请更新 Macterm。"
           }
         }
       }
@@ -5804,6 +5859,28 @@
         }
       }
     },
+    "Line %lld of the settings file has an error: %@. Macterm uses the last good settings until you correct the file." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Line %1$lld of the settings file has an error: %2$@. Macterm uses the last good settings until you correct the file."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일의 %1$lld번 줄에 오류가 있습니다: %2$@. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件的第 %1$lld 行有错误：%2$@。在你更正文件之前，Macterm 使用上一次正确的设置。"
+          }
+        }
+      }
+    },
     "Line height" : {
       "localizations" : {
         "ko" : {
@@ -5980,6 +6057,22 @@
         }
       }
     },
+    "Macterm cannot change %@ in the settings file. Change it in the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일의 %@을(를) 변경할 수 없습니다. 파일에서 직접 변경하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法更改设置文件中的 %@。请在文件中更改。"
+          }
+        }
+      }
+    },
     "Macterm cannot check for updates" : {
       "localizations" : {
         "ko" : {
@@ -6040,6 +6133,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法在 %@ 上安装其服务器"
+          }
+        }
+      }
+    },
+    "Macterm cannot make the settings file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일을 만들 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法创建设置文件。"
           }
         }
       }
@@ -6149,6 +6258,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法输入该工作树的路径。"
+          }
+        }
+      }
+    },
+    "Macterm cannot use the settings file: %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 설정 파일을 사용할 수 없습니다: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法使用设置文件：%@。"
           }
         }
       }
@@ -6329,6 +6454,54 @@
         }
       }
     },
+    "Macterm did not save your last change." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 마지막 변경 사항을 저장하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 没有存储你的上一次更改。"
+          }
+        }
+      }
+    },
+    "Macterm does not know the keybind %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 모르는 단축키입니다: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不认识快捷键 %@。"
+          }
+        }
+      }
+    },
+    "Macterm does not know this key." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 모르는 키입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不认识此键。"
+          }
+        }
+      }
+    },
     "Macterm has no notification permission" : {
       "localizations" : {
         "ko" : {
@@ -6406,6 +6579,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 已是最新版本"
+          }
+        }
+      }
+    },
+    "Macterm keeps your settings in this file and applies each change of it at once." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 설정을 이 파일에 저장하고, 파일이 변경되면 바로 적용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 将你的设置存储在此文件中，并立即应用对它的每次更改。"
           }
         }
       }
@@ -8909,6 +9098,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 Markdown 窗格中打开 Markdown 文件"
+          }
+        }
+      }
+    },
+    "Open Settings File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开设置文件"
           }
         }
       }
@@ -11977,6 +12182,22 @@
         }
       }
     },
+    "Settings File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "ko" : {
@@ -13644,6 +13865,38 @@
         }
       }
     },
+    "The settings file has an error: %@. Macterm uses the last good settings until you correct the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일에 오류가 있습니다: %@. 파일을 고칠 때까지 Macterm은 마지막으로 올바른 설정을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件有错误：%@。在你更正文件之前，Macterm 使用上一次正确的设置。"
+          }
+        }
+      }
+    },
+    "The settings file is read-only." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 파일이 읽기 전용입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置文件为只读。"
+          }
+        }
+      }
+    },
     "The summary could not be written." : {
       "localizations" : {
         "ko" : {
@@ -13736,6 +13989,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文本太长，无法解释。请选择较短的部分，然后重试。"
+          }
+        }
+      }
+    },
+    "The value of %@ is not correct." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 값이 올바르지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 的值不正确。"
           }
         }
       }
@@ -13977,6 +14246,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此链接将在“%@”中打开。仅当你了解并信任目标时才继续。"
+          }
+        }
+      }
+    },
+    "This must be a group of keys." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 항목은 키 그룹이어야 합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项必须是一组键。"
           }
         }
       }
@@ -14243,6 +14528,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴此文本可能会运行命令。"
+          }
+        }
+      }
+    },
+    "This value is not correct. Macterm uses the default." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 값은 올바르지 않습니다. Macterm은 기본값을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此值不正确。Macterm 使用默认值。"
+          }
+        }
+      }
+    },
+    "This value is out of range. Macterm uses %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 값은 범위를 벗어났습니다. Macterm은 %@을(를) 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此值超出范围。Macterm 使用 %@。"
           }
         }
       }
@@ -15364,6 +15681,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你已有名为 %@ 的面板。"
+          }
+        }
+      }
+    },
+    "You cannot change these settings now" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금은 이 설정을 변경할 수 없습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在无法更改这些设置"
           }
         }
       }

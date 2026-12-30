@@ -227,12 +227,14 @@ final class PreferenceFile {
     // MARK: - The copy
 
     /// Copies the old values into the file, in one write. A key that a later
-    /// build adds to the file is copied at its first launch.
-    func copyOnce(_ preferences: [AnyFilePreference]) {
+    /// build adds to the file is copied at its first launch. Returns the
+    /// paths of the keys that this call finished.
+    @discardableResult
+    func copyOnce(_ preferences: [AnyFilePreference]) -> Set<String> {
         let left = preferences.filter { !copied.contains($0.key.path) }
-        guard !left.isEmpty else { return }
+        guard !left.isEmpty else { return [] }
         // The old values are in use until the file reads.
-        if case .bad = store.state { return }
+        if case .bad = store.state { return [] }
         var batch: [String: Change] = [:]
         var done: Set<String> = []
         for preference in left {
@@ -253,9 +255,11 @@ final class PreferenceFile {
             try store.set(Self.ordered(batch))
             markCopied(done)
             logger.info("copied \(batch.count, privacy: .public) settings to the settings file")
+            return done
         } catch {
             // The next launch tries again.
             note(error)
+            return []
         }
     }
 

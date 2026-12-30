@@ -291,7 +291,6 @@
             "bar",
             "underline"
           ],
-          "default": "",
           "description": "The shape of the cursor. Without this key, the prompt shows a bar and a program shows a block."
         },
         "cursor-blink": {

@@ -7,10 +7,14 @@ struct SettingsFileSection: View {
 
     private var file: PreferenceFile { Preferences.shared.file }
 
+    /// The keys whose theme or font this Mac does not have.
+    @State private var missing: [SettingsKey] = []
+
     /// More problems than this give one line with their number.
     private static let mostProblems = 10
 
     var body: some View {
+        let contents = file.store.contents
         Section("Settings File") {
             HStack(spacing: 8) {
                 Image(systemName: "doc.text")
@@ -27,20 +31,42 @@ struct SettingsFileSection: View {
                 Spacer(minLength: 8)
                 Button("Open") { appState.openSettingsFile() }
             }
+            .task(id: contents.values) { missing = await Self.missing(in: contents) }
 
             if let error = file.writeError, file.isWritable {
                 SettingsFileProblemRow(title: Text("Macterm did not save your last change."), reason: SettingsFileText.reason(of: error))
             }
 
-            let problems = file.store.contents.problems
+            let problems = contents.problems
             ForEach(Array(problems.prefix(Self.mostProblems).enumerated()), id: \.offset) { _, problem in
                 SettingsFileProblemRow(title: Self.title(of: problem), reason: SettingsFileText.reason(of: problem.reason))
             }
             if problems.count > Self.mostProblems {
-                Text("\(problems.count - Self.mostProblems) more lines have a problem.")
+                Text("Other lines with a problem: \(problems.count - Self.mostProblems)")
                     .settingsSecondaryText()
             }
+
+            ForEach(missing, id: \.path) { key in
+                SettingsFileProblemRow(title: Text(verbatim: key.path), reason: SettingsFileText.isMissing(key))
+            }
         }
+    }
+
+    /// The search for a font can be slow, so it is not on the main thread.
+    private static func missing(in contents: SettingsFileContents) async -> [SettingsKey] {
+        let directories = TerminalThemeCatalog.directories
+        let named = SettingsKey.all.filter { $0.group == "terminal" && contents.written.contains($0) }
+            .compactMap { key in contents.values[key].map { (key, $0) } }
+        return await Task.detached {
+            named.filter { key, value in
+                switch (key.kind, value) {
+                case let (.theme, .text(name)): !TerminalSettings.hasTheme(name, in: directories)
+                case let (.font, .text(name)): !name.isEmpty && !TerminalSettings.hasFont(name)
+                case let (.names, .list(names)): !names.allSatisfy(TerminalSettings.hasFont)
+                default: false
+                }
+            }.map(\.0)
+        }.value
     }
 
     private static func title(of problem: SettingsProblem) -> Text {
@@ -136,6 +162,12 @@ enum SettingsFileText {
         case let .wrongValue(path):
             String(localized: "The value of \(path) is not correct.")
         }
+    }
+
+    static func isMissing(_ key: SettingsKey) -> String {
+        key.kind == .theme
+            ? String(localized: "This Mac does not have this theme. Macterm shows its default theme.")
+            : String(localized: "This Mac does not have this font. Macterm shows another font.")
     }
 
     static func reason(of problem: SettingsProblem.Reason) -> String {

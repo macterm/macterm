@@ -1497,9 +1497,11 @@ final class Preferences {
 
     /// Applies an edit of the file. All its keys give one config reload.
     private func settingsFileDidChange(_ changed: Set<SettingsKey>) {
+        // Keys are left when the file did not read at the launch.
+        let copied = file.copyOnce(InFile.all)
         file.markCopied(Set(changed.map(\.path)))
         isApplyingFile = true
-        for preference in InFile.all where changed.contains(preference.key) {
+        for preference in InFile.all where changed.contains(preference.key) || copied.contains(preference.key.path) {
             preference.apply(self)
         }
         isApplyingFile = false

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// The terminal keys that Macterm's Settings own: the theme of each side, the
 /// font family, the font size and the window padding.
@@ -99,6 +99,31 @@ struct TerminalSettings: Equatable {
             "window-padding-x = \(Self.padding(paddingX, onlyInFile.secondPaddingX))",
             "window-padding-y = \(Self.padding(paddingY, onlyInFile.secondPaddingY))",
         ]
+    }
+
+    /// Macterm's theme in place of one that this Mac does not have, for
+    /// example from the settings file of another Mac. libghostty would show
+    /// its own default colors.
+    func onThisMac(themeDirectories: [String] = TerminalThemeCatalog.directories) -> TerminalSettings {
+        var settings = self
+        if !Self.hasTheme(lightTheme, in: themeDirectories) { settings.lightTheme = Self.defaults.lightTheme }
+        if !Self.hasTheme(darkTheme, in: themeDirectories) { settings.darkTheme = Self.defaults.darkTheme }
+        return settings
+    }
+
+    /// `name` is a path only when it came from a ghostty config.
+    nonisolated static func hasTheme(_ name: String, in directories: [String]) -> Bool {
+        let path = (name as NSString).expandingTildeInPath
+        if path.hasPrefix("/") { return FileManager.default.fileExists(atPath: path) }
+        return directories.contains { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(name)) }
+    }
+
+    /// Whether libghostty finds a font by `name`: a family, or one font of it.
+    nonisolated static func hasFont(_ name: String) -> Bool {
+        if name.caseInsensitiveCompare(TerminalFontCatalog.builtInName) == .orderedSame { return true }
+        let family = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: name] as CFDictionary)
+        if CTFontDescriptorCreateMatchingFontDescriptor(family, [kCTFontFamilyNameAttribute] as CFSet) != nil { return true }
+        return NSFont(name: name, size: 12) != nil
     }
 
     private static func padding(_ first: Int, _ second: Int?) -> String {
