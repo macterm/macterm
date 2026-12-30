@@ -1143,7 +1143,8 @@ private extension Scene {
             return defaultWindowPlacement { _, _ in
                 let frame: CGRect? = MainActor.assumeIsolated {
                     guard let frame = descriptor().flatMap(WindowAppearance.restoredFrame(of:)),
-                          let primary = NSScreen.screens.first?.frame else { return nil }
+                          let primary = NSScreen.screens.first?.frame
+                    else { return nil }
                     // SwiftUI counts from the top left of the first screen.
                     return CGRect(x: frame.minX, y: primary.maxY - frame.maxY, width: frame.width, height: frame.height)
                 }
