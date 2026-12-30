@@ -122,7 +122,7 @@ struct TerminalSettings: Equatable {
     nonisolated static func hasFont(_ name: String) -> Bool {
         if name.caseInsensitiveCompare(TerminalFontCatalog.builtInName) == .orderedSame { return true }
         let family = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: name] as CFDictionary)
-        if CTFontDescriptorCreateMatchingFontDescriptor(family, [kCTFontFamilyNameAttribute] as CFSet) != nil { return true }
+        if CTFontDescriptorCreateMatchingFontDescriptor(family, NSSet(object: kCTFontFamilyNameAttribute) as CFSet) != nil { return true }
         return NSFont(name: name, size: 12) != nil
     }
 

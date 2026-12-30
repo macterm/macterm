@@ -630,22 +630,6 @@
         }
       }
     },
-    "Other lines with a problem: %lld" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "문제가 있는 다른 줄: %lld"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他有问题的行：%lld"
-          }
-        }
-      }
-    },
     "%lld panes" : {
       "comment" : "Sidebar title of a tab with four or more panes",
       "localizations" : {
@@ -9457,6 +9441,22 @@
         }
       }
     },
+    "Other lines with a problem: %lld" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "문제가 있는 다른 줄: %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他有问题的行：%lld"
+          }
+        }
+      }
+    },
     "Outdated" : {
       "localizations" : {
         "ko" : {
@@ -14150,6 +14150,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这台 Mac"
+          }
+        }
+      }
+    },
+    "This Mac does not have this font. Macterm shows another font." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 없는 서체입니다. Macterm은 다른 서체를 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 没有此字体。Macterm 显示其他字体。"
+          }
+        }
+      }
+    },
+    "This Mac does not have this theme. Macterm shows its default theme." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 없는 테마입니다. Macterm은 기본 테마를 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac 没有此主题。Macterm 显示其默认主题。"
           }
         }
       }
