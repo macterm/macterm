@@ -712,8 +712,7 @@ enum SSHControlPath {
         return "\(user)@\(hostname):\(port)"
     }
 
-    /// `hostname` from the output of `ssh -G`, or nil when the config names a
-    /// jump host or a proxy command, or has no host name.
+    /// `hostname` from the output of `ssh -G`, also behind a jump host.
     static func hostName(fromConfig output: String) -> String? {
         for line in output.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: " ", maxSplits: 1)
@@ -724,6 +723,8 @@ enum SSHControlPath {
         return nil
     }
 
+    /// `hostname` from the output of `ssh -G`, or nil when the config names a
+    /// jump host or a proxy command, or has no host name.
     static func directHostname(fromConfig output: String) -> String? {
         var values: [String: String] = [:]
         for line in output.split(whereSeparator: \.isNewline) {

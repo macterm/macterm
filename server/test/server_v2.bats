@@ -626,7 +626,7 @@ found = ports("all4", "local4", "all6", "local6")
 assert sorted(found) == sorted([everywhere, local, everywhere6, local6]), (found, other)
 assert not found[everywhere]["loopback"] and not found[everywhere6]["loopback"], found
 assert found[local]["loopback"] and found[local6]["loopback"], found
-# Linux gives the name of comm (python3), and macOS the name of the file (Python).
+# The name of the program's file: python3.12 on Linux, Python on macOS.
 assert all("python" in p["process"].lower() for p in found.values()), found
 assert list(ports("other")) == [other]
 assert ports() == {} and ports("nope") == {}

@@ -67,4 +67,17 @@ struct HostPortsTests {
         #expect(SSHControlPath.hostName(fromConfig: "user me\nhostname 10.0.0.5\nproxyjump jump") == "10.0.0.5")
         #expect(SSHControlPath.hostName(fromConfig: "user me") == nil)
     }
+
+    /// The sessions that the card sends to the host: the panes of this
+    /// project on that host only.
+    @Test
+    func a_host_gets_the_sessions_of_the_panes_of_the_project_only() throws {
+        let state = TestModel.appState()
+        let remote = TestModel.project(state, name: "remote", path: "me@box:/srv")
+        let local = TestModel.project(state, name: "local")
+        let session = try #require(state.panes(inProject: remote.id).first?.sessionName)
+        #expect(state.paneSessions(ofProject: remote.id, on: "me@box") == [session])
+        #expect(state.paneSessions(ofProject: remote.id, on: "me@other").isEmpty)
+        #expect(state.paneSessions(ofProject: local.id, on: "me@box").isEmpty)
+    }
 }

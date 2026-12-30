@@ -28,7 +28,10 @@ final class HostPortsReader: SystemReader {
     convenience init(destination: String, sessions: @escaping @MainActor () -> [String]) {
         var address: String?
         self.init {
-            switch HostLink(destination, level: MactermProtocol.SystemPorts.since) {
+            let host = HostLink(destination, level: MactermProtocol.SystemPorts.since)
+            // A new connect reads the ssh config again, so the address can change.
+            if case .link = host {} else { address = nil }
+            switch host {
             case .connecting: return nil
             case .unreachable: return .unreachable
             case .tooOld: return .tooOld

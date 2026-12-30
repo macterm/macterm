@@ -21,8 +21,8 @@ const Peer = peers.Peer;
 /// The most processes of one scan. The walk goes level by level from the
 /// shells, so the processes nearest to a shell come first.
 const processes_max = 512;
-/// The most sockets of one scan.
-const sockets_max = 4096;
+/// The most open files that one scan looks at.
+const looked_max = 16384;
 /// The most ports of a reply. The card shows 10.
 const ports_max = 64;
 /// The most shells that a scan stops at or starts from.
@@ -179,7 +179,8 @@ const TcpLine = struct {
 
 const linux = struct {
     const listeners_max = 1024;
-    const table_max = 8192;
+    /// Above the processes of a busy host: `/proc` lists the newest last.
+    const table_max = 32768;
 
     const Process = struct {
         parent: i32,
@@ -201,11 +202,11 @@ const linux = struct {
         const processes = readProcesses();
         var tree: Tree = .{};
         for (roots) |pid| tree.add(pid, others);
-        var sockets: usize = 0;
+        var looked: usize = 0;
         var next: usize = 0;
         while (next < tree.count) : (next += 1) {
             const pid = tree.pids[next];
-            readSockets(pid, listeners[0..listener_count], &sockets, found);
+            readSockets(pid, listeners[0..listener_count], &looked, found);
             // The children of `pid`, which are together in the sorted table.
             var i = std.sort.lowerBound(Process, processes, pid, struct {
                 fn compare(parent: i32, process: Process) std.math.Order {
@@ -262,34 +263,43 @@ const linux = struct {
         return table[0..count];
     }
 
-    fn readSockets(pid: i32, listening: []const Listener, sockets: *usize, found: *Found) void {
+    fn readSockets(pid: i32, listening: []const Listener, looked: *usize, found: *Found) void {
         var path: [64]u8 = undefined;
         const folder = std.fmt.bufPrintSentinel(&path, "/proc/{d}/fd", .{pid}, 0) catch return;
         // A process of another user does not open.
         const dir = std.c.opendir(folder) orelse return;
         defer _ = std.c.closedir(dir);
-        var name_buf: [64]u8 = undefined;
+        var name_buf: [std.fs.max_path_bytes]u8 = undefined;
         var name: ?[]const u8 = null;
         while (std.c.readdir(dir)) |entry| {
-            if (sockets.* >= sockets_max) return;
+            if (looked.* >= looked_max) return;
+            looked.* += 1;
             var link_path: [96]u8 = undefined;
             const z = std.fmt.bufPrintSentinel(&link_path, "/proc/{d}/fd/{s}", .{ pid, std.mem.sliceTo(&entry.name, 0) }, 0) catch continue;
             var target: [64]u8 = undefined;
             const n = std.c.readlink(z, &target, target.len);
             if (n <= 0) continue;
             const inode = socketInode(target[0..@intCast(n)]) orelse continue;
-            sockets.* += 1;
             for (listening) |listener| {
                 if (listener.inode != inode) continue;
-                if (name == null) {
-                    var comm: [32]u8 = undefined;
-                    const z_comm = std.fmt.bufPrintSentinel(&comm, "/proc/{d}/comm", .{pid}, 0) catch break;
-                    name = std.mem.trimEnd(u8, read(z_comm, &name_buf) orelse "", "\n");
-                }
+                if (name == null) name = processName(pid, &name_buf);
                 found.add(listener.port, listener.loopback, name.?);
                 break;
             }
         }
+    }
+
+    /// The name of the program's file, as on macOS. `comm` is the name of a
+    /// thread, which Node sets to `MainThread`, so it is only the fallback,
+    /// for a file that does not read.
+    fn processName(pid: i32, buf: []u8) []const u8 {
+        var path: [32]u8 = undefined;
+        if (std.fmt.bufPrintSentinel(&path, "/proc/{d}/exe", .{pid}, 0)) |z| {
+            const n = std.c.readlink(z, buf.ptr, buf.len);
+            if (n > 0) return programName(buf[0..@intCast(n)]);
+        } else |_| {}
+        const z = std.fmt.bufPrintSentinel(&path, "/proc/{d}/comm", .{pid}, 0) catch return "";
+        return std.mem.trimEnd(u8, read(z, buf) orelse "", "\n");
     }
 
     fn read(path: [*:0]const u8, buf: []u8) ?[]const u8 {
@@ -300,6 +310,13 @@ const linux = struct {
         return buf[0..n];
     }
 };
+
+/// The file name in the link `/proc/<pid>/exe`, which marks a removed file.
+fn programName(link: []const u8) []const u8 {
+    const deleted = " (deleted)";
+    const path = if (std.mem.endsWith(u8, link, deleted)) link[0 .. link.len - deleted.len] else link;
+    return std.fs.path.basename(path);
+}
 
 /// The inode in the link of a socket's file: `socket:[1234]`.
 fn socketInode(link: []const u8) ?u64 {
@@ -347,11 +364,11 @@ const macos = struct {
     fn scan(roots: []const i32, others: []const i32, found: *Found) void {
         var tree: Tree = .{};
         for (roots) |pid| tree.add(pid, others);
-        var sockets: usize = 0;
+        var looked: usize = 0;
         var next: usize = 0;
         while (next < tree.count) : (next += 1) {
             const pid = tree.pids[next];
-            readSockets(pid, &sockets, found);
+            readSockets(pid, &looked, found);
             var children: [processes_max]c_int = undefined;
             const bytes = proc_listpids(PROC_PPID_ONLY, @intCast(pid), &children, @sizeOf(@TypeOf(children)));
             if (bytes <= 0) continue;
@@ -359,13 +376,13 @@ const macos = struct {
         }
     }
 
-    fn readSockets(pid: i32, sockets: *usize, found: *Found) void {
+    fn readSockets(pid: i32, looked: *usize, found: *Found) void {
         const bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &files, @sizeOf(@TypeOf(files)));
         if (bytes <= 0) return;
         for (files[0..@as(usize, @intCast(bytes)) / @sizeOf(Fd)]) |file| {
             if (file.type != PROX_FDTYPE_SOCKET) continue;
-            if (sockets.* >= sockets_max) return;
-            sockets.* += 1;
+            if (looked.* >= looked_max) return;
+            looked.* += 1;
             var info: [info_size]u8 = undefined;
             if (proc_pidfdinfo(pid, file.fd, PROC_PIDFDSOCKETINFO, &info, info_size) != info_size) continue;
             if (std.mem.readInt(i32, info[kind_at..][0..4], .native) != SOCKINFO_TCP) continue;
@@ -416,6 +433,17 @@ test "the parent of /proc/<pid>/stat and the inode of a socket" {
     try std.testing.expect(parentOfStat("42 no name") == null);
     try std.testing.expectEqual(@as(?u64, 1234), socketInode("socket:[1234]"));
     try std.testing.expect(socketInode("pipe:[1234]") == null);
+}
+
+test "the walk stops at the shell of another session" {
+    var tree: Tree = .{};
+    for ([_]i32{ 10, 11, 20, 11 }) |pid| tree.add(pid, &.{20});
+    try std.testing.expectEqualSlices(i32, &.{ 10, 11 }, tree.pids[0..tree.count]);
+}
+
+test "the program name of an exe link" {
+    try std.testing.expectEqualStrings("node", programName("/usr/bin/node"));
+    try std.testing.expectEqualStrings("node", programName("/opt/n/node (deleted)"));
 }
 
 test "a port with a listener on all interfaces is not on the loopback only" {
