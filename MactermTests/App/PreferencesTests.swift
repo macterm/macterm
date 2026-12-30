@@ -228,6 +228,33 @@ struct PreferencesTests {
         #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
     }
 
+    /// The old Auto-assign project colors toggle: on is Random, off is
+    /// System. A stored choice wins over it. The toggle stays for an older
+    /// Macterm.
+    @Test
+    func default_project_color_maps_the_old_toggle() {
+        let key = Preferences.Keys.defaultProjectColor
+        let legacy = Preferences.Keys.legacyAutoAssignProjectColors
+        #expect(key.name == "macterm.projects.defaultColor")
+        #expect(legacy.name == "macterm.projects.autoAssignColors")
+
+        for (toggle, choice) in [(true, DefaultProjectColor.random), (false, .system)] {
+            let defaults = IsolatedDefaults.make()
+            defaults.set(toggle, forKey: legacy.name)
+            #expect(Preferences.readDefaultProjectColor(from: defaults) == choice)
+            #expect(defaults.object(forKey: legacy.name) as? Bool == toggle)
+            #expect(Preferences.readDefaultProjectColor(from: defaults) == choice)
+        }
+
+        let defaults = IsolatedDefaults.make()
+        #expect(Preferences.readDefaultProjectColor(from: defaults) == .system)
+        defaults.set("green", forKey: key.name)
+        defaults.set(true, forKey: legacy.name)
+        #expect(Preferences.readDefaultProjectColor(from: defaults) == .green)
+        defaults.set("cyan", forKey: key.name)
+        #expect(Preferences.readDefaultProjectColor(from: defaults) == .system)
+    }
+
     /// The keys are stored names: never rename one.
     @Test
     func app_icon_theme_keys_are_stable() {

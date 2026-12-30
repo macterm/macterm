@@ -108,10 +108,22 @@
           "default": true,
           "description": "Open Markdown files in a Markdown pane."
         },
-        "auto-project-colors": {
-          "type": "boolean",
-          "default": false,
-          "description": "Give each new project a color."
+        "default-project-color": {
+          "type": "string",
+          "enum": [
+            "system",
+            "random",
+            "blue",
+            "purple",
+            "pink",
+            "red",
+            "orange",
+            "yellow",
+            "green",
+            "graphite"
+          ],
+          "default": "system",
+          "description": "The color of the icon of a project with no color of its own. system is the accent color of macOS. random gives each new project a color."
         },
         "reconnect-remote-panes": {
           "type": "boolean",

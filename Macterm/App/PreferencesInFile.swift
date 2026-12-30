@@ -20,10 +20,10 @@ extension Preferences {
         static let confirmCloseSurface = FilePreference("general.confirm-close", \.confirmCloseSurface, old: Keys.confirmCloseSurface)
         static let textFilePlacement = FilePreference("general.open-text-files", \.textFilePlacement, old: Keys.textFilePlacement)
         static let previewMarkdownFiles = FilePreference("general.preview-markdown", \.previewMarkdownFiles, old: Keys.previewMarkdownFiles)
-        static let autoAssignProjectColors = FilePreference(
-            "general.auto-project-colors",
-            \.autoAssignProjectColors,
-            old: Keys.autoAssignProjectColors
+        static let defaultProjectColor = FilePreference(
+            "general.default-project-color",
+            \.defaultProjectColor,
+            old: Keys.defaultProjectColor
         )
         static let reconnectRemotePanes = FilePreference(
             "general.reconnect-remote-panes",
@@ -194,7 +194,7 @@ extension Preferences {
             AnyFilePreference(confirmCloseSurface),
             AnyFilePreference(textFilePlacement),
             AnyFilePreference(previewMarkdownFiles),
-            AnyFilePreference(autoAssignProjectColors),
+            AnyFilePreference(defaultProjectColor),
             AnyFilePreference(reconnectRemotePanes),
             AnyFilePreference(copyModeKeymap),
             AnyFilePreference(windowOpacity),
@@ -274,6 +274,7 @@ extension Preferences {
 extension SidebarIconSize: SettingsWord {}
 extension TextFilePlacement: SettingsWord {}
 extension CopyModeKeymap: SettingsWord {}
+extension DefaultProjectColor: SettingsWord {}
 extension WindowGlassStyle: SettingsWord {}
 extension TabSwitcherPosition: SettingsWord {}
 extension QuickTerminalAdjustMode: SettingsWord {}

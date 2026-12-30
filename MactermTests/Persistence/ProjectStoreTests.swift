@@ -87,12 +87,12 @@ struct ProjectStoreTests {
     }
 
     @Test
-    func create_tags_a_new_project_only_when_auto_assign_is_on() throws {
+    func create_tags_a_new_project_only_when_the_default_is_random() throws {
         let store = makeStore()
-        // Default (preference off): a new project carries no tag.
+        // Default (System): a new project carries no tag.
         #expect(store.create(name: "plain", path: "/tmp/a")?.color == nil)
 
-        store.autoAssignsColors = { true }
+        store.assignsRandomColors = { true }
         let first = try #require(store.create(name: "auto", path: "/tmp/b"))
         let second = try #require(store.create(name: "auto2", path: "/tmp/c"))
 

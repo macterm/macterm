@@ -1003,8 +1003,11 @@ private struct GeneralSettings: View {
 
             Section("Language") {
                 Picker("Language", selection: $preferences.appLanguage) {
-                    Text("System", comment: "Settings → General → Language: follow the language of macOS")
-                        .tag(String?.none)
+                    Text(
+                        "System",
+                        comment: "A choice in Settings that follows macOS: its language or its accent color"
+                    )
+                    .tag(String?.none)
                     // Each language in its own name, so a user who cannot
                     // read the current language still finds their own.
                     ForEach(AppLanguage.available, id: \.self) { code in
@@ -1678,7 +1681,7 @@ private struct AppearanceSettings: View {
                     }
                 }
 
-                Toggle("Auto-assign project colors", isOn: $preferences.autoAssignProjectColors)
+                DefaultProjectColorPicker(preferences: preferences)
 
                 Toggle("Show tab preview on hover", isOn: $preferences.showSidebarTabPreview)
             }

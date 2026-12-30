@@ -20,10 +20,10 @@ final class ProjectStore {
     /// Whether the model could not be read. Nothing is ended or removed on
     /// a list that is not the user's.
     var loadFailed: Bool { mirror.data == nil || mirror.readonly }
-    /// Whether `create` tags a new project. Injectable so tests don't mutate
+    /// Whether `create` gives a new project a color (`DefaultProjectColor.random`). Injectable so tests don't mutate
     /// the shared preference — swift-testing runs suites in parallel.
     @ObservationIgnored
-    var autoAssignsColors: () -> Bool = { Preferences.shared.autoAssignProjectColors }
+    var assignsRandomColors: () -> Bool = { Preferences.shared.defaultProjectColor == .random }
     /// Called with the list after each change of it, by any client, and when
     /// the model is installed with another list (the Spotlight index,
     /// `ProjectSpotlightIndex`).
@@ -86,7 +86,7 @@ final class ProjectStore {
     @discardableResult
     func create(name: String, path: String, parent: UUID? = nil) -> Project? {
         var project = Project(name: Self.allowedName(name), path: path, parent: parent)
-        if autoAssignsColors() {
+        if assignsRandomColors() {
             project.colorName = ProjectColor.leastUsed(among: projects.map(\.color)).rawValue
         }
         return add(project)
