@@ -1129,18 +1129,34 @@ final class AppState {
     func installRemoteServer(on destination: String) {
         appDelegate?.showWindow()
         Task {
+            var failure: Error?
             do {
                 try await RemoteHosts.shared.installServer(destination)
-                presentToast(
-                    String(localized: "Macterm installed its server on \(destination)"),
-                    subtitle: String(localized: "Sessions in new panes keep running when the connection stops.")
-                )
             } catch {
-                presentToast(
-                    String(localized: "Macterm cannot install its server on \(destination)"),
-                    subtitle: String(describing: error)
-                )
+                failure = error
             }
+            if let toast = Self.installToast(on: destination, failure: failure) {
+                presentToast(toast.title, subtitle: toast.subtitle)
+            }
+        }
+    }
+
+    /// The notice after Install Server on Host…: nil after a No, because No
+    /// is the user's own answer, not a failure (issue 1414).
+    static func installToast(on destination: String, failure: Error?) -> Toast? {
+        switch failure {
+        case nil:
+            Toast(
+                title: String(localized: "Macterm installed its server on \(destination)"),
+                subtitle: String(localized: "Sessions in new panes keep running when the connection stops.")
+            )
+        case RemoteServers.Failure.declined?:
+            nil
+        case let failure?:
+            Toast(
+                title: String(localized: "Macterm cannot install its server on \(destination)"),
+                subtitle: String(describing: failure)
+            )
         }
     }
 
