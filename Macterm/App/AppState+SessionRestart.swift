@@ -98,8 +98,7 @@ extension AppState {
             kind: .restartSessions(tabID: tabID, projectID: projectID, paneID: paneID),
             title: String(localized: "Restart running processes?"),
             message: String(localized: "A process is still running in this session. Restarting the session ends it."),
-            confirmTitle: String(localized: "Restart"),
-            host: .mainWindow
+            confirmTitle: String(localized: "Restart")
         ) { [weak self] in self?.restartSessions(tabID: tabID, projectID: projectID, paneID: paneID) })
     }
 

@@ -153,7 +153,7 @@ extension Project {
     }
 
     /// A row of the sidebar tree: the projects that `project list`, the
-    /// palette, Spotlight and Settings → Projects show (design/010 §11, §2).
+    /// palette, and Spotlight show (design/010 §11, §2).
     /// Only a tree project can hold child projects or be dragged as a
     /// project.
     var isTreeProject: Bool { sidebar == .tree }

@@ -5,7 +5,7 @@ import Testing
 /// Create Project of a layout file adds a remote project only when its folder
 /// is on the host (0366), as New Remote Project does.
 @MainActor
-struct ProjectsSettingsTests {
+struct LayoutFilesSectionTests {
     private func store() -> ProjectStore {
         let store = ProjectStore(writer: ModelWriter(connection: TestModel.connection()))
         store.autoAssignsColors = { false }
@@ -26,7 +26,7 @@ struct ProjectsSettingsTests {
     func a_refused_remote_path_adds_nothing() async {
         let projects = store()
         var asked: [String] = []
-        let outcome = await ProjectsSettings.createProject(from: listing(path: "box:~/gone"), in: projects) {
+        let outcome = await LayoutFilesSection.createProject(from: listing(path: "box:~/gone"), in: projects) {
             asked.append($0)
             return "Path ~/gone doesn't exist"
         }
@@ -38,7 +38,7 @@ struct ProjectsSettingsTests {
     @Test
     func a_checked_remote_path_is_added() async {
         let projects = store()
-        let outcome = await ProjectsSettings.createProject(from: listing(path: "box:~/api"), in: projects) { _ in nil }
+        let outcome = await LayoutFilesSection.createProject(from: listing(path: "box:~/api"), in: projects) { _ in nil }
         guard case let .created(project) = outcome else {
             Issue.record("expected a project, got \(outcome)")
             return
@@ -53,7 +53,7 @@ struct ProjectsSettingsTests {
         // The `name:` of a layout file is a recorded name, not one the user
         // typed here: it is changed, not refused (`ProjectStore.allowedName`).
         let projects = store()
-        let outcome = await ProjectsSettings.createProject(
+        let outcome = await LayoutFilesSection.createProject(
             from: listing(path: "box:~/api", name: "Work>api"),
             in: projects
         ) { _ in nil }
@@ -68,7 +68,7 @@ struct ProjectsSettingsTests {
     func a_check_that_stops_adds_nothing() async {
         let projects = store()
         let outcome = await Task {
-            await ProjectsSettings.createProject(from: listing(path: "box:~/api"), in: projects) { _ in
+            await LayoutFilesSection.createProject(from: listing(path: "box:~/api"), in: projects) { _ in
                 withUnsafeCurrentTask { $0?.cancel() }
                 return nil
             }
@@ -81,7 +81,7 @@ struct ProjectsSettingsTests {
     func a_file_with_no_path_checks_nothing() async {
         let projects = store()
         var asked = false
-        let outcome = await ProjectsSettings.createProject(from: listing(path: nil), in: projects) { _ in
+        let outcome = await LayoutFilesSection.createProject(from: listing(path: nil), in: projects) { _ in
             asked = true
             return nil
         }
@@ -93,7 +93,7 @@ struct ProjectsSettingsTests {
     @Test
     func no_declared_name_takes_the_filename() async {
         let projects = store()
-        let outcome = await ProjectsSettings.createProject(from: listing(path: "box:~/api", name: "  "), in: projects) { _ in nil }
+        let outcome = await LayoutFilesSection.createProject(from: listing(path: "box:~/api", name: "  "), in: projects) { _ in nil }
         guard case let .created(project) = outcome else {
             Issue.record("expected a project, got \(outcome)")
             return

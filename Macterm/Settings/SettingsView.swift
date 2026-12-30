@@ -6,9 +6,8 @@ import UniformTypeIdentifiers
 /// user-visible sidebar labels — Title Case, matching the macOS convention the
 /// rest of the app's menus follow. The raw value is an identifier; `title` is
 /// the label in the user's language.
-private enum SettingsPane: String, CaseIterable, Identifiable {
+enum SettingsPane: String, CaseIterable, Identifiable {
     case general = "General"
-    case projects = "Projects"
     case appearance = "Appearance"
     case animations = "Animations"
     case intelligence = "Intelligence"
@@ -30,7 +29,6 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: String(localized: "General", comment: "Settings pane")
-        case .projects: String(localized: "Projects")
         case .appearance: String(localized: "Appearance", comment: "Settings pane")
         case .animations: String(localized: "Animations", comment: "Settings pane")
         case .intelligence: String(localized: "Intelligence", comment: "Settings pane")
@@ -46,7 +44,6 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .projects: "folder"
         case .appearance: "paintpalette"
         case .animations: "wand.and.sparkles"
         case .intelligence: "apple.intelligence"
@@ -86,7 +83,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            List(selection: $selection) {
+            List(selection: timedSelection) {
                 ForEach(SettingsPane.visible) { pane in
                     NavigationLink(value: pane) {
                         Label(pane.title, systemImage: pane.symbol)
@@ -109,11 +106,20 @@ struct SettingsView: View {
         )
     }
 
+    private var timedSelection: Binding<SettingsPane> {
+        Binding(
+            get: { selection },
+            set: { pane in
+                if pane != selection { SettingsPaneTimer.paneChosen(pane.rawValue) }
+                selection = pane
+            }
+        )
+    }
+
     @ViewBuilder
     private var detail: some View {
         switch selection {
         case .general: GeneralSettings()
-        case .projects: ProjectsSettings()
         case .appearance: AppearanceSettings()
         case .animations: AnimationsSettings()
         case .intelligence: IntelligenceSettings()
@@ -663,6 +669,9 @@ private func anchorName(_ value: Double, zero: String, one: String) -> String {
 private struct GeneralSettings: View {
     @Environment(AppState.self)
     private var appState
+    /// The Option key and the bell bind to `Preferences` directly, as the
+    /// terminal settings of Appearance do.
+    @Bindable private var preferences = Preferences.shared
 
     /// Seeded from and written back through `Preferences` (the single
     /// UserDefaults seam that redirects to a wiped side-suite under XCTest).
@@ -677,10 +686,11 @@ private struct GeneralSettings: View {
     @State private var confirmCloseSurface: ConfirmCloseSurface = Preferences.shared.confirmCloseSurface
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
-    /// app is another app. Read again on activation, because Finder's Get Info
-    /// changes a default while this app is inactive.
-    @State private var textFileTypes: [UTType] = TextFileDefaults.contentTypes()
-    @State private var textFileTypesNotOpenedHere: [UTType] = []
+    /// app is another app (nil: not known yet). Read again on activation,
+    /// because Finder's Get Info changes a default while this app is inactive.
+    private static let textFileTypes = TextFileDefaults.contentTypes()
+    @State private var textFileTypesNotOpenedHere: [UTType]? = Self.firstTextFileAnswer()
+    @State private var textFileCheck: Task<Void, Never>?
     @State private var isConfirmingTextFileDefaults = false
     @State private var isSettingTextFileDefaults = false
 
@@ -717,8 +727,8 @@ private struct GeneralSettings: View {
 
     /// Which custom-path row is being edited inline, with its draft text.
     /// `customGhosttyConfigPaths.count` marks a new entry being typed via
-    /// "Enter Path…". Committed rows render read-only, like the Projects
-    /// pane's rows; the text field exists only while adding or editing one.
+    /// "Enter Path…". Committed rows render read-only; the text field exists
+    /// only while adding or editing one.
     @State
     private var editingCustomGhosttyConfigIndex: Int?
     @State
@@ -774,8 +784,8 @@ private struct GeneralSettings: View {
                 }
             } header: {
                 DocsSectionHeader("Ghostty Config", docs: .ghosttyConfig) {
-                    // Mirrors the Projects pane's add affordance: a plus in the
-                    // header, with the creation paths in its menu.
+                    // A plus in the header, with the two ways to add a file
+                    // in its menu.
                     Menu {
                         Button("Choose Files…") { browseForCustomGhosttyConfigFiles() }
                         Button("Enter Path…") { beginEnteringCustomGhosttyConfigPath() }
@@ -790,7 +800,7 @@ private struct GeneralSettings: View {
                 }
             }
 
-            Section("Layout") {
+            Section("Panes") {
                 Toggle(isOn: $autoTilingEnabled) {
                     Text("Auto-tile panes")
                     Text("Gives all panes the same size when you split or close a pane.")
@@ -798,6 +808,31 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: autoTilingEnabled) { _, v in
                     Preferences.shared.autoTilingEnabled = v
+                }
+            }
+
+            Section("Keyboard") {
+                Picker(selection: $preferences.terminalOptionAsAlt) {
+                    ForEach(OptionAsAlt.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Option as Alt")
+                    Text("An Option key that does not send Alt types special characters.")
+                        .settingsDescription()
+                }
+            }
+
+            Section("Bell") {
+                Toggle(isOn: $preferences.terminalBellAttention) {
+                    Text("Show in the Dock")
+                    Text("Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell.")
+                        .settingsDescription()
+                }
+                Toggle(isOn: $preferences.terminalBellSound) {
+                    Text("Play a sound")
+                    Text("Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too.")
+                        .settingsDescription()
                 }
             }
 
@@ -854,11 +889,21 @@ private struct GeneralSettings: View {
                     Text(textFileDefaultsCaption)
                         .settingsSecondaryText()
                     Spacer()
-                    if !textFileTypesNotOpenedHere.isEmpty {
-                        Button("Set Macterm as Default App…") { isConfirmingTextFileDefaults = true }
-                            .disabled(isSettingTextFileDefaults)
+                    if textFileTypesNotOpenedHere?.isEmpty != true {
+                        Button("Set Macterm as Default App…") {
+                            // The alert gives the count, so the check must be complete.
+                            Task {
+                                await finishTextFileCheck()
+                                isConfirmingTextFileDefaults = textFileTypesNotOpenedHere?.isEmpty == false
+                            }
+                        }
+                        .disabled(isSettingTextFileDefaults)
                     }
                 }
+                // Until the answer is known, the row keeps its place and says nothing.
+                .opacity(textFileTypesNotOpenedHere == nil ? 0 : 1)
+                .disabled(textFileTypesNotOpenedHere == nil)
+                .accessibilityHidden(textFileTypesNotOpenedHere == nil)
             } header: {
                 DocsSectionHeader("Opening Text Files", docs: .textFiles)
             }
@@ -877,6 +922,8 @@ private struct GeneralSettings: View {
             } header: {
                 DocsSectionHeader("Remote Projects", docs: .remoteProjects)
             }
+
+            LayoutFilesSection()
 
             // Shells always keep running after quit and reattach on the next
             // launch — there's no setting, so the section exists only to report
@@ -938,14 +985,14 @@ private struct GeneralSettings: View {
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text("""
-            Finder opens \(textFileTypesNotOpenedHere.count) more text file types with Macterm. \
+            Finder opens \(textFileTypesNotOpenedHere?.count ?? 0) more text file types with Macterm. \
             To change a type back, select a file in Finder, choose File → Get Info, and change Open with.
             """)
         }
     }
 
     private var textFileDefaultsCaption: String {
-        if textFileTypesNotOpenedHere.isEmpty {
+        if textFileTypesNotOpenedHere?.isEmpty == true {
             return String(localized: """
             Finder opens text files with Macterm. Macterm opens them in the editor that \
             $VISUAL or $EDITOR names in your shell.
@@ -957,17 +1004,47 @@ private struct GeneralSettings: View {
         """)
     }
 
+    /// The answer of the last check in this run. A check of all types asks
+    /// Launch Services about 100 questions, which took 0.4 s.
+    private static var lastTextFileAnswer: [UTType]?
+
+    /// What the pane shows until the check of all types is complete: the last
+    /// answer, or the first type when another app opens it, which is enough
+    /// for the button to show. When Macterm opens the first type, the answer
+    /// is not known.
+    private static func firstTextFileAnswer() -> [UTType]? {
+        if let lastTextFileAnswer { return lastTextFileAnswer }
+        let first = TextFileDefaults.typesNotOpenedHere(Array(textFileTypes.prefix(1)))
+        return first.isEmpty ? nil : first
+    }
+
     private func refreshTextFileDefaults() {
-        textFileTypesNotOpenedHere = TextFileDefaults.typesNotOpenedHere(textFileTypes)
+        let types = Self.textFileTypes
+        textFileCheck?.cancel()
+        textFileCheck = Task {
+            let answer = await Task.detached { TextFileDefaults.typesNotOpenedHere(types) }.value
+            guard !Task.isCancelled else { return }
+            Self.lastTextFileAnswer = answer
+            textFileTypesNotOpenedHere = answer
+        }
+    }
+
+    /// Waits for the last check: an activation can start a new one meanwhile.
+    private func finishTextFileCheck() async {
+        while let check = textFileCheck {
+            await check.value
+            if check == textFileCheck { return }
+        }
     }
 
     private func makeTextFileDefaults() {
-        let types = textFileTypesNotOpenedHere
+        guard let types = textFileTypesNotOpenedHere else { return }
         isSettingTextFileDefaults = true
         Task {
             _ = await TextFileDefaults.makeDefault(types)
-            isSettingTextFileDefaults = false
             refreshTextFileDefaults()
+            await finishTextFileCheck()
+            isSettingTextFileDefaults = false
         }
     }
 
@@ -1242,10 +1319,9 @@ private struct GhosttyDefaultLocationRow: View {
     }
 }
 
-/// One custom config file: its path and its actions in a menu — the same row
-/// shape as the Projects pane. Move Up/Down matter because later files
-/// override earlier ones. A click on the path opens the file in the terminal
-/// editor. A non-nil `problem` swaps the file icon for a
+/// One custom config file: its path and its actions in a menu. Move Up/Down
+/// matter because later files override earlier ones. A click on the path opens
+/// the file in the terminal editor. A non-nil `problem` swaps the file icon for a
 /// warning triangle whose tooltip carries the reason, keeping the row
 /// single-line.
 private struct GhosttyConfigFileRow: View {
@@ -1437,6 +1513,7 @@ private struct AppearanceSettings: View {
                 )
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
+                Toggle("Dim unfocused splits", isOn: $preferences.terminalDimsUnfocusedSplits)
             }
             .task {
                 // About 900 small files: read off the main thread.
@@ -1445,6 +1522,33 @@ private struct AppearanceSettings: View {
             }
             .task {
                 fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
+            }
+
+            Section("Cursor") {
+                Picker(selection: $preferences.terminalCursorShape) {
+                    ForEach(CursorShape.allCases) { shape in
+                        Text(shape.displayName).tag(shape)
+                    }
+                } label: {
+                    Text("Shape")
+                    Text("""
+                    With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. \
+                    A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again.
+                    """)
+                    .settingsDescription()
+                }
+                Picker(selection: $preferences.terminalCursorBlink) {
+                    ForEach(CursorBlink.allCases) { blink in
+                        Text(blink.displayName).tag(blink)
+                    }
+                } label: {
+                    Text("Blink")
+                    Text("""
+                    With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. \
+                    An open shell keeps its prompt blink until it starts again.
+                    """)
+                    .settingsDescription()
+                }
             }
 
             Section("Window") {
@@ -2095,26 +2199,8 @@ private struct KeymapSettings: View {
                     Text("No keybinds match “\(query.trimmingCharacters(in: .whitespaces))”.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(groups, id: \.category) { group in
-                    let expanded = isExpanded(.category(group.category))
-                    groupHeader(group.category.title, isExpanded: expanded)
-                    if expanded.wrappedValue {
-                        ForEach(group.actions) { action in
-                            hotkeyRow(action, context: context)
-                                .padding(.leading, Self.groupIndent)
-                        }
-                    }
-                }
-                if !palettes.isEmpty {
-                    let expanded = isExpanded(.extensions)
-                    groupHeader(Self.extensionsTitle, isExpanded: expanded)
-                    if expanded.wrappedValue {
-                        ForEach(palettes) { entry in
-                            customPaletteRow(entry, context: context)
-                                .padding(.leading, Self.groupIndent)
-                        }
-                    }
-                }
+                let rows = tableRows(groups: groups, palettes: palettes)
+                if !rows.isEmpty { table(rows, context: context) }
             } header: {
                 Text("Keybinds")
             }
@@ -2129,6 +2215,78 @@ private struct KeymapSettings: View {
             if stored.values != values { values = stored.values }
             if stored.passthrough != passthrough { passthrough = stored.passthrough }
             if stored.global != global { global = stored.global }
+        }
+    }
+
+    /// A row of the table: the header of a block, or one keybind.
+    private enum TableRow: Identifiable {
+        case header(KeymapGroup, title: String)
+        case action(HotkeyAction)
+        case palette(CustomPaletteStore.Entry)
+
+        enum ID: Hashable {
+            case group(KeymapGroup)
+            case binding(HotkeyBinding)
+        }
+
+        var id: ID {
+            switch self {
+            case let .header(group, _): .group(group)
+            case let .action(action): .binding(.action(action))
+            case let .palette(entry): .binding(.palette(entry.id))
+            }
+        }
+    }
+
+    /// The rows of the open blocks and the headers of all, in order.
+    private func tableRows(
+        groups: [(category: AppCommand.Category, actions: [HotkeyAction])],
+        palettes: [CustomPaletteStore.Entry]
+    ) -> [TableRow] {
+        var rows: [TableRow] = []
+        for group in groups {
+            let id = KeymapGroup.category(group.category)
+            rows.append(.header(id, title: group.category.title))
+            if isExpanded(id).wrappedValue { rows += group.actions.map(TableRow.action) }
+        }
+        if !palettes.isEmpty {
+            rows.append(.header(.extensions, title: Self.extensionsTitle))
+            if isExpanded(.extensions).wrappedValue { rows += palettes.map(TableRow.palette) }
+        }
+        return rows
+    }
+
+    /// The table is one row of the form with a lazy stack in it. A grouped
+    /// form builds all of its rows at once, also the ones out of view: the 73
+    /// keybinds were 1700 AppKit views, and the pane took half a second to
+    /// open (issue 1438). The stack builds the rows in view, with the space and
+    /// the separators of the rows of the form.
+    private func table(_ rows: [TableRow], context: RowContext) -> some View {
+        let first = rows.first?.id
+        let last = rows.last?.id
+        return LazyVStack(spacing: 0) {
+            ForEach(rows) { row in
+                VStack(spacing: 0) {
+                    tableRow(row, context: context)
+                        .padding(.top, row.id == first ? 0 : Self.rowPadding)
+                        .padding(.bottom, row.id == last ? 0 : Self.rowPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if row.id != last { Divider() }
+                }
+            }
+        }
+    }
+
+    /// The space of a grouped form above and below a row, measured. The form
+    /// itself puts it above the first row and below the last one.
+    private static let rowPadding: CGFloat = 10
+
+    @ViewBuilder
+    private func tableRow(_ row: TableRow, context: RowContext) -> some View {
+        switch row {
+        case let .header(group, title): groupHeader(title, isExpanded: isExpanded(group))
+        case let .action(action): hotkeyRow(action, context: context).padding(.leading, Self.groupIndent)
+        case let .palette(entry): customPaletteRow(entry, context: context).padding(.leading, Self.groupIndent)
         }
     }
 

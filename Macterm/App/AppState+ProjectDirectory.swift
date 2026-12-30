@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Change Project Directory: the one way to give a project another
 /// folder, on this Mac or on the project's host. Open panes and their
@@ -255,6 +255,18 @@ extension AppState {
             folder.removeLast()
         }
         return folder
+    }
+
+    /// Select Folder… of a project's sidebar menu: give a project with no
+    /// folder the folder that the user selects.
+    func selectProjectFolder(_ projectID: UUID, projectStore: ProjectStore) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Select a project folder")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        projectStore.setPath(id: projectID, to: url.path(percentEncoded: false))
     }
 
     /// Set the folder of a project to `path`. A local project: `~` expands,

@@ -186,8 +186,8 @@ struct SplitLeafView: View {
                 NonLeaderBlur()
                     .allowsHitTesting(false)
             } else {
-                // Driven by the user's ghostty `unfocused-split-opacity` /
-                // `unfocused-split-fill`, same as Ghostty.app's split dim. A
+                // Driven by `unfocused-split-opacity` (the Dim unfocused
+                // splits setting) and the user's `unfocused-split-fill`, same as Ghostty.app's split dim. A
                 // pane whose TUI supplies its own adaptive background stays
                 // color-accurate even while unfocused.
                 //

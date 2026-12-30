@@ -10,19 +10,11 @@ private let logger = Logger(subsystem: appBundleID, category: "AppState+Dialogs"
 /// project, bulk-remove a selection, a destructive layout apply —
 /// and every notice it raises (layout errors) used to be its own optional
 /// with its own request/confirm/cancel triplet and its own `.alert` copy per
-/// scene, each hand-gated on `DialogHost`. That is how a confirmation raised
-/// from the palette once also opened Settings: a gate forgotten on one of
-/// thirteen alerts. One value, one alert per host (`PendingDialogAlert`),
-/// and the gate is written once.
+/// scene. A gate forgotten on one of thirteen alerts showed a confirmation in
+/// more than one window. One value, one alert per terminal window
+/// (`PendingDialogAlert`), and the gate is written once: the window that asked
+/// shows it (`dialogWindowID`).
 extension AppState {
-    /// Which scene presents a dialog: the terminal window that asked
-    /// (`dialogWindowID`), or the Settings window when the request came from
-    /// Settings → Projects.
-    enum DialogHost: Equatable {
-        case mainWindow
-        case settings
-    }
-
     struct PendingDialog: Identifiable {
         /// What the dialog is about — for callers that must know (the CLI's
         /// `layout apply` forces or cancels a staged apply) and for tests.
@@ -48,13 +40,12 @@ extension AppState {
         /// The destructive button's label. nil makes the dialog a notice
         /// with a single OK button and no `onConfirm`.
         let confirmTitle: String?
-        let host: DialogHost
         let onConfirm: @MainActor () -> Void
 
         /// A notice with an OK button. A question is the memberwise init with
         /// a `confirmTitle` and an `onConfirm`.
-        static func notice(_ kind: Kind, title: String, message: String, host: DialogHost) -> PendingDialog {
-            PendingDialog(kind: kind, title: title, message: message, confirmTitle: nil, host: host, onConfirm: {})
+        static func notice(_ kind: Kind, title: String, message: String) -> PendingDialog {
+            PendingDialog(kind: kind, title: title, message: message, confirmTitle: nil, onConfirm: {})
         }
     }
 
@@ -101,7 +92,7 @@ extension AppState {
     /// Raise a layout notice: `title` defaults to "Cannot apply layout" or
     /// "Cannot save layout", a whole sentence for each verb, so that a
     /// translation does not put an English verb into it.
-    func presentLayoutError(verb: LayoutVerb, message: String, title: String? = nil, host: DialogHost = .mainWindow) {
+    func presentLayoutError(verb: LayoutVerb, message: String, title: String? = nil) {
         let defaultTitle = switch verb {
         case .apply: String(localized: "Cannot apply layout")
         case .save: String(localized: "Cannot save layout")
@@ -109,8 +100,7 @@ extension AppState {
         present(.notice(
             .layoutError(verb: verb),
             title: title ?? defaultTitle,
-            message: message,
-            host: host
+            message: message
         ))
     }
 }

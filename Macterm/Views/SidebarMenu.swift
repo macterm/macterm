@@ -16,6 +16,13 @@ struct SidebarMenuRow: Equatable {
         /// command: the palette has no Move to Scratch Tabs.
         case moveToScratchTabs
         case color
+        /// Select Folder…, for a project with no folder. A row that a dev
+        /// build made can have none (design 013 §1): its shells start in
+        /// the home folder until the user selects one.
+        case selectFolder
+        /// Install Server on Host…, for a host name where the user declined
+        /// the server: its panes are plain ssh shells until then (0057).
+        case installServer(destination: String)
         case divider
     }
 
@@ -46,13 +53,20 @@ struct SidebarMenuRow: Equatable {
 enum SidebarMenu {
     /// The rows for `items`, in the order of the sidebar rows. No rows for
     /// no items: the view draws the menu of the empty space.
-    static func rows(for items: [SidebarItem], appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
+    /// `declinedHosts` is the set of ssh destinations where the user declined
+    /// the server.
+    static func rows(
+        for items: [SidebarItem],
+        appState: AppState,
+        store: ProjectStore,
+        declinedHosts: Set<String> = RemoteHosts.shared.declined
+    ) -> [SidebarMenuRow] {
         let rows: [SidebarMenuRow] = if items.count > 1 {
             setRows(items, appState: appState, store: store)
         } else {
             switch items.first {
             case let .tab(projectID, tabID): tabRows(tabID, in: projectID, appState: appState, store: store)
-            case let .project(id): projectRows(id, appState: appState, store: store)
+            case let .project(id): projectRows(id, appState: appState, store: store, declinedHosts: declinedHosts)
             case nil: []
             }
         }
@@ -79,6 +93,8 @@ enum SidebarMenu {
         case .move,
              .moveToScratchTabs,
              .color,
+             .selectFolder,
+             .installServer,
              .divider: nil
         }
         guard let action else { return nil }
@@ -128,16 +144,43 @@ enum SidebarMenu {
         ])
     }
 
-    private static func projectRows(_ id: UUID, appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
+    private static func projectRows(
+        _ id: UUID,
+        appState: AppState,
+        store: ProjectStore,
+        declinedHosts: Set<String>
+    ) -> [SidebarMenuRow] {
         guard let project = store.row(id) else { return [] }
         let item = [SidebarItem.project(id)]
         var moves = moveRows(up: .moveProjectUp, down: .moveProjectDown, items: item, appState: appState, store: store)
         moves.append(moveRow(.moveProjectToProject, items: item, store: store))
         if project.parent != nil { moves.append(command(.moveOutOfProject, item)) }
+        var looks = [command(.renameProject, item), SidebarMenuRow(kind: .color, title: "", items: item)]
+        if !project.hasFolder {
+            looks.append(SidebarMenuRow(kind: .selectFolder, title: String(localized: "Select Folder…"), items: item))
+        }
+        // A layout file matches a project by its folder.
+        var apply = command(.applyLayout, item)
+        apply.isEnabled = appState.canApplyLayout(to: project)
+        var save = command(.saveLayout, item)
+        save.isEnabled = project.hasFolder
+        var server: [SidebarMenuRow] = []
+        if case let .remote(user, host, _) = ProjectPath.remote(from: project.path) {
+            let destination = HostCommands.destination(user: user, host: host)
+            if declinedHosts.contains(destination) {
+                server.append(SidebarMenuRow(
+                    kind: .installServer(destination: destination),
+                    title: String(localized: "Install Server on Host…"),
+                    items: item
+                ))
+            }
+        }
         return grouped([
             [command(.newTab, item), command(.newProjectInside, item)],
-            [command(.renameProject, item), SidebarMenuRow(kind: .color, title: "", items: item)],
+            looks,
             moves,
+            [apply, save],
+            server,
             [removeRow(item)],
         ])
     }
