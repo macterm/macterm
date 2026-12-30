@@ -19,7 +19,12 @@ enum ExceptionReporting {
     /// (e.g. XCTest's, when the app is hosting the test bundle).
     nonisolated(unsafe) private static var previousHandler: (@convention(c) (NSException) -> Void)?
 
+    nonisolated(unsafe) private static var isInstalled = false
+
+    /// One time: a second handler would have itself as the previous one.
     static func install() {
+        guard !isInstalled else { return }
+        isInstalled = true
         previousHandler = NSGetUncaughtExceptionHandler()
         NSSetUncaughtExceptionHandler { exception in
             // @convention(c) — no captures allowed; globals/statics only.
