@@ -139,13 +139,17 @@ enum SettingsFileText {
 
     static func reason(of error: SettingsFileError) -> String {
         switch error {
-        case let .syntax(line?, detail):
+        case let .syntax(line?, _):
             String(localized: """
-            Line \(line) of the settings file has an error: \(detail). Macterm uses the last good settings until you correct the file.
+            Line \(line) of the settings file has an error. Macterm uses the last good settings until you correct the file.
             """)
-        case let .syntax(nil, detail):
+        case .syntax(nil, _):
+            String(localized: "The settings file has an error. Macterm uses the last good settings until you correct the file.")
+        case let .repeatedKey(name, line):
             String(localized: """
-            The settings file has an error: \(detail). Macterm uses the last good settings until you correct the file.
+            Line \(line) of the settings file has the key \(
+                name
+            ) a second time. Macterm uses the last good settings until you correct the file.
             """)
         case .unreadable:
             String(localized: "Macterm cannot open the settings file. Make sure that you can read the file.")
@@ -215,7 +219,7 @@ extension AppState {
             return
         }
         var line: Int?
-        if case let .bad(.syntax(at, _)) = file.store.state { line = at }
+        if case let .bad(error) = file.store.state { line = error.line }
         appDelegate?.finderServices.openTextFiles([file.store.file.path], line: line)
     }
 }

@@ -105,6 +105,22 @@ struct KeybindsTests {
         #expect(defaults.string(forKey: "macterm.hotkey.palette.docker") == "cmd+shift+g")
     }
 
+    /// Dotfiles of another Mac win over what this Mac had.
+    @Test
+    func a_file_that_is_there_first_wins() throws {
+        defer { removeFolder() }
+        storeOldValues()
+        let first = "keys:\n  close_tab: cmd+k\n"
+        try write(first)
+        for keybinds in [launch().keybinds, launch().keybinds] {
+            #expect(keybinds.chord("close_tab") == "cmd+k")
+            #expect(keybinds.chord("split_right") == HotkeyAction.splitRight.defaultShortcut)
+            #expect(keybinds.global.isEmpty)
+            #expect(keybinds.passthrough.isEmpty)
+        }
+        #expect(text() == first)
+    }
+
     @Test
     func a_copy_that_fails_keeps_the_old_keybinds_in_use() throws {
         defer { removeFolder() }
@@ -222,7 +238,25 @@ struct KeybindsTests {
         next.keybinds.setGlobal(false, for: "close_tab")
         #expect(next.keybinds.global.isEmpty)
         #expect(next.file.flush())
+        #expect(!text().contains("global:"))
         #expect(launch().keybinds.global.isEmpty)
+    }
+
+    /// Also over an old value, which must not come back.
+    @Test
+    func the_default_takes_the_keybind_out_of_the_file() {
+        defer { removeFolder() }
+        storeOldValues()
+        let preferences = launch()
+        #expect(text().contains("close_tab: cmd+shift+k"))
+        preferences.keybinds.setChord(HotkeyAction.closeTab.defaultShortcut, for: "close_tab")
+        preferences.keybinds.setChord("disabled", for: "palette:docker")
+        #expect(preferences.file.flush())
+        #expect(!text().contains("  close_tab:"))
+        #expect(!text().contains("\"palette:docker\":"))
+        let next = launch().keybinds
+        #expect(next.chord("close_tab") == HotkeyAction.closeTab.defaultShortcut)
+        #expect(next.shortcut("palette:docker") == nil)
     }
 
     // MARK: - An edit of the file

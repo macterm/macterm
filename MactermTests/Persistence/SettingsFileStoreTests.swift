@@ -205,6 +205,7 @@ struct SettingsFileStoreTests {
         #expect(SettingsFileText.reason(of: .folderReadOnly) == "You cannot write to the folder of the settings file.")
         let detail = "NSCocoaErrorDomain error 512"
         #expect(!SettingsFileText.reason(of: .unwritable(detail: detail)).contains("512"))
+        #expect(!SettingsFileText.reason(of: .syntax(line: 3, detail: detail)).contains("512"))
         #expect(!SettingsFileText.reason(of: .unreadable(detail: detail)).contains("512"))
     }
 

@@ -2462,7 +2462,7 @@ struct KeybindButton: View {
                 ? String(localized: "Press keys...", comment: "Settings → Keymaps: the keybind button while it records a chord")
                 : HotkeyRegistry.displayString(for: shortcut))
                 .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle((isUnmapped && !isCapturing) ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(textStyle)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.bordered)
@@ -2497,6 +2497,12 @@ struct KeybindButton: View {
     /// first. The pointer over the badge is always a hover, so the badge
     /// shows where its help is.
     static let badgeWidth: CGFloat = 15
+
+    /// A style of its own takes away the dim text of a button that is off.
+    private var textStyle: AnyShapeStyle {
+        if !isEnabled { return AnyShapeStyle(Color(nsColor: .disabledControlTextColor)) }
+        return isUnmapped && !isCapturing ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
+    }
 
     private var showsBadge: Bool {
         (isHovered || isCapturing) && !isUnmapped && isEnabled

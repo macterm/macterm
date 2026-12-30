@@ -327,14 +327,15 @@ final class PreferenceFile {
         add(Change(key: key, value: new))
     }
 
-    /// A setting that is no `FilePreference`: a keybind.
+    /// A setting that is no `FilePreference`: a keybind. The default takes
+    /// the key out of the file.
     func set(_ value: SettingsValue, for key: SettingsKey) {
         copyOnce()
         guard key.checked(value).value != nil else {
             logger.error("\(key.path, privacy: .public) has a value that the settings file does not take")
             return
         }
-        add(Change(key: key, value: value))
+        add(Change(key: key, value: value == key.defaultValue ? nil : value))
     }
 
     /// Makes the file when there is none, for an editor to open. A file
