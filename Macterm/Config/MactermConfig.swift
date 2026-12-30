@@ -194,13 +194,12 @@ final class MactermConfig {
     /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
     /// config overrides any line here without needing to know it exists. Two
     /// kinds of line live in it (the theme, the font, the font size, the
-    /// padding, the cursor, the Option key, the bell, the split dim and
-    /// `confirm-close-surface` are Macterm's settings, in the overrides:
+    /// padding, the keys of `TerminalBehavior` and `confirm-close-surface`
+    /// are Macterm's settings, in the overrides:
     /// `TerminalSettings`, `TerminalBehavior`, `Preferences.confirmCloseSurface`):
     ///
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
-    ///   `tab-inherit-working-directory` / `split-inherit-working-directory`
     ///   and the notification keys for its own behavior and has no Settings
     ///   UI for them; when its
     ///   behavior should differ from ghostty's by default, the difference is a
@@ -211,19 +210,12 @@ final class MactermConfig {
     ///   scrollback has a limit, because a program that prints without pause
     ///   otherwise fills the memory until macOS kills the app.
     ///
-    /// Anything we'd set to ghostty's own default (e.g. `scrollbar = system`,
-    /// `split-inherit-working-directory = true`) isn't listed — libghostty
+    /// Anything we'd set to ghostty's own default (e.g. `scrollbar = system`)
+    /// isn't listed — libghostty
     /// already does the right thing. The one exception is
     /// `desktop-notifications = true`: the template shows the notification
     /// keys together. `MactermConfigTests` pins the departures.
     static let defaults: [Default] = [
-        // A new tab starts at the project root; ghostty would start it in the
-        // focused surface's cwd. Splits keep ghostty's `true`.
-        .init(
-            line: "tab-inherit-working-directory = false",
-            note: "A new tab starts at the project root. Set true to start it in the directory of the focused pane, as Ghostty does.\n"
-                + "Splits always start in the directory of the pane that you split."
-        ),
         // Secure input still engages at a password prompt; the per-pane lock
         // badge doesn't draw. The password bubble already marks the prompt,
         // and the badge sat over the pane's content.

@@ -190,10 +190,10 @@ extension AppActions {
         }
     }
 
-    func layoutSave(_ args: MactermProtocol.LayoutSave.Args) throws {
+    func layoutSave(_ args: MactermProtocol.LayoutSave.Args) async throws {
         let project = try resolveProject(args.project)
         try requireFolder(project, verb: "layout save")
-        if let error = appState.saveLayout(project: project, siblingProjects: projectStore.projects) {
+        if let error = await appState.saveLayout(project: project, siblingProjects: projectStore.projects) {
             throw Failure(code: "unavailable", message: EnglishErrorText.describe(error))
         }
     }

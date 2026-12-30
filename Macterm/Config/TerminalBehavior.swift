@@ -1,10 +1,13 @@
-import Foundation
+import AppKit
 
-/// The terminal keys of the cursor, the Option key, the bell and the dim of
-/// an unfocused split that Macterm's Settings own (issue 1431, design 022):
-/// `cursor-style`, `cursor-style-blink`, the `cursor` flag of
-/// `shell-integration-features`, `macos-option-as-alt`, `bell-features` and
-/// `unfocused-split-opacity`.
+/// The terminal keys that Macterm's Settings own after the theme and the
+/// font (issues 1431 and 1434, design 022): `cursor-style`,
+/// `cursor-style-blink`, the `cursor` flag of `shell-integration-features`,
+/// `macos-option-as-alt`, `bell-features`, `unfocused-split-opacity`,
+/// `tab-inherit-working-directory`, `split-inherit-working-directory`,
+/// `copy-on-select`, `mouse-scroll-multiplier`, `adjust-cell-height`,
+/// `font-feature` (the ligatures), `focus-follows-mouse` and
+/// `window-colorspace`.
 ///
 /// Macterm writes them in `macterm-overrides.conf` at every load
 /// (`MactermConfig.overridesBody`), as `TerminalSettings`, so a line for one
@@ -12,7 +15,10 @@ import Foundation
 /// behavior that Macterm had before the settings, so an update changes no
 /// terminal: a bar at the prompt and a block in programs, a cursor that
 /// blinks, both Option keys as Alt, a Dock bounce and badge with no sound,
-/// and unfocused splits at 0.7.
+/// unfocused splits at 0.7, a new tab in the project folder and a new split
+/// in the folder of its pane, a copy to the clipboard on a selection,
+/// ghostty's scroll speeds, the font's line height with its ligatures, no
+/// focus that follows the pointer, and sRGB colors.
 struct TerminalBehavior: Equatable {
     var cursorShape: CursorShape
     var cursorBlink: CursorBlink
@@ -25,6 +31,32 @@ struct TerminalBehavior: Equatable {
     var bellSound: Bool
     /// `unfocused-split-opacity`: `dimmedSplitOpacity` when on, 1 when off.
     var dimsUnfocusedSplits: Bool
+    /// `tab-inherit-working-directory`.
+    var newTabFolder: WorkingFolder
+    /// `split-inherit-working-directory`.
+    var newSplitFolder: WorkingFolder
+    /// `copy-on-select = clipboard` when on, `none` when off. A selection
+    /// goes to the general pasteboard: Macterm writes both clipboards of
+    /// libghostty there (`GhosttyCallbacks.writeClipboard`), so ghostty's
+    /// default, `primary`, copied each selection before the setting too.
+    var copiesOnSelect: Bool
+    /// The `precision:` part of `mouse-scroll-multiplier`: a trackpad or a
+    /// Magic Mouse.
+    var trackpadScrollSpeed: Double
+    /// The `discrete:` part of `mouse-scroll-multiplier`: a mouse wheel
+    /// that clicks, in lines for each click.
+    var wheelScrollSpeed: Double
+    /// `adjust-cell-height`, as a percent of the font's height: 100 is the
+    /// font's own height.
+    var lineHeight: Int
+    /// The programming ligatures of the font (`font-feature`: `calt`, the
+    /// feature that ghostty's docs name for them). The user's other
+    /// features, `liga` too, stay.
+    var fontLigatures: Bool
+    /// `focus-follows-mouse`.
+    var focusFollowsMouse: Bool
+    /// `window-colorspace = display-p3` when on, `srgb` when off.
+    var displayP3Colors: Bool
 
     static let defaults = TerminalBehavior(
         cursorShape: .default,
@@ -32,8 +64,35 @@ struct TerminalBehavior: Equatable {
         optionAsAlt: .both,
         bellAttention: true,
         bellSound: false,
-        dimsUnfocusedSplits: true
+        dimsUnfocusedSplits: true,
+        newTabFolder: .project,
+        newSplitFolder: .pane,
+        copiesOnSelect: true,
+        trackpadScrollSpeed: MouseScrollMultiplier.default.precision,
+        wheelScrollSpeed: MouseScrollMultiplier.default.discrete,
+        lineHeight: 100,
+        fontLigatures: true,
+        focusFollowsMouse: false,
+        displayP3Colors: false
     )
+
+    /// The range of each slider. A copied value out of a range is the
+    /// nearest limit.
+    static let trackpadScrollRange = 0.1 ... 10.0
+    static let wheelScrollRange = 0.1 ... 10.0
+    static let lineHeightRange = 80 ... 200
+
+    /// The scroll speeds as libghostty reads them, for the scroller drag
+    /// (`GhosttyApp.mouseScrollMultiplier`).
+    var mouseScrollMultiplier: MouseScrollMultiplier {
+        MouseScrollMultiplier(precision: trackpadScrollSpeed, discrete: wheelScrollSpeed)
+    }
+
+    /// The color space in which the renderer reads the colors of the theme
+    /// and of programs (`GhosttyApp.programColorSpace`).
+    var colorSpace: NSColorSpace {
+        displayP3Colors ? .displayP3 : .sRGB
+    }
 
     /// Ghostty's default of `unfocused-split-opacity`: the opacity of an
     /// unfocused split, so its dim is 0.3 of the fill color.
@@ -56,6 +115,16 @@ struct TerminalBehavior: Equatable {
             "macos-option-as-alt = \(optionAsAlt.rawValue)",
             "bell-features = \(bell)",
             "unfocused-split-opacity = \(dimsUnfocusedSplits ? TerminalSettings.format(Self.dimmedSplitOpacity) : "1")",
+            "tab-inherit-working-directory = \(newTabFolder == .pane)",
+            "split-inherit-working-directory = \(newSplitFolder == .pane)",
+            "copy-on-select = \(copiesOnSelect ? "clipboard" : "none")",
+            "mouse-scroll-multiplier = precision:\(TerminalSettings.format(trackpadScrollSpeed))"
+                + ",discrete:\(TerminalSettings.format(wheelScrollSpeed))",
+            "adjust-cell-height = \(lineHeight == 100 ? "\"\"" : "\(lineHeight - 100)%")",
+            // `font-feature` adds to a list, so the user's other features stay.
+            "font-feature = \(fontLigatures ? "calt" : "-calt")",
+            "focus-follows-mouse = \(focusFollowsMouse)",
+            "window-colorspace = \(displayP3Colors ? "display-p3" : "srgb")",
         ]
     }
 
@@ -107,6 +176,15 @@ struct TerminalBehavior: Equatable {
         Field("bellAttention", \.bellAttention),
         Field("bellSound", \.bellSound),
         Field("dimsUnfocusedSplits", \.dimsUnfocusedSplits),
+        Field("newTabFolder", \.newTabFolder),
+        Field("newSplitFolder", \.newSplitFolder),
+        Field("copiesOnSelect", \.copiesOnSelect),
+        Field("trackpadScrollSpeed", \.trackpadScrollSpeed),
+        Field("wheelScrollSpeed", \.wheelScrollSpeed),
+        Field("lineHeight", \.lineHeight),
+        Field("fontLigatures", \.fontLigatures),
+        Field("focusFollowsMouse", \.focusFollowsMouse),
+        Field("displayP3Colors", \.displayP3Colors),
     ]
 
     /// This behavior with the copied value of each field that `names` does
@@ -134,6 +212,16 @@ struct TerminalBehavior: Equatable {
     /// - A `bell-features` line with a flag that libghostty refuses set
     ///   nothing, so it copies nothing.
     /// - Any opacity under 1 is on, at 0.7.
+    /// - The tab folder: an empty value reset the defaults line of Macterm
+    ///   (`false`), so ghostty's `true` applied.
+    /// - A selection copies to the clipboard with each value but `none` and
+    ///   `false` (see `copiesOnSelect`).
+    /// - The scroll speeds are `MouseScrollMultiplier.resolve`, in the
+    ///   ranges of the sliders.
+    /// - A line height in percent copies. A value in pixels has no setting,
+    ///   so it keeps the font's height.
+    /// - The ligatures are off when the user's features turn `calt` off
+    ///   (`ligaturesAreOn`).
     static func copied(userConfigText: String?, layoutID: String? = MacosOptionAsAlt.currentLayoutID()) -> TerminalBehavior {
         var behavior = TerminalBehavior.defaults
         guard let text = userConfigText else { return behavior }
@@ -160,7 +248,57 @@ struct TerminalBehavior: Equatable {
         if let opacity = GhosttyConfigText.lastValue(of: "unfocused-split-opacity", inConfigText: text).flatMap(Double.init) {
             behavior.dimsUnfocusedSplits = opacity < 1
         }
+        if let tab = GhosttyConfigText.values(of: "tab-inherit-working-directory", inConfigText: text).last {
+            behavior.newTabFolder = tab.isEmpty || GhosttyConfigText.trueLiterals.contains(tab) ? .pane : .project
+        }
+        if let split = GhosttyConfigText.lastValue(of: "split-inherit-working-directory", inConfigText: text),
+           GhosttyConfigText.falseLiterals.contains(split)
+        {
+            behavior.newSplitFolder = .project
+        }
+        if let copy = GhosttyConfigText.lastValue(of: "copy-on-select", inConfigText: text) {
+            behavior.copiesOnSelect = copy != "none" && !GhosttyConfigText.falseLiterals.contains(copy)
+        }
+        let scroll = MouseScrollMultiplier.resolve(userConfigText: text)
+        behavior.trackpadScrollSpeed = scroll.precision.clamped(to: trackpadScrollRange)
+        behavior.wheelScrollSpeed = scroll.discrete.clamped(to: wheelScrollRange)
+        if let height = GhosttyConfigText.lastValue(of: "adjust-cell-height", inConfigText: text),
+           height.hasSuffix("%"), let percent = Double(height.dropLast().trimmingCharacters(in: .whitespaces))
+        {
+            behavior.lineHeight = (100 + Int(percent.rounded())).clamped(to: lineHeightRange)
+        }
+        behavior.fontLigatures = ligaturesAreOn(GhosttyConfigText.values(of: "font-feature", inConfigText: text))
+        if let focus = GhosttyConfigText.lastValue(of: "focus-follows-mouse", inConfigText: text) {
+            behavior.focusFollowsMouse = GhosttyConfigText.trueLiterals.contains(focus)
+        }
+        if let space = GhosttyConfigText.lastValue(of: "window-colorspace", inConfigText: text) {
+            behavior.displayP3Colors = space == "display-p3"
+        }
         return behavior
+    }
+
+    /// Whether the `font-feature` lines leave `calt` on. The lines add to
+    /// one list, and an empty line clears it. A feature is off as `-feat`,
+    /// `feat off`, `feat=0` or `feat 0`, in double or single quotes or not;
+    /// the last mention wins, as in HarfBuzz.
+    static func ligaturesAreOn(_ lines: [String]) -> Bool {
+        var on = true
+        for line in lines {
+            if line.isEmpty {
+                on = true
+                continue
+            }
+            for raw in line.split(separator: ",") {
+                let part = raw.trimmingCharacters(in: .whitespaces).filter { $0 != "\"" && $0 != "'" }
+                let disables = part.hasPrefix("-")
+                let body = part.drop { $0 == "-" || $0 == "+" }
+                let name = String(body.prefix { $0.isLetter || $0.isNumber })
+                guard name == "calt" else { continue }
+                let rest = body.dropFirst(name.count).trimmingCharacters(in: CharacterSet(charactersIn: " ="))
+                on = !(disables || rest == "off" || rest == "0")
+            }
+        }
+        return on
     }
 
     /// One flag of a packed-struct value (`bell-features`), as libghostty
@@ -300,3 +438,29 @@ enum OptionAsAlt: String, CaseIterable, Identifiable {
 }
 
 extension OptionAsAlt: PreferenceValue {}
+
+/// Where a new tab or a new split starts its shell
+/// (`tab-inherit-working-directory`, `split-inherit-working-directory`).
+enum WorkingFolder: String, CaseIterable, Identifiable {
+    /// The folder of the project (`false`).
+    case project
+    /// The folder of the focused pane (`true`).
+    case pane
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .project: String(localized: "Project folder", comment: "Settings → New tab or split folder")
+        case .pane: String(localized: "Folder of the current pane", comment: "Settings → New tab or split folder")
+        }
+    }
+}
+
+extension WorkingFolder: PreferenceValue {}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
+    }
+}
