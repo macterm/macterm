@@ -156,13 +156,17 @@ final class AppState {
 
     /// The sidebar at the last quit of the next window that opens: the first
     /// saved window for the launch window, then the next window that
-    /// `restoreWindows` opens. Nil for a window the user opens, also one that
-    /// opens before the restore ends. The window starts with it
+    /// `restoreWindows` opens. A window that the user opens gets the values of
+    /// `registerWindow` for a new window. Nil for one that the user opens
+    /// before the restore ends. The window starts with it
     /// (`MainWindow.init`), so its first frame has that sidebar (issue
     /// 1325). The restore waits for the server, and a window that showed its
     /// sidebar at the default width until then gave its panes another size
     /// first. `gui-state.json` needs no server.
     var sidebarOfNextWindow: SavedSidebar? {
+        if hasRestoredWindows, pendingWindowRestores.isEmpty {
+            return SavedSidebar(visible: true, width: Preferences.defaultSidebarWidth)
+        }
         let next = hasRestoredWindows
             ? pendingWindowRestores.first
             : windows.isEmpty ? launchWindowSnapshots.first : nil

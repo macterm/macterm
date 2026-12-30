@@ -66,9 +66,8 @@ struct MainWindow: View {
     /// Last open sidebar width: the peek's "pointer left the sidebar"
     /// threshold, and what we persist so the next launch reopens at it.
     ///
-    /// SwiftUI autosaves the column width itself, but that never survives a
-    /// relaunch — see `WindowAppearance.restoreSidebarWidth`, which does the
-    /// reopening. This end just records the value.
+    /// `WindowAppearance.restoreSidebarWidth` does the reopening. This end
+    /// just records the value.
     @State
     private var sidebarWidthHandoff: SidebarWidthHandoff
     /// The width that SwiftUI gives the sidebar column at its first open: the
@@ -178,8 +177,7 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(
                 min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
                 ideal: openingColumnWidth,
-                // A drag goes past it. The cap that holds is
-                // `WindowAppearance.enforceSidebarWidthLimit`.
+                // `WindowAppearance.enforceSidebarWidthLimit` caps a drag.
                 max: CGFloat(Preferences.sidebarWidthRange.upperBound)
             )
         } detail: {
@@ -386,8 +384,8 @@ struct MainWindow: View {
             if columnVisibility != column { columnVisibility = column }
         }
         .onChange(of: windowState.sidebarWidth) { _, width in
-            // The restore sets the window's own width after this view was
-            // built with the app-wide one. A write from `persistSidebarWidth`
+            // The restore can set another width than the one that this view
+            // was built with. A write from `persistSidebarWidth`
             // is the handoff's own width again, and changes nothing.
             _ = sidebarWidthHandoff.adoptStoredWidth(CGFloat(width))
         }

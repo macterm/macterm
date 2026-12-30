@@ -481,12 +481,12 @@ enum WindowAppearance {
 
     /// Reopen the sidebar at the width the user last dragged it to.
     ///
-    /// Two SwiftUI mechanisms are supposed to cover this and neither does.
-    /// `navigationSplitViewColumnWidth`'s `ideal:` is a documented preference,
-    /// and measured here it is ignored outright — with a cleared autosave and
-    /// `ideal: 250` the column still came up at 144, its content-derived width.
-    /// SwiftUI's own autosave does record every drag, but under a key it can
-    /// never read back: the name is `String(describing:)` of the WindowGroup's
+    /// Two SwiftUI mechanisms are supposed to cover this.
+    /// `navigationSplitViewColumnWidth`'s `ideal:` works only as the outermost
+    /// modifier of the column. It gives the width of the first open of a
+    /// hidden sidebar (`MainWindow.openingColumnWidth`).
+    /// SwiftUI's own autosave (`disownSidebarAutosave` turns it off) uses a key
+    /// it can never read back: the name is `String(describing:)` of the WindowGroup's
     /// whole modifier-chain type, in which private types print as `(unknown
     /// context at $ADDR)` — a runtime address, so ASLR gives each launch a
     /// fresh key (49 of them, 49 distinct addresses, in one real defaults
@@ -720,9 +720,10 @@ enum WindowAppearance {
 
     /// Cap the sidebar column at `Preferences.sidebarWidthRange`'s upper bound.
     ///
-    /// `navigationSplitViewColumnWidth`'s `max:` is as much a preference as its
-    /// `ideal:` — the column drags straight past it, across half the window.
-    /// The bound that actually binds is `NSSplitViewItem.maximumThickness`, but
+    /// The column dragged straight past `navigationSplitViewColumnWidth`'s
+    /// `max:`, across half the window, when the modifier was not the outermost
+    /// one of the column. We did not measure it again in its new place.
+    /// The bound that binds is `NSSplitViewItem.maximumThickness`, but
     /// it doesn't *stay* applied: SwiftUI re-applies its own column metrics on
     /// events we can't enumerate (`PinnedSidebar` in Settings fights the same
     /// reset). So besides asserting it here on every `sync`, the cap is

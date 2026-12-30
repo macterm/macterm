@@ -126,6 +126,38 @@ struct MainWindowTests {
         #expect(widths == [300])
     }
 
+    /// A new window has the default width, also when its sidebar hides and
+    /// shows again, and not the width of the last drag in another window.
+    @Test
+    func a_new_window_keeps_the_default_width_when_its_sidebar_opens_again() async throws {
+        let width = Preferences.shared.sidebarWidth
+        Preferences.shared.sidebarWidth = 400
+        defer { Preferences.shared.sidebarWidth = width }
+        let state = TestModel.appState(guiStateStore: savedStore([]))
+        TestModel.project(state)
+        state.paneAreas.schedule = { _, _ in }
+        let first = WindowState()
+        state.registerWindow(first)
+        state.restoreWindows(adopting: first)
+        #expect(state.sidebarOfNextWindow == .init(visible: true, width: Preferences.defaultSidebarWidth))
+        let window = hostedWindow(state, alpha: 0)
+        defer { close(window, state) }
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .seconds(1))
+        #expect(sidebar(of: window).width == CGFloat(Preferences.defaultSidebarWidth))
+        let model = try #require(state.windows.last)
+        model.sidebarVisible = false
+        try await Task.sleep(for: .seconds(1))
+        model.sidebarVisible = true
+        var widths: Set<CGFloat> = []
+        let start = Date()
+        while Date().timeIntervalSince(start) < 1.5 {
+            if let width = sidebar(of: window).width { widths.insert(width) }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(widths == [CGFloat(Preferences.defaultSidebarWidth)])
+    }
+
     /// At launch the window has no pane when it first orders front, so
     /// AppKit gives its keys to its first key view: the sidebar's outline
     /// view, whose selected row showed in the accent color (UI review 1376),
