@@ -33,7 +33,7 @@ const model = @import("../model/model.zig");
 const Raw = msgpack.Raw;
 
 /// The level that this build speaks. It counts additions to the protocol.
-pub const level: u32 = 6;
+pub const level: u32 = 7;
 
 /// The lowest level that this build accepts from a peer.
 pub const min_level: u32 = 1;
@@ -740,7 +740,11 @@ pub const TerminalState = struct {
         .foreground_argv = "The arguments of the leader of that group, cut at 1 KiB in all. Null when the session cannot read them.",
         .busy = "A program other than the shell holds the pty. Null when the session cannot read it.",
         .exited = "The shell exited.",
+        .command = "The command line that the shell ran and that goes on, from its OSC 133 marks. Null with no such mark. A program in the pane can write those marks, so check it against `job`.",
+        .home = "The home folder of the server's user, which `~` and `$HOME` in `command` stand for. Null when the server has none.",
+        .job = "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all.",
     };
+    pub const field_since = .{ .command = 7, .home = 7, .job = 7 };
 
     cols: u16,
     rows: u16,
@@ -753,6 +757,21 @@ pub const TerminalState = struct {
     foreground_argv: ?[]const msgpack.Bin = null,
     busy: ?bool = null,
     exited: bool = false,
+    command: ?msgpack.Bin = null,
+    home: ?msgpack.Bin = null,
+    job: ?[]const JobProcess = null,
+};
+
+/// One process of a foreground job.
+pub const JobProcess = struct {
+    pub const since = 7;
+    pub const field_doc = .{
+        .argv = "Its arguments, cut at 1 KiB in all.",
+        .on_terminal = "Its standard input and output are a terminal, with no pipe and no redirect.",
+    };
+
+    argv: []const msgpack.Bin,
+    on_terminal: bool,
 };
 
 /// The server exits and leaves every session running, so that a newer app
@@ -1979,7 +1998,12 @@ pub const LayoutSave = struct {
 
         project: ?[]const u8 = null,
     };
-    pub const Result = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .unwritten = "The programs whose command the save left out, because no `run:` line runs them the same again." };
+        pub const field_since = .{ .unwritten = 7 };
+
+        unwritten: ?[]const []const u8 = null,
+    };
 };
 
 /// Ghostty's `macos-option-as-alt`: which Option keys are Alt. The tags are

@@ -166,6 +166,28 @@
         }
       }
     },
+    "%@ in the tab “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ in the tab “%2$@”"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%2$@” 탭의 %1$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%2$@”标签页中的 %1$@"
+          }
+        }
+      }
+    },
     "%@ is missing the `path: %@` marker. Macterm does not touch it" : {
       "localizations" : {
         "en" : {
@@ -5778,6 +5800,38 @@
         }
       }
     },
+    "Layout saved without %lld commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 %lld개 없이 레이아웃을 저장했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局已存储，但缺少 %lld 个命令"
+          }
+        }
+      }
+    },
+    "Layout saved without all commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부 명령 없이 레이아웃을 저장했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "布局已存储，但缺少部分命令"
+          }
+        }
+      }
+    },
     "Layouts" : {
       "localizations" : {
         "ko" : {
@@ -6611,6 +6665,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 将删除“%@”。使用它的项目会保留，但会失去已存储的布局。"
+          }
+        }
+      }
+    },
+    "Macterm did not change the layout file, because it cannot write these commands so that they run the same again: %@. Quit each one, then save again, or edit the file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 똑같이 다시 실행되도록 적을 수 없는 명령: %@. 레이아웃 파일은 변경하지 않았습니다. 각 명령을 종료한 다음 다시 저장하거나 파일을 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法将以下命令写成能按原样再次运行的形式，因此未更改布局文件：%@。请逐一退出这些命令后再次存储，或编辑该文件。"
           }
         }
       }
@@ -8936,6 +9006,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未运行。选择它以从存储的布局恢复。"
+          }
+        }
+      }
+    },
+    "Not written: %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "적지 못한 명령: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法写入的命令：%@"
           }
         }
       }
@@ -12526,6 +12612,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "Show Commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示命令"
           }
         }
       }

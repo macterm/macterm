@@ -1,5 +1,5 @@
 {
-  "level": 6,
+  "level": 7,
   "min_level": 1,
   "trust": [
     "local",
@@ -2567,6 +2567,49 @@
           "default": "false",
           "since": 3,
           "doc": "The shell exited."
+        },
+        {
+          "name": "command",
+          "type": "bin",
+          "optional": true,
+          "since": 7,
+          "doc": "The command line that the shell ran and that goes on, from its OSC 133 marks. Null with no such mark. A program in the pane can write those marks, so check it against `job`."
+        },
+        {
+          "name": "home",
+          "type": "bin",
+          "optional": true,
+          "since": 7,
+          "doc": "The home folder of the server's user, which `~` and `$HOME` in `command` stand for. Null when the server has none."
+        },
+        {
+          "name": "job",
+          "type": "[JobProcess]",
+          "optional": true,
+          "since": 7,
+          "doc": "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "JobProcess",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "argv",
+          "type": "[bin]",
+          "optional": false,
+          "since": 7,
+          "doc": "Its arguments, cut at 1 KiB in all."
+        },
+        {
+          "name": "on_terminal",
+          "type": "bool",
+          "optional": false,
+          "since": 7,
+          "doc": "Its standard input and output are a terminal, with no pipe and no redirect."
         }
       ],
       "cases": [],
@@ -5113,7 +5156,15 @@
     {
       "name": "LayoutSave.Result",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "unwritten",
+          "type": "[str]",
+          "optional": true,
+          "since": 7,
+          "doc": "The programs whose command the save left out, because no `run:` line runs them the same again."
+        }
+      ],
       "cases": [],
       "variants": []
     },
