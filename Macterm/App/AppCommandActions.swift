@@ -378,7 +378,7 @@ extension AppCommand {
             // With no applicable file, the menu item is disabled and the
             // palette row muted (see `paletteDisabledHint`).
             guard let current, ctx.appState.canApplyLayout(to: current) else { return nil }
-            return { ctx.appState.applyLayoutPresentingError(current) }
+            return { Task { await ctx.appState.applyLayoutPresentingError(current) } }
         case .saveLayout:
             // A layout file matches a project by its folder.
             guard let current, current.hasFolder else { return nil }

@@ -767,6 +767,9 @@ struct CardBox<Title: View, Content: View>: View {
 struct CardBoxTitle: View {
     let name: String
     let symbol: String
+    /// The host whose values the card shows, at the trailing edge. A long
+    /// name is cut in its middle, and the help text has it whole.
+    var host: String?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -774,7 +777,15 @@ struct CardBoxTitle: View {
                 .cardTitleIcon()
             Text(verbatim: name)
                 .lineLimit(1)
+                .layoutPriority(1)
             Spacer(minLength: 0)
+            if let host {
+                Text(verbatim: host)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .appKitHelp(verbatim: host)
+            }
         }
         .foregroundStyle(.secondary)
     }
