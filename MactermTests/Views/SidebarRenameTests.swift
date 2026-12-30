@@ -92,13 +92,24 @@ struct SidebarRenameTests {
         try #require(outline.view(atColumn: 0, row: row, makeIfNecessary: false) == nil)
 
         try await fixture.rename(.tab)
-        // The rows can get a new outline view.
-        let shown = try #require(fixture.outline)
-        let scroll = try #require(shown.enclosingScrollView)
-        let clip = scroll.contentView.bounds
-        let clear = clip.minY + scroll.contentInsets.top ... clip.maxY - scroll.contentInsets.bottom
-        #expect(clear.contains(shown.rect(ofRow: row - 1).minY))
-        #expect(clear.contains(shown.rect(ofRow: row).maxY))
+        /// The insets of the sidebar can come after the field, and the rows
+        /// can get a new outline view. The row must be clear in the end.
+        func clear() -> ClosedRange<CGFloat>? {
+            guard let scroll = fixture.outline?.enclosingScrollView else { return nil }
+            let clip = scroll.contentView.bounds
+            return clip.minY + scroll.contentInsets.top ... clip.maxY - scroll.contentInsets.bottom
+        }
+        func bothRows() -> NSRect? {
+            fixture.outline.map { $0.rect(ofRow: row - 1).union($0.rect(ofRow: row)) }
+        }
+        try await wait {
+            guard let clear = clear(), let rows = bothRows() else { return false }
+            return clear.contains(rows.minY) && clear.contains(rows.maxY)
+        }
+        let edges = try #require(clear())
+        let rows = try #require(bothRows())
+        #expect(edges.contains(rows.minY))
+        #expect(edges.contains(rows.maxY))
     }
 
     /// The keys come before the field, some of them in the queue at the

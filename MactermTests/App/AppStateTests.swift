@@ -1536,7 +1536,7 @@ struct AppStateTests {
     // MARK: - Rename state
 
     @Test
-    func renameTabContaining_targets_the_panes_tab() throws {
+    func renameTabContaining_targets_the_panes_tab() async throws {
         let state = makeAppState()
         let p = seedProject(state)
         let window = WindowState(activeProjectID: p.id)
@@ -1547,7 +1547,12 @@ struct AppStateTests {
         window.sidebarVisible = false
         window.expandedRows = []
 
+        // No key asked and no window is on screen: the request comes all the
+        // same, one turn later.
         state.renameTab(containing: paneID, projectID: p.id)
+        for _ in 0 ..< 250 where window.sidebar.renameRequest == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
 
         #expect(window.sidebarVisible)
         #expect(window.expandedRows == [p.id])
@@ -1555,7 +1560,7 @@ struct AppStateTests {
     }
 
     @Test
-    func renameTabContaining_unknown_pane_is_noop() {
+    func renameTabContaining_unknown_pane_is_noop() async throws {
         let state = makeAppState()
         let p = seedProject(state)
         // Sidebar visibility is per window (#345); the app-wide property is a
@@ -1565,7 +1570,9 @@ struct AppStateTests {
         state.noteKeyWindow(window)
         state.sidebarVisible = false
         state.renameTab(containing: UUID(), projectID: p.id)
+        try await Task.sleep(for: .milliseconds(50))
         #expect(!state.sidebarVisible)
+        #expect(window.sidebar.renameRequest == nil)
     }
 
     @Test
