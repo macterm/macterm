@@ -70,7 +70,8 @@ struct LayoutPaneReading: Equatable {
     /// An argument that can be the value of a variable shows as `…`.
     static func label(typed: String?, argv: [String], shell: RunLine.Shell = RunLine.Shell()) -> String {
         // A program that sets its own title has the whole line in one word.
-        let parts = argv.dropFirst().allSatisfy(\.isEmpty) ? argv.first?.split(separator: " ").map(String.init) ?? [] : argv
+        let isTitle = argv.dropFirst().allSatisfy(\.isEmpty) && !FileManager.default.fileExists(atPath: argv.first ?? "")
+        let parts = isTitle ? argv.first?.split(separator: " ").map(String.init) ?? [] : argv
         let program = name(of: parts)
         let shown = RunLine.shown(parts, typed: typed, shell: shell)
         var words: [String] = []

@@ -248,6 +248,7 @@ struct RunLineTests {
         ["npm", "start"], ["npm", "run", "test:unit"], ["hx", "a.txt"], ["make", "-j8"], ["vite", "--port=3000"],
         ["tail", "-n", "100", "-f", "app.log"], ["cargo", "watch", "--no-gitignore"], ["npm run dev", "", ""],
         ["docker", "compose", "up"], ["python3", "server.py"],
+        ["node", "/opt/bin/yarn.js", "dev"], ["ruby", "bin/rails", "server"],
     ])
     func aPlainCommandWithNoTypedLineIsWritten(argv: [String]) {
         #expect(RunLine.line(typed: nil, job: [RunLine.Process(argv: argv, onTerminal: true)]) != nil)

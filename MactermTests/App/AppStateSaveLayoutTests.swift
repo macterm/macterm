@@ -303,6 +303,13 @@ struct AppStateSaveLayoutTests {
     }
 
     @Test
+    func an_apply_compares_the_quoted_form_of_a_command_that_a_save_leaves_out() {
+        let reading = LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "a.sh", "two words"]), reported: nil)
+        #expect(reading?.command == "sh a.sh 'two words'")
+        #expect(reading?.unwritten != nil)
+    }
+
+    @Test
     func a_message_never_has_the_value_of_a_variable() {
         let argv = ["curl", "-s", "-H", "Authorization: Bearer tok_Fake123", "tok_Fake123"]
         #expect(LayoutPaneReading.label(typed: nil, argv: argv) == "curl -s -H …")

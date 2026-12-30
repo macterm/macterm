@@ -14,8 +14,8 @@ import Foundation
 /// shell changes can be shown, so it matches no argument.
 ///
 /// An argument can also be the value of a variable, such as a token. With no
-/// line that matches, the arguments are written only when none of them can be
-/// one (`shown`).
+/// line that matches, the arguments are written only when none of them is likely
+/// to be one (`shown`).
 enum RunLine {
     /// One process of the job: its arguments, and whether its standard input
     /// and output are the terminal.
@@ -78,11 +78,14 @@ enum RunLine {
         let literals = Set(typed.flatMap { Command.parse($0, home: shell.home) }?
             .flatMap(\.words).filter { !$0.isUnknown }.map(\.text) ?? [])
         let expands = typed?.contains { $0 == "$" || $0 == "`" } ?? false
-        let isTool = words.first.map { tools.contains(($0 as NSString).lastPathComponent) } ?? false
+        // A script tool runs as its interpreter and its file (`node …/yarn`).
+        let names = words.prefix(2).map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+        let tool = words.first.map(isInterpreter) == true ? 1 : 0
+        let isTool = names.count > tool && tools.contains(names[tool])
         var afterFlag = false
         return words.enumerated().map { index, word in
             defer { afterFlag = word.hasPrefix("-") }
-            if index == 0 || literals.contains(word) || isFile(word, in: shell.folder) { return true }
+            if index == 0 || isTool && index == tool || literals.contains(word) || isFile(word, in: shell.folder) { return true }
             let isValue: (String) -> Bool = { !expands && isNumber($0) }
             if isValue(word) { return true }
             if word.hasPrefix("-") {
@@ -90,7 +93,7 @@ enum RunLine {
                 guard isFlag(parts[0]), !expands || parts[0].allSatisfy({ !$0.isNumber }) else { return false }
                 return parts.count == 1 || isValue(parts[1]) || isFile(parts[1], in: shell.folder)
             }
-            return !expands && isTool && index <= 2 && !afterFlag && word.count <= 20
+            return !expands && isTool && index <= tool + 2 && !afterFlag && word.count <= 20
                 && word.allSatisfy { isSmall($0) || "-:".contains($0) }
         }
     }
