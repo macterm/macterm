@@ -1,5 +1,5 @@
 #!/bin/bash
-# Record the feature demos the website plays — keyboard-driven, no cursor.
+# Record the feature demos — keyboard-driven, no cursor. The website plays most of them.
 #
 #   ./scripts/record-demos/record-demos.sh check          preflight only
 #   ./scripts/record-demos/record-demos.sh all            record every demo
@@ -697,11 +697,12 @@ remote_down() {
 }
 
 # ------------------------------------------------------- website variants ----
-# The landing page plays these inline, stacked, so they are re-encoded smaller
+# The landing page plays these inline, many on one page, so they are re-encoded smaller
 # than the masters and given a poster frame. Written straight into assets/demo/
 # of the macterm/website checkout (MACTERM_WEBSITE_DIR, default: ../website
 # next to this repository), whose build copies it to public/assets, so they
-# are served at /assets/demo/… with no build step.
+# are served at /assets/demo/… with no build step. No demo 2 or 5:
+# the page shows What's New clips for them (see AGENTS.md).
 WEBSITE_DIR="${MACTERM_WEBSITE_DIR:-$REPO/../website}"
 WEB_DIR="$WEBSITE_DIR/assets/demo"
 WEB_WIDTH=1400
@@ -713,10 +714,8 @@ web_assets() {
   local pair name src out
   for pair in \
     "01-splits:01-splits-and-navigation" \
-    "02-sidebar:02-sidebar-and-tabs" \
     "03-palette:03-command-palette-and-layouts" \
     "04-quick-terminal:04-quick-terminal" \
-    "05-remote:05-remote-project" \
     "06-tab-switcher:06-tab-switcher" \
     "07-animations:07-animations" \
     "08-open-folder:08-open-folder" \
@@ -731,7 +730,7 @@ web_assets() {
     ffmpeg -hide_banner -loglevel error -i "$src" \
       -vf "scale=$WEB_WIDTH:-2:flags=lanczos" -c:v libx264 -preset slow -crf 26 \
       -pix_fmt yuv420p -movflags +faststart -an "$out.mp4" -y
-    # poster: the first frame, so the stack has something to show before play.
+    # poster: the frame at 0.2 s, so the page has something to show before play.
     # ffmpeg here has no webp encoder, so it hands a PNG to cwebp.
     ffmpeg -hide_banner -loglevel error -ss 0.2 -i "$src" -frames:v 1 \
       -vf "scale=$WEB_WIDTH:-2:flags=lanczos" "$out.png" -y
@@ -1354,8 +1353,8 @@ for b in blocks:
 # to make Macterm forget the last take's entry without a relaunch (which
 # would lock autofill behind Touch ID again). The window is titled after its
 # pane and its sidebar rows carry no labels, so the pane goes by position —
-# SettingsPane's order, Password Manager eighth.
-SETTINGS_PANES='{"General", "Projects", "Appearance", "Animations", "Quick Terminal", "Widgets", "Keymaps", "Password Manager", "Updates"}'
+# SettingsPane's order, Password Manager seventh.
+SETTINGS_PANES='{"General", "Appearance", "Animations", "Intelligence", "Quick Terminal", "Widgets", "Password Manager", "Extensions", "Keymaps", "Updates"}'
 vault_reload() {
   focus_app; sleep 0.3; kc 43 "$CMD"; sleep 1.5          # ⌘,
   # by index, not by name: the window's title changes with the pane
@@ -1365,7 +1364,7 @@ vault_reload() {
            if (name of window i as text) is in $SETTINGS_PANES then set n to i
          end repeat
          if n is 0 then error \"no Settings window\"
-         select row 8 of outline 1 of scroll area 1 of group 1 of splitter group 1 of group 1 of window n
+         select row 7 of outline 1 of scroll area 1 of group 1 of splitter group 1 of group 1 of window n
          delay 1.2
          if (name of window n as text) is not \"Password Manager\" then error \"Password Manager pane did not open\"
          select row 1 of outline 1 of scroll area 1 of group 1 of splitter group 1 of group 1 of window n

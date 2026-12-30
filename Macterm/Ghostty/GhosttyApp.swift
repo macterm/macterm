@@ -460,8 +460,9 @@ final class GhosttyApp {
     /// (`TerminalSettings.copied`), so the look does not change at the
     /// update. Then the same for `confirm-close-surface`
     /// (`ConfirmCloseSurface.copied`), with a flag of its own, so a user who
-    /// set it to ask keeps the question. One time for this install each,
-    /// never under a hermetic run.
+    /// set it to ask keeps the question, and for the cursor, the Option key,
+    /// the bell and the split dim (`TerminalBehavior.copied`). One time for
+    /// this install each, never under a hermetic run.
     private func copyTerminalSettingsOnce() {
         guard !MactermConfig.isHermetic else { return }
         // Its init adds `~/.config/macterm/config.ghostty` to the custom
@@ -482,6 +483,11 @@ final class GhosttyApp {
             let value = ConfirmCloseSurface.copied(userConfigText: MactermConfig.userGhosttyConfigText())
             logger.info("copied confirm-close-surface: \(value?.rawValue ?? "none", privacy: .public)")
             return value
+        }
+        Preferences.shared.copyTerminalBehaviorOnce {
+            let behavior = TerminalBehavior.copied(userConfigText: MactermConfig.userGhosttyConfigText())
+            logger.info("copied the terminal behavior: \(behavior.overrideLines(), privacy: .public)")
+            return behavior
         }
     }
 
@@ -558,21 +564,22 @@ final class GhosttyApp {
         return read(Keys.background) ?? Self.fallbackBackground
     }
 
-    /// The color space the renderer paints in (the user's
-    /// `window-colorspace`). Sampled pixels and OSC 11 colors have to be
-    /// interpreted in it — see `GhosttyColorSpace`.
-    var surfaceColorSpace: NSColorSpace {
-        GhosttyColorSpace.resolve(userConfigText: MactermConfig.userGhosttyConfigText())
+    /// The color space in which the renderer reads the colors of the theme
+    /// and of programs (`window-colorspace`, the Display P3 colors setting,
+    /// which the overrides write). An OSC 11 color is numbers in this space.
+    /// The renderer draws them in Display P3, so a sampled pixel is not in
+    /// this space: `RendererFrameColorSpace` reads it. libghostty gives no
+    /// value for this enum, so Macterm reads its own setting.
+    var programColorSpace: NSColorSpace {
+        Preferences.shared.terminalBehavior.colorSpace
     }
 
-    /// The user's `mouse-scroll-multiplier`. Only the scroller-drag path
-    /// reads it, to speak the core's own scroll units back to it — a wheel
-    /// event is forwarded untouched and multiplied inside ghostty (#393).
-    /// See `MouseScrollMultiplier`.
-    ///
-    /// Cached rather than resolved on demand like `surfaceColorSpace`:
-    /// resolving reads the user's config off disk, and this one is read on
-    /// the scroll path, once per event.
+    /// `mouse-scroll-multiplier`, the scroll speed settings, which the
+    /// overrides write. Only the scroller-drag path reads it, to speak the
+    /// core's own scroll units back to it — a wheel event is forwarded
+    /// untouched and multiplied inside ghostty (#393). See
+    /// `MouseScrollMultiplier`. Set at each load, with the config that it
+    /// belongs to.
     private(set) var mouseScrollMultiplier: MouseScrollMultiplier = .default
 
     var effectiveBackgroundColor: NSColor {
@@ -601,7 +608,8 @@ final class GhosttyApp {
     }
 
     /// The alpha of the overlay that dims an unfocused split pane, derived
-    /// from the user's `unfocused-split-opacity`. Ghostty defines that key as
+    /// from the loaded `unfocused-split-opacity` (the Dim unfocused splits
+    /// setting, `TerminalBehavior`). Ghostty defines that key as
     /// the unfocused *pane's* opacity (1 = no dimming; libghostty clamps it to
     /// 0.15…1 at load), so the overlay draws at its complement — the same
     /// reading Ghostty.app applies.
@@ -714,15 +722,15 @@ final class GhosttyApp {
 
     /// `tab-inherit-working-directory`: a new tab starts in the focused pane's
     /// cwd (true) or at the project directory (false — Macterm's reading of
-    /// ghostty's "default working directory"). Ghostty defaults it to true;
-    /// `macterm-defaults.conf` pins it to false, which is also the fallback
-    /// here for the moment before any config has loaded.
+    /// ghostty's "default working directory"). The New tab folder setting
+    /// writes it in the overrides (`TerminalBehavior`). False is also the
+    /// fallback here for the moment before any config has loaded.
     var tabInheritsWorkingDirectory: Bool {
         read(Keys.tabInheritWorkingDirectory) ?? false
     }
 
-    /// `split-inherit-working-directory`: the same choice for a new split.
-    /// Ghostty's default (true) is Macterm's too, so nothing pins it.
+    /// `split-inherit-working-directory`: the same choice for a new split
+    /// (the New split folder setting).
     var splitInheritsWorkingDirectory: Bool {
         read(Keys.splitInheritWorkingDirectory) ?? true
     }
@@ -795,10 +803,9 @@ final class GhosttyApp {
             result.diagnostics.append(s)
         }
 
-        // Raw-text values the C API can't answer, re-read with the config
-        // they belong to.
-        let userConfigText = MactermConfig.userGhosttyConfigText()
-        mouseScrollMultiplier = MouseScrollMultiplier.resolve(userConfigText: userConfigText)
+        // A value that the C API cannot answer, with the config that it
+        // belongs to.
+        mouseScrollMultiplier = Preferences.shared.terminalBehavior.mouseScrollMultiplier
 
         return Loaded(config: cfg, disabledCursor: disabledCursor, result: result)
     }

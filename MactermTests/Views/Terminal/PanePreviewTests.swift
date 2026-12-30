@@ -170,6 +170,51 @@ struct PanePreviewTests {
         #expect(again.image !== first.image)
     }
 
+    /// A pane of a tab behind keeps a sampled color from before a change of
+    /// the color space. Its preview draws the frames that the preview asks
+    /// for, and they confirm the new color, so the border of the picture
+    /// takes it too (UI review 1459).
+    @Test
+    func a_preview_confirms_the_color_of_a_pane_after_a_color_space_change() throws {
+        let enabled = Preferences.shared.adaptiveTerminalChromeEnabled
+        Preferences.shared.adaptiveTerminalChromeEnabled = true
+        defer { Preferences.shared.adaptiveTerminalChromeEnabled = enabled }
+        let window = window()
+        defer { window.close() }
+        let (pane, surface, view) = try pane(in: window, size: CGSize(width: 1024, height: 768))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let ghostty = try #require(view.surface)
+        let green = "\u{1b}[48;2;28;160;60m\u{1b}[2J\u{1b}[H"
+        Array(green.utf8).withUnsafeBufferPointer { buffer in
+            buffer.baseAddress!.withMemoryRebound(to: CChar.self, capacity: buffer.count) {
+                ghostty_surface_feed(ghostty, $0, UInt(buffer.count))
+            }
+        }
+        try wake(view)
+        var presented: NSColor??
+        view.onAdaptiveBackgroundChange = { presented = .some($0) }
+        view.sampledDominantBackgroundColor = NSColor(srgbRed: 0.8, green: 0.1, blue: 0.1, alpha: 1)
+
+        AdaptiveTerminalChrome.shared.colorSpaceDidChange()
+        let before = view.shownFrame
+        try wait {
+            ghostty_surface_draw(ghostty)
+            return view.shownFrame != before
+        }
+        _ = PanePreviewCapture.capture(surface)
+        _ = PanePreviewCapture.capture(surface)
+
+        let confirmed = try #require(view.sampledDominantBackgroundColor)
+        let sampled = try #require(confirmed.usingColorSpace(.sRGB))
+        #expect(abs(sampled.redComponent - 28.0 / 255) < 1.5 / 255)
+        #expect(abs(sampled.greenComponent - 160.0 / 255) < 1.5 / 255)
+        #expect(abs(sampled.blueComponent - 60.0 / 255) < 1.5 / 255)
+        // The pane presents the color as a pane in front does: a fill when it
+        // is opaque, none under a translucent window.
+        let shown = try #require(presented)
+        #expect(shown == AdaptiveTerminalChrome.paneFill(confirmed))
+    }
+
     /// A picture of a terminal has the cursor's row (issue 1219). The pane
     /// has 300 lines, so the cursor is on the last row of the screen.
     @Test

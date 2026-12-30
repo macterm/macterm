@@ -172,6 +172,9 @@ struct SidebarMenuTests {
             "Move Project Down (off)",
             "Move into Project",
             "-",
+            "Apply Layout (off)",
+            "Save Layout",
+            "-",
             "Remove Project",
         ])
         #expect(f.labels([.project(child.id)]) == [
@@ -186,8 +189,71 @@ struct SidebarMenuTests {
             "Move into Project",
             "Move Out of Project",
             "-",
+            "Apply Layout (off)",
+            "Save Layout",
+            "-",
             "Remove Project",
         ])
+    }
+
+    /// The layout rows act on the clicked project, not on the shown one, and
+    /// Apply Layout needs a file that declares tabs. An invalid file keeps it
+    /// on, so that the apply shows the error.
+    @Test
+    func apply_layout_follows_the_file_of_the_clicked_project() throws {
+        let f = try Fixture()
+        let folder = f.state.projectFiles.directoryURL
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let item = [SidebarItem.project(f.b.id)]
+        func apply(_ yaml: String) throws -> SidebarMenuRow {
+            try yaml.write(to: folder.appending(path: "b.yaml"), atomically: true, encoding: .utf8)
+            return try #require(f.rows(item).first { $0.kind == .command(.applyLayout) })
+        }
+        #expect(try !apply("path: /tmp/b\n").isEnabled)
+        #expect(try apply("path: /tmp/b\ntabs: 12\n").isEnabled)
+        let row = try apply("path: /tmp/b\ntabs:\n  - name: dev\n")
+        #expect(row.isEnabled)
+        #expect(row.items == item)
+        #expect(row.hotkey == nil, "the key acts on the shown project")
+        #expect(f.rows([.project(f.a.id)]).first { $0.kind == .command(.applyLayout) }?.isEnabled == false)
+    }
+
+    @Test
+    func a_project_with_no_folder_selects_one_and_has_no_layout() throws {
+        let f = try Fixture()
+        let empty = try #require(f.store.add(Project(name: "empty", path: "")))
+        #expect(f.labels([.project(empty.id)]) == [
+            "New Tab",
+            "New Project Inside",
+            "-",
+            "Rename Project",
+            "<color>",
+            "Select Folder…",
+            "-",
+            "Move Project Up",
+            "Move Project Down (off)",
+            "Move into Project",
+            "-",
+            "Apply Layout (off)",
+            "Save Layout (off)",
+            "-",
+            "Remove Project",
+        ])
+    }
+
+    /// Only a host name where the user declined the server has the install.
+    @Test
+    func a_declined_host_offers_the_server_install() throws {
+        let f = try Fixture()
+        let remote = try #require(f.store.create(name: "api", path: "me@box:~/api"))
+        func kinds(_ declined: Set<String>) -> [SidebarMenuRow.Kind] {
+            SidebarMenu.rows(for: [.project(remote.id)], appState: f.state, store: f.store, declinedHosts: declined).map(\.kind)
+        }
+        let install = SidebarMenuRow.Kind.installServer(destination: "me@box")
+        #expect(kinds(["me@box"]).suffix(4) == [.divider, install, .divider, .remove])
+        #expect(!kinds(["box"]).contains(install), "another name of the host")
+        #expect(!kinds([]).contains(install))
     }
 
     @Test

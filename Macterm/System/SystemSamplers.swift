@@ -21,6 +21,7 @@ final class SystemSamplers {
     let memory = SystemSampler(reader: MemoryReader(), cadence: cadence)
     let network = SystemSampler(reader: NetworkReader(), cadence: cadence)
     private var ports: [UUID: SystemSampler<PortReader>] = [:]
+    private var hostPorts: [HostPortsSource: SystemSampler<HostPortsReader>] = [:]
     private var disks: [DiskSource: SystemSampler<DiskReader>] = [:]
     private var hosts: [String: SystemSampler<HostStatsReader>] = [:]
     /// The hosts whose link to their server is up.
@@ -115,6 +116,11 @@ final class SystemSamplers {
         }
     }
 
+    private struct HostPortsSource: Hashable {
+        let project: UUID
+        let destination: String
+    }
+
     private enum DiskSource: Hashable {
         case volume(URL)
         case host(destination: String, directory: String)
@@ -128,6 +134,18 @@ final class SystemSamplers {
         }
         let sampler = SystemSampler(reader: reader, cadence: PortReader.cadence)
         ports[projectID] = sampler
+        return sampler
+    }
+
+    /// The sampler of the ports of a project on its host.
+    func hostPorts(of projectID: UUID, on destination: String, in appState: AppState) -> SystemSampler<HostPortsReader> {
+        let key = HostPortsSource(project: projectID, destination: destination)
+        if let sampler = hostPorts[key] { return sampler }
+        let reader = HostPortsReader(destination: destination) { [weak appState] in
+            appState?.paneSessions(ofProject: projectID, on: destination) ?? []
+        }
+        let sampler = SystemSampler(reader: reader, cadence: PortReader.cadence)
+        hostPorts[key] = sampler
         return sampler
     }
 

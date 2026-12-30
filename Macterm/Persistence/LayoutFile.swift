@@ -242,6 +242,15 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
     /// A delete was asked for a file outside the projects directory — a guard
     /// against a stale URL ever reaching `removeItem`.
     case outsideProjectsDirectory(filename: String)
+    /// A save cannot read what runs in a pane, and the file has `run` or
+    /// `shell` lines that it would remove. `host` is the host of the pane,
+    /// nil for a pane of this Mac.
+    case unreadPanes(host: String?)
+    /// As `unreadPanes`, for a command of this Mac whose arguments do not read.
+    case unreadCommand(String)
+    /// As `unreadPanes`, for a host whose panes are plain ssh shells, which
+    /// Macterm cannot read at all.
+    case plainHost(String)
 
     /// Each message, one time. `detail` is the text of the underlying error,
     /// in the language that the message resolves to.
@@ -253,6 +262,26 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
         case .noFolder: "This project has no folder, so it has no layout file."
         case let .markdownPath(file): "“\(file)” has no absolute path on the host. Write an absolute path."
         case let .outsideProjectsDirectory(filename): "“\(filename)” is not in the projects directory."
+        case .unreadPanes(nil):
+            """
+            Macterm cannot read what runs in some panes, so it did not change the layout file. \
+            Show the project in a window, then save again.
+            """
+        case let .unreadPanes(host?):
+            """
+            Macterm cannot read what runs in some panes on \(host), so it did not change the layout file. \
+            Connect to \(host), then save again. If \(host) runs plain shells, edit the file instead.
+            """
+        case let .unreadCommand(command):
+            """
+            Macterm cannot read what \(command) runs, so it did not change the layout file. \
+            Quit \(command), then save again.
+            """
+        case let .plainHost(host):
+            """
+            \(host) runs plain shells, so Macterm cannot read what runs in its panes and did not \
+            change the layout file. Edit the file to change it.
+            """
         }
     }
 

@@ -165,10 +165,17 @@ extension AppActions {
     /// `layout apply`. A change that closes panes waits for a click in the
     /// GUI. Here `force` confirms it, and without `force` the dialog goes
     /// away and the action answers `busy`: no person is there to click it.
-    func layoutApply(_ args: MactermProtocol.LayoutApply.Args) throws {
+    func layoutApply(_ args: MactermProtocol.LayoutApply.Args) async throws {
         let project = try resolveProject(args.project)
         try requireFolder(project, verb: "layout apply")
-        if let error = appState.applyLayout(project: project) {
+        guard !appState.isApplyingLayout(project.id) else {
+            throw Failure(
+                code: "busy",
+                message: "another apply of this layout still reads the panes",
+                hint: "run the command again"
+            )
+        }
+        if let error = await appState.applyLayout(project: project) {
             throw Failure(code: "not_found", message: EnglishErrorText.describe(error))
         }
         if appState.isLayoutApplyPending {
@@ -177,9 +184,11 @@ extension AppActions {
                 appState.confirmPendingDialog()
             } else {
                 appState.dismissPendingDialog()
+                var message = "applying would close panes and end their processes"
+                if let why = appState.layoutApplyUnread { message += ". " + String(english: why.sentence) }
                 throw Failure(
                     code: "busy",
-                    message: "applying would close panes and end their processes",
+                    message: message,
                     hint: "re-run with --force to apply anyway"
                 )
             }
@@ -190,10 +199,10 @@ extension AppActions {
         }
     }
 
-    func layoutSave(_ args: MactermProtocol.LayoutSave.Args) throws {
+    func layoutSave(_ args: MactermProtocol.LayoutSave.Args) async throws {
         let project = try resolveProject(args.project)
         try requireFolder(project, verb: "layout save")
-        if let error = appState.saveLayout(project: project, siblingProjects: projectStore.projects) {
+        if let error = await appState.saveLayout(project: project, siblingProjects: projectStore.projects) {
             throw Failure(code: "unavailable", message: EnglishErrorText.describe(error))
         }
     }

@@ -14,7 +14,11 @@ struct AppStateTests {
         guiState: GUIStateStore? = nil,
         projectFiles: ProjectFileStore? = nil
     ) -> AppState {
-        TestModel.appState(v1TabsStore: store, guiStateStore: guiState, projectFiles: projectFiles)
+        let state = TestModel.appState(v1TabsStore: store, guiStateStore: guiState, projectFiles: projectFiles)
+        // A server with no session: Apply Layout takes each pane as idle. The
+        // live client answers nothing on the test host, which is not idle.
+        state.sessionClient.listSessions = { [] }
+        return state
     }
 
     /// Fresh central project-file store rooted in a unique tempdir.
@@ -1949,7 +1953,7 @@ struct AppStateTests {
     }
 
     @Test
-    func selecting_project_with_invalid_project_file_raises_no_error() throws {
+    func selecting_project_with_invalid_project_file_raises_no_error() async throws {
         // Selection never reads the file, so a broken one can't fail a plain
         // open; the parse error surfaces when Apply Layout is invoked.
         let files = makeProjectFileStore()
@@ -1970,13 +1974,13 @@ struct AppStateTests {
         #expect(state.pendingDialog == nil)
         #expect(state.liveTabs[project.id]?.tabs[0].splitRoot.allPanes().count == 1)
 
-        state.applyLayoutPresentingError(project)
+        await state.applyLayoutPresentingError(project)
 
         #expect(state.pendingDialog?.kind == .layoutError(verb: .apply))
     }
 
     @Test
-    func apply_layout_without_a_project_file_surfaces_an_error() throws {
+    func apply_layout_without_a_project_file_surfaces_an_error() async throws {
         // An already-open project with no central declaration: Apply Layout has
         // nothing to read and says so, rather than silently doing nothing.
         let files = makeProjectFileStore()
@@ -1989,7 +1993,7 @@ struct AppStateTests {
         let project = seedProject(state, name: "Existing", path: dir.path)
         #expect(state.liveTabs[project.id]?.tabs[0].splitRoot.allPanes().count == 1)
 
-        state.applyLayoutPresentingError(project)
+        await state.applyLayoutPresentingError(project)
 
         #expect(state.pendingDialog?.kind == .layoutError(verb: .apply))
         #expect(files.find(forProjectPath: dir.path) == nil)
@@ -2000,12 +2004,12 @@ struct AppStateTests {
     // MARK: - Action toasts
 
     @Test
-    func save_layout_toasts_with_the_full_path_it_wrote() throws {
+    func save_layout_toasts_with_the_full_path_it_wrote() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (project, _) = seedProjectWithDir(state) // name "proj" → proj.yaml
 
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
 
         #expect(state.pendingDialog == nil)
         #expect(state.activeToast?.title == "Layout saved")
@@ -2032,7 +2036,7 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_conflict_raises_a_dialog_instead_of_a_toast() {
+    func save_layout_conflict_raises_a_dialog_instead_of_a_toast() async {
         // A stray file declaring the same path makes the save a *notice*, not a
         // clean success. Toasting "Layout saved" alongside would undercut the
         // dialog that explains what's wrong.
@@ -2046,14 +2050,14 @@ struct AppStateTests {
         writeProjectFile("path: \(root)", in: files, filename: "aaa.yaml")
         writeProjectFile("path: \(root)", in: files, filename: "zzz.yaml")
 
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
 
         #expect(state.pendingDialog?.kind == .layoutError(verb: .save))
         #expect(state.activeToast == nil)
     }
 
     @Test
-    func apply_layout_toasts_on_a_clean_apply() throws {
+    func apply_layout_toasts_on_a_clean_apply() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let dir = FileManager.default.temporaryDirectory
@@ -2066,67 +2070,38 @@ struct AppStateTests {
         // Selecting applies nothing, so there is nothing to toast yet.
         #expect(state.activeToast == nil)
 
-        state.applyLayoutPresentingError(project)
+        await state.applyLayoutPresentingError(project)
 
         #expect(state.pendingDialog == nil)
         #expect(state.activeToast?.title == "Layout applied")
     }
 
-    /// Both scenes in `MactermApp` bind alerts to this one pending value, so a
-    /// staged dialog has to say which window asked for it — an ungated binding
-    /// opens the settings window purely to stack a duplicate dialog on the one
-    /// the user is answering. The default must stay the main window: everything
-    /// but the settings pane (palette, menu, sidebar, CLI) relies on it.
     @Test
-    func staged_destructive_apply_records_the_window_that_asked_for_it() throws {
+    func apply_layout_that_closes_a_tab_asks_first() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-applyhost-\(UUID().uuidString)")
+            .appendingPathComponent("macterm-applyasks-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         writeProjectFile("path: \(dir.path)\ntabs:\n  - name: \"Dev\"\n", in: files)
-        let project = seedProject(state, name: "applyhost", path: dir.path)
+        let project = seedProject(state, name: "applyasks", path: dir.path)
         // A second live tab the one-tab declaration doesn't mention: applying
         // would close it, which is what stages the confirmation.
         state.createTab(projectID: project.id, projectPath: dir.path)
 
-        state.applyLayoutPresentingError(project)
+        await state.applyLayoutPresentingError(project)
         #expect(state.pendingDialog?.kind == .applyLayout(projectID: project.id))
-        #expect(state.pendingDialog?.host == .mainWindow)
-
-        state.dismissPendingDialog()
-
-        state.applyLayoutPresentingError(project, host: .settings)
-        #expect(state.pendingDialog?.kind == .applyLayout(projectID: project.id))
-        #expect(state.pendingDialog?.host == .settings)
-    }
-
-    /// Same gate for the notice alerts: a Settings-invoked failure must not
-    /// surface behind the main window (or in both).
-    @Test
-    func layout_error_records_the_window_that_asked_for_it() {
-        let state = makeAppState(projectFiles: makeProjectFileStore())
-        let (project, _) = seedProjectWithDir(state)
-
-        state.applyLayoutPresentingError(project)
-        #expect(state.pendingDialog?.kind == .layoutError(verb: .apply))
-        #expect(state.pendingDialog?.host == .mainWindow)
-
-        state.dismissPendingDialog()
-
-        state.applyLayoutPresentingError(project, host: .settings)
-        #expect(state.pendingDialog?.host == .settings)
     }
 
     @Test
-    func apply_layout_failure_raises_a_dialog_instead_of_a_toast() {
+    func apply_layout_failure_raises_a_dialog_instead_of_a_toast() async {
         // No file declares this project's path — the command surfaces the
         // error, and a success toast would flatly contradict it.
         let state = makeAppState(projectFiles: makeProjectFileStore())
         let (project, _) = seedProjectWithDir(state)
 
-        state.applyLayoutPresentingError(project)
+        await state.applyLayoutPresentingError(project)
 
         #expect(state.pendingDialog?.kind == .layoutError(verb: .apply))
         #expect(state.activeToast == nil)
@@ -2174,7 +2149,7 @@ struct AppStateTests {
     // MARK: - saveLayout duplicate conflicts
 
     @Test
-    func save_layout_does_not_flag_a_sibling_projects_file() {
+    func save_layout_does_not_flag_a_sibling_projects_file() async {
         // A distinct-name sibling on the same directory owns its own file.
         // Saving this project must neither report that file as a stray nor
         // realign-delete it.
@@ -2184,7 +2159,7 @@ struct AppStateTests {
         let sibling = Project(name: "other", path: root, sortOrder: 1)
         writeProjectFile("name: other\npath: \(root)", in: files, filename: "other.yaml")
 
-        state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
+        await state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
 
         #expect(state.pendingDialog == nil)
         #expect(files.find(forProjectPath: root, preferredSlug: "other")?.url.lastPathComponent == "other.yaml")
@@ -2192,7 +2167,7 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_lists_ignored_duplicates_when_the_save_wins() throws {
+    func save_layout_lists_ignored_duplicates_when_the_save_wins() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (project, root) = seedProjectWithDir(state)
@@ -2200,7 +2175,7 @@ struct AppStateTests {
         writeProjectFile("path: \(root)", in: files, filename: "aaa.yaml")
         writeProjectFile("path: \(root)", in: files, filename: "zzz.yaml")
 
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
 
         let notice = try #require(state.pendingDialog)
         #expect(notice.title == "Layout saved with a conflict")
@@ -2209,15 +2184,15 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_stays_silent_without_duplicates() {
+    func save_layout_stays_silent_without_duplicates() async {
         let state = makeAppState()
         let (project, _) = seedProjectWithDir(state)
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
         #expect(state.pendingDialog == nil)
     }
 
     @Test
-    func save_layout_warns_when_a_same_named_project_shares_the_directory() throws {
+    func save_layout_warns_when_a_same_named_project_shares_the_directory() async throws {
         // Two projects for one directory with the same name → same filename
         // slug → the same layout file. The save silently overwrote the other's
         // layout, so it must warn.
@@ -2225,7 +2200,7 @@ struct AppStateTests {
         let (project, root) = seedProjectWithDir(state) // name "proj"
         let sibling = Project(name: "proj", path: root, sortOrder: 1)
 
-        state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
+        await state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
 
         let notice = try #require(state.pendingDialog)
         #expect(notice.title == "Layout file shared with another project")
@@ -2233,20 +2208,20 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_stays_silent_when_same_dir_projects_have_distinct_names() {
+    func save_layout_stays_silent_when_same_dir_projects_have_distinct_names() async {
         // Same directory but different names → distinct slug files
         // (`proj.yaml` / `other.yaml`), so there's no shared-file overwrite.
         let state = makeAppState()
         let (project, root) = seedProjectWithDir(state) // name "proj"
         let sibling = Project(name: "other", path: root, sortOrder: 1)
 
-        state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
+        await state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
 
         #expect(state.pendingDialog == nil)
     }
 
     @Test
-    func each_same_directory_project_saves_and_loads_its_own_layout() throws {
+    func each_same_directory_project_saves_and_loads_its_own_layout() async throws {
         // The core guarantee of per-project layout identity: two distinct-name
         // projects on one directory each save to and load from their own file —
         // saving one never clobbers the other's, and neither resolves the
@@ -2262,8 +2237,8 @@ struct AppStateTests {
         let bravo = seedProject(state, name: "bravo", path: dir.path)
         let siblings = [alpha, bravo]
 
-        state.saveLayoutPresentingError(alpha, siblingProjects: siblings)
-        state.saveLayoutPresentingError(bravo, siblingProjects: siblings)
+        await state.saveLayoutPresentingError(alpha, siblingProjects: siblings)
+        await state.saveLayoutPresentingError(bravo, siblingProjects: siblings)
 
         #expect(state.pendingDialog == nil)
         // Both files coexist — saving bravo didn't realign-delete alpha's.
@@ -2409,7 +2384,7 @@ struct AppStateTests {
     }
 
     @Test
-    func applyLayout_malformed_file_returns_error_and_does_not_apply() throws {
+    func applyLayout_malformed_file_returns_error_and_does_not_apply() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (p, root) = seedProjectWithDir(state)
@@ -2417,7 +2392,7 @@ struct AppStateTests {
 
         // Invalid: a `split` mapping missing its `second` child.
         writeProjectFile("path: \(root)\ntabs:\n  - split: { direction: horizontal, first: {} }\n", in: files)
-        let error = state.applyLayout(project: p)
+        let error = await state.applyLayout(project: p)
 
         #expect(error != nil)
         // Project is untouched — same tabs, nothing spawned or closed.
@@ -2426,12 +2401,12 @@ struct AppStateTests {
     }
 
     @Test
-    func applyLayout_missing_file_returns_error_and_does_not_apply() throws {
+    func applyLayout_missing_file_returns_error_and_does_not_apply() async throws {
         let state = makeAppState()
         let (p, _) = seedProjectWithDir(state)
         let beforeTabIDs = try #require(state.liveTabs[p.id]).tabs.map(\.id)
 
-        let error = state.applyLayout(project: p)
+        let error = await state.applyLayout(project: p)
 
         #expect(error != nil)
         #expect(state.liveTabs[p.id]?.tabs.map(\.id) == beforeTabIDs)
@@ -2439,7 +2414,7 @@ struct AppStateTests {
     }
 
     @Test
-    func applyLayout_empty_tabs_returns_error_and_never_plans_destruction() throws {
+    func applyLayout_empty_tabs_returns_error_and_never_plans_destruction() async throws {
         // A bare declaration (no tabs:) must read as "nothing to apply" —
         // planning against an empty tab list would close every live tab.
         let files = makeProjectFileStore()
@@ -2448,7 +2423,7 @@ struct AppStateTests {
         let beforeTabIDs = try #require(state.liveTabs[p.id]).tabs.map(\.id)
 
         writeProjectFile("name: bare\npath: \(root)\n", in: files)
-        let error = state.applyLayout(project: p)
+        let error = await state.applyLayout(project: p)
 
         #expect(error != nil)
         #expect(state.liveTabs[p.id]?.tabs.map(\.id) == beforeTabIDs)
@@ -2456,7 +2431,7 @@ struct AppStateTests {
     }
 
     @Test
-    func applyLayout_name_mismatch_applies_without_prompt() {
+    func applyLayout_name_mismatch_applies_without_prompt() async {
         // Files are matched by path; a differing `name:` is expected drift
         // (project renamed since last save), never a confirmation.
         let files = makeProjectFileStore()
@@ -2464,27 +2439,27 @@ struct AppStateTests {
         let (p, root) = seedProjectWithDir(state) // project name "proj"
 
         writeProjectFile("name: OtherApp\npath: \(root)\ntabs:\n  - {}\n", in: files)
-        let error = state.applyLayout(project: p)
+        let error = await state.applyLayout(project: p)
 
         #expect(error == nil)
         #expect(state.pendingDialog == nil)
     }
 
     @Test
-    func a_saved_markdown_pane_comes_back_from_its_layout_with_no_question() throws {
+    func a_saved_markdown_pane_comes_back_from_its_layout_with_no_question() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (p, root) = seedProjectWithDir(state)
         let shell = try #require(state.liveTabs[p.id]?.activeTab?.focusedPane)
         let document = try #require(state.openMarkdown(root + "/plan.md", projectID: p.id, beside: shell.id))
 
-        #expect(state.saveLayout(project: p) == nil)
+        #expect(await state.saveLayout(project: p) == nil)
         let saved = try #require(try files.loadFull(forProjectPath: root)?.layoutFile)
         #expect(saved.tabs.first?.layout.markdownFiles == ["./plan.md"])
 
         // Apply keeps the open file; its pane is not a shell for the leaf
         // beside it.
-        #expect(state.applyLayout(project: p) == nil)
+        #expect(await state.applyLayout(project: p) == nil)
         #expect(state.pendingDialog == nil)
         let panes = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()
         #expect(panes.contains { $0.id == document })
@@ -2492,14 +2467,14 @@ struct AppStateTests {
 
         // After the file closes, apply opens it again.
         #expect(state.writer.paneClose(document))
-        #expect(state.applyLayout(project: p) == nil)
+        #expect(await state.applyLayout(project: p) == nil)
         #expect(state.pendingDialog == nil)
         let reopened = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()
         #expect(reopened.compactMap(\.markdownFile) == [root + "/plan.md"])
     }
 
     @Test
-    func applyLayout_refuses_a_markdown_file_with_no_full_path_on_the_host() throws {
+    func applyLayout_refuses_a_markdown_file_with_no_full_path_on_the_host() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let p = seedProject(state, name: "remote", path: "devbox:~/dev/api")
@@ -2507,7 +2482,7 @@ struct AppStateTests {
         #expect(!beforeTabIDs.isEmpty)
 
         writeProjectFile("path: devbox:~/dev/api\ntabs:\n  - { markdown: docs/plan.md }\n", in: files)
-        let error = state.applyLayout(project: p)
+        let error = await state.applyLayout(project: p)
 
         guard case let .markdownPath(file)? = error as? LayoutFileError else {
             Issue.record("expected markdownPath, got \(String(describing: error))")
@@ -2519,12 +2494,12 @@ struct AppStateTests {
     }
 
     @Test
-    func saveLayout_creates_central_file_declaring_the_project_path() throws {
+    func saveLayout_creates_central_file_declaring_the_project_path() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (p, root) = seedProjectWithDir(state)
 
-        let error = state.saveLayout(project: p)
+        let error = await state.saveLayout(project: p)
 
         #expect(error == nil)
         let saved = try #require(try files.loadFull(forProjectPath: root))
@@ -2562,7 +2537,7 @@ struct AppStateTests {
     }
 
     @Test
-    func a_project_with_no_folder_has_no_layout_file() throws {
+    func a_project_with_no_folder_has_no_layout_file() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let store = makeProjectStore(state)
@@ -2572,8 +2547,10 @@ struct AppStateTests {
         func isNoFolder(_ error: Error?) -> Bool {
             if case .noFolder? = error as? LayoutFileError { true } else { false }
         }
-        #expect(isNoFolder(state.saveLayout(project: p)))
-        #expect(isNoFolder(state.applyLayout(project: p)))
+        let saved = await state.saveLayout(project: p)
+        #expect(isNoFolder(saved))
+        let applied = await state.applyLayout(project: p)
+        #expect(isNoFolder(applied))
         #expect(files.scan().isEmpty)
         let ctx = AppCommandContext(appState: state, projectStore: store)
         #expect(AppCommand.saveLayout.action(in: ctx) == nil)
@@ -3407,6 +3384,16 @@ struct AppStateTests {
             }
             #expect(ended.value.isEmpty)
         }
+    }
+
+    /// Issue 1414: No to Install Server on Host… is the user's own answer,
+    /// so no notice says that the install failed.
+    @Test
+    func a_no_to_install_server_on_host_shows_no_notice() {
+        #expect(AppState.installToast(on: "shed", failure: RemoteServers.Failure.declined) == nil)
+        let failed = AppState.installToast(on: "shed", failure: RemoteServers.Failure.notBundled)
+        #expect(failed?.title == "Macterm cannot install its server on shed")
+        #expect(AppState.installToast(on: "shed", failure: nil)?.title == "Macterm installed its server on shed")
     }
 }
 

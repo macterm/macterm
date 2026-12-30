@@ -32,6 +32,12 @@ Pinch on the trackpad to make the picture of a pane larger.
 
 <video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
 
+## Project cards
+
+The screen of a project shows cards that you add and arrange.
+
+<video src="../clips/08-project-cards.mp4" autoplay loop></video>
+
 ## Remote projects
 
 A remote host needs no set-up and only one login.

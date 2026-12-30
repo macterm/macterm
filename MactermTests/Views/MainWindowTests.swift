@@ -183,6 +183,7 @@ struct MainWindowTests {
         )
         window.isReleasedWhenClosed = false
         window.alphaValue = alpha
+        window.keepOffTiling()
         window.contentViewController = NSHostingController(rootView: root)
         window.setContentSize(NSSize(width: 1000, height: 600))
         return window

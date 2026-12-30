@@ -134,8 +134,7 @@ struct WindowStateTests {
     @Test
     func a_dialog_belongs_to_the_focused_window() {
         // Every window's scene carries its own copy of the confirmation
-        // alerts, so an ungated binding presents in ALL of them — the same
-        // failure the DialogHost.settings gate already prevents for Settings.
+        // alerts, so an ungated binding presents in ALL of them.
         let state = makeAppState()
         let a = WindowState()
         let b = WindowState()

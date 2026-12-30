@@ -32,6 +32,12 @@ Markdown 파일이 터미널 옆에 열립니다.
 
 <video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
 
+## 프로젝트 카드
+
+프로젝트 화면에 원하는 카드를 추가하고 배치할 수 있습니다.
+
+<video src="../clips/08-project-cards.mp4" autoplay loop></video>
+
 ## 원격 프로젝트
 
 원격 호스트는 설정이 필요 없고 로그인은 한 번이면 됩니다.
