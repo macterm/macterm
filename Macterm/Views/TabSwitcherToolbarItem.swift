@@ -19,8 +19,7 @@ struct TabSwitcherToolbarItem: View {
     @Environment(AppState.self)
     private var appState
 
-    @AppStorage(Preferences.Keys.tabSwitcherVisibility)
-    private var visibility: TabSwitcherVisibility
+    private var visibility: TabSwitcherVisibility { Preferences.shared.tabSwitcherVisibility }
 
     /// Width of the detail column, measured by `MainWindow`. The toolbar has
     /// no "hide when clipped" mode — a control that doesn't fit folds into

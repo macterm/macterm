@@ -27,6 +27,21 @@ struct TerminalSettings: Equatable {
     /// In points: left and right, and top and bottom.
     var paddingX: Int
     var paddingY: Int
+    var onlyInFile = OnlyInFile()
+
+    /// What `settings.yaml` can say and Settings has no control for
+    /// (design 022, "The font").
+    struct OnlyInFile: Equatable {
+        /// The names after the first one in `font-family`.
+        var fallbackFonts: [String] = []
+        /// The fonts of bold, italic and bold italic text. An empty name
+        /// takes the style from `font-family`.
+        var styleFonts = ["", "", ""]
+        /// The right and the bottom padding, when they are not `paddingX`
+        /// and `paddingY`.
+        var secondPaddingX: Int?
+        var secondPaddingY: Int?
+    }
 
     /// Macterm's defaults. The bundle has no light partner of `eyesclosed`,
     /// so both sides start with it.
@@ -81,9 +96,13 @@ struct TerminalSettings: Equatable {
     var overrideLines: [String] {
         ["theme = \(themeValue)"] + fontFamilyLines + [
             "font-size = \(Self.format(fontSize))",
-            "window-padding-x = \(paddingX)",
-            "window-padding-y = \(paddingY)",
+            "window-padding-x = \(Self.padding(paddingX, onlyInFile.secondPaddingX))",
+            "window-padding-y = \(Self.padding(paddingY, onlyInFile.secondPaddingY))",
         ]
+    }
+
+    private static func padding(_ first: Int, _ second: Int?) -> String {
+        second.map { "\(first),\($0)" } ?? "\(first)"
     }
 
     /// An empty value clears a font list of libghostty, so the user's
@@ -95,9 +114,13 @@ struct TerminalSettings: Equatable {
     var fontFamilyLines: [String] {
         var lines = [#"font-family = """#]
         if !fontFamily.isEmpty {
-            lines.append("font-family = \"\(fontFamily)\"")
+            lines += ([fontFamily] + onlyInFile.fallbackFonts).map { "font-family = \"\($0)\"" }
         }
-        return lines + ["font-family-bold", "font-family-italic", "font-family-bold-italic"].map { "\($0) = \"\"" }
+        for (key, name) in zip(["font-family-bold", "font-family-italic", "font-family-bold-italic"], onlyInFile.styleFonts) {
+            lines.append("\(key) = \"\"")
+            if !name.isEmpty { lines.append("\(key) = \"\(name)\"") }
+        }
+        return lines
     }
 
     /// A quote or a line break would end the quoted value of the line.
@@ -175,7 +198,8 @@ struct TerminalSettings: Equatable {
             fontFamily: fontFamily == defaults.fontFamily ? copied.fontFamily : fontFamily,
             fontSize: fontSize == defaults.fontSize ? copied.fontSize : fontSize,
             paddingX: paddingX == defaults.paddingX ? copied.paddingX : paddingX,
-            paddingY: paddingY == defaults.paddingY ? copied.paddingY : paddingY
+            paddingY: paddingY == defaults.paddingY ? copied.paddingY : paddingY,
+            onlyInFile: onlyInFile
         )
     }
 

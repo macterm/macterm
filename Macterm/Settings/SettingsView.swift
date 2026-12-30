@@ -699,21 +699,9 @@ private func scrollSpeed(_ value: Double) -> String {
 private struct GeneralSettings: View {
     @Environment(AppState.self)
     private var appState
-    /// The Option key and the bell bind to `Preferences` directly, as the
-    /// terminal settings of Appearance do.
+    /// Every control binds to `Preferences` directly, never through a
+    /// `@State` copy: the settings file can change under an open window.
     @Bindable private var preferences = Preferences.shared
-
-    /// Seeded from and written back through `Preferences` (the single
-    /// UserDefaults seam that redirects to a wiped side-suite under XCTest).
-    /// NOT `@AppStorage`, which binds to `UserDefaults.standard` — banned by the
-    /// project, and it diverged from the `.onChange` write-through under test.
-    @State private var autoTilingEnabled: Bool = Preferences.shared.autoTilingEnabled
-    @State private var reconnectRemotePanes: Bool = Preferences.shared.reconnectRemotePanes
-    @State private var textFilePlacement: TextFilePlacement = Preferences.shared.textFilePlacement
-    @State private var previewMarkdownFiles: Bool = Preferences.shared.previewMarkdownFiles
-    @State private var appLanguage: String? = Preferences.shared.appLanguage
-    @State private var scratchTabLifetime: ScratchTabLifetime = Preferences.shared.scratchTabLifetime
-    @State private var confirmCloseSurface: ConfirmCloseSurface = Preferences.shared.confirmCloseSurface
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app (nil: not known yet). Read again on activation,
@@ -783,6 +771,8 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            SettingsFileBanner()
+
             if hasFullDiskAccess == false {
                 FullDiskAccessBanner()
             }
@@ -790,6 +780,8 @@ private struct GeneralSettings: View {
             if notificationsBlocked {
                 NotificationPermissionBanner()
             }
+
+            SettingsFileSection()
 
             Section {
                 Toggle("Load Ghostty's default config files", isOn: $useDefaultGhosttyConfigFiles)
@@ -831,15 +823,13 @@ private struct GeneralSettings: View {
             }
 
             Section("Panes") {
-                Toggle(isOn: $autoTilingEnabled) {
+                Toggle(isOn: $preferences.autoTilingEnabled) {
                     Text("Auto-tile panes")
                     Text("Gives all panes the same size when you split or close a pane.")
                         .settingsDescription()
                 }
-                .onChange(of: autoTilingEnabled) { _, v in
-                    Preferences.shared.autoTilingEnabled = v
-                }
             }
+            .inSettingsFile()
 
             Section("New Tabs and Splits") {
                 Picker(selection: $preferences.terminalNewTabFolder) {
@@ -857,6 +847,7 @@ private struct GeneralSettings: View {
                     Text("New split folder")
                 }
             }
+            .inSettingsFile()
 
             Section("Mouse and Trackpad") {
                 Toggle(isOn: $preferences.terminalCopiesOnSelect) {
@@ -884,6 +875,7 @@ private struct GeneralSettings: View {
                     display: scrollSpeed
                 )
             }
+            .inSettingsFile()
 
             Section("Keyboard") {
                 Picker(selection: $preferences.terminalOptionAsAlt) {
@@ -896,6 +888,7 @@ private struct GeneralSettings: View {
                         .settingsDescription()
                 }
             }
+            .inSettingsFile()
 
             Section("Bell") {
                 Toggle(isOn: $preferences.terminalBellAttention) {
@@ -909,9 +902,10 @@ private struct GeneralSettings: View {
                         .settingsDescription()
                 }
             }
+            .inSettingsFile()
 
             Section("Closing") {
-                Picker(selection: $confirmCloseSurface) {
+                Picker(selection: $preferences.confirmCloseSurface) {
                     ForEach(ConfirmCloseSurface.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
@@ -922,13 +916,11 @@ private struct GeneralSettings: View {
                     )
                     .settingsDescription()
                 }
-                .onChange(of: confirmCloseSurface) { _, v in
-                    Preferences.shared.confirmCloseSurface = v
-                }
             }
+            .inSettingsFile()
 
             Section("Scratch Tabs") {
-                Picker(selection: $scratchTabLifetime) {
+                Picker(selection: $preferences.scratchTabLifetime) {
                     ForEach(ScratchTabLifetime.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
@@ -937,28 +929,22 @@ private struct GeneralSettings: View {
                     Text("Closes a scratch tab that you do not use for this time. A tab with a running program stays open.")
                         .settingsDescription()
                 }
-                .onChange(of: scratchTabLifetime) { _, v in
-                    Preferences.shared.scratchTabLifetime = v
-                }
             }
+            .inSettingsFile()
 
             Section {
-                Picker("Open in", selection: $textFilePlacement) {
+                Picker("Open in", selection: $preferences.textFilePlacement) {
                     ForEach(TextFilePlacement.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
                 }
-                .onChange(of: textFilePlacement) { _, v in
-                    Preferences.shared.textFilePlacement = v
-                }
-                Toggle(isOn: $previewMarkdownFiles) {
+                .inSettingsFile()
+                Toggle(isOn: $preferences.previewMarkdownFiles) {
                     Text("Open Markdown files in a Markdown pane")
                     Text("Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen.")
                         .settingsDescription()
                 }
-                .onChange(of: previewMarkdownFiles) { _, v in
-                    Preferences.shared.previewMarkdownFiles = v
-                }
+                .inSettingsFile()
                 HStack {
                     Text(textFileDefaultsCaption)
                         .settingsSecondaryText()
@@ -983,19 +969,17 @@ private struct GeneralSettings: View {
             }
 
             Section {
-                Toggle(isOn: $reconnectRemotePanes) {
+                Toggle(isOn: $preferences.reconnectRemotePanes) {
                     Text("Reconnect panes after a dropped connection")
                     Text(
                         "Connects a disconnected pane again by itself. A login that needs an answer waits until you type in the pane."
                     )
                     .settingsDescription()
                 }
-                .onChange(of: reconnectRemotePanes) { _, v in
-                    Preferences.shared.reconnectRemotePanes = v
-                }
             } header: {
                 DocsSectionHeader("Remote Projects", docs: .remoteProjects)
             }
+            .inSettingsFile()
 
             LayoutFilesSection()
 
@@ -1018,7 +1002,7 @@ private struct GeneralSettings: View {
             }
 
             Section("Language") {
-                Picker("Language", selection: $appLanguage) {
+                Picker("Language", selection: $preferences.appLanguage) {
                     Text("System", comment: "Settings → General → Language: follow the language of macOS")
                         .tag(String?.none)
                     // Each language in its own name, so a user who cannot
@@ -1026,9 +1010,6 @@ private struct GeneralSettings: View {
                     ForEach(AppLanguage.available, id: \.self) { code in
                         Text(verbatim: AppLanguage.nativeName(of: code)).tag(String?.some(code))
                     }
-                }
-                .onChange(of: appLanguage) { _, v in
-                    Preferences.shared.appLanguage = v
                 }
             }
         }
@@ -1523,31 +1504,7 @@ private struct NotificationPermissionBanner: View {
 // MARK: - Appearance
 
 private struct AppearanceSettings: View {
-    // Seeded from / written back through `Preferences` (see GeneralSettings) —
-    // not `@AppStorage`, which would bind to the banned `UserDefaults.standard`.
-    @State private var tabIconSymbol: String = Preferences.shared.tabIconSymbol
-    @State private var sidebarIconSize: String = Preferences.shared.sidebarIconSize.rawValue
-    @State private var autoAssignProjectColors: Bool = Preferences.shared.autoAssignProjectColors
-    @State private var peekSidebarWhenHidden: Bool = Preferences.shared.peekSidebarWhenHidden
-    @State private var showSidebarTabPreview: Bool = Preferences.shared.showSidebarTabPreview
-    @State private var showTabSwitcherOverlay: Bool = Preferences.shared.showTabSwitcherOverlay
-    @State private var recentTabCandidates: Int = Preferences.shared.recentTabCandidates
-    @State
-    private var backgroundOpacity: Double = Preferences.shared.windowOpacity
-    @State
-    private var backgroundBlurRadius: Double = .init(Preferences.shared.windowBlurRadius)
-    @State
-    private var liquidGlass: Bool = Preferences.shared.windowGlassEnabled
-    @State
-    private var liquidGlassStyle: WindowGlassStyle = Preferences.shared.windowGlassStyle
-    @State
-    private var adaptiveTerminalChrome: Bool = Preferences.shared.adaptiveTerminalChromeEnabled
-    @State
-    private var sidebarPeekStyle: SidebarPeekStyle = Preferences.shared.sidebarPeekStyle
-    /// The toolbar controls bind to `Preferences` directly rather than a
-    /// seeded `@State` copy: each can also change from the toolbar's own
-    /// right-click menu (`ToolbarMenu`), and a copy would go stale under an
-    /// open Settings window.
+    /// See `GeneralSettings`.
     @Bindable private var preferences = Preferences.shared
     /// The themes of the two theme menus, read when the pane shows, so a
     /// theme added to the themes folder shows at the next open.
@@ -1566,6 +1523,8 @@ private struct AppearanceSettings: View {
 
     var body: some View {
         Form {
+            SettingsFileBanner()
+
             Section("Terminal") {
                 LabeledContent("Light theme") {
                     TerminalThemePopUp(isLightSide: true, selection: $preferences.terminalLightTheme, catalog: themeCatalog)
@@ -1604,6 +1563,7 @@ private struct AppearanceSettings: View {
                         .settingsDescription()
                 }
             }
+            .inSettingsFile()
             .task {
                 // About 900 small files: read off the main thread.
                 let directories = TerminalThemeCatalog.directories
@@ -1640,18 +1600,16 @@ private struct AppearanceSettings: View {
                     .settingsDescription()
                 }
             }
+            .inSettingsFile()
 
             Section("Window") {
                 SettingsSlider(
                     label: "Background opacity",
-                    value: $backgroundOpacity,
+                    value: $preferences.windowOpacity,
                     range: 0.0 ... 1.0,
                     step: nil,
                     display: { "\(Int(($0 * 100).rounded()))%" }
                 )
-                .onChange(of: backgroundOpacity) { _, v in
-                    Preferences.shared.windowOpacity = v
-                }
 
                 // Liquid glass (NSGlassEffectView) exists only on macOS 26+;
                 // hide the control entirely on older systems where it'd be
@@ -1666,31 +1624,26 @@ private struct AppearanceSettings: View {
                     } label: {
                         Text("Liquid Glass").dimsWhenDisabled()
                     }
-                    .disabled(backgroundOpacity >= 0.999)
+                    .disabled(preferences.windowOpacity >= 0.999)
                 }
 
                 SettingsSlider(
                     label: "Background blur",
-                    value: $backgroundBlurRadius,
+                    value: wholeNumber($preferences.windowBlurRadius),
                     range: 0 ... 100,
                     step: nil,
                     display: { "\(Int($0.rounded()))%" },
                     description: blurDescription
                 )
-                .onChange(of: backgroundBlurRadius) { _, v in
-                    Preferences.shared.windowBlurRadius = Int(v.rounded())
-                }
-                .disabled(backgroundOpacity >= 0.999 || liquidGlass)
+                .disabled(preferences.windowOpacity >= 0.999 || preferences.windowGlassEnabled)
 
-                Toggle(isOn: $adaptiveTerminalChrome) {
+                Toggle(isOn: $preferences.adaptiveTerminalChromeEnabled) {
                     Text("Adaptive background")
                     Text("The background matches the color of each full-screen program.")
                         .settingsDescription()
                 }
-                .onChange(of: adaptiveTerminalChrome) { _, enabled in
-                    Preferences.shared.adaptiveTerminalChromeEnabled = enabled
-                }
             }
+            .inSettingsFile()
 
             Section("App Icon") {
                 AdaptiveIconPreview.ThemePicker(preferences: preferences)
@@ -1698,67 +1651,49 @@ private struct AppearanceSettings: View {
             }
 
             Section("Sidebar") {
-                Toggle("Peek sidebar when hidden", isOn: $peekSidebarWhenHidden)
-                    .onChange(of: peekSidebarWhenHidden) { _, v in Preferences.shared.peekSidebarWhenHidden = v }
+                Toggle("Peek sidebar when hidden", isOn: $preferences.peekSidebarWhenHidden)
 
                 Group {
-                    Picker(selection: $sidebarPeekStyle) {
+                    Picker(selection: $preferences.sidebarPeekStyle) {
                         ForEach(SidebarPeekStyle.allCases) { style in
                             Text(style.displayName).tag(style)
                         }
                     } label: {
                         Text("Peek style").dimsWhenDisabled()
                     }
-                    .onChange(of: sidebarPeekStyle) { _, style in
-                        Preferences.shared.sidebarPeekStyle = style
-                    }
                 }
-                .disabled(!peekSidebarWhenHidden)
+                .disabled(!preferences.peekSidebarWhenHidden)
                 .padding(.leading, 16)
 
-                Picker("Tab icon", selection: $tabIconSymbol) {
+                Picker("Tab icon", selection: $preferences.tabIconSymbol) {
                     ForEach(Preferences.tabIconChoices, id: \.self) { name in
                         iconPickerLabel(name).tag(name)
                     }
                 }
-                .onChange(of: tabIconSymbol) { _, v in Preferences.shared.tabIconSymbol = v }
 
-                Picker("Icon size", selection: $sidebarIconSize) {
+                Picker("Icon size", selection: $preferences.sidebarIconSize) {
                     ForEach(SidebarIconSize.allCases) { option in
-                        Text(option.displayName).tag(option.rawValue)
+                        Text(option.displayName).tag(option)
                     }
                 }
-                .onChange(of: sidebarIconSize) { _, v in
-                    Preferences.shared.sidebarIconSize = SidebarIconSize(rawValue: v) ?? .medium
-                }
 
-                Toggle("Auto-assign project colors", isOn: $autoAssignProjectColors)
-                    .onChange(of: autoAssignProjectColors) { _, v in
-                        Preferences.shared.autoAssignProjectColors = v
-                    }
+                Toggle("Auto-assign project colors", isOn: $preferences.autoAssignProjectColors)
 
-                Toggle("Show tab preview on hover", isOn: $showSidebarTabPreview)
-                    .onChange(of: showSidebarTabPreview) { _, v in
-                        Preferences.shared.showSidebarTabPreview = v
-                    }
+                Toggle("Show tab preview on hover", isOn: $preferences.showSidebarTabPreview)
             }
+            .inSettingsFile()
 
             Section("Tab Switching") {
-                Toggle("Show tab previews", isOn: $showTabSwitcherOverlay)
-                    .onChange(of: showTabSwitcherOverlay) { _, v in
-                        Preferences.shared.showTabSwitcherOverlay = v
-                    }
+                Toggle("Show tab previews", isOn: $preferences.showTabSwitcherOverlay)
 
-                Picker("Recent tabs limit", selection: $recentTabCandidates) {
+                Picker("Recent tabs limit", selection: $preferences.recentTabCandidates) {
                     ForEach(Preferences.recentTabCandidateRange, id: \.self) { count in
                         Text(verbatim: "\(count)").tag(count)
                     }
                     Text("Unlimited").tag(Preferences.unlimitedRecentTabCandidates)
                 }
-                .onChange(of: recentTabCandidates) { _, v in
-                    Preferences.shared.recentTabCandidates = v
-                }
             }
+            .inSettingsFile()
 
             Section("Toolbar") {
                 Toggle("Show toolbar", isOn: showToolbar)
@@ -1789,6 +1724,7 @@ private struct AppearanceSettings: View {
                 }
                 .disabled(preferences.hideTitleBar)
             }
+            .inSettingsFile()
         }
         .formStyle(.grouped)
     }
@@ -1799,27 +1735,21 @@ private struct AppearanceSettings: View {
     /// flag, so re-selecting glass restores the last material.
     private var glassSelection: Binding<WindowGlassStyle?> {
         Binding(
-            get: { liquidGlass ? liquidGlassStyle : nil },
+            get: { preferences.windowGlassEnabled ? preferences.windowGlassStyle : nil },
             set: { selection in
-                if let selection {
-                    liquidGlassStyle = selection
-                    Preferences.shared.windowGlassStyle = selection
-                    liquidGlass = true
-                } else {
-                    liquidGlass = false
-                }
-                Preferences.shared.windowGlassEnabled = liquidGlass
+                if let selection { preferences.windowGlassStyle = selection }
+                preferences.windowGlassEnabled = selection != nil
             }
         )
     }
 
     private var blurDescription: String? {
-        if backgroundOpacity >= 0.999 {
+        if preferences.windowOpacity >= 0.999 {
             return WindowAppearance.glassSupported
                 ? String(localized: "Blur and Liquid Glass work only when opacity is below 100%.")
                 : String(localized: "Blur works only when opacity is below 100%.")
         }
-        if liquidGlass { return nil }
+        if preferences.windowGlassEnabled { return nil }
         return String(localized: "Set blur to 0 to turn it off.")
     }
 
@@ -1850,47 +1780,33 @@ private struct AppearanceSettings: View {
 /// by default; the two cursor effects stay opt-in, since they change how the
 /// focused cursor is drawn.
 private struct AnimationsSettings: View {
-    @State
-    private var smoothScrolling: Bool = Preferences.shared.smoothScrolling
-    @State
-    private var snapScrollToRow: Bool = Preferences.shared.snapScrollToRow
-    @State
-    private var smoothCursor: Bool = Preferences.shared.smoothCursor
-    @State
-    private var cursorMorph: Bool = Preferences.shared.cursorMorph
-    @State
-    private var cursorTrail: Bool = Preferences.shared.cursorTrail
-    @State
-    private var animatedSplits: Bool = Preferences.shared.animatedSplits
+    @Bindable private var preferences = Preferences.shared
 
     var body: some View {
         Form {
+            SettingsFileBanner()
+
             Section {
                 PreviewSurface(kind: .scroll)
                     .frame(maxWidth: .infinity)
                     .frame(height: 120)
                     .accessibilityLabel(Text("Scroll preview"))
 
-                Toggle("Smooth scrolling", isOn: $smoothScrolling)
-                    .onChange(of: smoothScrolling) { _, v in
-                        Preferences.shared.smoothScrolling = v
-                    }
+                Toggle("Smooth scrolling", isOn: $preferences.smoothScrolling)
 
                 Group {
-                    Toggle(isOn: $snapScrollToRow) {
+                    Toggle(isOn: $preferences.snapScrollToRow) {
                         Text("Snap to whole row").dimsWhenDisabled()
                         Text("Scrolling moves one whole row at a time. Each row slides into place.")
                             .settingsDescription()
                     }
-                    .onChange(of: snapScrollToRow) { _, v in
-                        Preferences.shared.snapScrollToRow = v
-                    }
                 }
-                .disabled(!smoothScrolling)
+                .disabled(!preferences.smoothScrolling)
                 .padding(.leading, 16)
             } header: {
                 DocsSectionHeader("Scrolling", docs: .animations)
             }
+            .inSettingsFile()
 
             Section {
                 PreviewSurface(kind: .cursor)
@@ -1898,48 +1814,38 @@ private struct AnimationsSettings: View {
                     .frame(height: 72)
                     .accessibilityLabel(Text("Cursor preview"))
 
-                Toggle(isOn: $smoothCursor) {
+                Toggle(isOn: $preferences.smoothCursor) {
                     Text("Smooth cursor")
                     Text("The cursor glides between positions. It does not jump.")
                         .settingsDescription()
                 }
-                .onChange(of: smoothCursor) { _, v in
-                    Preferences.shared.smoothCursor = v
-                }
 
                 Group {
-                    Toggle(isOn: $cursorMorph) {
+                    Toggle(isOn: $preferences.cursorMorph) {
                         Text("Morph cursor while moving").dimsWhenDisabled()
                         Text("A block cursor becomes a comet while it moves. A faster move makes a longer comet.")
                             .settingsDescription()
                     }
-                    .onChange(of: cursorMorph) { _, v in
-                        Preferences.shared.cursorMorph = v
-                    }
                 }
-                .disabled(!smoothCursor)
+                .disabled(!preferences.smoothCursor)
                 .padding(.leading, 16)
 
-                Toggle(isOn: $cursorTrail) {
+                Toggle(isOn: $preferences.cursorTrail) {
                     Text("Cursor trail")
                     Text("A fading streak follows the cursor on larger moves.")
                         .settingsDescription()
                 }
-                .onChange(of: cursorTrail) { _, v in
-                    Preferences.shared.cursorTrail = v
-                }
             } header: {
                 DocsSectionHeader("Cursor", docs: .animations)
             }
+            .inSettingsFile()
 
             Section {
-                Toggle("Animate splits", isOn: $animatedSplits)
-                    .onChange(of: animatedSplits) { _, v in
-                        Preferences.shared.animatedSplits = v
-                    }
+                Toggle("Animate splits", isOn: $preferences.animatedSplits)
             } header: {
                 DocsSectionHeader("Splits", docs: .animations)
             }
+            .inSettingsFile()
         }
         .formStyle(.grouped)
     }
@@ -1948,20 +1854,13 @@ private struct AnimationsSettings: View {
 // MARK: - Quick Terminal
 
 private struct QuickTerminalSettings: View {
-    @State
-    private var positionMode: QuickTerminalAdjustMode = Preferences.shared.quickTerminalPositionMode
-    @State
-    private var fixedX: Double = Preferences.shared.quickTerminalFixedX
+    @Bindable private var preferences = Preferences.shared
+
     /// The Y slider reads Top…Bottom; placement fractions run bottom-up, so
-    /// this state is the inverted view of `quickTerminalFixedY`.
-    @State
-    private var fixedYTopDown: Double = 1 - Preferences.shared.quickTerminalFixedY
-    @State
-    private var sizeMode: QuickTerminalAdjustMode = Preferences.shared.quickTerminalSizeMode
-    @State
-    private var qtWidth: Double = Preferences.shared.quickTerminalWidthFraction
-    @State
-    private var qtHeight: Double = Preferences.shared.quickTerminalHeightFraction
+    /// this is the inverted view of `quickTerminalFixedY`.
+    private var fixedYTopDown: Binding<Double> {
+        Binding(get: { 1 - preferences.quickTerminalFixedY }, set: { preferences.quickTerminalFixedY = 1 - $0 })
+    }
 
     var body: some View {
         Form {
@@ -1979,6 +1878,8 @@ private struct QuickTerminalSettings: View {
                 )
             }
 
+            SettingsFileBanner()
+
             Section {
                 LabeledContent("Shortcut") {
                     Text(HotkeyRegistry.displayString(
@@ -1988,18 +1889,15 @@ private struct QuickTerminalSettings: View {
             }
 
             Section {
-                Picker("Mode", selection: $positionMode) {
+                Picker("Mode", selection: $preferences.quickTerminalPositionMode) {
                     ForEach(QuickTerminalAdjustMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                .onChange(of: positionMode) { _, v in
-                    Preferences.shared.quickTerminalPositionMode = v
-                }
 
                 SettingsSlider(
                     label: "X",
-                    value: $fixedX,
+                    value: $preferences.quickTerminalFixedX,
                     range: 0 ... 1,
                     step: 0.05,
                     display: {
@@ -2010,14 +1908,11 @@ private struct QuickTerminalSettings: View {
                         )
                     }
                 )
-                .onChange(of: fixedX) { _, v in
-                    Preferences.shared.quickTerminalFixedX = v
-                }
-                .disabled(positionMode != .fixed)
+                .disabled(preferences.quickTerminalPositionMode != .fixed)
 
                 SettingsSlider(
                     label: "Y",
-                    value: $fixedYTopDown,
+                    value: fixedYTopDown,
                     range: 0 ... 1,
                     step: 0.05,
                     display: {
@@ -2028,50 +1923,40 @@ private struct QuickTerminalSettings: View {
                         )
                     }
                 )
-                .onChange(of: fixedYTopDown) { _, v in
-                    Preferences.shared.quickTerminalFixedY = 1 - v
-                }
-                .disabled(positionMode != .fixed)
+                .disabled(preferences.quickTerminalPositionMode != .fixed)
             } header: {
                 DocsSectionHeader("Position", docs: .quickTerminalGeometry)
             }
+            .inSettingsFile()
 
             Section {
-                Picker("Mode", selection: $sizeMode) {
+                Picker("Mode", selection: $preferences.quickTerminalSizeMode) {
                     ForEach(QuickTerminalAdjustMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
                 }
-                .onChange(of: sizeMode) { _, v in
-                    Preferences.shared.quickTerminalSizeMode = v
-                }
 
                 SettingsSlider(
                     label: "Width",
-                    value: $qtWidth,
+                    value: $preferences.quickTerminalWidthFraction,
                     range: 0.2 ... 1.0,
                     step: 0.05,
                     display: { "\(Int(($0 * 100).rounded()))%" }
                 )
-                .onChange(of: qtWidth) { _, v in
-                    Preferences.shared.quickTerminalWidthFraction = v
-                }
-                .disabled(sizeMode != .fixed)
+                .disabled(preferences.quickTerminalSizeMode != .fixed)
 
                 SettingsSlider(
                     label: "Height",
-                    value: $qtHeight,
+                    value: $preferences.quickTerminalHeightFraction,
                     range: 0.2 ... 1.0,
                     step: 0.05,
                     display: { "\(Int(($0 * 100).rounded()))%" }
                 )
-                .onChange(of: qtHeight) { _, v in
-                    Preferences.shared.quickTerminalHeightFraction = v
-                }
-                .disabled(sizeMode != .fixed)
+                .disabled(preferences.quickTerminalSizeMode != .fixed)
             } header: {
                 DocsSectionHeader("Size", docs: .quickTerminalGeometry)
             }
+            .inSettingsFile()
         }
         .formStyle(.grouped)
     }
@@ -2275,6 +2160,7 @@ private struct KeymapSettings: View {
     var body: some View {
         let context = rowContext()
         return Form {
+            SettingsFileBanner()
             copyModeSection
             passthroughSection
 
@@ -2396,6 +2282,7 @@ private struct KeymapSettings: View {
                 Text("The keys that move the cursor and select text in copy mode. A change applies the next time the mode starts.")
                     .settingsDescription()
             }
+            .inSettingsFile()
         } header: {
             DocsSectionHeader("Copy Mode", docs: .copyMode)
         }

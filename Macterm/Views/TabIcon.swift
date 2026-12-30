@@ -31,8 +31,7 @@ struct TabGlyph: View {
     /// switcher passes its selected/unselected color.
     var tint: Color?
 
-    @AppStorage(Preferences.Keys.tabIconSymbol)
-    private var tabIconSymbol: String
+    private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
 
     /// The icon of a tab whose focused pane shows a Markdown file
     /// (design/019 §2).
@@ -82,8 +81,7 @@ struct TabStatusGlyph: View {
     /// The project tag's color, nil when untagged — see
     /// `SidebarTabRow.tagColor`, or the switcher's selection color.
     var tint: Color?
-    @AppStorage(Preferences.Keys.sidebarIconSize)
-    private var iconSize: SidebarIconSize
+    private var iconSize: SidebarIconSize { Preferences.shared.sidebarIconSize }
 
     /// The tag when tagged, else the hierarchical `.secondary` these glyphs
     /// have always used — see `SidebarTabRow.iconStyle` for why a `??` here
@@ -229,8 +227,7 @@ struct TabRowIcon: View {
     /// red project's icons read as a mistake rather than as a brand. Nil
     /// (untagged) keeps the brand color.
     var agentTint: Color?
-    @AppStorage(Preferences.Keys.sidebarIconSize)
-    private var iconSize: SidebarIconSize
+    private var iconSize: SidebarIconSize { Preferences.shared.sidebarIconSize }
     /// Scales with the user's text size like the sibling SF Symbols do; a
     /// fixed 15pt would stay small next to enlarged row text.
     @ScaledMetric(relativeTo: .body)

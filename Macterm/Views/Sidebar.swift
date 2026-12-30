@@ -1097,8 +1097,7 @@ private struct SidebarTabRow: View {
     let onRename: (String) -> Void
     @Environment(AppState.self)
     private var appState
-    @AppStorage(Preferences.Keys.tabIconSymbol)
-    private var tabIconSymbol: String
+    private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
     @FocusState
     private var focused: Bool
 
@@ -1291,8 +1290,7 @@ struct SidebarDragIconLabel<Title: View>: View {
     let icon: SidebarDragIcon
     let index: Int
     @ViewBuilder let title: Title
-    @AppStorage(Preferences.Keys.tabIconSymbol)
-    private var tabIconSymbol: String
+    private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
 
     var body: some View {
         switch icon {

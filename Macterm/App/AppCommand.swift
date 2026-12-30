@@ -83,6 +83,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case newDesktopWidget
     case closeWindow
     case settings
+    case openSettingsFile
     case reloadGhosttyConfig
     case openGhosttyConfig
     case toggleQuickTerminal
@@ -209,6 +210,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .closeWindow: "Close Window"
         case .toggleCommandPalette: "Command Palette"
         case .settings: "Settings"
+        case .openSettingsFile: "Open Settings File"
         case .reloadGhosttyConfig: "Reload Ghostty Config"
         case .openGhosttyConfig: "Open Ghostty Config"
         case .toggleQuickTerminal: "Toggle Quick Terminal"
@@ -289,6 +291,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .newDesktopWidget,
              .closeWindow: .window
         case .settings,
+             .openSettingsFile,
              .reloadGhosttyConfig,
              .openGhosttyConfig,
              .toggleQuickTerminal,
@@ -347,6 +350,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .closeWindow: .closeWindow
         case .toggleCommandPalette: .toggleCommandPalette
         case .settings: .settings
+        case .openSettingsFile: .openSettingsFile
         case .reloadGhosttyConfig: .reloadGhosttyConfig
         case .openGhosttyConfig: .openGhosttyConfig
         case .whatsNew: .whatsNew

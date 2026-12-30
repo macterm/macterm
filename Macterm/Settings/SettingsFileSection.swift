@@ -1,0 +1,186 @@
+import SwiftUI
+
+/// Settings → General → Settings File: the path of `settings.yaml`, a button
+/// that opens it, and the lines that Macterm does not use as they are.
+struct SettingsFileSection: View {
+    @Environment(AppState.self) private var appState
+
+    private var file: PreferenceFile { Preferences.shared.file }
+
+    /// More problems than this give one line with their number.
+    private static let mostProblems = 10
+
+    var body: some View {
+        Section("Settings File") {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.text")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+                VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
+                    Text(verbatim: (file.store.file.path as NSString).abbreviatingWithTildeInPath)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .appKitHelp(verbatim: file.store.file.path)
+                    Text("Macterm keeps your settings in this file and applies each change of it at once.")
+                        .settingsSecondaryText()
+                }
+                Spacer(minLength: 8)
+                Button("Open") { appState.openSettingsFile() }
+            }
+
+            if let error = file.writeError, file.isWritable {
+                SettingsFileProblemRow(title: Text("Macterm did not save your last change."), reason: SettingsFileText.reason(of: error))
+            }
+
+            let problems = file.store.contents.problems
+            ForEach(Array(problems.prefix(Self.mostProblems).enumerated()), id: \.offset) { _, problem in
+                SettingsFileProblemRow(title: Self.title(of: problem), reason: SettingsFileText.reason(of: problem.reason))
+            }
+            if problems.count > Self.mostProblems {
+                Text("\(problems.count - Self.mostProblems) more lines have a problem.")
+                    .settingsSecondaryText()
+            }
+        }
+    }
+
+    private static func title(of problem: SettingsProblem) -> Text {
+        guard let line = problem.line else { return Text(verbatim: problem.path) }
+        return Text("\(problem.path), line \(line)", comment: "Settings → Settings File: a key of the file and its line")
+    }
+}
+
+private struct SettingsFileProblemRow: View {
+    let title: Text
+    let reason: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
+                title
+                Text(reason).settingsSecondaryText()
+            }
+        }
+    }
+}
+
+/// The banner at the top of each pane with settings of `settings.yaml` while
+/// Macterm does not write the file. Those settings are off meanwhile
+/// (`inSettingsFile`).
+struct SettingsFileBanner: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let caption = SettingsFileText.caption(of: Preferences.shared.file.store.state) {
+            Section {
+                SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
+                    VStack(alignment: .leading) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("You cannot change these settings now")
+                            Text(caption).settingsSecondaryText()
+                        }
+                        Button("Open Settings File") { appState.openSettingsFile() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct InSettingsFile: ViewModifier {
+    func body(content: Content) -> some View {
+        content.disabled(!Preferences.shared.file.isWritable)
+    }
+}
+
+extension View {
+    /// Controls that write `settings.yaml`. They are off while Macterm does
+    /// not write the file.
+    func inSettingsFile() -> some View {
+        modifier(InSettingsFile())
+    }
+}
+
+/// What Settings says about the file.
+enum SettingsFileText {
+    /// Why Macterm does not write the file, or nil when it does.
+    static func caption(of state: SettingsFileStore.State) -> String? {
+        switch state {
+        case .good: nil
+        case let .bad(error): reason(of: error)
+        case let .newer(version): reason(of: .newerVersion(version))
+        }
+    }
+
+    static func reason(of error: SettingsFileError) -> String {
+        switch error {
+        case let .syntax(line?, detail):
+            String(localized: """
+            Line \(line) of the settings file has an error: \(detail). Macterm uses the last good settings until you correct the file.
+            """)
+        case let .syntax(nil, detail):
+            String(localized: """
+            The settings file has an error: \(detail). Macterm uses the last good settings until you correct the file.
+            """)
+        case let .unreadable(detail):
+            String(localized: "Macterm cannot use the settings file: \(detail).")
+        case .newerVersion:
+            String(localized: "A newer version of Macterm wrote the settings file. Update Macterm to change the settings.")
+        case .readOnly:
+            String(localized: "The settings file is read-only.")
+        case let .notEditable(path):
+            String(localized: "Macterm cannot change \(path) in the settings file. Change it in the file.")
+        case let .wrongValue(path):
+            String(localized: "The value of \(path) is not correct.")
+        }
+    }
+
+    static func reason(of problem: SettingsProblem.Reason) -> String {
+        switch problem {
+        case .unknownKey:
+            String(localized: "Macterm does not know this key.")
+        case .wrongValue:
+            String(localized: "This value is not correct. Macterm uses the default.")
+        case let .outOfRange(used):
+            String(localized: "This value is out of range. Macterm uses \(text(of: used)).")
+        case let .unknownName(name):
+            String(localized: "Macterm does not know the keybind \(name).")
+        case .notAGroup:
+            String(localized: "This must be a group of keys.")
+        }
+    }
+
+    /// As the file has it.
+    private static func text(of value: SettingsValue) -> String {
+        switch value {
+        case let .bool(value): "\(value)"
+        case let .integer(value): "\(value)"
+        case let .number(value): TerminalSettings.format(value)
+        case let .text(value): value
+        case let .list(values): values.joined(separator: ", ")
+        case let .pair(first, second): "\(first),\(second)"
+        }
+    }
+}
+
+extension AppState {
+    /// Opens `settings.yaml` in the user's terminal editor, at the line with
+    /// the error when it does not read. Makes the file first when there is
+    /// none, so that the editor has the version and the schema.
+    func openSettingsFile() {
+        let file = Preferences.shared.file
+        file.flush()
+        do {
+            try file.store.makeFile()
+        } catch {
+            presentToast(String(localized: "Macterm cannot make the settings file."))
+            return
+        }
+        var line: Int?
+        if case let .bad(.syntax(at, _)) = file.store.state { line = at }
+        appDelegate?.finderServices.openTextFiles([file.store.file.path], line: line)
+    }
+}

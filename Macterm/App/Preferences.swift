@@ -284,15 +284,15 @@ enum SidebarPeekStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// Single observable source of truth for UserDefaults-backed preferences.
+/// The one observable that the app reads its preferences from.
 ///
-/// Macterm only stores app-shaped state here (window opacity/blur, quick
-/// terminal, hotkeys, etc.). Anything that's a ghostty config setting lives
-/// in the user's Ghostty config instead — see `MactermConfig` for the wrapper
-/// files Macterm generates around it.
+/// What the user chose, and what means the same on each Mac, is in
+/// `~/.config/macterm/settings.yaml` (`InFile`, design 022). The rest is in
+/// UserDefaults: what the app recorded, what belongs to one Mac, and trust
+/// answers. The keybinds and the passthrough programs are still there too.
 @MainActor @Observable
 final class Preferences {
-    static let shared = Preferences(defaults: defaults)
+    static let shared = Preferences(defaults: defaults, location: .current)
 
     /// The UserDefaults domain all Macterm state persists to — `.standard` in
     /// the app, a wiped side suite under test (see `resolveDefaults()`). Use
@@ -307,7 +307,7 @@ final class Preferences {
 
     var autoTilingEnabled: Bool {
         didSet {
-            Keys.autoTiling.write(autoTilingEnabled, to: defaults)
+            save(InFile.autoTiling, autoTilingEnabled)
             // Legacy notification — listeners predate Preferences.
             NotificationCenter.default.post(name: .autoTilingEnabledDidChange, object: nil)
         }
@@ -323,7 +323,7 @@ final class Preferences {
     /// (#393), so the gate has to live on that side.
     var smoothScrolling: Bool {
         didSet {
-            Keys.smoothScrolling.write(smoothScrolling, to: defaults)
+            save(InFile.smoothScrolling, smoothScrolling)
             notifyConfigChanged()
         }
     }
@@ -335,7 +335,7 @@ final class Preferences {
     /// (`MactermConfig.Animations`).
     var snapScrollToRow: Bool {
         didSet {
-            Keys.snapScrollToRow.write(snapScrollToRow, to: defaults)
+            save(InFile.snapScrollToRow, snapScrollToRow)
             notifyConfigChanged()
         }
     }
@@ -346,7 +346,7 @@ final class Preferences {
     /// See `MactermConfig.Animations`.
     var smoothCursor: Bool {
         didSet {
-            Keys.smoothCursor.write(smoothCursor, to: defaults)
+            save(InFile.smoothCursor, smoothCursor)
             notifyConfigChanged()
         }
     }
@@ -357,7 +357,7 @@ final class Preferences {
     /// overrides file (`MactermConfig.Animations`).
     var cursorMorph: Bool {
         didSet {
-            Keys.cursorMorph.write(cursorMorph, to: defaults)
+            save(InFile.cursorMorph, cursorMorph)
             notifyConfigChanged()
         }
     }
@@ -366,7 +366,7 @@ final class Preferences {
     /// `cursor-trail` key, written through the overrides file.
     var cursorTrail: Bool {
         didSet {
-            Keys.cursorTrail.write(cursorTrail, to: defaults)
+            save(InFile.cursorTrail, cursorTrail)
             notifyConfigChanged()
         }
     }
@@ -380,13 +380,13 @@ final class Preferences {
     /// per-frame surface resizes a divider drag already causes. Off: the
     /// recursive view.
     var animatedSplits: Bool {
-        didSet { Keys.animatedSplits.write(animatedSplits, to: defaults) }
+        didSet { save(InFile.animatedSplits, animatedSplits) }
     }
 
     /// Presentation used by `peekSidebarWhenHidden`. The pinned sidebar is
     /// always the native split-view column.
     var sidebarPeekStyle: SidebarPeekStyle {
-        didSet { Keys.sidebarPeekStyle.write(sidebarPeekStyle, to: defaults) }
+        didSet { save(InFile.sidebarPeekStyle, sidebarPeekStyle) }
     }
 
     // MARK: - Closing
@@ -401,7 +401,7 @@ final class Preferences {
     /// default, `false`, never asks; ghostty's default is `true`.
     var confirmCloseSurface: ConfirmCloseSurface {
         didSet {
-            Keys.confirmCloseSurface.write(confirmCloseSurface, to: defaults)
+            save(InFile.confirmCloseSurface, confirmCloseSurface)
             terminalSettingDidChange()
         }
     }
@@ -413,31 +413,31 @@ final class Preferences {
     @discardableResult
     func copyConfirmCloseSurfaceOnce(_ copied: () -> ConfirmCloseSurface?) -> Bool {
         guard !defaults.bool(forKey: Keys.hasCopiedConfirmCloseSurface) else { return false }
-        defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
-        guard let value = copied() else { return false }
-        // Before the first load: no reload, as `copyTerminalSettingsOnce`.
-        isCopyingTerminalSettings = true
-        defer { isCopyingTerminalSettings = false }
-        confirmCloseSurface = value
-        return true
+        return copyFromGhosttyConfig {
+            guard let value = copied() else { return false }
+            confirmCloseSurface = value
+            return true
+        } whenSaved: {
+            defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
+        }
     }
 
     // MARK: - Scratch Tabs
 
     /// Close a scratch tab that nobody used for this time. Off by default.
     var scratchTabLifetime: ScratchTabLifetime {
-        didSet { Keys.scratchTabLifetime.write(scratchTabLifetime, to: defaults) }
+        didSet { save(InFile.scratchTabLifetime, scratchTabLifetime) }
     }
 
     // MARK: - Sidebar icons
 
     var tabIconSymbol: String {
-        didSet { Keys.tabIconSymbol.write(tabIconSymbol, to: defaults) }
+        didSet { save(InFile.tabIconSymbol, tabIconSymbol) }
     }
 
     /// How large the leading glyph on project and tab rows draws.
     var sidebarIconSize: SidebarIconSize {
-        didSet { Keys.sidebarIconSize.write(sidebarIconSize, to: defaults) }
+        didSet { save(InFile.sidebarIconSize, sidebarIconSize) }
     }
 
     /// Show a transient tab switcher while the Recent Tab shortcut is held
@@ -447,7 +447,7 @@ final class Preferences {
     /// where each press switches tabs for real rather than moving a selection
     /// — and skips the pane snapshots entirely, so it costs nothing there.
     var showTabSwitcherOverlay: Bool {
-        didSet { Keys.showTabSwitcherOverlay.write(showTabSwitcherOverlay, to: defaults) }
+        didSet { save(InFile.showTabSwitcherOverlay, showTabSwitcherOverlay) }
     }
 
     /// Finite candidate counts offered in Settings and accepted from storage.
@@ -462,14 +462,14 @@ final class Preferences {
     /// unreachable by the gesture, so this bounds the cycle itself, not just
     /// the cards the switcher draws; the two are always the same list.
     var recentTabCandidates: Int {
-        didSet { Keys.recentTabCandidates.write(recentTabCandidates, to: defaults) }
+        didSet { save(InFile.recentTabCandidates, recentTabCandidates) }
     }
 
     /// Give each new project a color tag. Off by default, and consulted at
     /// creation only — flipping it neither tags existing projects nor clears
     /// tags already set.
     var autoAssignProjectColors: Bool {
-        didSet { Keys.autoAssignProjectColors.write(autoAssignProjectColors, to: defaults) }
+        didSet { save(InFile.autoAssignProjectColors, autoAssignProjectColors) }
     }
 
     /// Record the commands that finish in each project for the project
@@ -478,7 +478,7 @@ final class Preferences {
     /// macOS 26 and later only. It takes effect only while Apple Intelligence
     /// is on (`ProjectMemory.isEnabled`), and keeps its value while it is off.
     var projectMemory: Bool {
-        didSet { Keys.projectMemory.write(projectMemory, to: defaults) }
+        didSet { save(InFile.projectMemory, projectMemory) }
     }
 
     /// The retired app-wide value of the Project Insights panel
@@ -494,7 +494,7 @@ final class Preferences {
     /// Show a preview of a tab while the pointer rests on its sidebar row
     /// (`SidebarTabPreview`, issue 0972). On by default.
     var showSidebarTabPreview: Bool {
-        didSet { Keys.showSidebarTabPreview.write(showSidebarTabPreview, to: defaults) }
+        didSet { save(InFile.showSidebarTabPreview, showSidebarTabPreview) }
     }
 
     /// Reconnect a remote pane whose ssh connection died (#281): respawn the
@@ -506,13 +506,13 @@ final class Preferences {
     /// polled. Off exists for keys behind a Touch ID dialog (#272): a
     /// reconnect after the master died is a new login.
     var reconnectRemotePanes: Bool {
-        didSet { Keys.reconnectRemotePanes.write(reconnectRemotePanes, to: defaults) }
+        didSet { save(InFile.reconnectRemotePanes, reconnectRemotePanes) }
     }
 
     /// Where a text file opened with Macterm gets its editor: a split beside
     /// the pane (or the project's focused pane), or a tab of its own.
     var textFilePlacement: TextFilePlacement {
-        didSet { Keys.textFilePlacement.write(textFilePlacement, to: defaults) }
+        didSet { save(InFile.textFilePlacement, textFilePlacement) }
     }
 
     /// Whether a Markdown file that Finder or `open -a` opens with Macterm,
@@ -521,7 +521,7 @@ final class Preferences {
     /// app (Settings → General → Opening Text Files,
     /// `AppState.openPreviewedMarkdown`). On by default (Ethan, issue 1079).
     var previewMarkdownFiles: Bool {
-        didSet { Keys.previewMarkdownFiles.write(previewMarkdownFiles, to: defaults) }
+        didSet { save(InFile.previewMarkdownFiles, previewMarkdownFiles) }
     }
 
     /// The language of Macterm (Settings → General → Language), as one of
@@ -546,7 +546,7 @@ final class Preferences {
     /// captures, offers and fills nothing; prompt detection still drives
     /// `macos-auto-secure-input`. Saved passwords stay in the keychain.
     var passwordManagerEnabled: Bool {
-        didSet { Keys.passwordManagerEnabled.write(passwordManagerEnabled, to: defaults) }
+        didSet { save(InFile.passwordManagerEnabled, passwordManagerEnabled) }
     }
 
     /// When Autofill asks for Touch ID or the login password.
@@ -627,7 +627,7 @@ final class Preferences {
     /// Slide the hidden sidebar out while the pointer sits at the window's
     /// leading edge, and back in when it leaves (`MainWindow`'s hover peek).
     var peekSidebarWhenHidden: Bool {
-        didSet { Keys.peekSidebarWhenHidden.write(peekSidebarWhenHidden, to: defaults) }
+        didSet { save(InFile.peekSidebarWhenHidden, peekSidebarWhenHidden) }
     }
 
     /// Last width the user dragged the sidebar to, seeded into the column's
@@ -685,24 +685,24 @@ final class Preferences {
     // MARK: - Toolbar
 
     var tabSwitcherVisibility: TabSwitcherVisibility {
-        didSet { Keys.tabSwitcherVisibility.write(tabSwitcherVisibility, to: defaults) }
+        didSet { save(InFile.tabSwitcherVisibility, tabSwitcherVisibility) }
     }
 
     var tabSwitcherPosition: TabSwitcherPosition {
-        didSet { Keys.tabSwitcherPosition.write(tabSwitcherPosition, to: defaults) }
+        didSet { save(InFile.tabSwitcherPosition, tabSwitcherPosition) }
     }
 
     /// Whether the toolbar shows the Project Insights button. It hides only
     /// the button: Toggle Project Insights (⌘I, the palette and the View menu)
     /// still shows and hides the panel.
     var showProjectInsightsButton: Bool {
-        didSet { Keys.showProjectInsightsButton.write(showProjectInsightsButton, to: defaults) }
+        didSet { save(InFile.showProjectInsightsButton, showProjectInsightsButton) }
     }
 
     /// The keys of copy mode: Helix or Vim. `CopyModeController.enter` reads
     /// it, so a change applies to the next time the mode starts.
     var copyModeKeymap: CopyModeKeymap {
-        didSet { Keys.copyModeKeymap.write(copyModeKeymap, to: defaults) }
+        didSet { save(InFile.copyModeKeymap, copyModeKeymap) }
     }
 
     /// Sentinel for "no icon" — tab rows skip the leading glyph when set.
@@ -752,7 +752,7 @@ final class Preferences {
     /// resync.
     var windowOpacity: Double {
         didSet {
-            Keys.windowOpacity.write(windowOpacity, to: defaults)
+            save(InFile.windowOpacity, windowOpacity)
             notifyWindowAppearanceChanged()
             scheduleGhosttyConfigReload()
         }
@@ -761,7 +761,7 @@ final class Preferences {
     /// CGSSetWindowBackgroundBlurRadius value (0–100). 0 = no blur.
     var windowBlurRadius: Int {
         didSet {
-            Keys.windowBlurRadius.write(windowBlurRadius, to: defaults)
+            save(InFile.windowBlurRadius, windowBlurRadius)
             notifyWindowAppearanceChanged()
         }
     }
@@ -774,7 +774,7 @@ final class Preferences {
     /// look.
     var windowGlassEnabled: Bool {
         didSet {
-            Keys.windowGlassEnabled.write(windowGlassEnabled, to: defaults)
+            save(InFile.windowGlassEnabled, windowGlassEnabled)
             notifyWindowAppearanceChanged()
         }
     }
@@ -784,7 +784,7 @@ final class Preferences {
     /// effect unless glass is enabled.
     var windowGlassStyle: WindowGlassStyle {
         didSet {
-            Keys.windowGlassStyle.write(windowGlassStyle, to: defaults)
+            save(InFile.windowGlassStyle, windowGlassStyle)
             notifyWindowAppearanceChanged()
         }
     }
@@ -795,7 +795,7 @@ final class Preferences {
     /// they explicitly opt in.
     var adaptiveTerminalChromeEnabled: Bool {
         didSet {
-            Keys.adaptiveTerminalChromeEnabled.write(adaptiveTerminalChromeEnabled, to: defaults)
+            save(InFile.adaptiveTerminalChromeEnabled, adaptiveTerminalChromeEnabled)
             if adaptiveTerminalChromeEnabled {
                 AdaptiveTerminalChrome.shared.preferenceDidEnable()
             } else {
@@ -812,7 +812,7 @@ final class Preferences {
     /// Tinted.
     var appIconTheme: AppIconTheme {
         didSet {
-            Keys.appIconTheme.write(appIconTheme, to: defaults)
+            save(InFile.appIconTheme, appIconTheme)
             AdaptiveIconController.shared.refresh()
         }
     }
@@ -843,7 +843,7 @@ final class Preferences {
     /// edge-resizing still works.
     var hideTitleBar: Bool {
         didSet {
-            Keys.hideTitleBar.write(hideTitleBar, to: defaults)
+            save(InFile.hideTitleBar, hideTitleBar)
         }
     }
 
@@ -854,7 +854,7 @@ final class Preferences {
     /// (`TerminalSettings`).
     var terminalLightTheme: String {
         didSet {
-            Keys.terminalLightTheme.write(terminalLightTheme, to: defaults)
+            save(InFile.terminalLightTheme, terminalLightTheme)
             terminalSettingDidChange()
         }
     }
@@ -862,7 +862,7 @@ final class Preferences {
     /// The theme in dark mode.
     var terminalDarkTheme: String {
         didSet {
-            Keys.terminalDarkTheme.write(terminalDarkTheme, to: defaults)
+            save(InFile.terminalDarkTheme, terminalDarkTheme)
             terminalSettingDidChange()
         }
     }
@@ -870,7 +870,9 @@ final class Preferences {
     /// The font family of the panes. Empty is libghostty's built-in font.
     var terminalFontFamily: String {
         didSet {
-            Keys.terminalFontFamily.write(terminalFontFamily, to: defaults)
+            save(InFile.terminalFontFamily, terminalFontFamily)
+            // They go with the old font.
+            if terminalFontFamily != oldValue, !isApplyingFile { InFile.styleFonts.forEach(file.remove) }
             terminalSettingDidChange()
         }
     }
@@ -878,7 +880,7 @@ final class Preferences {
     /// The font size of the panes, in points.
     var terminalFontSize: Double {
         didSet {
-            Keys.terminalFontSize.write(terminalFontSize, to: defaults)
+            save(InFile.terminalFontSize, terminalFontSize)
             terminalSettingDidChange()
         }
     }
@@ -886,7 +888,7 @@ final class Preferences {
     /// The space between the text and the left and right edges of a pane.
     var terminalPaddingX: Int {
         didSet {
-            Keys.terminalPaddingX.write(terminalPaddingX, to: defaults)
+            save(InFile.terminalPaddingX, terminalPaddingX)
             terminalSettingDidChange()
         }
     }
@@ -894,7 +896,7 @@ final class Preferences {
     /// The space between the text and the top and bottom edges of a pane.
     var terminalPaddingY: Int {
         didSet {
-            Keys.terminalPaddingY.write(terminalPaddingY, to: defaults)
+            save(InFile.terminalPaddingY, terminalPaddingY)
             terminalSettingDidChange()
         }
     }
@@ -903,7 +905,7 @@ final class Preferences {
     /// it wins over the ghostty config.
     var terminalCursorShape: CursorShape {
         didSet {
-            Keys.terminalCursorShape.write(terminalCursorShape, to: defaults)
+            save(InFile.terminalCursorShape, terminalCursorShape)
             terminalSettingDidChange()
         }
     }
@@ -911,7 +913,7 @@ final class Preferences {
     /// The blink of the cursor.
     var terminalCursorBlink: CursorBlink {
         didSet {
-            Keys.terminalCursorBlink.write(terminalCursorBlink, to: defaults)
+            save(InFile.terminalCursorBlink, terminalCursorBlink)
             terminalSettingDidChange()
         }
     }
@@ -919,7 +921,7 @@ final class Preferences {
     /// The Option keys that send Alt.
     var terminalOptionAsAlt: OptionAsAlt {
         didSet {
-            Keys.terminalOptionAsAlt.write(terminalOptionAsAlt, to: defaults)
+            save(InFile.terminalOptionAsAlt, terminalOptionAsAlt)
             terminalSettingDidChange()
         }
     }
@@ -927,7 +929,7 @@ final class Preferences {
     /// The bell bounces the Dock icon and shows the Dock badge.
     var terminalBellAttention: Bool {
         didSet {
-            Keys.terminalBellAttention.write(terminalBellAttention, to: defaults)
+            save(InFile.terminalBellAttention, terminalBellAttention)
             terminalSettingDidChange()
         }
     }
@@ -935,7 +937,7 @@ final class Preferences {
     /// The bell plays the alert sound of macOS.
     var terminalBellSound: Bool {
         didSet {
-            Keys.terminalBellSound.write(terminalBellSound, to: defaults)
+            save(InFile.terminalBellSound, terminalBellSound)
             terminalSettingDidChange()
         }
     }
@@ -943,7 +945,7 @@ final class Preferences {
     /// An unfocused split is dimmed.
     var terminalDimsUnfocusedSplits: Bool {
         didSet {
-            Keys.terminalDimsUnfocusedSplits.write(terminalDimsUnfocusedSplits, to: defaults)
+            save(InFile.terminalDimsUnfocusedSplits, terminalDimsUnfocusedSplits)
             terminalSettingDidChange()
         }
     }
@@ -951,7 +953,7 @@ final class Preferences {
     /// The folder of a new tab.
     var terminalNewTabFolder: WorkingFolder {
         didSet {
-            Keys.terminalNewTabFolder.write(terminalNewTabFolder, to: defaults)
+            save(InFile.terminalNewTabFolder, terminalNewTabFolder)
             terminalSettingDidChange()
         }
     }
@@ -959,7 +961,7 @@ final class Preferences {
     /// The folder of a new split.
     var terminalNewSplitFolder: WorkingFolder {
         didSet {
-            Keys.terminalNewSplitFolder.write(terminalNewSplitFolder, to: defaults)
+            save(InFile.terminalNewSplitFolder, terminalNewSplitFolder)
             terminalSettingDidChange()
         }
     }
@@ -967,7 +969,7 @@ final class Preferences {
     /// A selection goes to the clipboard.
     var terminalCopiesOnSelect: Bool {
         didSet {
-            Keys.terminalCopiesOnSelect.write(terminalCopiesOnSelect, to: defaults)
+            save(InFile.terminalCopiesOnSelect, terminalCopiesOnSelect)
             terminalSettingDidChange()
         }
     }
@@ -975,7 +977,7 @@ final class Preferences {
     /// The scroll speed of a trackpad.
     var terminalTrackpadScrollSpeed: Double {
         didSet {
-            Keys.terminalTrackpadScrollSpeed.write(terminalTrackpadScrollSpeed, to: defaults)
+            save(InFile.terminalTrackpadScrollSpeed, terminalTrackpadScrollSpeed)
             terminalSettingDidChange()
         }
     }
@@ -983,7 +985,7 @@ final class Preferences {
     /// The scroll speed of a mouse wheel, in lines for each click.
     var terminalWheelScrollSpeed: Double {
         didSet {
-            Keys.terminalWheelScrollSpeed.write(terminalWheelScrollSpeed, to: defaults)
+            save(InFile.terminalWheelScrollSpeed, terminalWheelScrollSpeed)
             terminalSettingDidChange()
         }
     }
@@ -991,7 +993,7 @@ final class Preferences {
     /// The line height, in percent of the font's height.
     var terminalLineHeight: Int {
         didSet {
-            Keys.terminalLineHeight.write(terminalLineHeight, to: defaults)
+            save(InFile.terminalLineHeight, terminalLineHeight)
             terminalSettingDidChange()
         }
     }
@@ -999,7 +1001,7 @@ final class Preferences {
     /// The ligatures of the font.
     var terminalFontLigatures: Bool {
         didSet {
-            Keys.terminalFontLigatures.write(terminalFontLigatures, to: defaults)
+            save(InFile.terminalFontLigatures, terminalFontLigatures)
             terminalSettingDidChange()
         }
     }
@@ -1007,7 +1009,7 @@ final class Preferences {
     /// The pointer focuses the pane under it.
     var terminalFocusFollowsMouse: Bool {
         didSet {
-            Keys.terminalFocusFollowsMouse.write(terminalFocusFollowsMouse, to: defaults)
+            save(InFile.terminalFocusFollowsMouse, terminalFocusFollowsMouse)
             terminalSettingDidChange()
         }
     }
@@ -1015,7 +1017,7 @@ final class Preferences {
     /// Colors are in Display P3.
     var terminalDisplayP3Colors: Bool {
         didSet {
-            Keys.terminalDisplayP3Colors.write(terminalDisplayP3Colors, to: defaults)
+            save(InFile.terminalDisplayP3Colors, terminalDisplayP3Colors)
             terminalSettingDidChange()
             if terminalDisplayP3Colors != oldValue, !isCopyingTerminalSettings {
                 AdaptiveTerminalChrome.shared.colorSpaceDidChange()
@@ -1054,26 +1056,44 @@ final class Preferences {
         let done = Set(defaults.stringArray(forKey: Keys.copiedTerminalBehaviorFields) ?? [])
         let names = TerminalBehavior.fields.map(\.name)
         guard !Set(names).isSubset(of: done) else { return false }
-        defaults.set(Array(done.union(names)).sorted(), forKey: Keys.copiedTerminalBehaviorFields)
-        let behavior = terminalBehavior.filling(from: copied(), except: done)
+        return copyFromGhosttyConfig {
+            let behavior = terminalBehavior.filling(from: copied(), except: done)
+            terminalCursorShape = behavior.cursorShape
+            terminalCursorBlink = behavior.cursorBlink
+            terminalOptionAsAlt = behavior.optionAsAlt
+            terminalBellAttention = behavior.bellAttention
+            terminalBellSound = behavior.bellSound
+            terminalDimsUnfocusedSplits = behavior.dimsUnfocusedSplits
+            terminalNewTabFolder = behavior.newTabFolder
+            terminalNewSplitFolder = behavior.newSplitFolder
+            terminalCopiesOnSelect = behavior.copiesOnSelect
+            terminalTrackpadScrollSpeed = behavior.trackpadScrollSpeed
+            terminalWheelScrollSpeed = behavior.wheelScrollSpeed
+            terminalLineHeight = behavior.lineHeight
+            terminalFontLigatures = behavior.fontLigatures
+            terminalFocusFollowsMouse = behavior.focusFollowsMouse
+            terminalDisplayP3Colors = behavior.displayP3Colors
+            return true
+        } whenSaved: {
+            defaults.set(Array(done.union(names)).sorted(), forKey: Keys.copiedTerminalBehaviorFields)
+        }
+    }
+
+    /// Runs one copy from the ghostty config, with no config reload, because
+    /// it is before the first load. The copy counts as done only when its
+    /// values are in the settings file, so a file that does not read for now
+    /// loses none. A settings file that was there first wins: nothing is
+    /// copied (design 022, "The move").
+    private func copyFromGhosttyConfig(_ copy: () -> Bool, whenSaved: () -> Void) -> Bool {
+        if file.wasThereFirst {
+            if file.isWritable { whenSaved() }
+            return false
+        }
         isCopyingTerminalSettings = true
         defer { isCopyingTerminalSettings = false }
-        terminalCursorShape = behavior.cursorShape
-        terminalCursorBlink = behavior.cursorBlink
-        terminalOptionAsAlt = behavior.optionAsAlt
-        terminalBellAttention = behavior.bellAttention
-        terminalBellSound = behavior.bellSound
-        terminalDimsUnfocusedSplits = behavior.dimsUnfocusedSplits
-        terminalNewTabFolder = behavior.newTabFolder
-        terminalNewSplitFolder = behavior.newSplitFolder
-        terminalCopiesOnSelect = behavior.copiesOnSelect
-        terminalTrackpadScrollSpeed = behavior.trackpadScrollSpeed
-        terminalWheelScrollSpeed = behavior.wheelScrollSpeed
-        terminalLineHeight = behavior.lineHeight
-        terminalFontLigatures = behavior.fontLigatures
-        terminalFocusFollowsMouse = behavior.focusFollowsMouse
-        terminalDisplayP3Colors = behavior.displayP3Colors
-        return true
+        let didCopy = copy()
+        if file.flush() { whenSaved() }
+        return didCopy
     }
 
     /// True while `copyTerminalSettingsOnce` sets the values, which happens
@@ -1092,7 +1112,13 @@ final class Preferences {
             fontFamily: terminalFontFamily,
             fontSize: terminalFontSize,
             paddingX: terminalPaddingX,
-            paddingY: terminalPaddingY
+            paddingY: terminalPaddingY,
+            onlyInFile: TerminalSettings.OnlyInFile(
+                fallbackFonts: { if case let .list(names) = file.current(InFile.fallbackFonts) { Array(names.dropFirst()) } else { [] } }(),
+                styleFonts: InFile.styleFonts.map { if case let .text(name) = file.current($0) { name } else { "" } },
+                secondPaddingX: { if case let .pair(_, second) = file.current(InFile.paddingX) { second } else { nil } }(),
+                secondPaddingY: { if case let .pair(_, second) = file.current(InFile.paddingY) { second } else { nil } }()
+            )
         )
     }
 
@@ -1112,17 +1138,19 @@ final class Preferences {
     @discardableResult
     func copyTerminalSettingsOnce(_ copied: () -> TerminalSettings) -> Bool {
         guard !defaults.bool(forKey: Keys.hasCopiedTerminalSettings) else { return false }
-        defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
-        let settings = terminalSettings.filling(from: copied())
-        isCopyingTerminalSettings = true
-        defer { isCopyingTerminalSettings = false }
-        terminalLightTheme = settings.lightTheme
-        terminalDarkTheme = settings.darkTheme
-        terminalFontFamily = settings.fontFamily
-        terminalFontSize = settings.fontSize
-        terminalPaddingX = settings.paddingX
-        terminalPaddingY = settings.paddingY
-        return true
+        return copyFromGhosttyConfig {
+            let settings = terminalSettings.filling(from: copied())
+            // Only a change: a padding with two values stays as it is.
+            if settings.lightTheme != terminalLightTheme { terminalLightTheme = settings.lightTheme }
+            if settings.darkTheme != terminalDarkTheme { terminalDarkTheme = settings.darkTheme }
+            if settings.fontFamily != terminalFontFamily { terminalFontFamily = settings.fontFamily }
+            if settings.fontSize != terminalFontSize { terminalFontSize = settings.fontSize }
+            if settings.paddingX != terminalPaddingX { terminalPaddingX = settings.paddingX }
+            if settings.paddingY != terminalPaddingY { terminalPaddingY = settings.paddingY }
+            return true
+        } whenSaved: {
+            defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
+        }
     }
 
     // MARK: - Ghostty config
@@ -1172,6 +1200,15 @@ final class Preferences {
     /// Window-level appearance + libghostty reload. Both happen on the same
     /// notification so the renderer and the window chrome stay in sync.
     private func notifyConfigChanged() {
+        guard !isApplyingFile else {
+            waitsForReload = true
+            return
+        }
+        reloadConfig()
+    }
+
+    /// A test counts the reloads.
+    @ObservationIgnored var reloadConfig: () -> Void = {
         MactermConfig.shared.regenerate()
         GhosttyApp.shared.reloadConfig()
     }
@@ -1212,12 +1249,12 @@ final class Preferences {
 
     /// Fraction of screen width (0–1).
     var quickTerminalWidthFraction: Double {
-        didSet { Keys.quickTerminalWidth.write(quickTerminalWidthFraction, to: defaults) }
+        didSet { save(InFile.quickTerminalWidth, quickTerminalWidthFraction) }
     }
 
     /// Fraction of screen height (0–1).
     var quickTerminalHeightFraction: Double {
-        didSet { Keys.quickTerminalHeight.write(quickTerminalHeightFraction, to: defaults) }
+        didSet { save(InFile.quickTerminalHeight, quickTerminalHeightFraction) }
     }
 
     /// How the panel's position is decided at show time: `fixed` anchors it
@@ -1225,7 +1262,7 @@ final class Preferences {
     /// the panel where the user last dragged it. Defaults to `fixed` with
     /// centered sliders — the classic quick-terminal contract.
     var quickTerminalPositionMode: QuickTerminalAdjustMode {
-        didSet { Keys.quickTerminalPositionMode.write(quickTerminalPositionMode, to: defaults) }
+        didSet { save(InFile.quickTerminalPositionMode, quickTerminalPositionMode) }
     }
 
     /// Fixed-position anchors, as the panel origin's place within the screen's
@@ -1233,18 +1270,18 @@ final class Preferences {
     /// space — 0 = bottom, 1 = top; the Settings slider reads Top…Bottom and
     /// inverts. 0.5/0.5 = centered.
     var quickTerminalFixedX: Double {
-        didSet { Keys.quickTerminalFixedX.write(quickTerminalFixedX, to: defaults) }
+        didSet { save(InFile.quickTerminalFixedX, quickTerminalFixedX) }
     }
 
     var quickTerminalFixedY: Double {
-        didSet { Keys.quickTerminalFixedY.write(quickTerminalFixedY, to: defaults) }
+        didSet { save(InFile.quickTerminalFixedY, quickTerminalFixedY) }
     }
 
     /// How the panel's size is decided at show time: `fixed` uses the
     /// width/height sliders; `dynamic` makes the panel edge-resizable and
     /// reopens it at the size the user last resized it to.
     var quickTerminalSizeMode: QuickTerminalAdjustMode {
-        didSet { Keys.quickTerminalSizeMode.write(quickTerminalSizeMode, to: defaults) }
+        didSet { save(InFile.quickTerminalSizeMode, quickTerminalSizeMode) }
     }
 
     /// The panel size the user last resized to, as fractions of the screen's
@@ -1351,52 +1388,59 @@ final class Preferences {
 
     private let defaults: UserDefaults
 
-    private init(defaults: UserDefaults) {
+    /// `settings.yaml`, the record of each preference of `InFile`.
+    let file: PreferenceFile
+
+    init(defaults: UserDefaults, location: SettingsFileLocation) {
         self.defaults = defaults
-        autoTilingEnabled = Keys.autoTiling.read(defaults)
-        smoothScrolling = Keys.smoothScrolling.read(defaults)
-        snapScrollToRow = Keys.snapScrollToRow.read(defaults)
-        smoothCursor = Keys.smoothCursor.read(defaults)
-        cursorMorph = Keys.cursorMorph.read(defaults)
-        cursorTrail = Keys.cursorTrail.read(defaults)
-        animatedSplits = Keys.animatedSplits.read(defaults)
-        sidebarPeekStyle = Keys.sidebarPeekStyle.read(defaults)
-        windowOpacity = Keys.windowOpacity.read(defaults)
-        terminalLightTheme = Keys.terminalLightTheme.read(defaults)
-        terminalDarkTheme = Keys.terminalDarkTheme.read(defaults)
-        terminalFontFamily = Keys.terminalFontFamily.read(defaults)
-        terminalFontSize = Keys.terminalFontSize.read(defaults)
-        terminalPaddingX = Keys.terminalPaddingX.read(defaults)
-        terminalPaddingY = Keys.terminalPaddingY.read(defaults)
-        terminalCursorShape = Keys.terminalCursorShape.read(defaults)
-        terminalCursorBlink = Keys.terminalCursorBlink.read(defaults)
-        terminalOptionAsAlt = Keys.terminalOptionAsAlt.read(defaults)
-        terminalBellAttention = Keys.terminalBellAttention.read(defaults)
-        terminalBellSound = Keys.terminalBellSound.read(defaults)
-        terminalDimsUnfocusedSplits = Keys.terminalDimsUnfocusedSplits.read(defaults)
-        terminalNewTabFolder = Keys.terminalNewTabFolder.read(defaults)
-        terminalNewSplitFolder = Keys.terminalNewSplitFolder.read(defaults)
-        terminalCopiesOnSelect = Keys.terminalCopiesOnSelect.read(defaults)
-        terminalTrackpadScrollSpeed = Keys.terminalTrackpadScrollSpeed.read(defaults)
-        terminalWheelScrollSpeed = Keys.terminalWheelScrollSpeed.read(defaults)
-        terminalLineHeight = Keys.terminalLineHeight.read(defaults)
-        terminalFontLigatures = Keys.terminalFontLigatures.read(defaults)
-        terminalFocusFollowsMouse = Keys.terminalFocusFollowsMouse.read(defaults)
-        terminalDisplayP3Colors = Keys.terminalDisplayP3Colors.read(defaults)
-        windowBlurRadius = Keys.windowBlurRadius.read(defaults)
-        windowGlassEnabled = Keys.windowGlassEnabled.read(defaults)
-        windowGlassStyle = Keys.windowGlassStyle.read(defaults)
-        adaptiveTerminalChromeEnabled = Keys.adaptiveTerminalChromeEnabled.read(defaults)
-        appIconTheme = Self.readAppIconTheme(from: defaults)
-        hideTitleBar = Keys.hideTitleBar.read(defaults)
+        file = PreferenceFile(location: location, defaults: defaults)
+        // The step from the old toggle writes the key that the copy reads.
+        _ = Self.readAppIconTheme(from: defaults)
+        file.copyOnce(InFile.all)
+        autoTilingEnabled = file.value(of: InFile.autoTiling)
+        smoothScrolling = file.value(of: InFile.smoothScrolling)
+        snapScrollToRow = file.value(of: InFile.snapScrollToRow)
+        smoothCursor = file.value(of: InFile.smoothCursor)
+        cursorMorph = file.value(of: InFile.cursorMorph)
+        cursorTrail = file.value(of: InFile.cursorTrail)
+        animatedSplits = file.value(of: InFile.animatedSplits)
+        sidebarPeekStyle = file.value(of: InFile.sidebarPeekStyle)
+        windowOpacity = file.value(of: InFile.windowOpacity)
+        terminalLightTheme = file.value(of: InFile.terminalLightTheme)
+        terminalDarkTheme = file.value(of: InFile.terminalDarkTheme)
+        terminalFontFamily = file.value(of: InFile.terminalFontFamily)
+        terminalFontSize = file.value(of: InFile.terminalFontSize)
+        terminalPaddingX = file.value(of: InFile.terminalPaddingX)
+        terminalPaddingY = file.value(of: InFile.terminalPaddingY)
+        terminalCursorShape = file.value(of: InFile.terminalCursorShape)
+        terminalCursorBlink = file.value(of: InFile.terminalCursorBlink)
+        terminalOptionAsAlt = file.value(of: InFile.terminalOptionAsAlt)
+        terminalBellAttention = file.value(of: InFile.terminalBellAttention)
+        terminalBellSound = file.value(of: InFile.terminalBellSound)
+        terminalDimsUnfocusedSplits = file.value(of: InFile.terminalDimsUnfocusedSplits)
+        terminalNewTabFolder = file.value(of: InFile.terminalNewTabFolder)
+        terminalNewSplitFolder = file.value(of: InFile.terminalNewSplitFolder)
+        terminalCopiesOnSelect = file.value(of: InFile.terminalCopiesOnSelect)
+        terminalTrackpadScrollSpeed = file.value(of: InFile.terminalTrackpadScrollSpeed)
+        terminalWheelScrollSpeed = file.value(of: InFile.terminalWheelScrollSpeed)
+        terminalLineHeight = file.value(of: InFile.terminalLineHeight)
+        terminalFontLigatures = file.value(of: InFile.terminalFontLigatures)
+        terminalFocusFollowsMouse = file.value(of: InFile.terminalFocusFollowsMouse)
+        terminalDisplayP3Colors = file.value(of: InFile.terminalDisplayP3Colors)
+        windowBlurRadius = file.value(of: InFile.windowBlurRadius)
+        windowGlassEnabled = file.value(of: InFile.windowGlassEnabled)
+        windowGlassStyle = file.value(of: InFile.windowGlassStyle)
+        adaptiveTerminalChromeEnabled = file.value(of: InFile.adaptiveTerminalChromeEnabled)
+        appIconTheme = file.value(of: InFile.appIconTheme)
+        hideTitleBar = file.value(of: InFile.hideTitleBar)
         ghosttyConfigSelection = Self.readGhosttyConfigSelection(from: defaults)
         passthroughPrograms = Keys.passthroughPrograms.read(defaults)
-        quickTerminalWidthFraction = Keys.quickTerminalWidth.read(defaults)
-        quickTerminalHeightFraction = Keys.quickTerminalHeight.read(defaults)
-        quickTerminalPositionMode = Keys.quickTerminalPositionMode.read(defaults)
-        quickTerminalFixedX = Keys.quickTerminalFixedX.read(defaults)
-        quickTerminalFixedY = Keys.quickTerminalFixedY.read(defaults)
-        quickTerminalSizeMode = Keys.quickTerminalSizeMode.read(defaults)
+        quickTerminalWidthFraction = file.value(of: InFile.quickTerminalWidth)
+        quickTerminalHeightFraction = file.value(of: InFile.quickTerminalHeight)
+        quickTerminalPositionMode = file.value(of: InFile.quickTerminalPositionMode)
+        quickTerminalFixedX = file.value(of: InFile.quickTerminalFixedX)
+        quickTerminalFixedY = file.value(of: InFile.quickTerminalFixedY)
+        quickTerminalSizeMode = file.value(of: InFile.quickTerminalSizeMode)
         if let w = Keys.quickTerminalDynamicWidth.readStored(defaults),
            let h = Keys.quickTerminalDynamicHeight.readStored(defaults)
         {
@@ -1418,34 +1462,62 @@ final class Preferences {
             quickTerminalPosition = nil
         }
         activeProjectID = Keys.activeProjectID.readStored(defaults).flatMap(UUID.init)
-        tabIconSymbol = Keys.tabIconSymbol.read(defaults)
-        sidebarIconSize = Keys.sidebarIconSize.read(defaults)
-        scratchTabLifetime = Keys.scratchTabLifetime.read(defaults)
-        confirmCloseSurface = Keys.confirmCloseSurface.read(defaults)
-        showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
-        recentTabCandidates = Keys.recentTabCandidates.read(defaults)
-        autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
-        projectMemory = Keys.projectMemory.read(defaults)
-        showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
-        reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
-        textFilePlacement = Keys.textFilePlacement.read(defaults)
-        previewMarkdownFiles = Keys.previewMarkdownFiles.read(defaults)
+        tabIconSymbol = file.value(of: InFile.tabIconSymbol)
+        sidebarIconSize = file.value(of: InFile.sidebarIconSize)
+        scratchTabLifetime = file.value(of: InFile.scratchTabLifetime)
+        confirmCloseSurface = file.value(of: InFile.confirmCloseSurface)
+        showTabSwitcherOverlay = file.value(of: InFile.showTabSwitcherOverlay)
+        recentTabCandidates = file.value(of: InFile.recentTabCandidates)
+        autoAssignProjectColors = file.value(of: InFile.autoAssignProjectColors)
+        projectMemory = file.value(of: InFile.projectMemory)
+        showSidebarTabPreview = file.value(of: InFile.showSidebarTabPreview)
+        reconnectRemotePanes = file.value(of: InFile.reconnectRemotePanes)
+        textFilePlacement = file.value(of: InFile.textFilePlacement)
+        previewMarkdownFiles = file.value(of: InFile.previewMarkdownFiles)
         // The domain of the app only: `defaults` also answers from the
         // global domain, where `AppleLanguages` is the list of macOS.
         let storedLanguages = defaults.persistentDomain(forName: Self.domainName)?[Keys.appleLanguages] as? [String]
         appLanguage = AppLanguage.match(storedLanguages?.first, in: AppLanguage.available)
-        passwordManagerEnabled = Keys.passwordManagerEnabled.read(defaults)
+        passwordManagerEnabled = file.value(of: InFile.passwordManagerEnabled)
         passwordAutofillAuthentication = Keys.passwordAutofillAuthentication.read(defaults)
-        peekSidebarWhenHidden = Keys.peekSidebarWhenHidden.read(defaults)
+        peekSidebarWhenHidden = file.value(of: InFile.peekSidebarWhenHidden)
         let storedSidebarWidth = Keys.sidebarWidth.read(defaults)
         sidebarWidth = storedSidebarWidth
         launchSidebarWidth = storedSidebarWidth
         updateChannel = Keys.updateChannel.read(defaults)
-        tabSwitcherVisibility = Keys.tabSwitcherVisibility.read(defaults)
-        tabSwitcherPosition = Keys.tabSwitcherPosition.read(defaults)
-        showProjectInsightsButton = Keys.showProjectInsightsButton.read(defaults)
-        copyModeKeymap = Keys.copyModeKeymap.read(defaults)
+        tabSwitcherVisibility = file.value(of: InFile.tabSwitcherVisibility)
+        tabSwitcherPosition = file.value(of: InFile.tabSwitcherPosition)
+        showProjectInsightsButton = file.value(of: InFile.showProjectInsightsButton)
+        copyModeKeymap = file.value(of: InFile.copyModeKeymap)
         Self.runOneTimeMigrations(defaults: defaults)
+        file.store.onChange = { [weak self] in self?.settingsFileDidChange($0) }
+    }
+
+    // MARK: - The settings file
+
+    /// Applies an edit of the file. All its keys give one config reload.
+    private func settingsFileDidChange(_ changed: Set<SettingsKey>) {
+        file.markCopied(Set(changed.map(\.path)))
+        isApplyingFile = true
+        for preference in InFile.all where changed.contains(preference.key) {
+            preference.apply(self)
+        }
+        isApplyingFile = false
+        // These have values that no property has.
+        let hidden = InFile.styleFonts + [InFile.fallbackFonts, InFile.paddingX, InFile.paddingY]
+        guard waitsForReload || !changed.isDisjoint(with: hidden) else { return }
+        waitsForReload = false
+        notifyConfigChanged()
+    }
+
+    /// True while an edit of the file sets the properties: no write back,
+    /// and no reload for each of them.
+    @ObservationIgnored private var isApplyingFile = false
+    @ObservationIgnored private var waitsForReload = false
+
+    private func save<Value>(_ preference: FilePreference<Value>, _ value: Value) {
+        guard !isApplyingFile else { return }
+        file.set(value, for: preference)
     }
 
     nonisolated private static func clampFraction(_ v: Double, fallback: Double) -> Double {
@@ -1566,7 +1638,8 @@ final class Preferences {
 
     // MARK: - UserDefaults keys
 
-    /// Every persisted setting, with its default and normalization. The
+    /// Every persisted setting, with its default and normalization. For a
+    /// setting of `InFile`, this is the key of its old value. The
     /// plain strings at the bottom are keys nothing observes — read-through
     /// state and one-time migration flags — and stay raw.
     enum Keys {

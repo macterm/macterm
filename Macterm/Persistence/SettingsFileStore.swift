@@ -72,6 +72,12 @@ final class SettingsFileStore {
         reload()
     }
 
+    /// There is a file with some text, or there was one a moment ago.
+    var hasFile: Bool { text != nil }
+
+    /// The path that the user knows.
+    var file: URL { location.file }
+
     func value(for key: SettingsKey) -> SettingsValue {
         contents.value(for: key)
     }
@@ -218,6 +224,15 @@ final class SettingsFileStore {
         try write(new)
         stopWaiting()
         _ = take(new, newContents)
+    }
+
+    /// Makes the file when there is none, for an editor to open.
+    func makeFile() throws {
+        guard case .absent = readDisk() else { return }
+        let new = text ?? Self.newFile
+        try write(new)
+        stopWaiting()
+        _ = try take(new, SettingsFileContents(parsing: new))
     }
 
     /// Writes the file itself, not a symlink to it. An atomic write to the

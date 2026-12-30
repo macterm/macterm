@@ -236,7 +236,7 @@
         "object",
         "null"
       ],
-      "description": "The theme, the font and the padding of the terminal.",
+      "description": "The theme, the font, the padding, the cursor, the keys, the mouse and the bell of the terminal.",
       "additionalProperties": false,
       "properties": {
         "light-theme": {
@@ -284,6 +284,105 @@
           "$ref": "#/$defs/padding",
           "default": 12,
           "description": "The space at the top and bottom of a pane, in points. Use \"top,bottom\" for two values."
+        },
+        "cursor-shape": {
+          "enum": [
+            "block",
+            "bar",
+            "underline"
+          ],
+          "default": "",
+          "description": "The shape of the cursor. Without this key, the prompt shows a bar and a program shows a block."
+        },
+        "cursor-blink": {
+          "type": "boolean",
+          "description": "The cursor blinks. Without this key, it blinks, and a program can stop the blink."
+        },
+        "option-as-alt": {
+          "enum": [
+            "both",
+            "left",
+            "right",
+            "off"
+          ],
+          "default": "both",
+          "description": "The Option keys that send Alt. Any other Option key types special characters."
+        },
+        "bell": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "attention",
+              "sound"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            "attention"
+          ],
+          "description": "What the bell does: attention bounces the Dock icon and shows the number of tabs with a bell, and sound plays the alert sound of macOS. An empty list does nothing."
+        },
+        "dim-unfocused-splits": {
+          "type": "boolean",
+          "default": true,
+          "description": "Dim the splits that do not have the focus."
+        },
+        "new-tab-folder": {
+          "enum": [
+            "project",
+            "pane"
+          ],
+          "default": "project",
+          "description": "The folder of a new tab: the folder of the project, or the folder of the current pane."
+        },
+        "new-split-folder": {
+          "enum": [
+            "project",
+            "pane"
+          ],
+          "default": "pane",
+          "description": "The folder of a new split: the folder of the project, or the folder of the current pane."
+        },
+        "copy-on-select": {
+          "type": "boolean",
+          "default": true,
+          "description": "Copy selected text to the clipboard."
+        },
+        "trackpad-speed": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10,
+          "default": 1,
+          "description": "The scroll speed of a trackpad."
+        },
+        "mouse-wheel-speed": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10,
+          "default": 3,
+          "description": "The scroll speed of a mouse wheel."
+        },
+        "line-height": {
+          "type": "integer",
+          "minimum": 80,
+          "maximum": 200,
+          "default": 100,
+          "description": "The line height, in percent of the height of the font."
+        },
+        "font-ligatures": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use the ligatures of the font."
+        },
+        "focus-follows-mouse": {
+          "type": "boolean",
+          "default": false,
+          "description": "Focus the pane under the pointer in the active window."
+        },
+        "display-p3-colors": {
+          "type": "boolean",
+          "default": false,
+          "description": "Read the colors of the theme and of programs as Display P3."
         }
       }
     },
@@ -560,6 +659,9 @@
         "settings": {
           "$ref": "#/$defs/chord"
         },
+        "open_settings_file": {
+          "$ref": "#/$defs/chord"
+        },
         "toggle_command_palette": {
           "$ref": "#/$defs/chord"
         },
@@ -757,6 +859,7 @@
             "open_project",
             "zoom_pane",
             "settings",
+            "open_settings_file",
             "toggle_command_palette",
             "reload_ghostty_config",
             "open_macterm_config",
