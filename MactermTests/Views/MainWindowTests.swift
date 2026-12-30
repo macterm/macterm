@@ -95,10 +95,8 @@ struct MainWindowTests {
         if updatesFromV1 {
             try JSONEncoder().encode(V1TabsFile(version: 7, workspaces: [], windows: [snapshot])).write(to: v1)
         }
-        let state = TestModel.appState(
-            v1TabsStore: V1TabsStore(fileURL: v1),
-            guiStateStore: savedStore(updatesFromV1 ? [] : [snapshot])
-        )
+        let store = savedStore(updatesFromV1 ? [] : [snapshot])
+        let state = TestModel.appState(v1TabsStore: V1TabsStore(fileURL: v1), guiStateStore: store)
         // Never ordered front: only its frame counts.
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -114,6 +112,8 @@ struct MainWindowTests {
         let moved = window.frame.offsetBy(dx: 25, dy: 15)
         window.setFrame(moved, display: false)
         state.windowFrameDidChange(window)
+        // The import writes the windows of v1 before the restore reads them.
+        if updatesFromV1 { store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [snapshot])) }
         state.restoreSelection(projects: [])
         state.restoreWindows(adopting: model)
         #expect(window.frame == moved)
@@ -123,7 +123,7 @@ struct MainWindowTests {
     /// is not known yet (issue 1447). The restore shows it.
     @Test
     func the_window_stays_hidden_until_its_project_is_restored() async throws {
-        let (window, state, project) = try await windowBeforeTheRestore(holdLimit: 60)
+        let (window, state, project) = try await windowBeforeTheRestore(holdLimit: 20)
         defer { close(window, state) }
         #expect(window.alphaValue == 0)
         #expect(state.windows.first?.activeProjectID == nil)
@@ -169,6 +169,31 @@ struct MainWindowTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         try #require(condition())
+    }
+
+    /// A window that never opens does not stop the ones after it, and its
+    /// saved state goes to no other window.
+    @Test
+    func a_restored_window_that_never_opens_does_not_stop_the_next_one() async throws {
+        let saved = [300.0, 400, 200].map { width in
+            var window = WindowSnapshot(sidebarVisible: false)
+            window.sidebarWidth = width
+            return window
+        }
+        let state = TestModel.appState(guiStateStore: savedStore(saved))
+        var asked: [Double?] = []
+        state.openNewWindow = { asked.append(state.sidebarOfNextWindow?.width) }
+        defer { state.openNewWindow = nil }
+        let first = WindowState()
+        state.registerWindow(first)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: first)
+        try await waitUntil { asked.count == 2 }
+        #expect(asked == [400, 200])
+        let window = WindowState()
+        state.registerWindow(window)
+        #expect(window.sidebarWidth == 200)
+        #expect(state.showsRestoredWindows)
     }
 
     /// A restored window is asked for only when the one before it registered,

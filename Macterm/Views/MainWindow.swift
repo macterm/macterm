@@ -281,8 +281,7 @@ struct MainWindow: View {
                 let resolved = appState.canonicalWindowState(for: window, proposed: windowState)
                 // The plan needs no server: the launch window starts with its
                 // saved sidebar (issue 1325), and the server's restore gives it
-                // the same values. Only at the first launch after v1 does the
-                // restore change it later.
+                // the same values.
                 WindowAppearance.armSidebarWidthRestore(
                     for: window,
                     hasContent: { appState.hasRestoredWindows },

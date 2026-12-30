@@ -183,7 +183,7 @@ final class AppState {
     }()
 
     /// The saved frame that the launch window got when it registered.
-    @ObservationIgnored private var launchFrame: String?
+    @ObservationIgnored private var launchFrame: (window: UUID, frame: String)?
 
     /// Every window of the last run is open, or will not open: what the
     /// windows show is known.
@@ -251,7 +251,7 @@ final class AppState {
         if let expanded = saved[0].expandedProjectIDs { first.expandedRows = Set(expanded) }
         // Not when the window has it from `registerWindow`: the user can have
         // moved the window since, on a slow launch.
-        if let frame = saved[0].frame, frame != launchFrame {
+        if let frame = saved[0].frame, launchFrame?.window != first.id || launchFrame?.frame != frame {
             first.frame = frame
             applyRestoredFrame(of: first)
         }
@@ -482,7 +482,7 @@ final class AppState {
         } else if windows.isEmpty, let frame = launchWindowSnapshots.first?.frame {
             // The launch window, before the restore: it shows at its saved
             // frame, which needs no server (issue 1447).
-            launchFrame = frame
+            launchFrame = (window.id, frame)
             window.frame = frame
         }
         // A new window opens on whatever the user was last looking at, which
