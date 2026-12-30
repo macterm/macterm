@@ -175,11 +175,12 @@ struct TerminalBehaviorTests {
         let preferences = Preferences.shared
         let store = Preferences.defaults
         try #require(preferences.terminalBehavior == .defaults)
+        let before = store.stringArray(forKey: Preferences.Keys.copiedTerminalBehaviorFields)
         defer {
             preferences.copyTerminalBehaviorRestoring(.defaults)
-            store.set(true, forKey: Preferences.Keys.hasCopiedTerminalBehavior)
+            store.set(before, forKey: Preferences.Keys.copiedTerminalBehaviorFields)
         }
-        store.removeObject(forKey: Preferences.Keys.hasCopiedTerminalBehavior)
+        store.removeObject(forKey: Preferences.Keys.copiedTerminalBehaviorFields)
         let copied = TerminalBehavior(
             cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
         )
@@ -187,6 +188,30 @@ struct TerminalBehaviorTests {
         #expect(preferences.terminalBehavior == copied)
         #expect(!preferences.copyTerminalBehaviorOnce { .defaults })
         #expect(preferences.terminalBehavior == copied)
+    }
+
+    /// A setting that a later version adds is copied at its first launch,
+    /// and the settings that were copied before keep the user's choices.
+    @Test
+    func a_new_setting_is_copied_alone() {
+        let user = TerminalBehavior(
+            cursorShape: .bar, cursorBlink: .on, optionAsAlt: .right, bellAttention: true, bellSound: false, dimsUnfocusedSplits: true
+        )
+        let copied = TerminalBehavior(
+            cursorShape: .underline, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
+        )
+        let done = Set(TerminalBehavior.fields.map(\.name)).subtracting(["dimsUnfocusedSplits"])
+        var expected = user
+        expected.dimsUnfocusedSplits = false
+        #expect(user.filling(from: copied, except: done) == expected)
+        #expect(user.filling(from: copied, except: []) == copied)
+    }
+
+    /// Each stored value of the struct has a field, so the copy fills it.
+    @Test
+    func every_setting_has_a_field() {
+        let names = Mirror(reflecting: TerminalBehavior.defaults).children.compactMap(\.label)
+        #expect(names == TerminalBehavior.fields.map(\.name))
     }
 
     @Test
@@ -202,7 +227,7 @@ struct TerminalBehaviorTests {
 extension Preferences {
     /// Puts the values back with no config reload, through the copy.
     fileprivate func copyTerminalBehaviorRestoring(_ behavior: TerminalBehavior) {
-        Preferences.defaults.removeObject(forKey: Keys.hasCopiedTerminalBehavior)
+        Preferences.defaults.removeObject(forKey: Keys.copiedTerminalBehaviorFields)
         copyTerminalBehaviorOnce { behavior }
     }
 }

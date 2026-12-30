@@ -84,9 +84,43 @@ struct TerminalBehavior: Equatable {
 
     // MARK: - The copy from the ghostty config
 
+    /// One setting that the copy fills: its name, which `Preferences`
+    /// records when it copied the setting, and how it takes the copied
+    /// value. A new setting is a new row here, so the next launch copies it
+    /// alone, and the settings copied before keep the user's choices.
+    struct Field {
+        let name: String
+        let take: (inout TerminalBehavior, TerminalBehavior) -> Void
+
+        init(_ name: String, _ keyPath: WritableKeyPath<TerminalBehavior, some Any>) {
+            self.name = name
+            take = { $0[keyPath: keyPath] = $1[keyPath: keyPath] }
+        }
+    }
+
+    /// Every setting of the struct. A test checks that each field is here.
+    static let fields: [Field] = [
+        Field("cursorShape", \.cursorShape),
+        Field("cursorBlink", \.cursorBlink),
+        Field("optionAsAlt", \.optionAsAlt),
+        Field("bellAttention", \.bellAttention),
+        Field("bellSound", \.bellSound),
+        Field("dimsUnfocusedSplits", \.dimsUnfocusedSplits),
+    ]
+
+    /// This behavior with the copied value of each field that `names` does
+    /// not have.
+    func filling(from copied: TerminalBehavior, except names: Set<String>) -> TerminalBehavior {
+        var result = self
+        for field in Self.fields where !names.contains(field.name) {
+            field.take(&result, copied)
+        }
+        return result
+    }
+
     /// The settings that keep the behavior of the user's ghostty config (its
     /// files and their `config-file` includes), over the defaults. Macterm
-    /// does this one time (`Preferences.copyTerminalBehaviorOnce`).
+    /// does this one time for each field (`Preferences.copyTerminalBehaviorOnce`).
     ///
     /// - The shape: with the `cursor` flag of shell integration off, the
     ///   `cursor-style` of the user, else Block. With the flag on, a bar or

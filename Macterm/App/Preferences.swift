@@ -960,16 +960,19 @@ final class Preferences {
     }
 
     /// Copies the cursor, the Option key, the bell and the split dim of the
-    /// user's ghostty config into the settings, one time for this install,
-    /// before the first config load (`GhosttyApp`), with a flag of its own:
-    /// an install where `copyTerminalSettingsOnce` ran gets them too. These
-    /// settings are new, so each has its default and takes the copied value.
-    /// Returns true when it copied.
+    /// user's ghostty config into the settings before the first config load
+    /// (`GhosttyApp`). Each setting is copied one time for this install:
+    /// the names of the copied settings are stored
+    /// (`Keys.copiedTerminalBehaviorFields`), so a setting that a later
+    /// version adds is copied at its first launch, and the others keep the
+    /// user's choices. Returns true when it copied a setting.
     @discardableResult
     func copyTerminalBehaviorOnce(_ copied: () -> TerminalBehavior) -> Bool {
-        guard !defaults.bool(forKey: Keys.hasCopiedTerminalBehavior) else { return false }
-        defaults.set(true, forKey: Keys.hasCopiedTerminalBehavior)
-        let behavior = copied()
+        let done = Set(defaults.stringArray(forKey: Keys.copiedTerminalBehaviorFields) ?? [])
+        let names = TerminalBehavior.fields.map(\.name)
+        guard !Set(names).isSubset(of: done) else { return false }
+        defaults.set(Array(done.union(names)).sorted(), forKey: Keys.copiedTerminalBehaviorFields)
+        let behavior = terminalBehavior.filling(from: copied(), except: done)
         isCopyingTerminalSettings = true
         defer { isCopyingTerminalSettings = false }
         terminalCursorShape = behavior.cursorShape
@@ -1519,7 +1522,7 @@ final class Preferences {
             "macterm.terminal.dimsUnfocusedSplits", default: TerminalBehavior.defaults.dimsUnfocusedSplits
         )
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
-        static let hasCopiedTerminalBehavior = "macterm.terminal.copiedBehaviorGhosttyConfig"
+        static let copiedTerminalBehaviorFields = "macterm.terminal.copiedGhosttyConfigFields"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default, and a

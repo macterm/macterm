@@ -1465,24 +1465,6 @@ private struct AppearanceSettings: View {
                 )
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
-                Picker(selection: $preferences.terminalCursorShape) {
-                    ForEach(CursorShape.allCases) { shape in
-                        Text(shape.displayName).tag(shape)
-                    }
-                } label: {
-                    Text("Cursor shape")
-                    Text("With Default, the prompt shows a bar and a program shows a block. A shell or a program can set its own shape. A shell that is open can keep the shape of its prompt until it starts again.")
-                        .settingsDescription()
-                }
-                Picker(selection: $preferences.terminalCursorBlink) {
-                    ForEach(CursorBlink.allCases) { blink in
-                        Text(blink.displayName).tag(blink)
-                    }
-                } label: {
-                    Text("Cursor blink")
-                    Text("With Default, the cursor blinks, and a program can change the blink. With On or Off, a program that uses DEC mode 12 cannot change it. A shell that is open can keep the blink of its prompt until it starts again.")
-                        .settingsDescription()
-                }
                 Toggle(isOn: $preferences.terminalDimsUnfocusedSplits) {
                     Text("Dim unfocused splits")
                     Text("Dims each pane of a split that does not have the focus.")
@@ -1496,6 +1478,27 @@ private struct AppearanceSettings: View {
             }
             .task {
                 fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
+            }
+
+            Section("Cursor") {
+                Picker(selection: $preferences.terminalCursorShape) {
+                    ForEach(CursorShape.allCases) { shape in
+                        Text(shape.displayName).tag(shape)
+                    }
+                } label: {
+                    Text("Shape")
+                    Text("With Default, the prompt shows a bar and a program shows a block. A shell or a program can set its own shape. A shell that is open can keep the shape of its prompt until it starts again.")
+                        .settingsDescription()
+                }
+                Picker(selection: $preferences.terminalCursorBlink) {
+                    ForEach(CursorBlink.allCases) { blink in
+                        Text(blink.displayName).tag(blink)
+                    }
+                } label: {
+                    Text("Blink")
+                    Text("With Default, the cursor blinks, and a program can change the blink. With On or Off, a program that uses DEC mode 12 cannot change it. A shell that is open can keep the blink of its prompt until it starts again.")
+                        .settingsDescription()
+                }
             }
 
             Section("Window") {
