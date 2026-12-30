@@ -24,53 +24,44 @@ extension AppState {
         return tabs.flatMap { $0.splitRoot.allPanes() }
     }
 
-    private func captureKey(of pane: Pane) -> String? {
+    func captureKey(of pane: Pane) -> String? {
         pane.isRemote ? pane.remoteForegroundCommand : ProcessInspector.foregroundPID(forPane: pane).map(String.init)
     }
 
-    /// What `pane` runs, and whether that is a whole reading. With no reading
-    /// of the server, only the arguments show: a command with no line then
-    /// keeps the old `run:`, because the typed line that can match it is not
-    /// known. A command that came after a reading is not sure to be that line,
-    /// so the old `run:` goes.
-    func captureReading(of pane: Pane) -> (reading: LayoutPaneReading, isSure: Bool)? {
+    /// What `pane` runs, by the last read of the server. nil with no read of
+    /// what it runs now: the arguments alone can have the value of a variable,
+    /// so a save then writes no command and keeps the `run:` that it has.
+    func captureReading(of pane: Pane) -> LayoutPaneReading? {
         // What a prompt hook runs is not a command of the user.
-        guard !pane.isShellAtPrompt, let key = captureKey(of: pane) else { return nil }
-        let held = captureReadings[pane.id]
-        if let held, held.key == key { return (held.reading, true) }
-        guard !pane.isRemote, let front = pid_t(key), let reading = LayoutPaneReading.local(front: front) else { return nil }
-        return (reading, held != nil)
+        guard !pane.isShellAtPrompt, let held = captureReadings[pane.id], held.key == captureKey(of: pane) else { return nil }
+        return held.reading
     }
 
     /// The declaration of a pinned tab or a widget. A pane at its prompt keeps
     /// the `run:` of `previous`. A command with no line takes it out, because
     /// an old command that starts at the next launch is worse than a shell.
-    /// The `run:` stays when it is the line that the shell ran.
+    /// The `run:` stays when it is the line that the shell ran, and when that
+    /// line is not known.
     func capturedDeclaration(
         for tab: TerminalTab,
         previous: LayoutTab?,
-        read: ((Pane) -> (reading: LayoutPaneReading, isSure: Bool)?)? = nil
+        read: ((Pane) -> LayoutPaneReading?)? = nil
     ) -> LayoutTab {
-        let panes = tab.splitRoot.allPanes()
-        let old = previous?.layout.leaves ?? []
         var commands: [UUID: String] = [:]
-        var removed: Set<Int> = []
-        for (index, pane) in panes.enumerated() {
-            guard let captured = read.map({ $0(pane) }) ?? captureReading(of: pane) else { continue }
-            let oldRun = old.count == panes.count ? old[index].run : nil
-            if captured.reading.unwritten == nil, captured.reading.hidden == nil {
-                commands[pane.id] = captured.reading.command
-            } else if let oldRun, captured.reading.typedLine == oldRun {
-                commands[pane.id] = oldRun
-            } else if captured.isSure {
-                removed.insert(index)
+        var leftOut: [Int: String] = [:]
+        for (index, pane) in tab.splitRoot.allPanes().enumerated() {
+            guard let reading = read.map({ $0(pane) }) ?? captureReading(of: pane) else { continue }
+            if reading.unwritten == nil, reading.hidden == nil {
+                commands[pane.id] = reading.command
+            } else if let typed = reading.typedLine {
+                leftOut[index] = typed
             }
         }
         var fresh = LayoutSerializer.pinnedDeclaration(for: tab, liveCommand: { commands[$0.id] })
         if let previous { fresh.layout = fresh.layout.preservingRuns(from: previous.layout) }
-        if fresh.layout.leaves.enumerated().contains(where: { removed.contains($0.offset) && $0.element.run != nil }) {
-            logger.info("capture: a command has no line, so its run: is removed")
-        }
+        let kept = fresh.layout.leaves
+        let removed = Set(leftOut.filter { kept.indices.contains($0.key) && kept[$0.key].run != nil && kept[$0.key].run != $0.value }.keys)
+        if !removed.isEmpty { logger.info("capture: a command has no line, so its run: is removed") }
         fresh.layout = fresh.layout.removingRuns(at: removed)
         return fresh
     }

@@ -370,7 +370,7 @@ extension AppState {
     /// command — this runs on every change, so it caught them, and a hook
     /// recorded as `run:` is typed into the next fresh shell. `liveCommand`
     /// is the raw sample, injected by tests.
-    func refreshDesktopWidgetRecipes(read: ((Pane) -> (reading: LayoutPaneReading, isSure: Bool)?)? = nil) {
+    func refreshDesktopWidgetRecipes(read: ((Pane) -> LayoutPaneReading?)? = nil) {
         for widget in desktopWidgets where widget.pane.flatMap({ SurfaceRegistry.shared.view(of: $0) }) != nil {
             guard let tab = widget.tab, let pane = widget.pane else { continue }
             let previous = LayoutTab(layout: .pane(LayoutPane(cwd: widget.cwd, run: widget.command)))

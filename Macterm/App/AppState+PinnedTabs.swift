@@ -565,7 +565,8 @@ extension AppState {
         }
         var stamp: [UUID: String?] = [:]
         for pane in tabs.flatMap({ $0.splitRoot.allPanes() }) {
-            stamp[pane.id] = pane.foregroundSample?.name
+            // The key also tells a second command of the same name.
+            stamp[pane.id] = [pane.foregroundSample?.name, captureKey(of: pane)].compactMap(\.self).joined(separator: " ")
         }
         guard stamp != pinnedForegroundStamp else { return false }
         pinnedForegroundStamp = stamp
@@ -582,7 +583,10 @@ extension AppState {
                 Task { @MainActor in
                     await self.refreshCaptureReadings()
                     self.persistRefreshedPinnedDeclarations()
-                    if !self.desktopWidgets.isEmpty { self.saveDesktopWidgetsIfRestored() }
+                    // `widgets.yaml` is written only for a change.
+                    let before = self.desktopWidgets.map(self.desktopWidgetDeclaration)
+                    self.refreshDesktopWidgetRecipes()
+                    if self.desktopWidgets.map(self.desktopWidgetDeclaration) != before { self.saveDesktopWidgetsIfRestored() }
                 }
             }
         }

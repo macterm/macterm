@@ -878,12 +878,12 @@ struct PinnedTabsTests {
 
     /// The record of a pinned pane that declares `old`, after a capture that
     /// reads `reading`.
-    private func captured(old: String, reading: LayoutPaneReading, isSure: Bool = true) throws -> String? {
+    private func captured(old: String, reading: LayoutPaneReading) throws -> String? {
         let fx = makeFixture()
         let p = seedProject(fx.state)
         let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
         let previous = LayoutTab(layout: .pane(LayoutPane(cwd: "/tmp", run: old)))
-        let declaration = fx.state.capturedDeclaration(for: tab, previous: previous) { _ in (reading, isSure) }
+        let declaration = fx.state.capturedDeclaration(for: tab, previous: previous) { _ in reading }
         return declaration.layout.leaves.first?.run
     }
 
@@ -897,7 +897,9 @@ struct PinnedTabsTests {
     func a_command_with_no_line_takes_the_old_run_out() throws {
         let reading = LayoutPaneReading(command: "curl -H tok_Fake123", unwritten: "curl -H …", typedLine: "curl -H $TOKEN")
         #expect(try captured(old: "npm start", reading: reading) == nil)
-        #expect(try captured(old: "npm start", reading: LayoutPaneReading(hidden: "sudo")) == nil)
+        let root = LayoutPaneReading(hidden: "sudo", typedLine: "sudo htop")
+        #expect(try captured(old: "npm start", reading: root) == nil)
+        #expect(try captured(old: "sudo htop", reading: root) == "sudo htop")
     }
 
     @Test
@@ -909,7 +911,21 @@ struct PinnedTabsTests {
     @Test
     func a_reading_with_no_typed_line_keeps_the_old_run() throws {
         let reading = LayoutPaneReading(command: "tail -f a.log", unwritten: "tail -f a.log")
-        #expect(try captured(old: "tail -f a.log | grep x", reading: reading, isSure: false) == "tail -f a.log | grep x")
+        #expect(try captured(old: "tail -f a.log | grep x", reading: reading) == "tail -f a.log | grep x")
+    }
+
+    /// A pin and a quit write no command that the server did not read.
+    @Test
+    func a_capture_with_no_read_of_the_server_writes_no_command() throws {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        pane.foregroundProcessName = "mytool"
+        #expect(fx.state.captureReading(of: pane) == nil)
+        // A read of another command does not count.
+        fx.state.captureReadings[pane.id] = CapturedReading(key: "0", reading: LayoutPaneReading(command: "make"))
+        #expect(fx.state.captureReading(of: pane) == nil)
     }
 
     @Test

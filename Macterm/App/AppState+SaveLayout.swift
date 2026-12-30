@@ -42,7 +42,8 @@ struct LayoutPaneReading: Equatable {
     /// only its name. nil with no name.
     static func local(front pid: pid_t, state: MactermProtocol.TerminalState? = nil) -> LayoutPaneReading? {
         guard let args = ProcessInspector.argv(pid: pid), !args.isEmpty else {
-            return ProcessInspector.runningProcessName(pid: pid).map { LayoutPaneReading(hidden: $0) }
+            let line = state?.foregroundPid == Int64(pid) ? typed(state) : nil
+            return ProcessInspector.runningProcessName(pid: pid).map { LayoutPaneReading(hidden: $0, typedLine: line) }
         }
         var reading = LayoutPaneReading(
             shell: ProcessInspector.runningShell(pid: pid),
