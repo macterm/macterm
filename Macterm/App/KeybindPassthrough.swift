@@ -40,12 +40,12 @@ enum KeybindPassthrough {
     /// punctuation. Entries are lowercased basenames, so a pasted
     /// `/opt/homebrew/bin/nvim` matches the `nvim` the process table reports.
     static func programNames(from raw: String) -> Set<String> {
-        let separators = CharacterSet(charactersIn: ",").union(.whitespacesAndNewlines)
-        return Set(
-            raw.components(separatedBy: separators)
-                .map(normalized)
-                .filter { !$0.isEmpty }
-        )
+        Set(typedNames(in: raw).map(normalized).filter { !$0.isEmpty })
+    }
+
+    /// The names as the user typed them, for `settings.yaml`.
+    static func typedNames(in raw: String) -> [String] {
+        raw.components(separatedBy: CharacterSet(charactersIn: ",").union(.whitespacesAndNewlines)).filter { !$0.isEmpty }
     }
 
     /// Lowercased basename, so both sides of the comparison agree whether the
@@ -60,7 +60,7 @@ enum KeybindPassthrough {
     /// pty or a preferences round-trip.
     ///
     /// Order is chosen for cost, cheapest first: the per-action flag is a
-    /// cached defaults read and the list is a string split, while resolving the
+    /// read from memory and the list is a string split, while resolving the
     /// foreground process name is syscalls. An empty list short-circuits before
     /// any of that, so the default configuration never probes a pane.
     ///
