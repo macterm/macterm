@@ -33,6 +33,11 @@ struct SampleHistory<Value: Sendable> {
     private var runStart: ContinuousClock.Instant?
     /// The reads in a row with no value.
     private var misses = 0
+    /// `runStart` as it was at the newest sample.
+    private var sampleRunStart: ContinuousClock.Instant?
+    /// Why the reads after the newest sample gave none, when the reader
+    /// says why (`SystemReader.isSample`). A sample ends it.
+    private(set) var failure: Value?
 
     /// A read starts at `time`.
     mutating func noteRead(at time: ContinuousClock.Instant) {
@@ -46,6 +51,22 @@ struct SampleHistory<Value: Sendable> {
         if misses > 1 { runStart = nil }
     }
 
+    /// A read gave a reason in place of a value. It is a miss, and it takes
+    /// no slot of the samples.
+    mutating func noteFailure(_ reason: Value) {
+        failure = reason
+        noteMiss()
+    }
+
+    /// The history as it was at its newest sample, which a chart draws still
+    /// at the time of that sample.
+    func standing() -> Self {
+        var standing = self
+        standing.lastRead = samples.last?.time
+        standing.runStart = sampleRunStart
+        return standing
+    }
+
     /// The newest sample, if it is in the span at `now`.
     func latest(at now: ContinuousClock.Instant) -> Sample? {
         samples.last.flatMap { now - $0.time <= Self.span ? $0 : nil }
@@ -54,6 +75,8 @@ struct SampleHistory<Value: Sendable> {
     mutating func append(_ value: Value, at time: ContinuousClock.Instant) {
         noteRead(at: time)
         misses = 0
+        failure = nil
+        sampleRunStart = runStart
         prune(at: time)
         samples.append(Sample(time: time, value: value))
         if samples.count > Self.capacity { samples.removeFirst(samples.count - Self.capacity) }
