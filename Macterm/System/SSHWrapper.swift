@@ -11,10 +11,9 @@ import Foundation
 /// -- "$@"` in every shell they support. Macterm ships no ghostty CLI, and
 /// used to detect an installed Ghostty.app and either borrow its CLI (by
 /// pointing `GHOSTTY_BIN_DIR` at it) or force the ssh features off. Pointing
-/// `GHOSTTY_BIN_DIR` at our own `+ssh` implementation instead removes that
-/// dependency outright: `ssh-env`/`ssh-terminfo` now work on a machine that
-/// has never seen Ghostty.app, against the terminfo entry OUR pinned
-/// libghostty actually supports (see `MactermConfig.regenerate`).
+/// `GHOSTTY_BIN_DIR` at our own `+ssh` implementation instead removed that
+/// dependency. The ssh features of the shell integration are off now
+/// (`MactermConfig.overridesBody`), so only `macterm ssh` has this behavior.
 ///
 /// What `+ssh` does (mirroring ghostty's `src/cli/ssh.zig` on the pinned
 /// fork release):

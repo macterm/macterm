@@ -37,11 +37,7 @@ struct SettingsFileSection: View {
 
             if let move {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
-                        Text("Ghostty config")
-                        Text("What Macterm copied from your Ghostty config, and what could not come over.")
-                            .settingsSecondaryText()
-                    }
+                    Text("What Macterm copied from your Ghostty config, and what it could not copy.")
                     Spacer(minLength: 8)
                     Button("Show List") { showsMove = true }
                 }

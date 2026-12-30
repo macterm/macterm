@@ -21,12 +21,16 @@ struct TerminalThemeFiles {
     /// Where a theme name is looked up, first folder first.
     let directories: [String]
     let copies: URL
+    /// The folder of the themes in the app.
+    var bundled: String? = TerminalThemeCatalog.bundledDirectory
 
     /// Writes the copy of the theme `name`, and gives its path. Nil when no
-    /// folder has the theme, or the copy cannot be written.
+    /// folder has the theme, or the copy cannot be written. `name` can also
+    /// be a path: a value of a build before `settings.yaml`, which has no
+    /// form for one.
     func path(of name: String) -> String? {
         guard let text = colorLines(of: name) else { return nil }
-        let copy = copies.appendingPathComponent(name)
+        let copy = copies.appendingPathComponent(name.replacingOccurrences(of: "/", with: "%"))
         // An unchanged copy stays: each load asks for it.
         if (try? String(contentsOf: copy, encoding: .utf8)) == text { return copy.path }
         do {
@@ -39,11 +43,20 @@ struct TerminalThemeFiles {
         return copy.path
     }
 
+    /// The path of the copy, or of the bundled file of Macterm's theme when
+    /// there is no copy. Never a name: libghostty would look for it in
+    /// the folder of Ghostty too.
+    func pathOrDefault(of name: String) -> String {
+        path(of: name) ?? ((bundled ?? "/") as NSString).appendingPathComponent(TerminalSettings.defaults.darkTheme)
+    }
+
     /// The color lines of the theme file `name`.
     func colorLines(of name: String) -> String? {
-        guard TerminalThemeCatalog.canWrite(name), !name.contains("/"), !name.hasPrefix(".") else { return nil }
-        for directory in directories {
-            let path = (directory as NSString).appendingPathComponent(name)
+        let file = (name as NSString).expandingTildeInPath
+        let isPath = file.hasPrefix("/")
+        guard TerminalThemeCatalog.canWrite(name), isPath || !name.contains("/"), !name.hasPrefix(".") else { return nil }
+        let paths = isPath ? [file] : directories.map { ($0 as NSString).appendingPathComponent(name) }
+        for path in paths {
             guard let text = try? GhosttyConfigSource.readFile(path) else { continue }
             return GhosttyMoveThemes.text(of: GhosttyMoveLine.parse(text, file: path))
         }
@@ -53,12 +66,11 @@ struct TerminalThemeFiles {
 
 extension TerminalSettings {
     /// These settings with the path of a file in place of each theme name.
-    /// A theme with no file keeps its name, and libghostty then reports it.
     @MainActor
     func withThemeFiles(_ files: TerminalThemeFiles) -> TerminalSettings {
         var settings = self
-        settings.lightTheme = files.path(of: lightTheme) ?? lightTheme
-        settings.darkTheme = files.path(of: darkTheme) ?? darkTheme
+        settings.lightTheme = files.pathOrDefault(of: lightTheme)
+        settings.darkTheme = files.pathOrDefault(of: darkTheme)
         return settings
     }
 }

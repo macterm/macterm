@@ -767,7 +767,7 @@ final class Preferences {
 
     /// Match an opaque color painted across most of a terminal surface. A lone
     /// pane may tint the window; split panes are adapted independently. Off by
-    /// default: the user's Ghostty theme remains the source of truth unless
+    /// default: the theme of Settings remains the source of truth unless
     /// they explicitly opt in.
     var adaptiveTerminalChromeEnabled: Bool {
         didSet {
@@ -1490,7 +1490,7 @@ final class Preferences {
         // The old keys of the new tab and split folders, the scroll speed and
         // Shortcuts access are dead. The folders and the scroll speeds are
         // settings of `TerminalBehavior` now, with other keys, and Shortcuts
-        // access is `macos-shortcuts`.
+        // access has no setting.
         if !defaults.bool(forKey: Keys.migrationRetiredGhosttyOwnedKeys) {
             defaults.removeObject(forKey: "macterm.terminal.scrollSpeed")
             defaults.removeObject(forKey: "macterm.tabs.newTabWorkingDirectory")

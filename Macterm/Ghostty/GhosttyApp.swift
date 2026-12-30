@@ -415,7 +415,7 @@ final class GhosttyApp {
         let oldScheme = terminalScheme
         let previous = themePreview
         if let theme {
-            let file = TerminalThemeFiles.shared.path(of: theme) ?? theme
+            let file = TerminalThemeFiles.shared.pathOrDefault(of: theme)
             let layer = "theme = \(TerminalSettings.themeValue(light: file, dark: file))\n"
             guard let previewConfig = self.config(withLastLayer: layer) else {
                 // The preview in use, if any, stays as it is.

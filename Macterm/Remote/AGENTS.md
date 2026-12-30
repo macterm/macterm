@@ -35,7 +35,7 @@ These rules for the pane scripts come from tests against a real host:
 - The probe script runs as `argv` of `command.run`, never through the login shell of the user. It names no binary of the server. A folder that is not there gives the home folder and a `macterm:` line in the pane.
 - **The host settles TERM, and the script never touches a TERM that resolves**. This includes a TERM that the user pinned to a simpler value with `SetEnv`. The probe replaces only a TERM that does not resolve, and a `dumb` or empty one (a shell may set `dumb` with no export, and the server has no ssh pty to take it from). It uses `xterm-ghostty` if the host has it. If not, it uses `xterm-256color`. The result goes into the new session's environment.
   - The probe exports `COLORTERM=truecolor`, `TERM_PROGRAM=ghostty` and the `TERM_PROGRAM_VERSION` of libghostty itself, and the session gets them. Programs depend on these variables. Claude Code sends OSC 9;4 progress (the status badge of an agent) only to Ghostty 1.2.0 or later.
-- Macterm installs no terminfo entry on a host for its own panes (ghostty's `ssh-terminfo`, which is off). `macterm ssh` still does it (`SSHWrapper`).
+- Macterm installs no terminfo entry on a host for its own panes (ghostty's `ssh-terminfo`, which is off). `macterm ssh` still does it (`server/src/cli/ssh.zig`).
 
 **Dropped connections heal by themselves (#281).**
 

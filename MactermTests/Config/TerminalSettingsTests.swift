@@ -80,6 +80,7 @@ struct TerminalSettingsTests {
         let shown = settings.onThisMac(themeDirectories: [directory.path])
         #expect(shown.lightTheme == "Mine")
         #expect(shown.darkTheme == "eyesclosed")
+        #expect(TerminalSettings.hasTheme(directory.appendingPathComponent("Mine").path, in: []))
     }
 
     @Test

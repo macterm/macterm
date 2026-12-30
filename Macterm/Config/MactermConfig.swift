@@ -216,14 +216,10 @@ final class MactermConfig {
             "background-blur = 0",
         ]
 
-        // The shell-integration `ssh` wrapper (the `ssh-env`/`ssh-terminfo`
-        // features) execs `"$GHOSTTY_BIN_DIR/ghostty" +ssh` — an action
-        // Macterm serves natively via the bundled `ghostty` shim, which
-        // relays to `macterm ssh` (see SSHWrapper). Point GHOSTTY_BIN_DIR at
-        // the shim's directory so those features work with no Ghostty.app
-        // installed; libghostty would otherwise auto-populate it with the
-        // host executable's directory (Contents/MacOS), where no `ghostty`
-        // exists.
+        // The directory of the bundled `ghostty` shim, which has `+ssh` only
+        // (`macterm ssh`). The shell integration would call it for its ssh
+        // features, which are off. libghostty would otherwise set the
+        // directory of the host executable, where no `ghostty` exists.
         overrides.append("env = GHOSTTY_BIN_DIR=\(shimDirectory)")
 
         // `path` is off: its sole effect is putting GHOSTTY_BIN_DIR on PATH,

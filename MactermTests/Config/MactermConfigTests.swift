@@ -66,10 +66,9 @@ struct MactermConfigTests {
         #expect(ghostty_config_diagnostics_count(config) == 0)
     }
 
-    /// Macterm loads its own files only. The Ghostty config of the user, here
-    /// in the places where libghostty looks, changes nothing.
+    /// Macterm loads its own files only.
     @Test
-    func a_ghostty_config_changes_nothing() throws {
+    func no_code_loads_the_files_of_ghostty() throws {
         let body = MactermConfig.defaultsBody + MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x")
         #expect(!body.contains("config-file"))
         #expect(!body.contains("config-default-files"))
@@ -80,6 +79,43 @@ struct MactermConfigTests {
         for name in ["ghostty_config_load_default_files", "ghostty_config_load_recursive_files", "ghostty_config_open_path"] {
             #expect(!sources.contains { $0.contains(name) }, "\(name)")
         }
+    }
+
+    /// The folders of Ghostty are made up, in a temporary folder. The theme
+    /// file has the name of a bundled theme, and libghostty would take it for
+    /// that name: the last check shows it.
+    @Test
+    func a_ghostty_config_and_a_theme_file_of_ghostty_change_nothing() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("no-way-in-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ghostty = root.appendingPathComponent("ghostty", isDirectory: true)
+        try FileManager.default.createDirectory(at: ghostty.appendingPathComponent("themes"), withIntermediateDirectories: true)
+        try Data("background = #aa0000\n".utf8).write(to: ghostty.appendingPathComponent("config"))
+        try Data("background = #bb0000\n".utf8).write(to: ghostty.appendingPathComponent("themes/Dracula"))
+
+        var settings = TerminalSettings.defaults
+        settings.lightTheme = "Dracula"
+        settings.darkTheme = "Dracula"
+        func background(_ terminal: TerminalSettings) throws -> [UInt8] {
+            let file = root.appendingPathComponent("layer")
+            let body = MactermConfig.defaultsBody + MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x", terminal: terminal)
+            try Data(body.utf8).write(to: file)
+            let config = try #require(ghostty_config_new())
+            defer { ghostty_config_free(config) }
+            ghostty_config_load_file(config, file.path)
+            ghostty_config_finalize(config)
+            var color = ghostty_config_color_s()
+            #expect(ghostty_config_get(config, &color, "background", 10))
+            return [color.r, color.g, color.b]
+        }
+        let files = TerminalThemeFiles(directories: TerminalThemeCatalog.directories, copies: root.appendingPathComponent("copies"))
+        let before = try background(settings.withThemeFiles(files))
+
+        let prior = getenv("XDG_CONFIG_HOME").map { String(cString: $0) }
+        setenv("XDG_CONFIG_HOME", root.path, 1)
+        defer { if let prior { setenv("XDG_CONFIG_HOME", prior, 1) } else { unsetenv("XDG_CONFIG_HOME") } }
+        #expect(try background(settings.withThemeFiles(files)) == before)
+        #expect(try background(settings) == [0xBB, 0, 0])
     }
 
     private static let repository = URL(fileURLWithPath: #filePath)
@@ -129,7 +165,7 @@ struct MactermConfigTests {
     // MARK: - overridesBody: ssh shim plumbing
 
     @Test
-    func shim_directory_feeds_ghostty_bin_dir_and_keeps_ssh_features() {
+    func shim_directory_feeds_ghostty_bin_dir_and_the_ssh_features_are_off() {
         let body = MactermConfig.overridesBody(windowOpacity: 1.0, shimDirectory: "/tmp/shim")
         #expect(body.contains("env = GHOSTTY_BIN_DIR=/tmp/shim"))
         #expect(body.contains("shell-integration-features = no-path,cursor\n"))

@@ -105,7 +105,10 @@ struct TerminalSettings: Equatable {
     }
 
     nonisolated static func hasTheme(_ name: String, in directories: [String]) -> Bool {
-        directories.contains { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(name)) }
+        // A path: a value of a build before `settings.yaml`.
+        let path = (name as NSString).expandingTildeInPath
+        if path.hasPrefix("/") { return FileManager.default.fileExists(atPath: path) }
+        return directories.contains { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(name)) }
     }
 
     /// Whether libghostty finds a font by `name`: a family, or one font of it.

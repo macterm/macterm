@@ -118,7 +118,7 @@ enum GhosttyMoveText {
             } else {
                 String(localized: """
                 Macterm copied your settings from it to the Macterm settings file. \
-                These lines did not come over as they were. Macterm did not change your Ghostty files.
+                Macterm could not copy these lines as they were. Macterm did not change your Ghostty files.
                 """)
             }
         }

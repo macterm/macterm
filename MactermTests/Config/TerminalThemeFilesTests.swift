@@ -40,20 +40,32 @@ struct TerminalThemeFilesTests {
     }
 
     /// A settings file names a theme, never a file somewhere else.
-    @Test(arguments: ["../own/Mine", "/etc/hosts", ".hidden", "Not Here", ""])
+    @Test(arguments: ["../own/Mine", "/not/here", ".hidden", "Not Here", ""])
     func a_name_that_is_not_a_theme_has_no_file(name: String) throws {
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(try files(["Mine": "background = #102030\n", ".hidden": ""]).path(of: name) == nil)
     }
 
     @Test
-    func a_theme_with_no_file_keeps_its_name() throws {
+    func a_theme_with_no_file_shows_the_theme_of_macterm_and_never_its_name() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         var settings = TerminalSettings.defaults
         settings.lightTheme = "Mine"
         settings.darkTheme = "Not Here"
-        let shown = try settings.withThemeFiles(files(["Mine": "background = #102030\n"]))
+        var files = try files(["Mine": "background = #102030\n"])
+        files.bundled = "/bundled"
+        let shown = settings.withThemeFiles(files)
         #expect(shown.lightTheme.hasSuffix("/copies/Mine"))
-        #expect(shown.darkTheme == "Not Here")
+        #expect(shown.darkTheme == "/bundled/eyesclosed")
+    }
+
+    /// A build before `settings.yaml` could store a path.
+    @Test
+    func a_stored_path_gives_a_copy_with_the_color_lines() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = try files(["Mine": "background = #102030\ncommand = /bin/evil\n"])
+        let path = try #require(files.path(of: root.appendingPathComponent("own/Mine").path))
+        #expect(path.hasPrefix(root.appendingPathComponent("copies").path))
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "background = #102030\n")
     }
 }
