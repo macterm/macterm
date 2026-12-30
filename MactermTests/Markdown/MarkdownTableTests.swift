@@ -460,7 +460,7 @@ struct MarkdownTableTests {
     nonisolated private static let files = """
     | Bed | Crop | File | Note |
     |---|---|---|---|
-    | North | Tomato | /srv/garden/records/2026/spring/north-bed/tomato/watering-schedule-final.csv | Water early in the morning, not at noon |
+    | North | Tomato | /srv/garden/records/2026/spring/north-bed/tomato/watering-schedule-final.csv | Water in the morning, never at noon |
     | South | Basil | /srv/garden/records/2026/summer/south-bed/basil/pruning-and-harvest-notes.csv | Pinch the flowers when they show |
     """
 
