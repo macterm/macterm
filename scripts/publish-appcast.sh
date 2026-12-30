@@ -174,6 +174,11 @@ if [[ -n "$CHANNEL" ]]; then
   TITLE_SUFFIX=" (${CHANNEL})"
 fi
 
+# hardwareRequirements: the app has no Intel code, and an Intel Mac must never
+# get an update that does not open. Sparkle 2.9.0 and later skips the item
+# there and offers the newest item that the Mac can run (the last v1). Every
+# Macterm in this feed has Sparkle 2.9.0 or later. Never remove the line while
+# the app is arm64 only.
 for dmg in "${dmgs[@]}"; do
   name=$(basename "$dmg")
   url="${REPO_URL}/releases/download/${TAG}/${name}"
@@ -185,6 +190,7 @@ for dmg in "${dmgs[@]}"; do
       <sparkle:version>${COMPARISON_VERSION}</sparkle:version>
       <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
       <sparkle:releaseNotesLink>${NOTES_URL}</sparkle:releaseNotesLink>
       <link>${REPO_URL}/releases/tag/${TAG}</link>
       <enclosure url="${url}" type="application/octet-stream" ${sig} />

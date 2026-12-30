@@ -36,6 +36,8 @@
 
 ## Install
 
+Macterm 2 needs a Mac with Apple silicon and macOS 14 or later. On an Intel Mac, use [Macterm 1.33.2](https://github.com/macterm/macterm/releases/tag/v1.33.2), the last version for Intel. A remote project can still be on an Intel Mac.
+
 ### Homebrew
 
 ```bash

@@ -117,7 +117,7 @@ jobs:
       # request: the pinned Xcode, the GhosttyKit cache, the stable signing
       # certificate (TCC grants survive updates) and the Sparkle key. Only
       # this job compiles — `release` and `bump-cask` never invoke xcodebuild.
-      - name: Build Universal Release Artifact
+      - name: Build Release Artifact
         uses: ./.github/actions/build-release
         with:
           version: ${{ steps.version.outputs.version }}
@@ -273,6 +273,16 @@ jobs:
         run: |
           sed -i '' -E "s/^( *version )\".*\"/\1\"${VERSION}\"/" Casks/macterm.rb
           sed -i '' -E "s/^( *sha256 )\".*\"/\1\"${{ steps.hash.outputs.sha256 }}\"/" Casks/macterm.rb
+          # Macterm 2 runs on Apple silicon only. With this line, Homebrew stops
+          # before the download on an Intel Mac and keeps the installed v1. The
+          # first release of version 2 adds it. The cask of v1 must not have it.
+          if ! grep -q '^ *depends_on arch: :arm64$' Casks/macterm.rb; then
+            perl -pi -e 's/^( *)(?=depends_on macos:)/$1depends_on arch: :arm64\n$1/' Casks/macterm.rb
+            if ! grep -q '^ *depends_on arch: :arm64$' Casks/macterm.rb; then
+              echo "error: no 'depends_on macos:' line in Casks/macterm.rb to put 'depends_on arch: :arm64' before" >&2
+              exit 1
+            fi
+          fi
           if git diff --quiet Casks/macterm.rb; then
             echo "No changes — cask already at ${VERSION}."
             exit 0
