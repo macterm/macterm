@@ -257,20 +257,24 @@ extension RemoteHost {
 
     /// The user asked for a file (Connect, Reload, a link, Back): it can ask for the login, and on a host
     /// that needs the server it asks for the install again. A notice says why
-    /// an install failed.
+    /// an install failed. A name that the user declined before, with no
+    /// connection now, logs in and then asks for the install: one press is
+    /// enough. A No in this connect is the answer, and nothing asks again.
     func connectForFiles() async {
-        if case .needsServer = fileAccess {
-            do {
-                try await installServer()
-            } catch {
-                reportInstallFailure(error)
-            }
-            return
-        }
+        if case .needsServer = fileAccess { return await installForFiles() }
+        let wasDeclined = isDeclined
         // A link that ended with no pane on it.
         if let link, !link.connection.isOpen { drop() }
         checkQuietLink(prompts: true)
         await connectAsking()
-        if case .unreachable = state, let installFailure { reportInstallFailure(installFailure) }
+        if wasDeclined, case .needsServer = fileAccess { await installForFiles() }
+    }
+
+    private func installForFiles() async {
+        do {
+            try await installServer()
+        } catch {
+            reportInstallFailure(error)
+        }
     }
 }

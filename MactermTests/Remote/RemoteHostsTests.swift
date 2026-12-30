@@ -1012,6 +1012,67 @@ struct RemoteHostsTests {
         }
     }
 
+    /// Issue 1477: the terminal panes of a project make the first connect at
+    /// a launch. They share it, so the user reads one notice.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func an_install_that_fails_for_terminal_panes_gives_one_notice() async throws {
+        try await withSSHDHost { host in
+            try Data().write(to: host.home.appending(path: ".local"))
+            let fixture = Fixture(host)
+            var failures: [RemoteServers.Failure?] = []
+            fixture.hosts.onInstallFailed = { failures.append($1 as? RemoteServers.Failure) }
+            let panes = [fixture.pane(), fixture.pane()]
+            async let first = fixture.ask(panes[0])
+            async let second = fixture.ask(panes[1])
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await first }
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await second }
+            #expect(host.asked == ["box"])
+            #expect(failures == [.installFailed("no-home")])
+        }
+    }
+
+    /// Issue 1477: after a failed install on a declined name, the host has no
+    /// connection. One press of Connect logs in and asks again. A No is the
+    /// answer to that press.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func one_press_of_connect_asks_again_after_a_server_that_did_not_answer() async throws {
+        try await withSSHDHost(answer: false) { host in
+            let fixture = Fixture(host)
+            var failures: [RemoteServers.Failure?] = []
+            fixture.hosts.onInstallFailed = { failures.append($1 as? RemoteServers.Failure) }
+            await fixture.host.connectForFiles()
+            #expect(host.asked.count == 1, "the No to the first question is not asked again")
+            #expect(fixture.host.isPlain)
+
+            // A server of this build that ends with no answer.
+            let bin = host.home.appending(path: ".local/share/macterm/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            let server = bin.appending(path: "macterm-\(host.key)")
+            try "#!/bin/sh\nexit 1\n".write(to: server, atomically: true, encoding: .utf8)
+            chmod(server.path(percentEncoded: false), 0o700)
+            host.answer = true
+            await fixture.host.connectForFiles()
+            #expect(host.asked.count == 2)
+            guard failures.count == 1, case .attachFailed = failures[0] else {
+                Issue.record("failures: \(failures)")
+                return
+            }
+            #expect(!fixture.host.isPlain && fixture.host.link == nil)
+
+            try FileManager.default.removeItem(at: server)
+            host.answer = false
+            await fixture.host.connectForFiles()
+            #expect(host.asked.count == 3)
+            fixture.host.drop()
+            host.answer = true
+            await fixture.host.connectForFiles()
+            #expect(host.asked.count == 4)
+            #expect(fixture.host.link != nil && fixture.hosts.declined.isEmpty)
+            // A No is no failure.
+            #expect(failures.count(where: { $0 != .declined }) == 1)
+        }
+    }
+
     /// Issue 1414, review 1419: on a declined name, Install Server on Host…
     /// and a Markdown pane's Connect ask before anything reaches the host's
     /// server. While the question is up, no link opens and a background

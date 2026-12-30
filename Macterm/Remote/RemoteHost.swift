@@ -163,9 +163,6 @@ final class RemoteHost {
     private(set) var isQuiet = false
     private(set) var sessions: [String: SessionState] = [:]
 
-    /// Why the last connect failed, when it had started to install the
-    /// server.
-    @ObservationIgnored private(set) var installFailure: Error?
     /// The connect that runs has started to install the server.
     @ObservationIgnored private var installStarted = false
     @ObservationIgnored private unowned let owner: RemoteHosts
@@ -595,7 +592,6 @@ final class RemoteHost {
     private func open(prompts: Bool) {
         let token = UUID()
         opening = (token, prompts)
-        installFailure = nil
         installStarted = false
         state = .loggingIn
         let destination = destination
@@ -712,7 +708,8 @@ final class RemoteHost {
         case let .failure(error):
             let reason = String(describing: error)
             failure = reason
-            if installStarted { installFailure = error }
+            // One notice for the host: every pane that waits shares this connect.
+            if installStarted { reportInstallFailure(error) }
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
@@ -765,7 +762,7 @@ final class RemoteHost {
         while opening != nil {
             _ = try await opened.wait()
         }
-        let wasDeclined = owner.declined.contains(destination)
+        let wasDeclined = isDeclined
         let wasPlain = isPlain || wasDeclined
         // The user's install drops the connection, which did not end.
         let ended = connectionEnded
@@ -814,6 +811,9 @@ final class RemoteHost {
             throw failure
         }
     }
+
+    /// The user declined the server for this name.
+    var isDeclined: Bool { owner.declined.contains(destination) }
 
     func reportInstallFailure(_ error: Error) {
         owner.onInstallFailed?(destination, error)

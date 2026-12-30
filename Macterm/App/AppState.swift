@@ -1136,9 +1136,9 @@ final class AppState {
         }
     }
 
-    /// The notice of an install that ended. An install that a Markdown pane
-    /// started shows only its failure (`RemoteHosts.onInstallFailed`): after
-    /// a success, the pane shows its file.
+    /// The notice of an install that ended. An install that a pane started
+    /// shows only its failure (`RemoteHosts.onInstallFailed`): after a
+    /// success, the pane shows its session or its file.
     func showInstallNotice(on destination: String, failure: Error?) {
         guard let toast = Self.installToast(on: destination, failure: failure) else { return }
         presentToast(toast.title, subtitle: toast.subtitle)
