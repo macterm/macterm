@@ -1186,8 +1186,10 @@ private struct SidebarTabRow: View {
         // The title is only the name of the file, so a file on a host says
         // where it is.
         .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
-        .onChange(of: appState.renamingTabID) { _, id in
-            if id == tab.id { beginRename() }
+        // Not `onChange`: the request can come before the row is there (a
+        // rename with the sidebar hidden).
+        .task(id: appState.renamingTabID) {
+            if appState.renamingTabID == tab.id { beginRename() }
         }
     }
 

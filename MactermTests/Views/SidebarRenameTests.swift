@@ -26,6 +26,14 @@ struct SidebarRenameTests {
         #expect(fixture.window.firstResponder === fixture.outline, "the list keeps the focus that the click gave it")
     }
 
+    /// A rename shows a hidden sidebar, so the request can come before the row.
+    @Test(arguments: Row.allCases)
+    func a_request_before_the_row_opens_the_field(row: Row) async throws {
+        let fixture = try Fixture(requested: row)
+        defer { fixture.window.close() }
+        try await fixture.waitForField()
+    }
+
     @Test
     func a_second_rename_keeps_the_text_of_the_first() async throws {
         let fixture = try Fixture()
@@ -71,13 +79,19 @@ struct SidebarRenameTests {
             return Self.outline(in: window.contentView)
         }
 
-        init() throws {
+        /// `requested`: a row whose rename is asked for before the sidebar is there.
+        init(requested: Row? = nil) throws {
             store = TestModel.projectStore(state)
             let project = try #require(store.create(name: "admin", path: "/tmp"))
             self.project = project
             let tabID = try #require(state.createTab(projectID: project.id, projectPath: project.path))
             tab = try #require(state.model.tabs(of: project.id).first { $0.id == tabID })
             windowState.expandedRows.insert(project.id)
+            switch requested {
+            case .project: state.renamingProjectID = project.id
+            case .tab: state.renamingTabID = tabID
+            case nil: break
+            }
             window = KeyWindow(
                 contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 600),
                 styleMask: [.titled],
@@ -102,6 +116,10 @@ struct SidebarRenameTests {
             case .project: state.requestProjectRename(project.id, in: windowState)
             case .tab: state.requestTabRename(tab.id, in: windowState)
             }
+            try await waitForField()
+        }
+
+        func waitForField() async throws {
             try await wait {
                 window.contentView?.layoutSubtreeIfNeeded()
                 return window.firstResponder is NSTextView
