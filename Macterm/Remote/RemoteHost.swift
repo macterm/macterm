@@ -163,9 +163,11 @@ final class RemoteHost {
     private(set) var isQuiet = false
     private(set) var sessions: [String: SessionState] = [:]
 
-    /// Why the last connect failed, when the install of the server was the
-    /// reason.
-    @ObservationIgnored private(set) var installFailure: RemoteServers.Failure?
+    /// Why the last connect failed, when it had started to install the
+    /// server.
+    @ObservationIgnored private(set) var installFailure: Error?
+    /// The connect that runs has started to install the server.
+    @ObservationIgnored private var installStarted = false
     @ObservationIgnored private unowned let owner: RemoteHosts
     /// The connect that runs. The token tells it from a later one.
     /// `prompts`: the login may ask the user.
@@ -594,6 +596,7 @@ final class RemoteHost {
         let token = UUID()
         opening = (token, prompts)
         installFailure = nil
+        installStarted = false
         state = .loggingIn
         let destination = destination
         let step: @MainActor (Step) -> Void = { [weak self] step in
@@ -644,6 +647,7 @@ final class RemoteHost {
     /// A step of the connect `token`, when it is still the current one.
     private func show(_ step: Step, of token: UUID) {
         guard opening?.token == token else { return }
+        if case .installing = step { installStarted = true }
         state = step.state
     }
 
@@ -708,7 +712,7 @@ final class RemoteHost {
         case let .failure(error):
             let reason = String(describing: error)
             failure = reason
-            if case RemoteServers.Failure.installFailed = error { installFailure = error as? RemoteServers.Failure }
+            if installStarted { installFailure = error }
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
@@ -803,7 +807,12 @@ final class RemoteHost {
             opening = nil
             opened.fire(nil)
         }
-        if let failure { throw failure }
+        if let failure {
+            logger.info(
+                "remote host \(self.destination, privacy: .public): no install: \(EnglishErrorText.describe(failure), privacy: .public)"
+            )
+            throw failure
+        }
     }
 
     func reportInstallFailure(_ error: Error) {

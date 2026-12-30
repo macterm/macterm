@@ -6060,6 +6060,22 @@
         }
       }
     },
+    "Macterm cannot make its folder in ~/.local on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 호스트의 ~/.local에 폴더를 만들 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法在主机的 ~/.local 中创建其文件夹。"
+          }
+        }
+      }
+    },
     "Macterm cannot read the disk of this project's folder on %@." : {
       "comment" : "Disk card: the folder of a remote project, on the named host",
       "localizations" : {
@@ -6089,6 +6105,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法读取此项目文件夹所在的磁盘。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read the server in its own app." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 앱에 들어 있는 서버를 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取其应用中的服务器。"
           }
         }
       }
@@ -13137,22 +13169,6 @@
         }
       }
     },
-    "The copy failed. The disk of the host can be full." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "복사하지 못했습니다. 호스트의 디스크가 가득 찼을 수 있습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝失败。主机的磁盘可能已满。"
-          }
-        }
-      }
-    },
     "The copy on the host is damaged. Try again." : {
       "localizations" : {
         "ko" : {
@@ -13165,6 +13181,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "主机上的副本已损坏。请重试。"
+          }
+        }
+      }
+    },
+    "The copy to the host failed." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트로 복사하지 못했습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法拷贝到主机。"
           }
         }
       }
@@ -13244,7 +13276,23 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "主机的回应：%@"
+            "value" : "主机的响应：%@"
+          }
+        }
+      }
+    },
+    "The host cannot move the server into its folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트에서 서버를 폴더로 옮길 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "主机无法将服务器移到其文件夹中。"
           }
         }
       }
@@ -13266,18 +13314,18 @@
         }
       }
     },
-    "The host refused to put the server in its folder." : {
+    "The host has no server that it can run." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "호스트가 서버를 폴더에 넣는 것을 거부했습니다."
+            "value" : "호스트에 실행할 수 있는 서버가 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "主机拒绝将服务器放入其文件夹。"
+            "value" : "主机上没有可以运行的服务器。"
           }
         }
       }
@@ -13804,22 +13852,6 @@
         }
       }
     },
-    "The server is not on the host after the install." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "설치한 뒤에도 호스트에 서버가 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "安装后，主机上没有服务器。"
-          }
-        }
-      }
-    },
     "The server on the host did not answer." : {
       "localizations" : {
         "ko" : {
@@ -13880,22 +13912,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "会话服务器不可用。Macterm 会重试。"
-          }
-        }
-      }
-    },
-    "The ssh login failed." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ssh 로그인에 실패했습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ssh 登录失败。"
           }
         }
       }
@@ -16835,6 +16851,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加"
+          }
+        }
+      }
+    },
+    "ssh cannot log in to the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ssh가 호스트에 로그인할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ssh 无法登录主机。"
           }
         }
       }
