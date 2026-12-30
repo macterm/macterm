@@ -97,6 +97,12 @@ struct KeybindsTests {
         // The user takes a line out: the default applies, not the old value.
         try write(text().replacingOccurrences(of: "  close_tab: cmd+shift+k\n", with: ""))
         #expect(launch().keybinds.chord("close_tab") == HotkeyAction.closeTab.defaultShortcut)
+
+        // An older Macterm still has its keybinds.
+        #expect(defaults.string(forKey: "macterm.hotkey.close_tab") == "cmd+shift+k")
+        #expect(defaults.string(forKey: "macterm.hotkey.split_right") == "disabled")
+        #expect(defaults.bool(forKey: "macterm.hotkey.new_tab.global"))
+        #expect(defaults.string(forKey: "macterm.hotkey.palette.docker") == "cmd+shift+g")
     }
 
     @Test
