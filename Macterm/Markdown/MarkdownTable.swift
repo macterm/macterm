@@ -377,9 +377,9 @@ struct MarkdownWords {
     /// The width of the longest short value, in text sizes: about 20 Latin
     /// letters.
     private static let shortValue: CGFloat = 10
-    /// The same for a path or a file name, which has no spaces and is often
-    /// code: about 30 letters of code.
-    private static let shortPath: CGFloat = 18.5
+    /// The same for a path or a file name: about 30 letters of code, or 38 of
+    /// other text.
+    private static let shortPath: CGFloat = 19
     /// A longer text keeps its share of the pane up to this width, in text
     /// sizes: about 24 Latin letters. With no limit, a table with a picture and
     /// a long text would scroll in each pane.
@@ -418,12 +418,6 @@ struct MarkdownWords {
         }
     }
 
-    /// A text with no spaces that breaks after a slash or a hyphen. Chinese has
-    /// no spaces either, and breaks between its letters.
-    private static func isPath(_ text: String) -> Bool {
-        text.contains { $0 == "/" || $0 == "-" } && !text.contains(where: \.isWhitespace)
-    }
-
     /// The width of a short paragraph on one line, or of the longest word of a
     /// longer paragraph, and the width up to which its column keeps its share.
     func widths(in range: NSRange, of text: NSAttributedString) -> (smallest: CGFloat, kept: CGFloat) {
@@ -432,8 +426,7 @@ struct MarkdownWords {
         let string = text.string as NSString
         let size = (text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)?.pointSize ?? NSFont.systemFontSize
         let whole = CTLineGetTypographicBounds(line, nil, nil, nil)
-        let limit = Self.isPath(string.substring(with: range)) ? Self.shortPath : Self.shortValue
-        guard whole > size * limit else { return (whole.rounded(.up) + 1, whole.rounded(.up) + 1) }
+        guard whole > size * Self.shortValue else { return (whole.rounded(.up) + 1, whole.rounded(.up) + 1) }
         // The width of the text before each character. It adds the advances and
         // does not ask for the place of the insertion point: that is in the
         // middle of the space after inline code, and a line with two directions
@@ -456,6 +449,8 @@ struct MarkdownWords {
             offsets[end - range.location] - offsets[start - range.location]
         }
         var longest = size * Self.shortestLine
+        // A path breaks only after a slash or a hyphen.
+        var isPath = whole <= size * Self.shortPath
         var start = range.location
         while start < NSMaxRange(range) {
             var next = start
@@ -472,8 +467,12 @@ struct MarkdownWords {
                 end -= 1
             }
             longest = max(longest, width(from: start, to: end))
+            if next < NSMaxRange(range), !["/", "-"].contains(string.substring(with: NSRange(location: next - 1, length: 1))) {
+                isPath = false
+            }
             start = max(next, start + 1)
         }
+        if isPath { longest = whole }
         return (longest.rounded(.up) + 1, min(whole, size * Self.longText).rounded(.up) + 1)
     }
 }

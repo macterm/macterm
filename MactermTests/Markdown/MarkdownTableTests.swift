@@ -529,20 +529,35 @@ struct MarkdownTableTests {
     | South | Tomato | 2026-04-02 | 2026-04-11 | each day | compost | aphids | 2026-08-19 | 41 kg | `~/garden/south/tomato.csv` |
     """
 
-    /// A short path or file name is on one line, and a long one still wraps
-    /// (UI review 1478).
+    /// A short path is on one line, also in a table that scrolls (UI review
+    /// 1478).
     @Test(arguments: [300, 600, 1030] as [CGFloat], [0.8, 1, 1.5] as [CGFloat])
     func aShortPathStaysOnOneLine(width: CGFloat, scale: CGFloat) throws {
         let view = try show(Self.beds, width: width, scale: scale)
         #expect(try #require(view.tables.tables.first?.table).overflow > 0)
         #expect(try lines(of: "~/garden/south/tomato.csv", in: view) == ["~/garden/south/tomato.csv"])
-        let others = try show(
-            Self.beds + "\n\n| a | b |\n| --- | --- |\n| `south-bed-watering-plan.yaml` | `~/garden/records/south/tomato.csv` |",
-            width: 300,
-            scale: scale
-        )
-        #expect(try lines(of: "south-bed-watering-plan.yaml", in: others) == ["south-bed-watering-plan.yaml"])
-        #expect(try lines(of: "~/garden/records/south/tomato.csv", in: others).count > 1)
+    }
+
+    /// Only a text that breaks after a slash or a hyphen is a path.
+    @Test
+    func aLongerTextWithASlashStillWraps() throws {
+        let name = "south-bed-watering-plan-2.yaml"
+        let texts = ["支持暂停/继续功能和后台自动运行", "Run `make build` in src/app now", "~/garden/records/2026/south/tomato.csv"]
+        let row = "| " + (["`\(name)`"] + texts).joined(separator: " | ") + " |"
+        let view = try show(row + "\n|" + String(repeating: " --- |", count: 4) + "\n" + row, width: 300)
+        #expect(try lines(of: name, in: view) == [name])
+        for text in texts {
+            #expect(try lines(of: text.replacingOccurrences(of: "`", with: ""), in: view).count > 1)
+        }
+    }
+
+    /// A path beside its description does not scroll in a wide pane.
+    @Test
+    func aPathLeavesRoomForItsDescription() throws {
+        let long = Array(repeating: "what the file does", count: 8).joined(separator: " ")
+        let path = "`src/components/Button.tsx`"
+        let view = try show("| File | Test | Text |\n| --- | --- | --- |\n| \(path) | \(path) | \(long) |", width: 760)
+        #expect(try #require(view.tables.tables.first?.table).overflow == 0)
     }
 
     /// Each line of a cell can be a short value.
