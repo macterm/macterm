@@ -9,7 +9,7 @@ final class LayoutFileService {
     let projectFiles: ProjectFileStore
 
     /// Bumped whenever the app itself writes a project file, so an open
-    /// Projects settings pane can re-read the directory. There's no file
+    /// list of layout files in Settings can re-read the directory. There's no file
     /// watcher by design (hand-edits surface on next use); this covers only
     /// the changes Macterm makes, which the user does expect to see land.
     private(set) var version = 0

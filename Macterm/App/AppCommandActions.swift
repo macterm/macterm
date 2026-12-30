@@ -375,19 +375,10 @@ extension AppCommand {
             guard let scope = paletteScreen(in: ctx) else { return nil }
             return { ctx.appState.toggleCommandPalette(scope: scope) }
         case .applyLayout:
-            // Requires an applicable central file. `.invalid` stays enabled on
-            // purpose: invoking it surfaces the parse-error dialog instead of
-            // failing silently. `.none`/`.emptyTabs` disable the menu item and
-            // mute the palette row (see `paletteDisabledHint`).
-            guard let current, current.hasFolder else { return nil }
-            switch ctx.appState.projectFiles.applyState(forProjectPath: current.path, preferredSlug: ProjectSlug.slug(from: current.name)) {
-            case .applicable,
-                 .invalid:
-                return { ctx.appState.applyLayoutPresentingError(current) }
-            case .emptyTabs,
-                 .none:
-                return nil
-            }
+            // With no applicable file, the menu item is disabled and the
+            // palette row muted (see `paletteDisabledHint`).
+            guard let current, ctx.appState.canApplyLayout(to: current) else { return nil }
+            return { ctx.appState.applyLayoutPresentingError(current) }
         case .saveLayout:
             // A layout file matches a project by its folder.
             guard let current, current.hasFolder else { return nil }

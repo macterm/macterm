@@ -384,7 +384,7 @@
       }
     },
     "%@ — %lld tabs" : {
-      "comment" : "Settings → Layouts: a layout file's path and tab count",
+      "comment" : "Settings → General → Layouts: a layout file's path and tab count",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -407,7 +407,7 @@
       }
     },
     "%@ — 1 tab" : {
-      "comment" : "Settings → Layouts: a layout file's path and tab count",
+      "comment" : "Settings → General → Layouts: a layout file's path and tab count",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -441,7 +441,7 @@
       }
     },
     "%@ — no tabs" : {
-      "comment" : "Settings → Layouts: a layout file's path and tab count",
+      "comment" : "Settings → General → Layouts: a layout file's path and tab count",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -959,22 +959,6 @@
         }
       }
     },
-    "A project is a folder, on this Mac or on a remote machine. A layout is a file that says which tabs, splits and commands a project has." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트는 이 Mac 또는 원격 컴퓨터에 있는 폴더입니다. 레이아웃은 프로젝트에 어떤 탭, 분할 화면, 명령이 있는지 정하는 파일입니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "项目是这台 Mac 或远程机器上的一个文件夹。布局是一个文件，用来指定项目有哪些标签页、分屏和命令。"
-          }
-        }
-      }
-    },
     "A project name cannot contain \">\"." : {
       "localizations" : {
         "ko" : {
@@ -1232,22 +1216,6 @@
         }
       }
     },
-    "Add Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加项目"
-          }
-        }
-      }
-    },
     "Add a config file" : {
       "localizations" : {
         "ko" : {
@@ -1308,22 +1276,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加密码"
-          }
-        }
-      }
-    },
-    "Add a project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加项目"
           }
         }
       }
@@ -5658,22 +5610,6 @@
         }
       }
     },
-    "Layout" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "레이아웃"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局"
-          }
-        }
-      }
-    },
     "Layout applied" : {
       "localizations" : {
         "ko" : {
@@ -8198,22 +8134,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可在其中运行的项目"
-          }
-        }
-      }
-    },
-    "No projects." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트가 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有项目。"
           }
         }
       }
