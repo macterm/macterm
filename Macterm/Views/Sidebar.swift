@@ -728,7 +728,9 @@ struct SidebarContent: View {
         case let (.moveOutOfProject, .project(id)?):
             projectStore.moveOut(id)
         case let (.applyLayout, .project(id)?):
-            if let project = projectStore.row(id) { appState.applyLayoutPresentingError(project) }
+            if let project = projectStore.row(id) {
+                Task { await appState.applyLayoutPresentingError(project) }
+            }
         case let (.saveLayout, .project(id)?):
             if let project = projectStore.row(id) {
                 Task { await appState.saveLayoutPresentingError(project, siblingProjects: projectStore.projects) }

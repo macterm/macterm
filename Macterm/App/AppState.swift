@@ -1409,10 +1409,23 @@ final class AppState {
     @ObservationIgnored
     var sessionClient: SessionClient = .live
 
-    /// What a pane runs, from the shell of its session, for Save Layout. A
+    /// What a pane runs, from the shell of its session, for Save and Apply Layout. A
     /// test reads no process table.
     @ObservationIgnored
     var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
+
+    /// The projects whose Apply Layout reads the panes now.
+    @ObservationIgnored
+    private var applyingLayouts: Set<UUID> = []
+
+    func isApplyingLayout(_ projectID: UUID) -> Bool {
+        applyingLayouts.contains(projectID)
+    }
+
+    /// What the staged apply could not read in a pane that it closes, which
+    /// its question and the CLI say. nil when it could read each one.
+    @ObservationIgnored
+    private(set) var layoutApplyUnread: UnreadPanes?
 
     /// Whether the panes of a host are plain ssh shells (`RemoteHost.isPlain`),
     /// which have no session to ask. A seam for a test.
@@ -3918,8 +3931,15 @@ final class AppState {
     /// staged as a `pendingDialog` for confirmation. Returns an error to
     /// surface when no file matches, the file is unparseable, or it declares
     /// no tabs (an empty declaration must never plan "close every tab").
+    /// What runs is read as for a save (`layoutReadings`): a pane that cannot
+    /// be read is not an idle one, so the apply asks before it closes it.
     @discardableResult
-    func applyLayout(project: Project) -> Error? {
+    func applyLayout(project: Project) async -> Error? {
+        // A second apply while the first reads would ask to close the panes
+        // that the first one makes, so it does nothing. A caller that must
+        // say so asks `isApplyingLayout` first.
+        guard applyingLayouts.insert(project.id).inserted else { return nil }
+        defer { applyingLayouts.remove(project.id) }
         logger.info("applyLayout: project=\(project.name, privacy: .public)")
         let layout: LayoutFile
         do {
@@ -3932,21 +3952,42 @@ final class AppState {
             logger.error("applyLayout: no full path for \(markdown, privacy: .public)")
             return LayoutFileError.markdownPath(markdown)
         }
+        let readings = await layoutReadings(of: panes(inProject: project.id))
+        // The project can go while the server is asked.
+        guard model.project(project.id) != nil else { return nil }
+        // A pane that came while the server was asked has no reading.
+        let unread = panes(inProject: project.id).filter { pane in
+            pane.sessionName != nil && (readings[pane.id] == nil || readings[pane.id]?.hidden != nil)
+        }
         let plan = LayoutReconciler.plan(
             layout: layout,
             tabs: model.tabs(of: project.id),
             projectRoot: project.path,
-            projectID: project.id
+            projectID: project.id,
+            liveCommand: { readings[$0.id]?.command },
+            liveShellName: { readings[$0.id]?.process },
+            liveCwd: { pane in
+                // A remote pane's identity is its `projectPath`, which the
+                // save records.
+                LayoutBuilder.canonicalizeLocal(
+                    pane.isRemote ? pane.projectPath : (readings[pane.id]?.folder ?? pane.projectPath)
+                )
+            },
+            unread: Set(unread.map(\.id))
         )
         let planDesc = "tabs=\(plan.tabs.count) destroy=\(plan.panesToDestroy.count) closeTabs=\(plan.tabsToClose.count)"
         logger.info("applyLayout plan: \(planDesc, privacy: .public)")
         if plan.isDestructive {
             logger.info("applyLayout: staged for confirmation")
             let projectID = project.id
+            let closed = Set(plan.panesToDestroy.map(\.id))
+            layoutApplyUnread = UnreadPanes(of: unread.filter { closed.contains($0.id) }, readings: readings)
+            var message = String(localized: "If you apply this layout, Macterm closes some panes and ends the processes in them.")
+            if let why = layoutApplyUnread { message += "\n\n" + String(localized: why.sentence) }
             present(PendingDialog(
                 kind: .applyLayout(projectID: projectID),
-                title: String(localized: "Apply layout?"),
-                message: String(localized: "If you apply this layout, Macterm closes some panes and ends the processes in them."),
+                title: String(localized: "Apply layout to \(project.displayName)?"),
+                message: message,
                 confirmTitle: String(localized: "Apply")
             ) { [weak self] in
                 guard let self else { return }
@@ -3965,15 +4006,17 @@ final class AppState {
     /// `pendingDialog` as a layout notice. The shared entry
     /// point for the palette/menu command and the sidebar menu — every
     /// caller is user-invoked, so a clean apply gets a success toast.
-    func applyLayoutPresentingError(_ project: Project) {
-        if let error = applyLayout(project: project) {
+    func applyLayoutPresentingError(_ project: Project) async {
+        // The apply that reads now says how it went.
+        guard !isApplyingLayout(project.id) else { return }
+        if let error = await applyLayout(project: project) {
             presentLayoutError(verb: .apply, message: error.localizedDescription)
             return
         }
         // A destructive plan is staged, not applied — its confirmation dialog is
         // up, and the toast belongs to whatever the user chooses there
         // (`confirmPendingDialog`), not to merely opening the prompt.
-        if !isLayoutApplyPending {
+        if !isLayoutApplyPending, model.project(project.id) != nil {
             presentToast(String(localized: "Layout applied"))
         }
     }
