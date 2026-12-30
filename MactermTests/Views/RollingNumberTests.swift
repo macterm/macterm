@@ -227,7 +227,9 @@ struct RollingNumberTests {
         let sampler: SystemSampler<DiskReader>
         var body: some View {
             let place = DiskCardContent.Place.host(destination: "box", host: "box", directory: "/")
-            DiskCardContent(state: DiskCardContent.state(place, readings: sampler.recentReadings), layout: .small)
+            let readings = sampler.recentReadings
+            let link: HostLink.Status = readings.last == .unreachable ? .unreachable : .connected
+            DiskCardContent(state: DiskCardContent.state(place, readings: readings, link: link), layout: .small)
         }
     }
 

@@ -46,25 +46,28 @@ final class DiskReader: SystemReader {
     }
 
     /// Reads the volume of a folder on a host, with `df` through the host's
-    /// server (`RemoteHosts.run`). It uses only a connection that is up and
-    /// never asks for a login. While a connect runs, the reason of the read
-    /// before stays: with no reading for 2 minutes, the card would lose it.
+    /// server (`RemoteHosts.run`). It uses only a link that is up, as the
+    /// other cards of a host, and never asks for a login. While a connect
+    /// runs, the reason of the read before stays: with no reading for 2
+    /// minutes, the card would lose it.
     convenience init(
         destination: String,
         directory: String,
         run: @escaping HostRun = { await RemoteHosts.shared.run($0, destination: $1, timeout: $2) },
-        link: @escaping @MainActor (_ destination: String) -> HostLink = { HostLink($0, level: 0) }
+        link: @escaping @MainActor (_ destination: String) -> HostLink.Status = { HostLink.status(of: $0) }
     ) {
         var reason: Reading?
         self.init {
-            let result = await run(HostCommands.diskProbeArgv(directory: directory), destination, DiskReader.hostTimeout)
+            var result: MactermProtocol.CommandRun.Result?
+            if link(destination) == .connected {
+                result = await run(HostCommands.diskProbeArgv(directory: directory), destination, DiskReader.hostTimeout)
+            }
             guard let result else {
                 switch link(destination) {
                 case .connecting: break
                 case .noServer: reason = .noServer
-                case .link,
-                     .unreachable,
-                     .tooOld: reason = .unreachable
+                case .connected,
+                     .unreachable: reason = .unreachable
                 }
                 return reason
             }

@@ -73,7 +73,7 @@ struct DiskReaderTests {
         let reader = DiskReader(destination: "me@box", directory: "~/a; b") { argv, destination, timeout in
             calls.append((argv, destination, timeout))
             return Self.result(Self.gnu, code: 0)
-        }
+        } link: { _ in .connected }
         #expect(await reader.read(at: .now) == .space(.init(
             available: 35_840_000 * 1024, total: 102_400_000 * 1024, volumeName: "/"
         )))
@@ -96,7 +96,7 @@ struct DiskReaderTests {
 
     @Test
     func a_connect_keeps_the_reason_of_the_read_before() async {
-        var link = HostLink.connecting
+        var link = HostLink.Status.connecting
         var result: MactermProtocol.CommandRun.Result?
         let reader = DiskReader(destination: "box", directory: "/") { _, _, _ in result } link: { _ in link }
         #expect(await reader.read(at: .now) == nil)
@@ -105,8 +105,10 @@ struct DiskReaderTests {
         link = .connecting
         #expect(await reader.read(at: .now) == .unreachable)
         result = Self.result(Self.gnu, code: 0)
+        link = .connected
         _ = await reader.read(at: .now)
         result = nil
+        link = .connecting
         #expect(await reader.read(at: .now) == nil)
     }
 

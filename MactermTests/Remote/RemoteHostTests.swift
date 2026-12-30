@@ -510,6 +510,68 @@ struct RemoteHostTests {
         }
     }
 
+    /// UI review 1487: the Disk card reads each 30 s, and it changes at once
+    /// with each state of the host's link.
+    @Test
+    func the_disk_card_follows_each_state_of_the_link() async throws {
+        try await withFakeHost { fake in
+            let space = DiskReader.Space(available: 40 * 1024, total: 100 * 1024, volumeName: "/")
+            let df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 60 40 60% /"
+            let link: @MainActor () -> HostLink.Status = { HostLink.status(of: "fake", hosts: fake.hosts) }
+            let sampler = SystemSampler(
+                reader: DiskReader(destination: "fake", directory: "/") { _, _, _ in
+                    .init(output: ProtocolBin(Data(df.utf8)), code: 0)
+                } link: { _ in link() },
+                cadence: .seconds(3600),
+                observesSystem: false,
+                readsOnChangeOf: { link() }
+            )
+            let place = DiskCardContent.Place.host(destination: "fake", host: "fake", directory: "/")
+            @MainActor
+            func shown() -> DiskCardContent.State {
+                DiskCardContent.state(place, readings: sampler.recentReadings, link: link())
+            }
+            let noServer = DiskCardContent.State.unavailable(.host(.noServer(host: "fake")))
+            let noConnection = DiskCardContent.State.unavailable(.host(.noConnection(host: "fake")))
+
+            // The first show is during the connect of the launch, which fails.
+            fake.holdsConnect = true
+            fake.fails = true
+            let launch = Task { await fake.host.connectAsking() }
+            try await until { fake.connects.count == 1 }
+            let use = sampler.acquire { true }
+            defer { sampler.release(use) }
+            try await until { sampler.reads == 1 }
+            #expect(shown() == .reading)
+            fake.releaseConnect()
+            await launch.value
+            #expect(shown() == noConnection)
+
+            // Connect.
+            fake.holdsConnect = false
+            fake.fails = false
+            try await until { sampler.latest == .unreachable }
+            await fake.host.connectAsking()
+            try await until { shown() == .space(space) }
+
+            // Declined, then installed.
+            fake.host.drop()
+            fake.hosts.decline("fake")
+            #expect(shown() == noServer)
+            try await until { sampler.latest == .noServer }
+            fake.hosts.undecline("fake")
+            await fake.host.connectAsking()
+            try await until { sampler.latest == .space(space) }
+            #expect(shown() == .space(space))
+
+            // A lost host keeps its space for the span of the readings.
+            fake.host.drop()
+            try await until { sampler.latest == .unreachable }
+            #expect(shown() == .space(space))
+            #expect(DiskCardContent.state(place, readings: [.unreachable], link: link()) == noConnection)
+        }
+    }
+
     /// The panes run plain shells and the user declined nothing: the host has
     /// no build. It stays so when the connection is lost.
     @Test

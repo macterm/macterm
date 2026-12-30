@@ -157,6 +157,32 @@ enum HostLink {
     }
 }
 
+extension HostLink {
+    /// The link of a host as a value that changes, for a card that must
+    /// follow it (`SystemSampler`, `DiskCardContent.state`).
+    enum Status: Hashable {
+        /// A link to the host's server is up.
+        case connected
+        case connecting
+        case unreachable
+        case noServer
+    }
+
+    var status: Status {
+        switch self {
+        case .link,
+             .tooOld: .connected
+        case .connecting: .connecting
+        case .unreachable: .unreachable
+        case .noServer: .noServer
+        }
+    }
+
+    static func status(of destination: String, hosts: RemoteHosts = .shared) -> Status {
+        HostLink(destination, level: 0, hosts: hosts).status
+    }
+}
+
 extension MemoryReader.Use {
     /// The use of a host, which has no parts.
     init(total: UInt64, used: UInt64) {

@@ -7,7 +7,10 @@ import SwiftUI
 /// space to show, it has one short line with the reason.
 ///
 /// It is a user of a shared sampler (`SystemSamplers`) while it shows, with
-/// its window's gate, so it reads each 30 s and only while it is visible.
+/// its window's gate, so it reads each 30 s and only while it is visible. The
+/// sampler of a host also reads at each change of the host's link, and the
+/// reason comes from that link, so the card changes with the other cards of
+/// the host (UI review 1487).
 struct DiskCard: View {
     let project: Project
     let size: CardSize
@@ -33,7 +36,7 @@ struct DiskCard: View {
     var body: some View {
         let place = DiskCardContent.Place(path: project.path, isPreview: isPreview)
         let sampler = source.flatMap { $0.place == place ? $0.sampler : nil }
-        let state = DiskCardContent.state(place, readings: sampler?.recentReadings ?? [])
+        let state = DiskCardContent.state(place, readings: sampler?.recentReadings ?? [], link: place.link)
         let layout = SystemCardLayout(size: size, onLattice: onLattice)
         SystemCardBox(
             title: DiskCardContent.name,
@@ -73,6 +76,12 @@ struct DiskCardContent: View {
         case local(String)
         case host(destination: String, host: String, directory: String)
         case noFolder
+
+        /// The link of the host, which a body observes. Nil on this Mac.
+        @MainActor var link: HostLink.Status? {
+            guard case let .host(destination, _, _) = self else { return nil }
+            return HostLink.status(of: destination)
+        }
 
         /// The place of a project. A preview reads this Mac: the volume of
         /// a local project, else the volume of the home folder.
@@ -146,25 +155,28 @@ struct DiskCardContent: View {
 
     /// What the card shows of the last two minutes of readings, oldest
     /// first. A host that does not answer keeps the last space for that
-    /// time, so that a flaky link does not blank the card.
-    static func state(_ place: Place, readings: [DiskReader.Reading]) -> State {
-        if place == .noFolder { return .unavailable(.noFolder) }
-        // The newest read only: the user can install the server later.
-        if readings.last == .noServer, case let .host(_, host, _) = place {
-            return .unavailable(.host(.noServer(host: host)))
-        }
-        for reading in readings.reversed() {
-            switch reading {
-            case let .space(space): return .space(space)
-            case .unreadable:
-                guard case let .host(_, host, _) = place else { return .unavailable(.unreadable(host: nil)) }
-                return .unavailable(.unreadable(host: host))
-            case .noServer,
-                 .unreachable: continue
+    /// time, so that a flaky link does not blank the card. `link` is the
+    /// host's link now, which is newer than the readings. During a connect,
+    /// the reason of the newest reading stays.
+    static func state(_ place: Place, readings: [DiskReader.Reading], link: HostLink.Status?) -> State {
+        guard case let .host(_, host, _) = place else {
+            if place == .noFolder { return .unavailable(.noFolder) }
+            return switch readings.last {
+            case let .space(space): .space(space)
+            case nil: .reading
+            default: .unavailable(.unreadable(host: nil))
             }
         }
-        guard !readings.isEmpty, case let .host(_, host, _) = place else { return .reading }
-        return .unavailable(.host(.noConnection(host: host)))
+        let noServer = State.unavailable(.host(.noServer(host: host)))
+        let noConnection = State.unavailable(.host(.noConnection(host: host)))
+        if link == .noServer || link == .connecting && readings.last == .noServer { return noServer }
+        let known = readings.last { $0 != .unreachable && $0 != .noServer }
+        switch known {
+        case let .space(space): return .space(space)
+        case .unreadable: return .unavailable(.unreadable(host: host))
+        default: break
+        }
+        return link == .unreachable || readings.last == .unreachable ? noConnection : .reading
     }
 
     /// The used part of the volume, from 0 to 1.

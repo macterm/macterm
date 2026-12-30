@@ -119,9 +119,26 @@ final class SystemSampler<Reader: SystemReader> {
     @ObservationIgnored private let observesSystem: Bool
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// An observed value whose change makes the sampler read at once, for a
+    /// slow cadence. Nil for none.
+    @ObservationIgnored private let trigger: (@MainActor () -> AnyHashable)?
+    @ObservationIgnored private var lastTrigger: AnyHashable?
+    /// The watch of `trigger` that counts. Nil with no user.
+    @ObservationIgnored private var watch: UUID?
+    /// The sleep between two reads.
+    @ObservationIgnored private var sleep: Task<Void, any Error>?
+    /// The next read starts with no sleep.
+    @ObservationIgnored private var readsAgain = false
 
-    init(reader: Reader, cadence: Duration, clock: SamplerClock? = nil, observesSystem: Bool = true) {
+    init(
+        reader: Reader,
+        cadence: Duration,
+        clock: SamplerClock? = nil,
+        observesSystem: Bool = true,
+        readsOnChangeOf trigger: (@MainActor () -> AnyHashable)? = nil
+    ) {
         self.reader = reader
+        self.trigger = trigger
         self.cadence = cadence
         let time = clock ?? SystemClock()
         timeSource = time
@@ -176,6 +193,9 @@ final class SystemSampler<Reader: SystemReader> {
         if gate != nil { catchUp() }
         if task == nil {
             observe()
+            let watch = UUID()
+            self.watch = watch
+            watchTrigger(watch)
             // The task holds the sampler until the last release cancels it.
             task = Task { await self.run() }
         } else {
@@ -189,6 +209,7 @@ final class SystemSampler<Reader: SystemReader> {
         guard users.removeValue(forKey: id) != nil, users.isEmpty else { return }
         task?.cancel()
         task = nil
+        watch = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         wakeup.wake()
@@ -228,6 +249,39 @@ final class SystemSampler<Reader: SystemReader> {
         }
     }
 
+    private func watchTrigger(_ id: UUID) {
+        guard let trigger else { return }
+        let seen = withObservationTracking(trigger) { [weak self] in
+            // The change is not applied yet: read it in the next turn.
+            Task { @MainActor in self?.triggerChanged(id) }
+        }
+        if let last = lastTrigger, last != seen { readNow() }
+        lastTrigger = seen
+    }
+
+    private func triggerChanged(_ id: UUID) {
+        guard watch == id else { return }
+        watchTrigger(id)
+    }
+
+    /// Reads with no wait for the cadence. During a read, one more follows it.
+    private func readNow() {
+        readsAgain = true
+        sleep?.cancel()
+    }
+
+    /// Waits for the cadence or for `readNow`.
+    private func pause() async {
+        guard !readsAgain else { return }
+        let sleep = Task { try await timeSource.sleep(for: cadence) }
+        self.sleep = sleep
+        await withTaskCancellationHandler {
+            _ = try? await sleep.value
+        } onCancel: {
+            sleep.cancel()
+        }
+    }
+
     private func run() async {
         // The time of the last read. Nil after a closed gate.
         var lastRead: ContinuousClock.Instant?
@@ -250,6 +304,7 @@ final class SystemSampler<Reader: SystemReader> {
                 recorded.prune(at: now)
             }
             lastRead = now
+            readsAgain = false
             reads += 1
             recorded.noteRead(at: now)
             let value = await reader.read(at: now)
@@ -265,7 +320,7 @@ final class SystemSampler<Reader: SystemReader> {
                 if isFirstValue { catchUp() } else { show() }
             }
             isFirstValue = !(value.map(Reader.hasNumber) ?? false)
-            do { try await timeSource.sleep(for: cadence) } catch { return }
+            await pause()
         }
     }
 }
