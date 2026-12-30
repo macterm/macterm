@@ -98,9 +98,9 @@ struct MainWindowTests {
         #expect(sidebar(of: window).width == CGFloat(Preferences.shared.sidebarWidth).rounded())
     }
 
-    /// A sidebar that was hidden at the quit opens at its saved width. AppKit
-    /// opens it at the width that it had when it collapsed, so without the
-    /// restore's width it opened at 144 pt and then grew.
+    /// A sidebar that was hidden at the quit opens at its saved width from
+    /// its first frame. Without the restore's minimum thickness it opened at
+    /// 144 pt and then grew. After the open the user can drag it narrower.
     @Test
     func a_sidebar_hidden_at_the_quit_opens_at_its_saved_width() async throws {
         var saved = WindowSnapshot(sidebarVisible: false)
@@ -117,6 +117,8 @@ struct MainWindowTests {
             try await Task.sleep(for: .milliseconds(2))
         }
         #expect(widths == [300])
+        let item = window.contentView?.firstSplitView?.owningSplitViewController?.splitViewItems.first
+        #expect(item?.minimumThickness == CGFloat(Preferences.sidebarWidthRange.lowerBound))
     }
 
     /// At launch the window has no pane when it first orders front, so

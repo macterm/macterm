@@ -671,14 +671,17 @@ enum WindowAppearance {
         guard let plan = record.plan?() else { return }
         // The window's own record decides visibility (#345). Collapse a
         // hidden sidebar here: SwiftUI's column starts hidden, but SwiftUI
-        // collapses the item only some frames after the window shows. The
-        // width goes first: the item opens again at the width that it had
-        // when it collapsed, and the divider of a collapsed item does not
-        // move. So the item is open for this one step, with no frame.
+        // collapses the item only some frames after the window shows.
+        //
+        // The minimum thickness makes the item open at the saved width. An
+        // item that never showed opens at SwiftUI's 144 pt, and grows when
+        // `MainWindow` hands it the width. To move the divider of a
+        // collapsed item, the item must open, and that gives the panes a
+        // narrower size. SwiftUI sets its own minimum again when the item
+        // opens, and `setSidebarWidth` does too.
         if !plan.visible {
-            sidebar.isCollapsed = false
-            split.setPosition(plan.width, ofDividerAt: 0)
             sidebar.isCollapsed = true
+            sidebar.minimumThickness = plan.width
             record.restored = true
             record.plan = nil
             release(window, record: record)
@@ -714,6 +717,7 @@ enum WindowAppearance {
 
         let range = Preferences.sidebarWidthRange
         let clamped = min(max(width, CGFloat(range.lowerBound)), CGFloat(range.upperBound))
+        sidebar.minimumThickness = CGFloat(range.lowerBound)
         sidebar.maximumThickness = CGFloat(range.upperBound)
         split.setPosition(clamped, ofDividerAt: 0)
         return true
