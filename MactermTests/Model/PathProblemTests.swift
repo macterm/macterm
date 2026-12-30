@@ -30,6 +30,7 @@ struct PathProblemTests {
         #expect(RemoteHosts.refusal(.exists, directory: "~/api", destination: "box") == nil)
         #expect(RemoteHosts.refusal(.missing, directory: "~/api", destination: "box") == "Path ~/api doesn't exist")
         #expect(RemoteHosts.refusal(.notDirectory, directory: "~/notes.txt", destination: "box") == "~/notes.txt is not a directory")
+        #expect(RemoteHosts.refusal(.installFailed(.init(sentence: "Why.", reason: "why")), directory: "~", destination: "box") == "Why.")
         #expect(RemoteHosts.refusal(.unreachable, directory: "~/api", destination: "box") == "Macterm cannot connect to box.")
     }
 }

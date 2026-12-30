@@ -239,6 +239,19 @@ struct RemoteHostsPaletteScopeTests {
     }
 
     @Test
+    func an_install_that_failed_shows_the_texts_of_its_notice_with_retry() async throws {
+        let (context, _, store) = makeContext()
+        let error = RemoteServers.Failure.installFailed("no-home")
+        let notice = try #require(AppState.installToast(on: "devbox", failure: error))
+        let sentence = try #require(ServerInstallNotice.sentence(for: error))
+        let scope = unlistedStep(context, answer: { _ in .installFailed(.init(sentence: sentence, reason: "no-home")) })
+        #expect(try await press(scope, "~/api", context) == .checking)
+        try await waitUntil { scope.loading == nil }
+        #expect(scope.failure == PaletteFailure(title: notice.title, detail: notice.subtitle, retryable: true))
+        #expect(store.projects.isEmpty)
+    }
+
+    @Test
     func no_connection_shows_its_reason_with_retry_alone() async throws {
         let (context, _, store) = makeContext()
         var answers: [RemoteHosts.FolderCheck] = [.unreachable, .exists]
