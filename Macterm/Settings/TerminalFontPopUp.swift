@@ -30,6 +30,7 @@ struct TerminalFontPopUp: NSViewRepresentable {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
         coordinator.parent = self
+        button.isEnabled = context.environment.isEnabled
         // An open menu keeps its items: the close fills it.
         if changed {
             if coordinator.isOpen { coordinator.needsFill = true } else { coordinator.fill(button) }

@@ -25,12 +25,15 @@ struct IntelligenceSettings: View {
                 )
             }
 
+            SettingsFileBanner()
+
             Section {
                 Toggle(isOn: projectInsights) {
                     Text("Enable Project Insights").dimsWhenDisabled()
                     Text(projectInsightsCaption).settingsDescription()
                 }
                 .disabled(!modelIsAvailable)
+                .inSettingsFile()
             } header: {
                 Text("Project Insights")
             }

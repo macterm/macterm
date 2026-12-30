@@ -9,7 +9,7 @@ import SwiftUI
 struct PasswordsSettings: View {
     private var vault: PasswordVault { .shared }
 
-    @State private var enabled: Bool = Preferences.shared.passwordManagerEnabled
+    @Bindable private var preferences = Preferences.shared
     @State private var authentication: String = Preferences.shared.passwordAutofillAuthentication.rawValue
     @State private var query = ""
     @State private var pendingRemoval: SavedPassword?
@@ -34,11 +34,11 @@ struct PasswordsSettings: View {
                 )
             }
 
+            SettingsFileBanner()
+
             Section {
-                Toggle("Enable password manager", isOn: $enabled)
-                    .onChange(of: enabled) { _, v in
-                        Preferences.shared.passwordManagerEnabled = v
-                    }
+                Toggle("Enable password manager", isOn: $preferences.passwordManagerEnabled)
+                    .inSettingsFile()
 
                 Group {
                     Picker(selection: $authentication) {
@@ -54,7 +54,7 @@ struct PasswordsSettings: View {
                         PasswordAuthenticator.shared.lock()
                     }
                 }
-                .disabled(!enabled)
+                .disabled(!preferences.passwordManagerEnabled)
             }
 
             Section {
