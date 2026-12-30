@@ -982,6 +982,47 @@ struct RemoteHostsTests {
         }
     }
 
+    /// Issue 1414, review 1419: on a declined name, Install Server on Host…
+    /// and a Markdown pane's Connect ask before anything reaches the host's
+    /// server. While the question is up, no link opens and a background
+    /// read gets nothing. A No keeps the name plain.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)), arguments: [false, true])
+    func a_declined_name_connects_nothing_to_the_server_while_the_question_is_up(markdown: Bool) async throws {
+        try await withSSHDHost(answer: false) { host in
+            try host.sshd.addName("alias")
+            let fixture = Fixture(host)
+            guard case .plain = try await fixture.ask(fixture.pane()) else {
+                Issue.record("the declined name has no plain shell")
+                return
+            }
+            host.answer = true
+            _ = try await fixture.attach(fixture.pane(on: "alias"))
+            let proxies = try host.proxyCount()
+
+            let answer = AsyncSignal<Bool>()
+            host.answerLater = { await (try? answer.wait()) ?? false }
+            let box = fixture.host
+            let ask = Task {
+                if markdown {
+                    await box.connectForFiles()
+                } else {
+                    try await fixture.hosts.installServer("box")
+                }
+            }
+            try await waitUntil { host.asked == ["box", "alias", "box"] }
+            #expect(fixture.hosts.declined == ["box"])
+            #expect(await fixture.hosts.run(["/bin/sh", "-c", "true"], destination: "box", timeout: .seconds(5)) == nil)
+            #expect(box.link == nil)
+            #expect(try host.proxyCount() == proxies)
+            answer.fire(false)
+            _ = await ask.result
+            #expect(fixture.hosts.declined == ["box"])
+            #expect(box.link == nil)
+            #expect(fixture.hosts.plainDestinations.contains("box"))
+            #expect(try host.proxyCount() == proxies)
+        }
+    }
+
     /// Two windows show one pane on a host with no server. The first view
     /// runs the pane's one plain shell and keeps it: the second gets no
     /// output, and its keys and claims do nothing. When the first view goes,

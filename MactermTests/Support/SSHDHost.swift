@@ -14,6 +14,8 @@ final class SSHDHost {
     /// The user's answer to the install question. A test can change it
     /// between two names of the host.
     var answer: Bool
+    /// The question waits for this answer when set, as a user who reads it.
+    var answerLater: (@MainActor () async -> Bool)?
     private let builds: URL
     private(set) var asked: [String] = []
     /// The questions that the askpass answered (`passphrase`).
@@ -70,10 +72,24 @@ final class SSHDHost {
             builds: builds,
             askConsent: { [unowned self] host in
                 asked.append(host)
+                if let answerLater { return await answerLater() }
                 return answer
             },
             consents: .init(read: { [unowned self] in consents }, write: { [unowned self] in consents = $0 })
         ))
+    }
+
+    /// The proxies of a server on the host: one for each link.
+    func proxyCount() throws -> Int {
+        let pgrep = Process()
+        pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        pgrep.arguments = ["-f", "\(home.path)/.local/share/macterm/bin/macterm-[0-9a-f]+ _internal proxy"]
+        let out = Pipe()
+        pgrep.standardOutput = out
+        try pgrep.run()
+        pgrep.waitUntilExit()
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        return text.split(separator: "\n").count
     }
 
     /// Ends the host's server and its sessions, as a host that restarted.

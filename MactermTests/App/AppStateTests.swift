@@ -3408,6 +3408,16 @@ struct AppStateTests {
             #expect(ended.value.isEmpty)
         }
     }
+
+    /// Issue 1414: No to Install Server on Host… is the user's own answer,
+    /// so no notice says that the install failed.
+    @Test
+    func a_no_to_install_server_on_host_shows_no_notice() {
+        #expect(AppState.installToast(on: "shed", failure: RemoteServers.Failure.declined) == nil)
+        let failed = AppState.installToast(on: "shed", failure: RemoteServers.Failure.notBundled)
+        #expect(failed?.title == "Macterm cannot install its server on shed")
+        #expect(AppState.installToast(on: "shed", failure: nil)?.title == "Macterm installed its server on shed")
+    }
 }
 
 /// Actor recording killed session names across the fire-and-forget kill tasks.

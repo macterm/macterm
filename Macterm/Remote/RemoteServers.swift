@@ -198,9 +198,10 @@ final class RemoteServers {
     /// at a time, so that two never install at once. With `login` false it
     /// uses only a connection that is up; with `install` false a host with
     /// no server of this build throws `notInstalled`, and nobody is asked.
-    /// With `ask`, the user is asked before the link is used, also when the
-    /// host has this build already: a name where the user declined the
-    /// server (issue 1414). No answer throws `declined`.
+    /// With `ask`, the user is asked first, before any command reaches the
+    /// host's server, also when the host has this build already: a name
+    /// where the user declined the server (issue 1414). A No throws
+    /// `declined`, and nothing connects.
     ///
     /// `step` hears when the connect waits for the user's consent to the
     /// install, installs, and checks again: the host's state shows it
@@ -239,23 +240,19 @@ final class RemoteServers {
         var commands = 0
         var installed = false
         var replaced = false
-        // The user answered the question of `ask` in this connect.
-        var asked = !ask
+        if ask {
+            step?(.awaitingConsent)
+            guard await configuration.askConsent(destination) else {
+                logger.info("server: host=\(destination, privacy: .public) use declined")
+                throw Failure.declined
+            }
+            step?(.checking)
+        }
         while true {
             commands += 1
             switch try await attach(destination, command: command, login: login) {
             case let .connected(connection, process):
                 let link = Link(connection: connection, process: process, installed: installed, commands: commands)
-                if !asked {
-                    asked = true
-                    step?(.awaitingConsent)
-                    guard await configuration.askConsent(destination) else {
-                        logger.info("server: host=\(destination, privacy: .public) use declined")
-                        link.close()
-                        throw Failure.declined
-                    }
-                    step?(.checking)
-                }
                 let hello = connection.serverHello
                 if !replaced, Self.shouldReplace(hello, key: key, installed: installed) {
                     let old = hello.build
@@ -292,8 +289,7 @@ final class RemoteServers {
                 case let .missing(host):
                     guard !installed else { throw Failure.installFailed("the server is not there after the install") }
                     guard mayInstall else { throw Failure.notInstalled }
-                    try await install(destination, key: key, host: host, ask: !asked, step: step)
-                    asked = true
+                    try await install(destination, key: key, host: host, asked: ask, step: step)
                     commands += 1
                     installed = true
                     step?(.checking)
@@ -407,7 +403,7 @@ final class RemoteServers {
         _ destination: String,
         key: String,
         host: HostCheck.Missing,
-        ask: Bool,
+        asked: Bool,
         step: (@MainActor (RemoteHost.Step) -> Void)?
     ) async throws {
         guard let scripts = configuration.scripts else { throw Failure.notBundled }
@@ -416,7 +412,7 @@ final class RemoteServers {
         }
         guard let build = await configuration.builds.build(for: target) else { throw Failure.noBuild(target.rawValue) }
         let resolved = await connections.resolvedDestination(destination)
-        if ask || !Self.consented(configuration.consents.read(), destination: resolved, host: host) {
+        if !asked, !Self.consented(configuration.consents.read(), destination: resolved, host: host) {
             step?(.awaitingConsent)
             guard await configuration.askConsent(destination) else {
                 logger.info("server: host=\(destination, privacy: .public) install declined")
