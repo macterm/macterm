@@ -16,6 +16,14 @@ struct TerminalBehaviorTests {
             "macos-option-as-alt = true",
             "bell-features = attention,no-system",
             "unfocused-split-opacity = 0.7",
+            "tab-inherit-working-directory = false",
+            "split-inherit-working-directory = true",
+            "copy-on-select = primary",
+            "mouse-scroll-multiplier = precision:1,discrete:3",
+            #"adjust-cell-height = """#,
+            "font-feature = calt,liga",
+            "focus-follows-mouse = false",
+            "window-colorspace = srgb",
         ])
         #expect(TerminalBehavior.defaults.shellCursorFlag == "cursor")
     }
@@ -25,7 +33,7 @@ struct TerminalBehaviorTests {
         let behavior = TerminalBehavior(
             cursorShape: .bar, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
         )
-        #expect(behavior.overrideLines() == [
+        #expect(behavior.overrideLines().prefix(5) == [
             #"cursor-style = "bar""#,
             #"cursor-style-blink = "false""#,
             "macos-option-as-alt = left",
@@ -33,7 +41,35 @@ struct TerminalBehaviorTests {
             "unfocused-split-opacity = 1",
         ])
         #expect(behavior.shellCursorFlag == "no-cursor")
+        #expect(Self.changed.overrideLines().suffix(8) == [
+            "tab-inherit-working-directory = true",
+            "split-inherit-working-directory = false",
+            "copy-on-select = both",
+            "mouse-scroll-multiplier = precision:0.5,discrete:6",
+            "adjust-cell-height = 30%",
+            "font-feature = -calt,-liga,-dlig",
+            "focus-follows-mouse = true",
+            "window-colorspace = display-p3",
+        ])
+        var shorter = TerminalBehavior.defaults
+        shorter.lineHeight = 90
+        #expect(shorter.overrideLines().contains("adjust-cell-height = -10%"))
     }
+
+    /// Each of the later settings away from its default.
+    static let changed: TerminalBehavior = {
+        var behavior = TerminalBehavior.defaults
+        behavior.newTabFolder = .pane
+        behavior.newSplitFolder = .project
+        behavior.copiesOnSelect = true
+        behavior.trackpadScrollSpeed = 0.5
+        behavior.wheelScrollSpeed = 6
+        behavior.lineHeight = 130
+        behavior.fontLigatures = false
+        behavior.focusFollowsMouse = true
+        behavior.displayP3Colors = true
+        return behavior
+    }()
 
     /// libghostty parses each bell line from its defaults, so the line keeps
     /// the user's flags in front, and the two flags of the settings win.
@@ -62,6 +98,13 @@ struct TerminalBehaviorTests {
         macos-option-as-alt = left
         bell-features = system,no-attention
         unfocused-split-opacity = 0.4
+        tab-inherit-working-directory = true
+        split-inherit-working-directory = false
+        copy-on-select = clipboard
+        focus-follows-mouse = true
+        window-colorspace = display-p3
+        adjust-cell-height = 40%
+        font-feature = -calt
 
         """
         let defaults = try load(user + TerminalBehavior.defaults.overrideLines().joined(separator: "\n"))
@@ -73,6 +116,18 @@ struct TerminalBehaviorTests {
         let bell = try GhosttyApp.BellFeatures(rawValue: #require(GhosttyConfigKey.packed("bell-features").read(from: defaults)))
         #expect(bell.contains(.attention))
         #expect(!bell.contains(.system))
+        #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: defaults) == false)
+        #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: defaults) == true)
+        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "primary")
+        #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: defaults) == false)
+
+        let changed = try load(user + Self.changed.overrideLines().joined(separator: "\n"))
+        defer { ghostty_config_free(changed) }
+        #expect(ghostty_config_diagnostics_count(changed) == 0)
+        #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: changed) == true)
+        #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: changed) == false)
+        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: changed) == "both")
+        #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: changed) == true)
 
         for shape in CursorShape.allCases where shape != .default {
             for blink in [CursorBlink.on, .off] {
@@ -107,6 +162,62 @@ struct TerminalBehaviorTests {
     }
 
     // MARK: - The copy from the ghostty config
+
+    @Test
+    func the_later_values_are_copied() {
+        let text = """
+        tab-inherit-working-directory = true
+        split-inherit-working-directory = false
+        copy-on-select = clipboard
+        mouse-scroll-multiplier = precision:0.5,discrete:6
+        adjust-cell-height = 30%
+        font-feature = -calt
+        focus-follows-mouse = true
+        window-colorspace = display-p3
+
+        """
+        #expect(TerminalBehavior.copied(userConfigText: text, layoutID: "com.apple.keylayout.US") == Self.changed)
+    }
+
+    /// An empty tab line reset Macterm's defaults line, so ghostty's `true`
+    /// applied. `true` of copy-on-select is `primary` on macOS. A line
+    /// height in pixels has no setting. A speed out of the range of the
+    /// slider is its limit.
+    @Test
+    func the_later_values_copy_what_ghostty_did() {
+        func copied(_ text: String) -> TerminalBehavior {
+            TerminalBehavior.copied(userConfigText: text + "\n", layoutID: "com.apple.keylayout.US")
+        }
+        #expect(copied("tab-inherit-working-directory =").newTabFolder == .pane)
+        #expect(copied("tab-inherit-working-directory = false").newTabFolder == .project)
+        #expect(copied("copy-on-select = true").copiesOnSelect == false)
+        #expect(copied("copy-on-select = both").copiesOnSelect == true)
+        #expect(copied("adjust-cell-height = 4").lineHeight == 100)
+        #expect(copied("adjust-cell-height = -10%").lineHeight == 90)
+        #expect(copied("adjust-cell-height = 400%").lineHeight == 200)
+        #expect(copied("mouse-scroll-multiplier = 2").trackpadScrollSpeed == 2)
+        #expect(copied("mouse-scroll-multiplier = 2").wheelScrollSpeed == 2)
+        #expect(copied("mouse-scroll-multiplier = 0.01").trackpadScrollSpeed == 0.1)
+        #expect(copied("mouse-scroll-multiplier = discrete:50").wheelScrollSpeed == 10)
+        #expect(copied("window-colorspace = srgb").displayP3Colors == false)
+    }
+
+    /// The ligatures are off when the features turn `calt` or `liga` off, in
+    /// any syntax that ghostty takes. A later mention wins, and an empty
+    /// line clears the list.
+    @Test
+    func the_ligatures_follow_the_features() {
+        #expect(TerminalBehavior.ligaturesAreOn([]))
+        #expect(TerminalBehavior.ligaturesAreOn(["ss01, zero"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["-calt"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["-calt, -liga, -dlig"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["liga off"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["calt=0"]))
+        #expect(!TerminalBehavior.ligaturesAreOn(["\"calt\" 0"]))
+        #expect(TerminalBehavior.ligaturesAreOn(["-calt", "+calt"]))
+        #expect(TerminalBehavior.ligaturesAreOn(["-calt", ""]))
+        #expect(TerminalBehavior.ligaturesAreOn(["calt=1"]))
+    }
 
     @Test
     func a_config_with_none_of_the_keys_copies_the_defaults() {
@@ -160,6 +271,13 @@ struct TerminalBehaviorTests {
         bell-features = system
         bell-features =
         unfocused-split-opacity = dim
+        copy-on-select = clipboard
+        copy-on-select =
+        focus-follows-mouse = maybe
+        window-colorspace = cmyk
+        adjust-cell-height = tall
+        font-feature = -calt
+        font-feature =
 
         """
         #expect(TerminalBehavior.copied(userConfigText: text, layoutID: "com.apple.keylayout.US") == .defaults)
@@ -255,5 +373,21 @@ private extension Preferences {
     func copyTerminalBehaviorRestoring(_ behavior: TerminalBehavior) {
         Preferences.defaults.removeObject(forKey: Keys.copiedTerminalBehaviorFields)
         copyTerminalBehaviorOnce { behavior }
+    }
+}
+
+private extension TerminalBehavior {
+    /// The settings of 1431 with the defaults of the later settings.
+    init(
+        cursorShape: CursorShape, cursorBlink: CursorBlink, optionAsAlt: OptionAsAlt,
+        bellAttention: Bool, bellSound: Bool, dimsUnfocusedSplits: Bool
+    ) {
+        self = .defaults
+        self.cursorShape = cursorShape
+        self.cursorBlink = cursorBlink
+        self.optionAsAlt = optionAsAlt
+        self.bellAttention = bellAttention
+        self.bellSound = bellSound
+        self.dimsUnfocusedSplits = dimsUnfocusedSplits
     }
 }

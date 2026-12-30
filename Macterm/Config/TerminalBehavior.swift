@@ -119,7 +119,8 @@ struct TerminalBehavior: Equatable {
             "tab-inherit-working-directory = \(newTabFolder == .pane)",
             "split-inherit-working-directory = \(newSplitFolder == .pane)",
             "copy-on-select = \(copiesOnSelect ? "both" : "primary")",
-            "mouse-scroll-multiplier = precision:\(TerminalSettings.format(trackpadScrollSpeed)),discrete:\(TerminalSettings.format(wheelScrollSpeed))",
+            "mouse-scroll-multiplier = precision:\(TerminalSettings.format(trackpadScrollSpeed))"
+                + ",discrete:\(TerminalSettings.format(wheelScrollSpeed))",
             "adjust-cell-height = \(lineHeight == 100 ? "\"\"" : "\(lineHeight - 100)%")",
             // `font-feature` adds to a list, so the user's other features stay.
             "font-feature = \(fontLigatures ? Self.ligaturesOn : Self.ligaturesOff)",
@@ -252,7 +253,8 @@ struct TerminalBehavior: Equatable {
             behavior.newTabFolder = tab.isEmpty || GhosttyConfigText.trueLiterals.contains(tab) ? .pane : .project
         }
         if let split = GhosttyConfigText.lastValue(of: "split-inherit-working-directory", inConfigText: text),
-           GhosttyConfigText.falseLiterals.contains(split) {
+           GhosttyConfigText.falseLiterals.contains(split)
+        {
             behavior.newSplitFolder = .project
         }
         if let copy = GhosttyConfigText.lastValue(of: "copy-on-select", inConfigText: text) {
@@ -262,7 +264,8 @@ struct TerminalBehavior: Equatable {
         behavior.trackpadScrollSpeed = scroll.precision.clamped(to: trackpadScrollRange)
         behavior.wheelScrollSpeed = scroll.discrete.clamped(to: wheelScrollRange)
         if let height = GhosttyConfigText.lastValue(of: "adjust-cell-height", inConfigText: text),
-           height.hasSuffix("%"), let percent = Double(height.dropLast().trimmingCharacters(in: .whitespaces)) {
+           height.hasSuffix("%"), let percent = Double(height.dropLast().trimmingCharacters(in: .whitespaces))
+        {
             behavior.lineHeight = (100 + Int(percent.rounded())).clamped(to: lineHeightRange)
         }
         behavior.fontLigatures = ligaturesAreOn(GhosttyConfigText.values(of: "font-feature", inConfigText: text))
@@ -457,8 +460,8 @@ enum WorkingFolder: String, CaseIterable, Identifiable {
 
 extension WorkingFolder: PreferenceValue {}
 
-extension Comparable {
-    fileprivate func clamped(to range: ClosedRange<Self>) -> Self {
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)
     }
 }

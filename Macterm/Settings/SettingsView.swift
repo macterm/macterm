@@ -685,6 +685,11 @@ private func anchorName(_ value: Double, zero: String, one: String) -> String {
 
 // MARK: - General
 
+/// A scroll speed on its slider: a multiple of libghostty's own speed.
+private func scrollSpeed(_ value: Double) -> String {
+    String(localized: "\(value, format: .number.precision(.fractionLength(0 ... 1)))×", comment: "Settings → a scroll speed")
+}
+
 private struct GeneralSettings: View {
     @Environment(AppState.self)
     private var appState
@@ -862,14 +867,14 @@ private struct GeneralSettings: View {
                     value: $preferences.terminalTrackpadScrollSpeed,
                     range: TerminalBehavior.trackpadScrollRange,
                     round: { ($0 * 10).rounded() / 10 },
-                    display: { String(localized: "\($0, format: .number.precision(.fractionLength(0 ... 1)))×", comment: "Settings → a scroll speed") }
+                    display: scrollSpeed
                 )
                 TerminalSettingSlider(
                     label: "Mouse wheel speed",
                     value: $preferences.terminalWheelScrollSpeed,
                     range: TerminalBehavior.wheelScrollRange,
                     round: { $0.rounded() },
-                    display: { String(localized: "\($0, format: .number.precision(.fractionLength(0 ... 1)))×", comment: "Settings → a scroll speed") }
+                    display: scrollSpeed
                 )
             }
 
@@ -1537,7 +1542,9 @@ private struct AppearanceSettings: View {
                     value: wholeNumber($preferences.terminalLineHeight),
                     range: Double(TerminalBehavior.lineHeightRange.lowerBound) ... Double(TerminalBehavior.lineHeightRange.upperBound),
                     round: { ($0 / 5).rounded() * 5 },
-                    display: { String(localized: "\(Int($0.rounded()))%", comment: "Settings → Line height, in percent of the font's height") }
+                    display: {
+                        String(localized: "\(Int($0.rounded()))%", comment: "Settings → Line height, in percent of the font's height")
+                    }
                 )
                 Toggle("Font ligatures", isOn: $preferences.terminalFontLigatures)
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)

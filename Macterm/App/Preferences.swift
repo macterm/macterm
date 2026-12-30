@@ -1633,16 +1633,19 @@ final class Preferences {
         ) {
             min(max($0, TerminalBehavior.trackpadScrollRange.lowerBound), TerminalBehavior.trackpadScrollRange.upperBound)
         }
+
         static let terminalWheelScrollSpeed = PreferenceStorageKey(
             "macterm.terminal.wheelScrollSpeed", default: TerminalBehavior.defaults.wheelScrollSpeed
         ) {
             min(max($0, TerminalBehavior.wheelScrollRange.lowerBound), TerminalBehavior.wheelScrollRange.upperBound)
         }
+
         static let terminalLineHeight = PreferenceStorageKey(
             "macterm.terminal.lineHeight", default: TerminalBehavior.defaults.lineHeight
         ) {
             min(max($0, TerminalBehavior.lineHeightRange.lowerBound), TerminalBehavior.lineHeightRange.upperBound)
         }
+
         static let terminalFontLigatures = PreferenceStorageKey(
             "macterm.terminal.fontLigatures", default: TerminalBehavior.defaults.fontLigatures
         )
