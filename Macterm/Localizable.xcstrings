@@ -6024,6 +6024,23 @@
         }
       }
     },
+    "Macterm has no connection to %@." : {
+      "comment" : "Ports card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에 연결되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 未连接到 %@。"
+          }
+        }
+      }
+    },
     "Macterm has no notification permission" : {
       "localizations" : {
         "ko" : {
@@ -7518,6 +7535,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有分支。"
+          }
+        }
+      }
+    },
+    "No connection" : {
+      "comment" : "Ports card of a remote project (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无连接"
           }
         }
       }

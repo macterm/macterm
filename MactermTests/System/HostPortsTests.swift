@@ -42,18 +42,37 @@ struct HostPortsTests {
     }
 
     @Test
-    func a_lost_host_keeps_its_ports_for_2_minutes_and_then_says_no_server() {
-        let readings: [Reading] = [.ports(ports, address: "10.0.0.5"), .unreachable]
-        #expect(shown(readings).ports == ports)
-        #expect(shown(readings, after: 130).unavailable == .noServer(host: "box"))
-        #expect(shown(readings, after: 130).ports == nil)
+    func a_lost_host_shows_no_port_at_once() {
+        let shown = shown([.ports(ports, address: "10.0.0.5"), .unreachable])
+        #expect(shown.ports == nil)
+        #expect(shown.unavailable == .noConnection(host: "box"))
+    }
+
+    @Test
+    func the_ports_come_back_with_the_host() {
+        let shown = shown([.unreachable, .ports(ports, address: "10.0.0.5")])
+        #expect(shown.ports == ports)
+        #expect(shown.unavailable == nil)
     }
 
     @Test
     func a_host_with_no_server_or_an_older_one_says_so() {
-        #expect(shown([.unreachable]).unavailable == .noServer(host: "box"))
-        #expect(shown([.ports(ports, address: "a"), .tooOld]).unavailable == .tooOld(host: "box"))
-        #expect(shown([.ports(ports, address: "a"), .tooOld]).ports == nil)
+        #expect(shown([.noServer]).unavailable == .noServer(host: "box"))
+        #expect(shown([.tooOld]).unavailable == .tooOld(host: "box"))
+    }
+
+    @Test
+    func a_host_out_of_reach_has_no_connection_and_a_plain_host_no_server() {
+        #expect(HostPortsReader.reading(without: .unreachable, isPlain: false, listed: false) == .unreachable)
+        #expect(HostPortsReader.reading(without: .unreachable, isPlain: true, listed: false) == .noServer)
+        #expect(HostPortsReader.reading(without: .tooOld, isPlain: false, listed: false) == .tooOld)
+    }
+
+    /// A first connect is no reading. A connect after a list ends the list.
+    @Test
+    func a_connect_ends_a_list_and_is_else_no_reading() {
+        #expect(HostPortsReader.reading(without: .connecting, isPlain: false, listed: false) == nil)
+        #expect(HostPortsReader.reading(without: .connecting, isPlain: false, listed: true) == .unreachable)
     }
 
     @Test

@@ -10,8 +10,10 @@ final class HostPortsReader: SystemReader {
         /// `address` is the host's name for a browser (`ssh -G`), which can
         /// be another than the alias that ssh knows.
         case ports([ListeningPort], address: String)
-        /// No link to the host's server, or it gave no answer.
+        /// No link to the host, or its server gave no answer.
         case unreachable
+        /// The host has no server: its panes are plain ssh shells.
+        case noServer
         /// The host's server has no `system.ports`.
         case tooOld
     }
@@ -27,22 +29,40 @@ final class HostPortsReader: SystemReader {
 
     convenience init(destination: String, sessions: @escaping @MainActor () -> [String]) {
         var address: String?
+        // The last reading was a list, which a connect must not keep.
+        var listed = false
         self.init {
             let host = HostLink(destination, level: MactermProtocol.SystemPorts.since)
-            // A new connect reads the ssh config again, so the address can change.
-            if case .link = host {} else { address = nil }
-            switch host {
-            case .connecting: return nil
-            case .unreachable: return .unreachable
-            case .tooOld: return .tooOld
-            case let .link(link):
-                guard let result = try? await link.connection.call(
-                    MactermProtocol.SystemPorts.self, .init(sessions: sessions()), timeout: HostStatsReader.timeout
-                )
-                else { return .unreachable }
-                if address == nil { address = await RemoteHosts.shared.connections.hostName(destination) }
-                return .ports(Self.ports(result), address: address ?? Self.host(of: destination))
+            guard case let .link(link) = host else {
+                // A new connect reads the ssh config again, so the address can change.
+                address = nil
+                let isPlain = RemoteHosts.shared.hosts[destination]?.isPlain == true
+                let reading = Self.reading(without: host, isPlain: isPlain, listed: listed)
+                if reading != nil { listed = false }
+                return reading
             }
+            guard let result = try? await link.connection.call(
+                MactermProtocol.SystemPorts.self, .init(sessions: sessions()), timeout: HostStatsReader.timeout
+            )
+            else {
+                listed = false
+                return .unreachable
+            }
+            if address == nil { address = await RemoteHosts.shared.connections.hostName(destination) }
+            listed = true
+            return .ports(Self.ports(result), address: address ?? Self.host(of: destination))
+        }
+    }
+
+    /// The reading of a host with no link to read on. A connect is no reading,
+    /// so that the card keeps the line that it has. It does end a list: a port
+    /// of a lost host must not look open.
+    static func reading(without host: HostLink, isPlain: Bool, listed: Bool) -> Reading? {
+        switch host {
+        case .link: nil
+        case .connecting: listed ? .unreachable : nil
+        case .unreachable: isPlain ? .noServer : .unreachable
+        case .tooOld: .tooOld
         }
     }
 
@@ -73,16 +93,17 @@ struct HostPortsShown: Equatable {
     var address = ""
     var unavailable: HostUnavailable?
 
-    /// A host that does not answer keeps its last ports for the span of the
-    /// history (2 minutes), as the Disk card does.
+    /// A reason ends the list at once: a port that the card shows looks open.
     init(_ readings: SampleHistory<HostPortsReader.Reading>, at now: ContinuousClock.Instant, host: String) {
-        if readings.failure == .tooOld {
-            unavailable = .tooOld(host: host)
-        } else if case let .ports(found, address)? = readings.latest(at: now)?.value {
+        switch readings.failure {
+        case .tooOld: unavailable = .tooOld(host: host)
+        case .noServer: unavailable = .noServer(host: host)
+        case .unreachable: unavailable = .noConnection(host: host)
+        case .ports,
+             nil:
+            guard case let .ports(found, address)? = readings.latest(at: now)?.value else { return }
             ports = found
             self.address = address
-        } else if readings.failure == .unreachable {
-            unavailable = .noServer(host: host)
         }
     }
 }

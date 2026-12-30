@@ -37,7 +37,7 @@ struct PortsCard: View {
             ports = SystemSamplers.shared.ports(of: project.id, in: appState).latest
         }
         return CardBox(accessibilityLabel: PortsCardContent.accessibilityLabel(ports ?? [])) {
-            CardBoxTitle(name: PortsCardContent.name, symbol: "cable.connector")
+            CardBoxTitle(name: PortsCardContent.name, symbol: "cable.connector", host: host?.name)
         } content: {
             PortsCardContent(ports: ports, host: host, unavailable: unavailable, layout: layout)
         }
@@ -69,6 +69,10 @@ enum PortLink: Equatable {
     case open(String)
     /// No click, and why.
     case closed(String)
+
+    var isOpen: Bool {
+        if case .open = self { true } else { false }
+    }
 
     /// `localhost` is this Mac, so a port of a host opens at the host's
     /// address. A port on the host's loopback is out of reach from here.
@@ -157,8 +161,8 @@ struct PortRows: View {
 }
 
 /// A port, and the name of its process at the trailing edge. A click opens
-/// the address. A port that this Mac cannot open has no click and no fill,
-/// and its help text says why. The row under the pointer has a fill, so that it looks
+/// the address. A port that this Mac cannot open is dimmed, has no click and
+/// no fill, and its help text says why. The row under the pointer has a fill, so that it looks
 /// clickable (Ethan, UI review 1319). The hover comes from `RowHoverTracker`,
 /// never `.onHover`, and changes only the opacity of the fill. A card that
 /// runs nothing (`StillCard`) shows no fill.
@@ -199,6 +203,8 @@ struct PortRow: View {
             .padding(.horizontal, -Self.overhang)
         case let .closed(reason):
             label
+                // As a disabled control, so that it shows with no hover.
+                .foregroundStyle(.tertiary)
                 .contentShape(.rect)
                 .appKitHelp(verbatim: reason)
                 .accessibilityElement(children: .ignore)
@@ -216,7 +222,7 @@ struct PortRow: View {
             if showsProcess {
                 Text(verbatim: port.process)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(link.isOpen ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
             }
         }
         .lineLimit(1)

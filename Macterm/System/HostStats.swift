@@ -159,17 +159,24 @@ extension MemoryReader.Use {
 enum HostUnavailable: Equatable {
     case noServer(host: String)
     case tooOld(host: String)
+    /// The Ports card only: the other cards of a host keep their last values.
+    case noConnection(host: String)
 
     var line: String {
         switch self {
         case let .noServer(host): DiskCardContent.Unavailable.noServer(host: host).line
         case .tooOld: String(localized: "Old server", comment: "System card of a remote project (keep it short)")
+        case .noConnection: String(localized: "No connection", comment: "Ports card of a remote project (keep it short)")
         }
     }
 
     var text: String {
         switch self {
         case let .noServer(host): DiskCardContent.Unavailable.noServer(host: host).text
+        case let .noConnection(host): String(
+                localized: "Macterm has no connection to \(host).",
+                comment: "Ports card of a remote project: the help text, with the host's name"
+            )
         case let .tooOld(host): String(
                 localized: "Macterm's server on \(host) is too old for this card. Macterm updates it at the next connection.",
                 comment: "System card of a remote project: the help text, with the host's name"
