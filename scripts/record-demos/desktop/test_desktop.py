@@ -179,6 +179,28 @@ class LibTests(unittest.TestCase):
         code, out, err = self.bash('echo "$DESK_DOMAIN"', DESK_DOMAIN="com.thdxg.macterm")
         self.assertEqual((code, out.strip()), (0, "com.thdxg.macterm.take"), err)
 
+    def test_the_settings_go_in_the_file_of_the_copy(self):
+        # Ruby reads the file as the app's YAML parser would, with no PyYAML.
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "home", ".config", "macterm", "settings.yaml")
+            code, _, err = self.bash('desk_pref intelligence.project-insights true\n'
+                                     'desk_pref terminal.font-size 11\n'
+                                     'desk_pref terminal.padding-x 8\n'
+                                     'desk_settings_write "%s"' % path)
+            self.assertEqual(code, 0, err)
+            with open(path) as f:
+                self.assertEqual(f.read(), "version: 1\nintelligence:\n  project-insights: true\n"
+                                           "terminal:\n  font-size: 11\n  padding-x: 8\n")
+            read = subprocess.run(["/usr/bin/ruby", "-ryaml", "-e", "p YAML.safe_load(File.read(ARGV[0]))", path],
+                                  capture_output=True, text=True)
+            self.assertEqual(read.stdout.strip(), '{"version"=>1, "intelligence"=>{"project-insights"=>true}, '
+                                                  '"terminal"=>{"font-size"=>11, "padding-x"=>8}}', read.stderr)
+
+    def test_a_setting_needs_a_section_and_a_value(self):
+        for call in ("desk_pref font-size 11", "desk_pref terminal.font-size"):
+            code, _, _ = self.bash(call)
+            self.assertNotEqual(code, 0, call)
+
     def lock(self, d, pid):
         lock = os.path.join(d, "lock")
         os.mkdir(lock)

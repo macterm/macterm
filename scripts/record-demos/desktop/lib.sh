@@ -3,7 +3,7 @@
 # (design 012). A demo script sources it and calls, in this order:
 #
 #   desk_begin <name>                  the take folder, the lock, the EXIT trap
-#   desk_pref <key> <type> <value>     optional: a preference of the take app
+#   desk_pref <section.key> <value>    optional: a setting of the take app
 #   desk_app <path/to/Macterm Debug.app>
 #                                      a copy with its own bundle id, opened
 #                                      with open -n; waits for a prompt
@@ -84,9 +84,32 @@ desk_unlock() {
   rmdir "$DESK_LOCK" 2>/dev/null || true
 }
 
-# desk_pref <key> <type> <value>: `defaults write` in the copy's domain,
-# before the app opens (type: -bool, -int, -float, -string).
-desk_pref() { DESK_PREFS+=("$1" "$2" "$3"); }
+# desk_pref <section.key> <value>: a key of the copy's settings.yaml, in
+# YAML (true, 11, vim), before the app opens. The copy is a scripted run with
+# a HOME of its own, so its file is in that HOME (SettingsFileLocation), never
+# ~/.config/macterm of the user.
+desk_pref() {
+  case "$1" in *.*) ;; *) take_die "desk_pref <section.key> <value>: $1 has no section" ;; esac
+  DESK_PREFS+=("$1" "${2:?desk_pref <section.key> <value>}")
+}
+
+# The copy's settings file, from DESK_PREFS, one block for each section.
+desk_settings_write() {  # desk_settings_write <file>
+  local sections=" " section i
+  mkdir -p "$(dirname "$1")"
+  {
+    echo "version: 1"
+    for ((i = 0; i < ${#DESK_PREFS[@]}; i += 2)); do
+      section=${DESK_PREFS[i]%%.*}
+      case "$sections" in *" $section "*) continue ;; esac
+      sections+="$section "
+      echo "$section:"
+      local j; for ((j = i; j < ${#DESK_PREFS[@]}; j += 2)); do
+        [ "${DESK_PREFS[j]%%.*}" = "$section" ] && echo "  ${DESK_PREFS[j]#*.}: ${DESK_PREFS[j + 1]}"
+      done
+    done
+  } >"$1"
+}
 
 # The CLI of the copy, always with its socket right after the verb: after a
 # `pane run` command, --socket is text that the pane gets, and the CLI then
@@ -133,10 +156,8 @@ desk_app() {
   [ -x "$DESK_CLI" ] || take_die "the app has no CLI: run mise run setup, then build"
   DESK_SOCKET="$DESK_DIR/run/.server"
   defaults delete "$DESK_DOMAIN" >/dev/null 2>&1 || true
-  for ((i = 0; i < ${#DESK_PREFS[@]}; i += 3)); do
-    defaults write "$DESK_DOMAIN" "${DESK_PREFS[i]}" "${DESK_PREFS[i + 1]}" "${DESK_PREFS[i + 2]}"
-  done
   mkdir -p "$DESK_DIR/home"
+  [ ${#DESK_PREFS[@]} -eq 0 ] || desk_settings_write "$DESK_DIR/home/.config/macterm/settings.yaml"
   before=" $(desk_pids_of "$DESK_BIN" | tr '\n' ' ') "
   # Not MACTERM_BENCHMARK: its Darwin notifications reach every bench app of
   # the user, and it turns off the user layer of the ghostty config.
