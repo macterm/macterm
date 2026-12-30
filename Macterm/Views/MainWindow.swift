@@ -373,6 +373,7 @@ struct MainWindow: View {
         }
         .onChange(of: initialNativeSidebarVisible) { _, visible in
             guard visible != nil else { return }
+            waitForLaunchCollapse()
             // The window's own record decides (#345): a restored window comes
             // back the way it was saved and a new window comes up with the
             // sidebar shown. The column follows the model;
@@ -676,6 +677,13 @@ struct MainWindow: View {
     private func beginPeek(whileOutsideWindow: Bool = false) {
         let style = preferences.sidebarPeekStyle
         if whileOutsideWindow, !pointerIsWithinOverlayRetentionRegion { return }
+        // At a launch with the pointer at the edge, a peek opened the column
+        // before the restore collapsed it. SwiftUI then kept 140 pt as its
+        // width, and the next open stopped there (UI review 1461).
+        guard let attachedWindow, !WindowAppearance.isRestoringSidebarWidth(for: attachedWindow) else {
+            waitForLaunchCollapse()
+            return
+        }
         let remaining = peekCollapseSettleTime.timeIntervalSinceNow
         guard remaining <= 0 else {
             guard deferredPeekTask == nil else { return }
@@ -703,6 +711,12 @@ struct MainWindow: View {
             return
         }
         expandPeek(style: style, whileOutsideWindow: whileOutsideWindow)
+    }
+
+    /// SwiftUI collapses the column of a hidden sidebar some frames after the
+    /// restore. A peek waits for it, as for any other collapse.
+    private func waitForLaunchCollapse() {
+        peekCollapseSettleTime = Date().addingTimeInterval(peekAnimationDuration)
     }
 
     private func expandPeek(style: SidebarPeekStyle, whileOutsideWindow: Bool = false) {

@@ -126,6 +126,50 @@ struct MainWindowTests {
         #expect(widths == [300])
     }
 
+    /// A launch with the pointer at the window's edge started a peek before
+    /// the restore of the sidebar. SwiftUI then kept 140 pt as the width of
+    /// the column, and the next peek stopped there (UI review 1461). In a
+    /// test the restore is done before a hover can come, so this test makes
+    /// the window wait for its restore again.
+    @Test
+    func no_peek_starts_before_the_sidebar_is_restored() async throws {
+        let preferences = Preferences.shared
+        let (peeks, style) = (preferences.peekSidebarWhenHidden, preferences.sidebarPeekStyle)
+        preferences.peekSidebarWhenHidden = true
+        preferences.sidebarPeekStyle = .resizeTerminal
+        defer { (preferences.peekSidebarWhenHidden, preferences.sidebarPeekStyle) = (peeks, style) }
+        var saved = WindowSnapshot(sidebarVisible: false)
+        saved.sidebarWidth = 300
+        let (window, state) = try await restoredWindow(saved)
+        defer { close(window, state) }
+        try await Task.sleep(for: .seconds(1))
+        let content = try #require(window.contentView)
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        WindowAppearance.armSidebarWidthRestore(for: window) { nil }
+
+        try content.mouseMoved(with: move(to: 3, in: window))
+        try await Task.sleep(for: .seconds(1))
+        #expect(WindowAppearance.sidebarIsVisible(window: window) == false, "a peek started before the restore")
+
+        try content.mouseMoved(with: move(to: 700, in: window))
+        WindowAppearance.armSidebarWidthRestore(for: window) { .init(width: 300, visible: false) }
+        #expect(!WindowAppearance.isAwaitingSidebarWidthRestore(for: window))
+        try await Task.sleep(for: .seconds(1))
+        try content.mouseMoved(with: move(to: 3, in: window))
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(WindowAppearance.sidebarIsVisible(window: window) == true, "the peek opened")
+        // The view in the column can keep its width while the column stops.
+        #expect(content.firstSplitView?.arrangedSubviews.first?.frame.width == 300)
+    }
+
+    private func move(to x: CGFloat, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: NSPoint(x: x, y: 300), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+        ))
+    }
+
     /// A new window has the default width, also when its sidebar hides and
     /// shows again, and not the width of the last drag in another window.
     @Test
