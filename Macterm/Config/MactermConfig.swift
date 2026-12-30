@@ -108,7 +108,7 @@ final class MactermConfig {
                 cursorMorph: Preferences.shared.cursorMorph,
                 trail: Preferences.shared.cursorTrail
             ),
-            terminal: Preferences.shared.terminalSettings,
+            terminal: Preferences.shared.terminalSettings.onThisMac(),
             behavior: Preferences.shared.terminalBehavior,
             confirmCloseSurface: BenchmarkControl.confirmCloseSurface ?? Preferences.shared.confirmCloseSurface
         )

@@ -168,6 +168,31 @@ struct TerminalSettingsTests {
         #expect(!preferences.copyTerminalSettingsOnce { .defaults })
     }
 
+    // MARK: - A name of another Mac
+
+    @Test
+    func a_theme_that_this_mac_does_not_have_shows_the_default() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("themes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data().write(to: directory.appendingPathComponent("Mine"))
+        var settings = TerminalSettings.defaults
+        settings.lightTheme = "Mine"
+        settings.darkTheme = "Not Here"
+        let shown = settings.onThisMac(themeDirectories: [directory.path])
+        #expect(shown.lightTheme == "Mine")
+        #expect(shown.darkTheme == "eyesclosed")
+        #expect(TerminalSettings.hasTheme(directory.appendingPathComponent("Mine").path, in: []))
+    }
+
+    @Test
+    func a_font_is_known_by_its_family_or_its_name() {
+        #expect(TerminalSettings.hasFont("Menlo"))
+        #expect(TerminalSettings.hasFont("Menlo Bold"))
+        #expect(TerminalSettings.hasFont("JetBrains Mono"))
+        #expect(!TerminalSettings.hasFont("No Such Family"))
+    }
+
     // MARK: - The stored values
 
     @Test

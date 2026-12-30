@@ -72,6 +72,12 @@ final class SettingsFileStore {
         reload()
     }
 
+    /// There is a file with some text, or there was one a moment ago.
+    var hasFile: Bool { text != nil }
+
+    /// The path that the user knows.
+    var file: URL { location.file }
+
     func value(for key: SettingsKey) -> SettingsValue {
         contents.value(for: key)
     }
@@ -95,7 +101,7 @@ final class SettingsFileStore {
         } catch {
             return .bad(.unreadable(detail: EnglishErrorText.describe(error)))
         }
-        guard String(data: data, encoding: .utf8) != nil else { return .bad(.unreadable(detail: "the file is not UTF-8")) }
+        guard String(data: data, encoding: .utf8) != nil else { return .bad(.notUTF8) }
         // This keeps a byte order mark, which `String(data:encoding:)` drops.
         let text = String(decoding: data, as: UTF8.self)
         guard !text.allSatisfy(\.isWhitespace) else { return .absent }
@@ -220,9 +226,35 @@ final class SettingsFileStore {
         _ = take(new, newContents)
     }
 
+    /// Makes the file when there is none, for an editor to open.
+    func makeFile() throws {
+        guard case .absent = readDisk() else { return }
+        let new = text ?? Self.newFile
+        try write(new)
+        stopWaiting()
+        _ = try take(new, SettingsFileContents(parsing: new))
+    }
+
     /// Writes the file itself, not a symlink to it. An atomic write to the
     /// path of a link puts a file in the place of the link.
     private func write(_ text: String) throws {
+        do {
+            try writeTarget(text)
+        } catch let error as SettingsFileError {
+            throw error
+        } catch {
+            let detail = EnglishErrorText.describe(error)
+            logger.error("the settings file does not take a write: \(detail, privacy: .public)")
+            switch (error as? CocoaError)?.code {
+            case .fileWriteNoPermission,
+                 .fileWriteVolumeReadOnly: throw SettingsFileError.folderReadOnly
+            case .fileWriteOutOfSpace: throw SettingsFileError.diskFull
+            default: throw SettingsFileError.unwritable(detail: detail)
+            }
+        }
+    }
+
+    private func writeTarget(_ text: String) throws {
         let manager = FileManager.default
         let path = ResolvedPath(location.file)
         let target = path.target.path

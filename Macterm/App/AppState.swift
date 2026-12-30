@@ -1136,9 +1136,9 @@ final class AppState {
         }
     }
 
-    /// The notice of an install that ended. An install that a Markdown pane
-    /// started shows only its failure (`RemoteHosts.onInstallFailed`): after
-    /// a success, the pane shows its file.
+    /// The notice of an install that ended. An install that a pane or a connect
+    /// started shows only its failure (`RemoteHosts.onInstallFailed`): after a
+    /// success, the pane shows its session or its file.
     func showInstallNotice(on destination: String, failure: Error?) {
         guard let toast = Self.installToast(on: destination, failure: failure) else { return }
         presentToast(toast.title, subtitle: toast.subtitle)
@@ -1154,7 +1154,7 @@ final class AppState {
             )
         }
         guard let sentence = ServerInstallNotice.sentence(for: failure) else { return nil }
-        return Toast(title: String(localized: "Macterm cannot install its server on \(destination)"), subtitle: sentence)
+        return Toast(title: ServerInstallNotice.title(on: destination), subtitle: sentence)
     }
 
     /// Show `toast`, replacing any toast already up (the newest outcome is the

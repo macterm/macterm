@@ -26,12 +26,17 @@ struct SettingsProblem: Equatable {
 enum SettingsFileError: Error, Equatable {
     /// Not YAML, or not a file with groups. `detail` is English.
     case syntax(line: Int?, detail: String)
-    /// The file is there, but it does not open or is not UTF-8.
+    /// The file is there, but it does not open. `detail` is for the log.
     case unreadable(detail: String)
+    case notUTF8
     /// A newer Macterm wrote the file.
     case newerVersion(Int)
     /// The user does not let Macterm write the file.
     case readOnly
+    case folderReadOnly
+    case diskFull
+    /// Any other failed write. `detail` is for the log.
+    case unwritable(detail: String)
     /// The key has a form that the line editor does not change safely.
     case notEditable(path: String)
     case wrongValue(path: String)
