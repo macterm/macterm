@@ -1849,6 +1849,28 @@ fn appSimple(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Arg
     return 0;
 }
 
+/// `layout save` says what it left out on stderr, so that the file is not
+/// taken to hold every command.
+fn appLayoutSave(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const r = switch (try appRequest(ctx, parsed, m.LayoutSave, .{ .project = parsed.value("--project") })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    for (r.unwritten orelse &.{}) |name| {
+        try ctx.err.print("macterm: not in the layout file: {s}\n", .{name});
+    }
+    if (parsed.flag("--json")) {
+        var object: std.json.ObjectMap = .empty;
+        if (r.unwritten) |names| {
+            var array = std.json.Array.init(ctx.arena);
+            for (names) |name| try array.append(.{ .string = name });
+            try object.put(ctx.arena, "unwritten", .{ .array = array });
+        }
+        try output.writeJson(ctx.arena, ctx.out, .{ .object = object });
+    }
+    return 0;
+}
+
 /// An action that answers one widget: v1 printed it as a list of one.
 fn appWidget(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Args) error{ OutOfMemory, WriteFailed }!u8 {
     const r = switch (try appRequest(ctx, parsed, M, args)) {
@@ -1902,7 +1924,7 @@ fn appVerb(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed
         return 0;
     }
     if (c == &layout_apply_command) return try appSimple(ctx, parsed, m.LayoutApply, .{ .project = parsed.value("--project"), .force = parsed.flag("--force") });
-    if (c == &layout_save_command) return try appSimple(ctx, parsed, m.LayoutSave, .{ .project = parsed.value("--project") });
+    if (c == &layout_save_command) return try appLayoutSave(ctx, parsed);
     if (c == &tutor_command) return try tutor(ctx, parsed);
     return null;
 }

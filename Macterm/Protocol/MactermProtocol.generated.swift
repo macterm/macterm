@@ -4,7 +4,7 @@ import Foundation
 /// Do not edit. Run `mise run protocol` after a change to the Zig schema.
 enum MactermProtocol {
     /// The level that this build speaks. It counts additions to the protocol.
-    static let level: UInt32 = 6
+    static let level: UInt32 = 7
     /// The lowest level that this build accepts from a peer.
     static let minLevel: UInt32 = 1
 
@@ -2198,6 +2198,9 @@ extension MactermProtocol {
         var foregroundArgv: [ProtocolBin]?
         var busy: Bool?
         var exited: Bool = false
+        var command: ProtocolBin?
+        var home: ProtocolBin?
+        var job: [MactermProtocol.JobProcess]?
     }
 }
 
@@ -2213,6 +2216,9 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         var foregroundArgv: [ProtocolBin]?
         var busy: Bool?
         var exited: Bool?
+        var command: ProtocolBin?
+        var home: ProtocolBin?
+        var job: [MactermProtocol.JobProcess]?
         try reader.readMap { key, reader in
             switch key {
             case "cols": cols = try UInt16(from: &reader)
@@ -2225,6 +2231,9 @@ extension MactermProtocol.TerminalState: ProtocolValue {
             case "foreground_argv": foregroundArgv = try reader.readOptional([ProtocolBin].self)
             case "busy": busy = try reader.readOptional(Bool.self)
             case "exited": exited = try Bool(from: &reader)
+            case "command": command = try reader.readOptional(ProtocolBin.self)
+            case "home": home = try reader.readOptional(ProtocolBin.self)
+            case "job": job = try reader.readOptional([MactermProtocol.JobProcess].self)
             default: return false
             }
             return true
@@ -2239,6 +2248,9 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         self.foregroundArgv = foregroundArgv
         self.busy = busy
         self.exited = exited ?? false
+        self.command = command
+        self.home = home
+        self.job = job
     }
 
     func encode(to writer: inout MessagePackWriter) {
@@ -2246,6 +2258,9 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         if foregroundPid != nil { keyCount += 1 }
         if foregroundArgv != nil { keyCount += 1 }
         if busy != nil { keyCount += 1 }
+        if command != nil { keyCount += 1 }
+        if home != nil { keyCount += 1 }
+        if job != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("cols")
         cols.encode(to: &writer)
@@ -2273,6 +2288,50 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         }
         writer.writeString("exited")
         exited.encode(to: &writer)
+        if let command {
+            writer.writeString("command")
+            command.encode(to: &writer)
+        }
+        if let home {
+            writer.writeString("home")
+            home.encode(to: &writer)
+        }
+        if let job {
+            writer.writeString("job")
+            job.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    struct JobProcess: Equatable {
+        var argv: [ProtocolBin]
+        var onTerminal: Bool
+    }
+}
+
+extension MactermProtocol.JobProcess: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var argv: [ProtocolBin]?
+        var onTerminal: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "argv": argv = try [ProtocolBin](from: &reader)
+            case "on_terminal": onTerminal = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.argv = try MessagePackReader.required(argv, "argv")
+        self.onTerminal = try MessagePackReader.required(onTerminal, "on_terminal")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("argv")
+        argv.encode(to: &writer)
+        writer.writeString("on_terminal")
+        onTerminal.encode(to: &writer)
     }
 }
 
@@ -5998,16 +6057,32 @@ extension MactermProtocol.LayoutSave.Args: ProtocolValue {
 }
 
 extension MactermProtocol.LayoutSave {
-    struct Result: Equatable {}
+    struct Result: Equatable {
+        var unwritten: [String]?
+    }
 }
 
 extension MactermProtocol.LayoutSave.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var unwritten: [String]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "unwritten": unwritten = try reader.readOptional([String].self)
+            default: return false
+            }
+            return true
+        }
+        self.unwritten = unwritten
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        var keyCount = 0
+        if unwritten != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let unwritten {
+            writer.writeString("unwritten")
+            unwritten.encode(to: &writer)
+        }
     }
 }
 
