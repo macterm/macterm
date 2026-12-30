@@ -8,7 +8,6 @@ import UniformTypeIdentifiers
 /// the label in the user's language.
 private enum SettingsPane: String, CaseIterable, Identifiable {
     case general = "General"
-    case projects = "Projects"
     case appearance = "Appearance"
     case animations = "Animations"
     case intelligence = "Intelligence"
@@ -30,7 +29,6 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .general: String(localized: "General", comment: "Settings pane")
-        case .projects: String(localized: "Projects")
         case .appearance: String(localized: "Appearance", comment: "Settings pane")
         case .animations: String(localized: "Animations", comment: "Settings pane")
         case .intelligence: String(localized: "Intelligence", comment: "Settings pane")
@@ -46,7 +44,6 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
-        case .projects: "folder"
         case .appearance: "paintpalette"
         case .animations: "wand.and.sparkles"
         case .intelligence: "apple.intelligence"
@@ -113,7 +110,6 @@ struct SettingsView: View {
     private var detail: some View {
         switch selection {
         case .general: GeneralSettings()
-        case .projects: ProjectsSettings()
         case .appearance: AppearanceSettings()
         case .animations: AnimationsSettings()
         case .intelligence: IntelligenceSettings()
@@ -720,8 +716,8 @@ private struct GeneralSettings: View {
 
     /// Which custom-path row is being edited inline, with its draft text.
     /// `customGhosttyConfigPaths.count` marks a new entry being typed via
-    /// "Enter Path…". Committed rows render read-only, like the Projects
-    /// pane's rows; the text field exists only while adding or editing one.
+    /// "Enter Path…". Committed rows render read-only; the text field exists
+    /// only while adding or editing one.
     @State
     private var editingCustomGhosttyConfigIndex: Int?
     @State
@@ -777,8 +773,8 @@ private struct GeneralSettings: View {
                 }
             } header: {
                 DocsSectionHeader("Ghostty Config", docs: .ghosttyConfig) {
-                    // Mirrors the Projects pane's add affordance: a plus in the
-                    // header, with the creation paths in its menu.
+                    // A plus in the header, with the two ways to add a file
+                    // in its menu.
                     Menu {
                         Button("Choose Files…") { browseForCustomGhosttyConfigFiles() }
                         Button("Enter Path…") { beginEnteringCustomGhosttyConfigPath() }
@@ -793,7 +789,7 @@ private struct GeneralSettings: View {
                 }
             }
 
-            Section("Layout") {
+            Section("Panes") {
                 Toggle(isOn: $autoTilingEnabled) {
                     Text("Auto-tile panes")
                     Text("Gives all panes the same size when you split or close a pane.")
@@ -905,6 +901,8 @@ private struct GeneralSettings: View {
             } header: {
                 DocsSectionHeader("Remote Projects", docs: .remoteProjects)
             }
+
+            LayoutFilesSection()
 
             // Shells always keep running after quit and reattach on the next
             // launch — there's no setting, so the section exists only to report
@@ -1270,10 +1268,9 @@ private struct GhosttyDefaultLocationRow: View {
     }
 }
 
-/// One custom config file: its path and its actions in a menu — the same row
-/// shape as the Projects pane. Move Up/Down matter because later files
-/// override earlier ones. A click on the path opens the file in the terminal
-/// editor. A non-nil `problem` swaps the file icon for a
+/// One custom config file: its path and its actions in a menu. Move Up/Down
+/// matter because later files override earlier ones. A click on the path opens
+/// the file in the terminal editor. A non-nil `problem` swaps the file icon for a
 /// warning triangle whose tooltip carries the reason, keeping the row
 /// single-line.
 private struct GhosttyConfigFileRow: View {

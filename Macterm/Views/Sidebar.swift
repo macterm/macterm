@@ -670,6 +670,15 @@ struct SidebarContent: View {
             return SidebarOutlineMenu.colorItem(selection: project.color) { color in
                 projectStore.setColor(id: project.id, to: color)
             }
+        case .selectFolder:
+            guard let project = project(of: row) else { return nil }
+            return SidebarOutlineMenu.item(row.title) {
+                appState.selectProjectFolder(project.id, projectStore: projectStore)
+            }
+        case let .installServer(destination):
+            return SidebarOutlineMenu.item(row.title) {
+                appState.installRemoteServer(on: destination)
+            }
         }
     }
 
@@ -718,6 +727,12 @@ struct SidebarContent: View {
             if let project = projectStore.row(id) { newProject(inside: project) }
         case let (.moveOutOfProject, .project(id)?):
             projectStore.moveOut(id)
+        case let (.applyLayout, .project(id)?):
+            if let project = projectStore.row(id) { appState.applyLayoutPresentingError(project) }
+        case let (.saveLayout, .project(id)?):
+            if let project = projectStore.row(id) {
+                Task { await appState.saveLayoutPresentingError(project, siblingProjects: projectStore.projects) }
+            }
         default:
             break
         }

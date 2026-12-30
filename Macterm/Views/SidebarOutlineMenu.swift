@@ -49,9 +49,8 @@ enum SidebarOutlineMenu {
         return item
     }
 
-    /// The Color submenu of a project: the palette of the tags, then None,
-    /// as `ProjectColorMenu` draws it in Settings. The palette is AppKit's
-    /// own color-tag menu, which SwiftUI's palette picker also shows.
+    /// The Color submenu of a project: the palette of the tags, then None.
+    /// The palette is AppKit's own color-tag menu.
     static func colorItem(selection: ProjectColor?, onSelect: @escaping @MainActor (ProjectColor?) -> Void) -> NSMenuItem {
         let colors = ProjectColor.allCases
         let palette = NSMenu.palette(

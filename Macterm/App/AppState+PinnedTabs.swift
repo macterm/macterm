@@ -648,8 +648,8 @@ extension AppState {
         do {
             pinnedLayoutLastWrittenText = try pinnedLayoutStore.write(tabs: pinnedRecords.map(\.declaration))
             pinnedMembershipStamp = pinnedRecords.map(\.id)
-            // No noteLayoutFilesChanged(): the Projects settings pane's
-            // listing filters pinned.yaml out, so a rescan can never observe
+            // No noteLayoutFilesChanged(): the list of layout files in
+            // Settings filters pinned.yaml out, so a rescan can never observe
             // this write — bumping the version would only force a re-parse of
             // every project file for zero visible delta.
         } catch {
