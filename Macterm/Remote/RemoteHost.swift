@@ -163,8 +163,20 @@ final class RemoteHost {
     private(set) var isQuiet = false
     private(set) var sessions: [String: SessionState] = [:]
 
+    /// A launch starts the panes one after another. A pane that installs
+    /// again in this time after a notice, with no question, shows none.
+    static let installNoticePause: Duration = .seconds(10)
+    @ObservationIgnored private var installNoticeAt: ContinuousClock.Instant?
+
+    /// The install that the user asked for, while it runs (`installServer`).
+    @ObservationIgnored private(set) var userInstall: Task<Void, Error>?
+    /// How many of them started.
+    @ObservationIgnored private(set) var userInstalls = 0
+
     /// The connect that runs has started to install the server.
     @ObservationIgnored private var installStarted = false
+    /// The connect that runs asked the user for the install.
+    @ObservationIgnored private var askedConsent = false
     @ObservationIgnored private unowned let owner: RemoteHosts
     /// The connect that runs. The token tells it from a later one.
     /// `prompts`: the login may ask the user.
@@ -593,6 +605,7 @@ final class RemoteHost {
         let token = UUID()
         opening = (token, prompts)
         installStarted = false
+        askedConsent = false
         state = .loggingIn
         let destination = destination
         let step: @MainActor (Step) -> Void = { [weak self] step in
@@ -644,6 +657,7 @@ final class RemoteHost {
     private func show(_ step: Step, of token: UUID) {
         guard opening?.token == token else { return }
         if case .installing = step { installStarted = true }
+        if case .awaitingConsent = step { askedConsent = true }
         state = step.state
     }
 
@@ -708,8 +722,8 @@ final class RemoteHost {
         case let .failure(error):
             let reason = String(describing: error)
             failure = reason
-            // One notice for the host: every pane that waits shares this connect.
-            if installStarted { reportInstallFailure(error) }
+            // Every pane that waits shares this connect and its notice.
+            if installStarted { reportConnectInstallFailure(error) }
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
@@ -728,6 +742,7 @@ final class RemoteHost {
     /// Waits for a connect that may ask the user (a new project's folder
     /// check). The state after it says what came of it.
     func connectAsking() async {
+        installNoticeAt = nil
         switch state {
         case .idle,
              .unreachable:
@@ -758,7 +773,18 @@ final class RemoteHost {
     ///
     /// When the login works and the install fails, a host that was plain
     /// stays plain: its panes still say that they need the server.
+    ///
+    /// Two requests at the same time are one question.
     func installServer() async throws {
+        if let userInstall { return try await userInstall.value }
+        userInstalls += 1
+        let task = Task { try await self.runInstall() }
+        userInstall = task
+        defer { userInstall = nil }
+        try await task.value
+    }
+
+    private func runInstall() async throws {
         while opening != nil {
             _ = try await opened.wait()
         }
@@ -814,6 +840,13 @@ final class RemoteHost {
 
     /// The user declined the server for this name.
     var isDeclined: Bool { owner.declined.contains(destination) }
+
+    private func reportConnectInstallFailure(_ error: Error) {
+        let now = ContinuousClock.now
+        if !askedConsent, let installNoticeAt, now - installNoticeAt < Self.installNoticePause { return }
+        installNoticeAt = now
+        reportInstallFailure(error)
+    }
 
     func reportInstallFailure(_ error: Error) {
         owner.onInstallFailed?(destination, error)

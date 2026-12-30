@@ -7,8 +7,7 @@ struct RemoteServerConsentTests {
     @Test
     func the_path_of_the_server_has_no_place_for_a_line_break() {
         let text = RemoteServerConsent.text
-        #expect(text.contains("~\u{2060}/\u{2060}.\u{2060}l"))
-        #expect(!text.contains("~/"))
-        #expect(text.replacingOccurrences(of: "\u{2060}", with: "").hasSuffix("installs its server in ~/.local/share/macterm."))
+        let path = "~/.local/share/macterm".map(String.init).joined(separator: "\u{2060}")
+        #expect(text.hasSuffix("installs its server in \(path)."))
     }
 }

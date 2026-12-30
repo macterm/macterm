@@ -1028,6 +1028,71 @@ struct RemoteHostsTests {
             await #expect(throws: RemoteHost.Failure.self) { _ = try await second.value }
             #expect(host.asked == ["box"])
             #expect(failures == [.installFailed("no-home")])
+
+            // The user answers the question again, so the result shows.
+            await #expect(throws: RemoteHost.Failure.self) { _ = try await fixture.ask(fixture.pane()) }
+            #expect(host.asked.count == 2 && failures.count == 2)
+        }
+    }
+
+    /// The host keeps the user's consent, so a new build installs with no
+    /// question. The panes of a launch start one after another.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func an_update_that_fails_for_panes_one_after_another_gives_one_notice() async throws {
+        try await withSSHDHost { host in
+            let fixture = Fixture(host)
+            var failures: [RemoteServers.Failure?] = []
+            fixture.hosts.onInstallFailed = { failures.append($1 as? RemoteServers.Failure) }
+            await fixture.host.connectForFiles()
+            #expect(fixture.host.link != nil)
+            fixture.host.drop()
+
+            let bin = host.home.appending(path: ".local/share/macterm/bin")
+            let aside = host.home.appending(path: "bin-aside")
+            try FileManager.default.moveItem(at: bin, to: aside)
+            try Data().write(to: bin)
+            for _ in 0 ..< 2 {
+                await #expect(throws: RemoteHost.Failure.self) { _ = try await fixture.ask(fixture.pane()) }
+            }
+            #expect(host.asked.count == 1)
+            #expect(failures == [.installFailed("no-home")])
+            // An action of the user gets its notice.
+            await fixture.host.connectForFiles()
+            #expect(failures.count == 2)
+
+            try FileManager.default.removeItem(at: bin)
+            try FileManager.default.moveItem(at: aside, to: bin)
+        }
+    }
+
+    /// Two presses of Connect during one login, and a press while the
+    /// question is up: one question, and the No counts for all.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func requests_at_the_same_time_are_one_install_question() async throws {
+        try await withSSHDHost(answer: false) { host in
+            let fixture = Fixture(host)
+            await fixture.host.connectForFiles()
+            fixture.host.drop()
+            #expect(host.asked.count == 1)
+
+            let presses = [0, 1].map { _ in Task { await fixture.host.connectForFiles() } }
+            for press in presses {
+                await press.value
+            }
+            #expect(host.asked.count == 2)
+
+            // The host is plain: a file pane and the menu ask together.
+            let menu = Task { try await fixture.host.installServer() }
+            let press = Task { await fixture.host.connectForFiles() }
+            await #expect(throws: RemoteServers.Failure.declined) { try await menu.value }
+            await press.value
+            #expect(host.asked.count == 3)
+
+            // Connect on the project screen only connects.
+            fixture.host.drop()
+            await fixture.host.connectForFiles(installs: false)
+            #expect(host.asked.count == 3)
+            #expect(fixture.host.isPlain)
         }
     }
 
