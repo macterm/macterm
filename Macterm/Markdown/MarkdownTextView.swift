@@ -481,7 +481,7 @@ final class MarkdownTextView: NSTextView {
         changedMedia = []
         guard let textStorage, let layoutManager else { return }
         // The columns of the cells can need another width.
-        if changed.contains(where: { $0.isInTable && $0.measuredWidth != $0.columnWidth }) {
+        if changed.contains(where: { $0.isInTable && $0.measuredWidths != $0.widths }) {
             onGeometryChange { measureTables() }
         }
         let cells = Set(changed.map(ObjectIdentifier.init))

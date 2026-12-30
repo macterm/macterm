@@ -696,6 +696,110 @@ struct MarkdownViewTests {
         #expect(try table(view).overflow == 0)
     }
 
+    /// Equal pictures in a table have one size, when their headers give the
+    /// columns different widths (UI review 1416), also in a row with only one.
+    @Test(arguments: ["Before | After", "The bed before the fence | After"], [360, 700, 1000] as [CGFloat])
+    func equalPicturesInATableHaveOneSize(headers: String, width: CGFloat) async throws {
+        window.setContentSize(NSSize(width: width, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        let view = try await view("| \(headers) |\n| --- | --- |\n| ![a](pot.png) | ![b](pot.png) |\n| ![c](pot.png) | none |")
+        defer { close() }
+        for width in [width, 850, 360] {
+            view.frame.size.width = width
+            let sizes = try mediaSizes(view)
+            #expect(sizes.count == 3 && Set(sizes.map(\.width)).count == 1)
+            if width == 360 {
+                #expect(try sizes[0].width == 240 && table(view).overflow > 0)
+            } else if headers == "Before | After", width > 700 {
+                #expect(try sizes[0].width > 290 && table(view).overflow == 0)
+            } else {
+                #expect(try sizes[0].width >= 239 && table(view).overflow == 0)
+            }
+        }
+    }
+
+    /// An icon has its own size in a narrow column, so it does not make the
+    /// screenshot beside it smaller.
+    @Test
+    func anIconIsNoLimitForAPicture() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        try MarkdownMediaTests.writePNG(folder.appending(path: "icon.png"), size: CGSize(width: 16, height: 16))
+        let view = try await view("| The screenshot of the garden | Icon |\n| --- | --- |\n| ![a](pot.png) | ![b](icon.png) |")
+        defer { close() }
+        let sizes = try mediaSizes(view)
+        #expect(sizes[0].width > 400 && sizes[1] == CGSize(width: 16, height: 16))
+    }
+
+    /// A picture in a section of a cell counts only while the section is open,
+    /// also when a long word keeps the columns as they are.
+    @Test
+    func aPictureInASectionLimitsItsTableWhileItIsOpen() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        let picture = "<img src=\"pot.png\" alt=\"a\">"
+        let view = try await view("""
+        <table><tr><td>\(picture)</td><td><details><summary>More</summary>\(picture)</details></td></tr>
+        <tr><td>A cell with a long text, so that its column is wider than the other column</td>
+        <td>InternationalizationInternationalizationWords</td></tr></table>
+        """)
+        defer { close() }
+        let text = view.textView
+        let closed = try mediaSizes(view)
+        #expect(closed.count == 1)
+        let place = (text.string as NSString).range(of: "More").location
+        let link = try #require(text.textStorage?.attribute(.link, at: place, effectiveRange: nil))
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        let open = try mediaSizes(view)
+        #expect(open.count == 2 && open[0] == open[1] && open[0].width < closed[0].width - 20)
+        #expect(view.textView(text, clickedOnLink: link, at: place))
+        #expect(try mediaSizes(view) == closed)
+    }
+
+    /// The box of a video that does not play has only a name and a button, so
+    /// it does not make a screenshot smaller.
+    @Test
+    func aVideoBoxIsNoLimitForAPicture() async throws {
+        window.setContentSize(NSSize(width: 800, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        let view = try await view("""
+        | The screenshot of the garden | Clip |
+        | --- | --- |
+        | ![a](pot.png) | <video src="clip.webm"></video> |
+        """)
+        defer { close() }
+        let sizes = try mediaSizes(view)
+        #expect(sizes[0].width > sizes[1].width + 50 && sizes[1].width >= 239)
+    }
+
+    /// A video that arrives small is no limit any more, so the picture beside
+    /// it gets a new size too.
+    @Test
+    func aSmallVideoGivesThePictureBesideItMoreRoom() async throws {
+        window.setContentSize(NSSize(width: 1000, height: 500))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MarkdownMediaTests.writePNG(folder.appending(path: "pot.png"), size: CGSize(width: 1600, height: 900))
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 240, height: 136))
+        let view = try await view("""
+        | A long header of the picture | Clip |
+        | --- | --- |
+        | ![a](pot.png) | <video src="clip.mp4"></video> |
+        """)
+        defer { close() }
+        let first = try mediaSizes(view)
+        #expect(first[0] == first[1])
+        showOffScreen()
+        view.textView.placeMedia()
+        await wait { ((try? mediaSizes(view)[0].width) ?? 0) > first[0].width + 50 }
+        let sizes = try mediaSizes(view)
+        #expect(sizes[0].width > first[0].width + 50)
+        #expect(sizes[1] == CGSize(width: 240, height: 136))
+    }
+
     /// The space of a picture with a size in the file is there before the
     /// picture. When it does not load, its column is as narrow as its words.
     @Test
@@ -733,7 +837,7 @@ struct MarkdownViewTests {
         showOffScreen()
         view.textView.placeMedia()
         let cells = view.textView.mediaCells
-        await wait { cells.allSatisfy { $0.view != nil } && cells[0].measuredWidth == cells[0].columnWidth }
+        await wait { cells.allSatisfy { $0.view != nil } && cells[0].measuredWidths == cells[0].widths }
         if size.width > 240 {
             #expect(try mediaSizes(view) == first)
             #expect(try table(view).minimums[0] == minimum)

@@ -52,6 +52,30 @@ final class MarkdownTable: NSTextTable {
 
     private var indent: CGFloat { width(for: .margin, edge: .minX) }
 
+    /// The columns of an image or a video, and the space at its two sides.
+    private struct MediaPlace: Hashable {
+        let column: Int
+        let span: Int
+        let padding: CGFloat
+    }
+
+    /// The full width of the widest image or video in each place (`measure`).
+    private var media: [MediaPlace: CGFloat] = [:]
+
+    /// The images and videos of a table have one width limit, so that two equal
+    /// screenshots have one size when the text beside them gives their columns
+    /// different widths (UI review 1416). It is the smallest room of a column
+    /// that is too narrow for its own image. A column of icons is no limit.
+    /// The limit is not under `MarkdownMediaCell.tableWidth`, because each column
+    /// has that width for a larger image.
+    var mediaLimit: CGFloat {
+        guard let edges = columns?.edges else { return .greatestFiniteMagnitude }
+        return media.reduce(.greatestFiniteMagnitude) { limit, media in
+            let room = edges[media.key.column + media.key.span] - edges[media.key.column] - media.key.padding
+            return media.value > room ? min(limit, room) : limit
+        }
+    }
+
     var minimumWidth: CGFloat { indent + minimums.reduce(0, +) }
 
     /// The width of each column. The columns share `room` by `shares`, and a
@@ -177,12 +201,14 @@ final class MarkdownTable: NSTextTable {
         var widest: CGFloat = 0
         /// How much wider the short values can make a table.
         var comfort: CGFloat = 0
-        /// A column of a table has a new smallest width.
+        /// A column of a table has a new smallest width, or its images or
+        /// videos have a new one.
         var changed = false
     }
 
     /// Finds the smallest width of the columns of each table in the text. A
     /// word longer than `limit` can break, because no pane shows it on one line.
+    @MainActor
     static func measure(_ text: NSAttributedString, limit: CGFloat) -> Measurement {
         var result = Measurement()
         var tables: [MarkdownTable] = []
@@ -209,6 +235,33 @@ final class MarkdownTable: NSTextTable {
             result.widest = max(result.widest, width)
         }
 
+        var media: [ObjectIdentifier: [MediaPlace: CGFloat]] = [:]
+
+        /// The width of the widest image or video in a paragraph, for its
+        /// column.
+        func mediaWidth(in range: NSRange, _ style: NSParagraphStyle) -> CGFloat {
+            var widest: CGFloat = 0
+            text.enumerateAttribute(.attachment, in: range) { value, _, _ in
+                guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell,
+                      let index = style.textBlocks.lastIndex(where: { ($0 as? NSTextTableBlock)?.table is MarkdownTable }),
+                      let block = style.textBlocks[index] as? NSTextTableBlock
+                else { return }
+                let place = MediaPlace(
+                    column: block.startingColumn,
+                    span: block.columnSpan,
+                    padding: style.textBlocks[index...].reduce(style.headIndent) { $0 + $1.sidePadding }
+                )
+                cell.table = block.table as? MarkdownTable
+                cell.measuredWidths = cell.widths
+                media[ObjectIdentifier(block.table), default: [:]][place, default: 0] = max(
+                    media[ObjectIdentifier(block.table)]?[place] ?? 0,
+                    cell.fullWidth
+                )
+                widest = max(widest, cell.columnWidth)
+            }
+            return widest
+        }
+
         let string = text.string as NSString
         let words = MarkdownWords(text.string)
         text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, range, _ in
@@ -220,7 +273,7 @@ final class MarkdownTable: NSTextTable {
             }
             string.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, paragraph, _, _ in
                 let (word, short) = words.widths(in: paragraph, of: text)
-                let width = max(min(word, limit), mediaWidth(in: paragraph, of: text))
+                let width = max(min(word, limit), mediaWidth(in: paragraph, style))
                 let comfort = max(width, min(short, limit))
                 add(style.headIndent + width, comfort: style.headIndent + comfort, in: style.textBlocks[...])
             }
@@ -231,23 +284,17 @@ final class MarkdownTable: NSTextTable {
             let old = (table.minimums, table.comforts)
             table.setMinimums(cells[ObjectIdentifier(table)] ?? [])
             if (table.minimums, table.comforts) != old { result.changed = true }
+            // A section that opens in a cell can change the limit of the images
+            // while the columns stay the same.
+            let own = media[ObjectIdentifier(table)] ?? [:]
+            if table.media != own {
+                table.media = own
+                result.changed = true
+            }
             result.comfort = max(result.comfort, zip(table.comforts, table.minimums).reduce(0) { $0 + $1.0 - $1.1 })
             add(table.minimumWidth, comfort: table.minimumWidth, in: parents[ObjectIdentifier(table)] ?? [])
         }
         return result
-    }
-
-    /// The width of the widest image or video in a paragraph.
-    private static func mediaWidth(in range: NSRange, of text: NSAttributedString) -> CGFloat {
-        var widest: CGFloat = 0
-        text.enumerateAttribute(.attachment, in: range) { value, _, _ in
-            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell else { return }
-            MainActor.assumeIsolated {
-                cell.measuredWidth = cell.columnWidth
-                widest = max(widest, cell.columnWidth)
-            }
-        }
-        return widest
     }
 
     /// A cell with the width of its longest word, and the width that also keeps

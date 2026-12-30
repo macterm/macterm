@@ -16,8 +16,10 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     var labelAttributes: [NSAttributedString.Key: Any]
     /// The builder sets it on a cell in a table.
     var isInTable = false
-    /// The `columnWidth` of the last measure of the table (`MarkdownTable.measure`).
-    var measuredWidth: CGFloat?
+    /// The table around the cell, and its `widths` at the last measure of the
+    /// table (`MarkdownTable.measure`).
+    weak var table: MarkdownTable?
+    var measuredWidths: [CGFloat] = []
     /// The size changed: the text needs a new layout around the cell.
     var onSize: () -> Void = {}
     var loader = MarkdownMediaLoader.shared
@@ -66,14 +68,21 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
 
     /// An image or a video in a table shows at its own size, but the column
     /// gives a larger one only this width for sure. A table that then does not
-    /// fit scrolls. A column with more room shows it larger.
+    /// fit scrolls. Columns with more room show it larger (`MarkdownTable.mediaLimit`).
     static let tableWidth: CGFloat = 240
 
     /// The smallest width of the column of this cell.
-    var columnWidth: CGFloat {
-        let most = Self.tableWidth * scale
-        if isBox { return most }
-        return natural == nil && expected == nil ? 0 : size(room: most).width
+    var columnWidth: CGFloat { width(room: Self.tableWidth * scale) }
+
+    /// The width in a column with room for all of it. A box is no picture, so
+    /// it does not make the pictures beside it smaller.
+    var fullWidth: CGFloat { isBox ? 0 : width(room: .greatestFiniteMagnitude) }
+
+    var widths: [CGFloat] { [columnWidth, fullWidth] }
+
+    /// The width of the media, or 0 while only its label shows.
+    private func width(room: CGFloat) -> CGFloat {
+        isBox || natural != nil || expected != nil ? size(room: room).width : 0
     }
 
     /// The size of an image or a video in a table before it is there, so that
@@ -120,7 +129,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     ) -> NSRect {
         let room = max(min(fragment.width, container.size.width) - 2 * container.lineFragmentPadding, 20)
         return MainActor.assumeIsolated {
-            let size = size(room: room)
+            let size = size(room: min(room, table?.mediaLimit ?? room))
             return NSRect(origin: NSPoint(x: 0, y: baseline(for: size)), size: size)
         }
     }

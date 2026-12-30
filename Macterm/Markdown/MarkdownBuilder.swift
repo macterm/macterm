@@ -779,6 +779,7 @@ final class MarkdownBuilder {
             cell.files = files
         }
         cell.isInTable = style.blocks.contains { $0 is NSTextTableBlock }
+        cell.table = nil
         let attachment = NSTextAttachment()
         attachment.attachmentCell = cell
         let text = NSMutableAttributedString(attachment: attachment)
