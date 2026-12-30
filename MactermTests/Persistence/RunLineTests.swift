@@ -152,8 +152,11 @@ struct RunLineTests {
         #expect(line("tail -f '*.md' | grep x", "a.md", "b.md") == nil)
     }
 
-    private nonisolated static let forged: [(String, [String])] = [
+    nonisolated private static let forged: [(String, [String])] = [
         ("vim >&notes.md", ["vim", "notes.md"]),
+        ("make >&2026-12-31", ["make"]),
+        ("reboot", ["bash", "./scripts/reboot"]),
+        ("x foo.pl", ["perl", "-I/lib/x", "foo.pl"]),
         ("diff a >& b", ["diff", "a", "b"]),
         ("rm -rf build", ["watch", "rm", "-rf", "build"]),
         ("rm web", ["docker", "rm", "web"]),
@@ -198,5 +201,14 @@ struct RunLineTests {
         let python = "/opt/x/Python.app/Contents/MacOS/Python"
         #expect(RunLine.line(typed: "python3 a.py", job: [process(python, "a.py")]) == "python3 a.py")
         #expect(RunLine.quoted([python, "a.py"]) == nil)
+        #expect(RunLine.line(typed: "python-config a.py", job: [process(python, "a.py")]) != "python-config a.py")
+    }
+
+    @Test
+    func aMarkOnALetterKeepsTheLine() {
+        let cafe = "cafe\u{301}.js"
+        #expect(RunLine.line(typed: "PORT=1 node \(cafe)", job: [process("node", cafe)]) == nil)
+        #expect(RunLine.line(typed: "node \(cafe)", job: [process("node", cafe)]) == "node \(cafe)")
+        #expect(RunLine.line(typed: "node a;\u{301}", job: [process("node", "a")]) == nil)
     }
 }

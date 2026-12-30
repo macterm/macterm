@@ -30,7 +30,8 @@ enum RunLine {
 
     static func line(typed: String?, job: [Process], shell: Shell = Shell()) -> String? {
         guard !job.isEmpty else { return nil }
-        if let typed, !typed.contains(where: hidesASCII) {
+        if let typed {
+            if typed.contains(where: hidesASCII) { return nil }
             guard let commands = Command.parse(typed, home: shell.home), let first = commands.first, let last = commands.last,
                   last.next == nil, commands.dropLast().allSatisfy({ $0.next == "|" })
             else { return nil }
@@ -131,7 +132,9 @@ enum RunLine {
     /// A character that reads as one, such as `;` with a combining mark, while
     /// the shell reads the ASCII character in it.
     private static func hidesASCII(_ character: Character) -> Bool {
-        character.unicodeScalars.count > 1 && character.unicodeScalars.first?.isASCII == true && character != "\r\n"
+        // A letter with a mark (a decomposed `é`) is a letter to the shell too.
+        character.unicodeScalars.count > 1 && character.unicodeScalars.first?.isASCII == true
+            && !character.isLetter && !character.isNumber && character != "\r\n"
     }
 
     /// Whether the words of a typed command are the arguments `argv`.
@@ -167,7 +170,7 @@ enum RunLine {
             // The one word before a program is the interpreter of its script.
             // With an option, such as `bash -n`, the script does not run as
             // it does alone.
-            guard start == 0 || (start == 1 && isInterpreter(argv[0]) && argv[1].contains("/")) else { break }
+            guard start == 0 || (start == 1 && isInterpreter(argv[0]) && argv[1].contains("/") && !argv[1].hasPrefix("-")) else { break }
             guard isProgram(head, argv[start], folder: folder) else { continue }
             var rest = expected[...]
             var arguments = argv[(start + 1)...]
@@ -212,23 +215,36 @@ enum RunLine {
         // A name that the shell finds in `PATH`.
         if !word.contains("/") {
             // macOS runs a Python of a framework under another name.
-            if argument.hasSuffix(pythonApp) { return word.hasPrefix("python") }
-            return argument.hasSuffix("/" + word)
+            if argument.hasSuffix(pythonApp) { return isPython(word) }
+            // A relative argument is a script of the folder, not of `PATH`.
+            return argument.hasPrefix("/") && argument.hasSuffix("/" + word)
         }
         // A path is from the folder, so another program can have the same end.
-        guard let folder, !word.hasPrefix("/") else { return false }
-        return URL(fileURLWithPath: folder + "/" + word).standardized.path == argument
+        guard let folder else { return false }
+        let path = word.hasPrefix("/") ? word : folder + "/" + word
+        // A Python of a framework by its path, such as that of a virtual
+        // environment: a link to the same version of the framework.
+        if argument.hasSuffix(pythonApp) {
+            let version = argument.dropLast(pythonApp.count).dropLast("/Resources".count)
+            return URL(fileURLWithPath: path).resolvingSymlinksInPath().path.hasPrefix(version + "/bin/python")
+        }
+        return !word.hasPrefix("/") && URL(fileURLWithPath: path).standardized.path == argument
     }
 
     private static let pythonApp = "/Python.app/Contents/MacOS/Python"
 
+    /// `python`, `python3` or `python3.13`.
+    private static func isPython(_ name: String) -> Bool {
+        name.hasPrefix("python") && name.dropFirst("python".count).allSatisfy { $0.isNumber || $0 == "." }
+    }
+
     private static func isInterpreter(_ argument: String) -> Bool {
         let name = URL(fileURLWithPath: argument).lastPathComponent
-        return interpreters.contains(name) || name.hasPrefix("python") || name == "Python"
+        return interpreters.contains(name) || isPython(name) || name == "Python"
     }
 
     private static let interpreters: Set<String> = [
-        "sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "node", "ruby", "perl", "deno", "bun",
+        "sh", "bash", "zsh", "fish", "nu", "dash", "ksh", "node", "ruby", "perl", "php", "deno", "bun",
     ]
 
     private static func isAssignment(_ word: String) -> Bool {
@@ -389,7 +405,9 @@ enum RunLine {
                     let rest = line[index...]
                     let digits = rest.dropFirst().prefix { $0.isNumber || $0 == "-" }
                     let end = rest.dropFirst(digits.count + 1).first
-                    if peek() == "&", !digits.isEmpty, end.map({ " \t|&;<>\n".contains($0) }) ?? true {
+                    if peek() == "&", digits == "-" || (!digits.isEmpty && digits.allSatisfy(\.isNumber)),
+                       end.map({ " \t|&;<>\n".contains($0) }) ?? true
+                    {
                         index = line.index(index, offsetBy: digits.count + 1)
                     } else {
                         if peek() == "&" { index = line.index(after: index) }
