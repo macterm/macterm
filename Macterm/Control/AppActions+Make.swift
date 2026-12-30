@@ -135,8 +135,8 @@ extension AppActions {
     /// app's rule for a file (Ethan, issue 1373). The user's setting decides
     /// what shows a Markdown file (`AppState.openPreviewedMarkdown`), and the
     /// editor (`TextFileEditor`) opens each other text file. Both open beside
-    /// the target pane, as a Files pick does, and a project with no tab gets
-    /// a new tab. With `focus` false, nothing is selected.
+    /// the target pane, as a Files pick does. A project with no tab gets a
+    /// new tab when no selector names a tab or a pane. With `focus` false, nothing is selected.
     func openFile(_ args: MactermProtocol.FileOpen.Args) throws -> UUID {
         let path = try Self.textFile(args.file)
         let selectors = PaneSelectors(project: args.project, tab: args.tab, pane: args.pane, session: args.session)
@@ -154,14 +154,13 @@ extension AppActions {
             throw Failure(
                 code: "invalid_args",
                 message: "a desktop widget has no place for a second pane",
-                hint: "use --project and --tab to name a tab"
+                hint: "use --project to name a project of the sidebar"
             )
         }
         let command = PaneStartCommand.script(TextFileEditor.typedCommand)
         let env = TextFileEditor.environment(path: path, line: nil)
-        // A session that names no pane here is the CLI's own pane in
-        // another project: an empty project still gets its first tab.
-        let names = [args.tab, args.pane].compactMap(\.self).filter { !$0.isEmpty }
+        // A selector that names a pane or a tab of an empty project is an error.
+        let names = [args.tab, args.pane, args.session].compactMap(\.self).filter { !$0.isEmpty }
         let opened: UUID?
         if projectTabs.tabs.isEmpty, names.isEmpty {
             try Self.checkDirection(args.direction)

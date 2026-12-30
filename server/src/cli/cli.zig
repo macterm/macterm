@@ -90,7 +90,7 @@ const pane_run_command: Command = .{
     \\
     \\Both forms ride the terminal's paste path. Reach for `pane key` instead when you need a real key *event* — a control byte (`ctrl+c`) or a named key (`escape`, `up`) — which no text can express.
     \\
-    \\With no pane/tab/session selector it targets the current pane via $MACTERM_SESSION.
+    \\With no project/pane/tab/session selector it targets the current pane via $MACTERM_SESSION.
     ,
     .options = &([_]Option{.{ .names = &.{"--no-submit"}, .abstract = "Leave the text at the shell prompt. Do not run it. (This leaves out the newline at the end.)" }} ++ target_and_connection),
     .arguments = &.{.{ .name = "command", .abstract = "The command line to type, after `--`, exactly as you wrote it.", .optional = true, .repeating = true, .unrecognized = true }},
@@ -115,7 +115,7 @@ const pane_key_command: Command = .{
     \\
     \\Option chords stay on the raw encoding path — their character is a keyboard-layout translation this path can't resolve — so use `pane run` when you need the literal text Option would compose.
     \\
-    \\With no pane/tab/session selector it targets the current pane via $MACTERM_SESSION.
+    \\With no project/pane/tab/session selector it targets the current pane via $MACTERM_SESSION.
     ,
     .options = &target_and_connection,
     .arguments = &.{.{ .name = "chord", .abstract = "The key combination, for example a, space, ctrl+c, escape, up or ctrl+\\." }},
@@ -759,16 +759,18 @@ fn writeStatus(ctx: Context, s: Status, app: bool, json: bool) error{ OutOfMemor
 // ── Pane targets ────────────────────────────────────────────────────────────
 
 /// The selectors of a pane verb (v1's `PaneTarget`). `MACTERM_SESSION`
-/// counts only when no `--session`, `--tab` or `--pane` is given: a tab or a
-/// pane names another pane than this one. `--session ""` is given, and
-/// selects no session.
+/// counts only when no `--session`, `--project`, `--tab` or `--pane` is
+/// given: each one names another place than this pane. So `--project` alone
+/// is the active tab of that project, inside a pane as outside. `--session ""`
+/// is given, and selects no session. `--project ""` is not given: it names no
+/// project.
 pub fn selectorsOf(env: *const std.process.Environ.Map, parsed: command.Parsed) panes.Selectors {
-    const in_tab = parsed.value("--tab") != null or parsed.value("--pane") != null;
+    const elsewhere = nonEmpty(parsed.value("--project")) != null or parsed.value("--tab") != null or parsed.value("--pane") != null;
     return .{
         .project = parsed.value("--project"),
         .tab = parsed.value("--tab"),
         .pane = parsed.value("--pane"),
-        .session = parsed.value("--session") orelse if (in_tab) null else nonEmpty(env.get("MACTERM_SESSION")),
+        .session = parsed.value("--session") orelse if (elsewhere) null else nonEmpty(env.get("MACTERM_SESSION")),
     };
 }
 
@@ -3501,6 +3503,79 @@ test "open prints the app's refusal and exits 1" {
     try testing.expectEqual(1, r.exit);
     try testing.expectEqualStrings("file.open", r.method);
     try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: use the macOS command open to open it with its default app\n", r.err);
+}
+
+/// `testModel` with project "web": tab W1 (panes Wa and Wb, on macterm-wa and
+/// macterm-wb, Wb focused) and tab W2. W1 is its active tab.
+fn twoProjectModel(a: std.mem.Allocator) !model.ModelData {
+    var data = try testModel(a);
+    const split = try a.create(model.tree.Split);
+    split.* = .{
+        .id = .of("SW"),
+        .dir = .horizontal,
+        .first = .{ .pane = .{ .id = .of("Wa"), .session = "macterm-wa" } },
+        .second = .{ .pane = .{ .id = .of("Wb"), .session = "macterm-wb" } },
+    };
+    const web: model.Project = .{ .id = .of("P2"), .name = "web", .path = "/tmp/web", .active_tab = .of("W1"), .tabs = try a.dupe(model.Tab, &.{
+        .{ .id = .of("W1"), .root = .{ .split = split }, .focused = .of("Wb") },
+        .{ .id = .of("W2"), .root = .{ .pane = .{ .id = .of("Wc"), .session = "macterm-wc" } }, .focused = .of("Wc") },
+    }) };
+    data.projects = try std.mem.concat(a, model.Project, &.{ data.projects, &.{web} });
+    return data;
+}
+
+test "--project alone is the active tab of that project, from inside a pane as from outside" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const data = try twoProjectModel(a);
+    // Outside a pane, inside a pane of another project, and inside a pane of
+    // the project itself that has no focus.
+    const places = [_][]const [2][]const u8{ &.{}, &.{.{ "MACTERM_SESSION", "macterm-x" }}, &.{.{ "MACTERM_SESSION", "macterm-wa" }} };
+    const terminal: m.TerminalState = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = false };
+    for (places) |env| {
+        // The verbs that find the pane in the model.
+        const run_r = try runStub(a, try withState(a, try okStub(a, m.SessionSend, .{}), data, &.{}), &.{ "pane", "run", "--project", "web", "ls" }, env);
+        try testing.expectEqualStrings("", run_r.err);
+        try testing.expectEqualStrings("macterm-wb", (try decodedArgs(a, m.SessionSend, run_r)).id);
+        const key = try runStub(a, try withState(a, try okStub(a, m.SessionKey, .{}), data, &.{}), &.{ "pane", "key", "--project", "web", "up" }, env);
+        try testing.expectEqualStrings("macterm-wb", (try decodedArgs(a, m.SessionKey, key)).id);
+        const dump = try runStub(a, try withState(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "x" } }), data, &.{}), &.{ "pane", "dump", "--project", "web" }, env);
+        try testing.expectEqualStrings("macterm-wb", (try decodedArgs(a, m.SessionHistory, dump)).id);
+        const inspect = try runStub(a, try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = terminal }), data, &.{}), &.{ "pane", "inspect", "--project", "web" }, env);
+        try testing.expectEqualStrings("macterm-wb", (try decodedArgs(a, m.SessionInspect, inspect)).id);
+        const zoom = try runStub(a, try withState(a, try okStub(a, m.PaneZoom, .{}), data, &.{}), &.{ "pane", "zoom", "--project", "web" }, env);
+        try testing.expectEqualStrings("Wb", (try decodedArgs(a, m.PaneZoom, zoom)).pane.?.text);
+        const ratio = try runStub(a, try withState(a, try okStub(a, m.SplitRatio, .{}), data, &.{}), &.{ "pane", "resize-split", "--project", "web", "--axis", "horizontal", "--ratio", "0.3" }, env);
+        try testing.expectEqualStrings("SW", (try decodedArgs(a, m.SplitRatio, ratio)).id.text);
+        try testing.expect(std.mem.indexOf(u8, ratio.out, "macterm-wb") != null);
+        const focus = try runStub(a, try withState(a, try okStub(a, m.PaneReveal, .{ .id = "Wb" }), data, &.{}), &.{ "pane", "focus", "--project", "web" }, env);
+        try testing.expectEqualStrings("Wb", (try decodedArgs(a, m.PaneReveal, focus)).id);
+
+        // The verbs that make panes: the app finds the pane, with no session.
+        const split = try decodedArgs(a, m.PaneNew, try runStub(a, try withState(a, try okStub(a, m.PaneNew, .{ .id = "Wb" }), data, &.{}), &.{ "pane", "split", "--project", "web" }, env));
+        try testing.expectEqualStrings("web", split.project.?);
+        try testing.expect(split.session == null);
+        const grid = try decodedArgs(a, m.Grid, try runStub(a, try withState(a, try okStub(a, m.Grid, .{ .ids = &.{"Wb"} }), data, &.{}), &.{ "grid", "1x2", "--project", "web" }, env));
+        try testing.expectEqualStrings("web", grid.project.?);
+        try testing.expect(grid.session == null);
+        const open = try decodedArgs(a, m.FileOpen, try runStub(a, try withState(a, try okStub(a, m.FileOpen, .{ .id = "Wb" }), data, &.{}), &.{ "open", "--project", "web", "/tmp/a.txt" }, env));
+        try testing.expectEqualStrings("web", open.project.?);
+        try testing.expect(open.session == null);
+
+        // `pane close` names its pane: a project alone closes nothing.
+        const close = try runOffline(a, &.{ "pane", "close", "--project", "web" }, env);
+        try testing.expectEqual(1, close.exit);
+        try testing.expectEqualStrings("macterm: pane close requires --pane or --session\n  hint: run `macterm pane list` for targets\n", close.err);
+
+        // A pane that is not in the named project stays an error.
+        const other = try runStub(a, try withState(a, try okStub(a, m.SessionSend, .{}), data, &.{}), &.{ "pane", "run", "--project", "web", "--session", "macterm-x", "ls" }, env);
+        try testing.expectEqual(1, other.exit);
+        try testing.expectEqualStrings("macterm: no pane in this project runs session \"macterm-x\"\n  hint: run `macterm pane list` for live panes\n", other.err);
+    }
+    // An empty --project names no project: the pane of the command stays the target.
+    const own = try runStub(a, try withState(a, try okStub(a, m.SessionSend, .{}), data, &.{}), &.{ "pane", "run", "--project", "", "ls" }, &.{.{ "MACTERM_SESSION", "macterm-wa" }});
+    try testing.expectEqualStrings("macterm-wa", (try decodedArgs(a, m.SessionSend, own)).id);
 }
 
 test "preview is an unknown command: open replaced it" {
