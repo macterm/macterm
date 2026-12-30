@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Start a built Macterm on this Mac and check that it runs. CI builds the
-# Release app once with the pinned Xcode on the newest macOS ("Release Build"),
-# then runs this on older macOS runners (test.yml, "Smoke"), because no test
-# suite runs there:
+# Start a built Macterm on this Mac and check that it runs. The tip build
+# makes the Release app with the pinned Xcode on the newest macOS, and CI runs
+# this on the app of its DMG on older macOS runners (release-tip.yml, "Smoke"),
+# because no test suite runs there:
 #
 #   - the app starts and `macterm status` exits 0 (the app serves), so an SDK
 #     or a Swift runtime from the newer Xcode did not break the launch;

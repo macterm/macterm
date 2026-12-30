@@ -7,6 +7,11 @@ name: Release Tip
 # 2026-12-26: "for now", because the runs of main were often cancelled for no
 # runner and no tip came out). A build that fails publishes nothing.
 #
+# The two Smoke jobs start the DMG of this build on older macOS. They are the
+# only test of the Release app: no pull request builds it (Ethan, 2026-12-30,
+# issue 1439). The publish does not wait for them, so a failure shows in this
+# run after the tip is out.
+#
 # Modelled on ghostty's release-tip.yml (a force-moved `tip` tag, one permanent
 # prerelease whose assets are overwritten in place), with three deliberate
 # differences:
@@ -320,3 +325,78 @@ jobs:
           printf 'Published **%s** (`%s`) to the [tip release](%s/releases/tag/tip).\n' \
             "$VERSION" "$COMMIT" "https://github.com/$GITHUB_REPOSITORY" \
             >> "$GITHUB_STEP_SUMMARY"
+
+  # Every other macOS job runs on the newest macOS with the pinned Xcode, so
+  # nothing else runs the app on an older system. These start the app of the
+  # tip's DMG on older runners (scripts/older-macos-smoke.sh): it must launch
+  # there, and on macOS 26 it must paint its adaptive icon through the private
+  # renderer. The DMG is what a user downloads, signed with the release
+  # certificate, so the test needs no second build.
+  #
+  # They do not hold back the publish, and they are in no concurrency group: a
+  # newer commit cancels the build, not a test that runs. A run that built no
+  # DMG (the gate skipped the commit, or the feed has the version) skips them.
+  #
+  # Two jobs, not a matrix: a skipped matrix job reports the unexpanded name
+  # `Smoke (${{ matrix.runner }})` in place of the two names.
+  #
+  # macos-26: the private renderer of the adaptive icon. macos-15: the launch
+  # of an app built with a newer SDK, below macOS 26. (macos-14 is being
+  # retired on GitHub; 15 is the oldest image to keep.)
+  smoke-macos-26:
+    name: Smoke (macos-26)
+    needs: build
+    if: needs.build.outputs.dmg == 'true'
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+          path: dmgs
+
+      # ditto keeps the bundle's symlinks and signature.
+      - name: Copy the App out of the DMG
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" dmgs/*.dmg
+          mkdir -p build
+          ditto "$RUNNER_TEMP/dmg/Macterm.app" build/Macterm.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+
+      - name: Smoke Test
+        run: scripts/older-macos-smoke.sh build/Macterm.app
+
+  smoke-macos-15:
+    name: Smoke (macos-15)
+    needs: build
+    if: needs.build.outputs.dmg == 'true'
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dmg
+          path: dmgs
+
+      # ditto keeps the bundle's symlinks and signature.
+      - name: Copy the App out of the DMG
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" dmgs/*.dmg
+          mkdir -p build
+          ditto "$RUNNER_TEMP/dmg/Macterm.app" build/Macterm.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+
+      - name: Smoke Test
+        run: scripts/older-macos-smoke.sh build/Macterm.app
