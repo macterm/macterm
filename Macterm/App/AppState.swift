@@ -1414,6 +1414,11 @@ final class AppState {
     @ObservationIgnored
     var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
 
+    /// Whether the panes of a host are plain ssh shells (`RemoteHost.isPlain`),
+    /// which have no session to ask. A seam for a test.
+    @ObservationIgnored
+    var isPlainHost: (_ destination: String) -> Bool = { RemoteHosts.shared.hosts[$0]?.isPlain == true }
+
     /// The quick terminal's split state once this AppState has adopted it
     /// (`adoptQuickTerminal`) — the one whose tab the snapshot carries and
     /// whose sessions the reaper spares. Resolved lazily to the panel's
@@ -3987,6 +3992,8 @@ final class AppState {
         logger.info("saveLayout: project=\(project.name, privacy: .public)")
         do {
             let readings = await layoutReadings(of: panes(inProject: project.id))
+            // The project can go while the server is asked.
+            guard model.project(project.id) != nil else { return nil }
             try refuseLossySave(of: project, readings: readings)
             let tabs = model.tabs(of: project.id)
             let layout = LayoutSerializer.layout(

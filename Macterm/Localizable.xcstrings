@@ -345,6 +345,22 @@
         }
       }
     },
+    "%@ runs plain shells, so Macterm cannot read what runs in its panes and did not change the layout file. Edit the file to change it." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서는 일반 셸이 실행되어 Macterm이 페인에서 실행 중인 항목을 읽을 수 없으므로 레이아웃 파일을 변경하지 않았습니다. 변경하려면 파일을 직접 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 运行的是普通 shell，Macterm 无法读取其窗格中正在运行的内容，因此未更改布局文件。如需更改，请编辑该文件。"
+          }
+        }
+      }
+    },
     "%@ share this folder and the layout file “%@” with this project. Your save replaced their layout. Each save replaces the one before. Give the projects different names to keep separate layout files." : {
       "localizations" : {
         "en" : {
@@ -5920,18 +5936,18 @@
         }
       }
     },
-    "Macterm cannot read what runs in some panes, so it did not change the layout file. Show the project in a window, then save again." : {
+    "Macterm cannot read what runs in some panes, so it did not change the layout file. Show the project in a window, or quit the commands that run as root, then save again." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. 창에 프로젝트를 표시한 다음 다시 저장하십시오."
+            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. 창에 프로젝트를 표시하거나 root로 실행 중인 명령을 종료한 다음 다시 저장하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 无法读取部分窗格中正在运行的内容，因此未更改布局文件。请在窗口中显示该项目，然后重新存储。"
+            "value" : "Macterm 无法读取部分窗格中正在运行的内容，因此未更改布局文件。请在窗口中显示该项目，或退出以 root 身份运行的命令，然后重新存储。"
           }
         }
       }

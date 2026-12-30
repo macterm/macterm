@@ -15,6 +15,14 @@ struct LayoutPaneReading: Equatable {
     /// the foreground does not read.
     static func local(shell: pid_t) -> LayoutPaneReading? {
         guard let pid = ProcessInspector.foregroundGroup(ofLeader: shell) else { return nil }
+        return local(front: pid)
+    }
+
+    /// A local pane from the leader of its foreground group. nil when its
+    /// arguments do not read, as those of a command of root (`sudo`): that is
+    /// a command, not a prompt.
+    static func local(front pid: pid_t) -> LayoutPaneReading? {
+        guard let args = ProcessInspector.argv(pid: pid), !args.isEmpty else { return nil }
         return LayoutPaneReading(
             command: ProcessInspector.runningCommand(pid: pid),
             shell: ProcessInspector.runningShell(pid: pid),
@@ -22,42 +30,66 @@ struct LayoutPaneReading: Equatable {
         )
     }
 
-    /// A remote pane from its host's answer to `session.inspect`. `reported`
-    /// is the command line of the pane's link, which is not cut; a pane with
-    /// no link takes the host's arguments, where one word that names a shell
-    /// is a shell at its prompt. nil when the host cannot say.
-    static func remote(_ state: MactermProtocol.TerminalState, reported: String?) -> LayoutPaneReading? {
-        if state.exited || state.busy == false { return LayoutPaneReading() }
+    /// The most bytes of arguments that a session gives (`args_max` of the
+    /// server's `foreground.zig`), less the bytes of one character.
+    private static let argumentsCut = 1020
+
+    /// A remote pane. `reported` is the command line that the pane's link
+    /// last gave, and `state` the host's answer to `session.inspect`, nil
+    /// when it did not answer. A pane with no link takes the host's
+    /// arguments, where one word that names a shell is a shell at its prompt.
+    /// Arguments that the host cut are not a command. nil when nothing says
+    /// what runs.
+    static func remote(_ state: MactermProtocol.TerminalState?, reported: String?) -> LayoutPaneReading? {
+        if let state, state.exited || state.busy == false { return LayoutPaneReading() }
         if let reported { return LayoutPaneReading(command: reported) }
-        guard state.busy == true, let words = state.foregroundArgv?.map({ String(decoding: $0.bytes, as: UTF8.self) }),
+        guard let state, state.busy == true,
+              let words = state.foregroundArgv?.map({ String(decoding: $0.bytes, as: UTF8.self) }),
               let first = words.first
         else { return nil }
         if words.count == 1, ProcessInspector.isShellProcessName(first) { return LayoutPaneReading() }
-        return LayoutPaneReading(command: words.joined(separator: " "))
+        let command = words.joined(separator: " ")
+        return command.utf8.count < argumentsCut ? LayoutPaneReading(command: command) : nil
     }
 }
 
 extension AppState {
     /// What each terminal pane of `panes` runs. A pane that is not in the
-    /// result could not be read: its session is not there, or its server or
-    /// host did not answer. A pane that shows a file runs nothing.
+    /// result could not be read: its session is not there, its server or
+    /// host did not answer, or its command does not show. A pane that shows a
+    /// file runs nothing.
     func layoutReadings(of panes: [Pane]) async -> [UUID: LayoutPaneReading] {
         var readings: [UUID: LayoutPaneReading] = [:]
         var unshown: [(pane: UUID, session: String)] = []
+        var remote: [(pane: Pane, session: String)] = []
         for pane in panes {
             guard let session = pane.sessionName else { continue }
             if pane.isRemote {
-                guard let state = await sessionClient.inspectSession(session) else { continue }
-                readings[pane.id] = .remote(state, reported: pane.remoteForegroundCommand)
-            } else if ProcessInspector.rootPID(forPane: pane) != nil {
-                readings[pane.id] = LayoutPaneReading(
-                    command: ProcessInspector.runningCommand(forPane: pane),
-                    shell: ProcessInspector.runningShell(forPane: pane),
-                    folder: SurfaceRegistry.shared.view(of: pane)?.currentPwd
-                )
+                remote.append((pane, session))
+            } else if let front = ProcessInspector.foregroundPID(forPane: pane) {
+                var reading = LayoutPaneReading.local(front: front)
+                if let folder = SurfaceRegistry.shared.view(of: pane)?.currentPwd { reading?.folder = folder }
+                readings[pane.id] = reading
             } else {
                 unshown.append((pane.id, session))
             }
+        }
+        // The hosts are asked at once: the CLI waits a few seconds only.
+        let inspect = sessionClient.inspectSession
+        let states = await withTaskGroup(of: (UUID, MactermProtocol.TerminalState?).self) { group in
+            for entry in remote {
+                let id = entry.pane.id
+                let session = entry.session
+                group.addTask { await (id, inspect(session)) }
+            }
+            var states: [UUID: MactermProtocol.TerminalState] = [:]
+            for await (id, state) in group {
+                states[id] = state
+            }
+            return states
+        }
+        for (pane, _) in remote {
+            readings[pane.id] = .remote(states[pane.id], reported: pane.remoteForegroundCommand)
         }
         guard !unshown.isEmpty, let listed = await sessionClient.listSessions() else { return readings }
         for (id, name) in unshown {
@@ -85,9 +117,9 @@ extension AppState {
         } catch {
             logger.warning("saveLayout: the file does not read: \(EnglishErrorText.describe(error), privacy: .public)")
         }
-        throw LayoutFileError.unreadPanes(host: unread.remoteSpec.flatMap { spec in
-            if case let .remote(_, host, _) = spec { host } else { nil }
-        })
+        guard case let .remote(user, host, _)? = unread.remoteSpec else { throw LayoutFileError.unreadPanes(host: nil) }
+        if isPlainHost(HostCommands.destination(user: user, host: host)) { throw LayoutFileError.plainHost(host) }
+        throw LayoutFileError.unreadPanes(host: host)
     }
 }
 

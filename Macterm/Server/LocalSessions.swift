@@ -45,12 +45,15 @@ actor LocalSessions: ServerEndpoint {
     /// when the server, the session or the host does not answer.
     func inspect(_ name: String) async -> MactermProtocol.TerminalState? {
         do {
-            return try await call(MactermProtocol.SessionInspect.self, .init(id: name)).terminal
+            return try await call(MactermProtocol.SessionInspect.self, .init(id: name), timeout: Self.inspectTimeout).terminal
         } catch {
             logger.info("session inspect \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             return nil
         }
     }
+
+    /// Less than the 8 s that the server gives the app for `layout.save`.
+    private static let inspectTimeout: Duration = .seconds(5)
 
     /// Ends a session and takes its exit status. A session that is not
     /// there is no error.
@@ -69,15 +72,19 @@ actor LocalSessions: ServerEndpoint {
         _ = try? await connected()
     }
 
-    private func call<M: ProtocolMethod>(_ method: M.Type, _ args: M.Args) async throws -> M.Result {
+    private func call<M: ProtocolMethod>(
+        _ method: M.Type,
+        _ args: M.Args,
+        timeout: Duration = serverRequestTimeout
+    ) async throws -> M.Result {
         let connection = try await connected()
         do {
-            return try await connection.call(method, args, timeout: serverRequestTimeout)
+            return try await connection.call(method, args, timeout: timeout)
         } catch ServerClientError.disconnected {
             // The server exited while idle: one new connection.
             drop(connection)
             let next = try await connected()
-            return try await next.call(method, args, timeout: serverRequestTimeout)
+            return try await next.call(method, args, timeout: timeout)
         }
     }
 

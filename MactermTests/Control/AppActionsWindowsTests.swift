@@ -149,6 +149,31 @@ struct AppActionsWindowsTests {
     }
 
     @Test
+    func layout_save_refuses_to_drop_a_run_line() async throws {
+        let (actions, appState) = makeActions()
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let project = try #require(actions.projectStore.add(Project(name: "lossy", path: dir.path)))
+        appState.selectProject(project)
+        let files = appState.projectFiles.directoryURL
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        try "path: \(dir.path)\ntabs:\n  - { run: sleep 888 }\n"
+            .write(to: files.appendingPathComponent("lossy.yaml"), atomically: true, encoding: .utf8)
+        appState.sessionClient.listSessions = { nil }
+
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutSave(.init())
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+
+        #expect(refused?.code == "unavailable")
+        #expect(refused?.message.contains("did not change the layout file") == true)
+    }
+
+    @Test
     func a_layout_of_a_project_with_no_folder_is_refused() async throws {
         let (actions, appState) = makeActions()
         _ = try #require(appState.ensurePinnedProject())
