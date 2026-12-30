@@ -235,7 +235,7 @@ final class SystemSampler<Reader: SystemReader> {
     /// time when no card showed, and for the first number after a pause or
     /// after a read that gave none (a lost host, a failed read): they are not
     /// a change that the user sees, so the numbers do not roll
-    /// (`View.rollingNumber`).
+    /// (`RollingNumberText`).
     private func catchUp() {
         var transaction = Transaction()
         transaction.disablesAnimations = true

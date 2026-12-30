@@ -195,6 +195,14 @@ struct DiskCardContent: View {
         return formatter.string(fromByteCount: count)
     }
 
+    /// The number of the card: the 3 digits of Finder, with the zeros at the
+    /// end, so that "12.6 GB" rolls to "12.0 GB" and does not fade to
+    /// "12 GB" (UI review 1488). The count of decimals changes only with the
+    /// count of digits before the point.
+    static func number(_ count: Int64) -> String {
+        SystemCardText.size(Double(count), base: 1000) { _, value in value < 10 ? 2 : value < 100 ? 1 : 0 }
+    }
+
     static func freeOfTotal(_ total: Int64) -> String {
         String(localized: "free of \(bytes(total))", comment: "Disk card: under the free space, for example free of 500 GB (keep it short)")
     }
@@ -226,7 +234,7 @@ struct DiskCardContent: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    SystemCardNumber(text: space.map { Self.bytes($0.available) }, value: space.map { Double($0.available) })
+                    SystemCardNumber(text: space.map { Self.number($0.available) }, value: space.map { Double($0.available) })
                     if let space { secondary(Self.freeOfTotal(space.total)) }
                 }
                 .layoutPriority(1)
