@@ -50,9 +50,10 @@ enum SidebarOutlineMenu {
     }
 
     /// The Color submenu of a project: the palette of the tags, then None.
-    /// The palette is AppKit's own color-tag menu.
+    /// The palette is AppKit's own color-tag menu. It has cyan only for a
+    /// project that has that color (`ProjectColor.choices`).
     static func colorItem(selection: ProjectColor?, onSelect: @escaping @MainActor (ProjectColor?) -> Void) -> NSMenuItem {
-        let colors = ProjectColor.allCases
+        let colors = ProjectColor.allCases.filter { ProjectColor.choices.contains($0) || $0 == selection }
         let palette = NSMenu.palette(
             colors: colors.map { NSColor($0.color) },
             titles: colors.map(\.displayName),

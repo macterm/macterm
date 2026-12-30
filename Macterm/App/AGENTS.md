@@ -365,10 +365,12 @@ What's New is a Markdown file of the app in a pane (`WhatsNew`, `AppState+WhatsN
 
 - **No stripes. No indicator in the titlebar**. We tried each alternative and rejected it. A tab row with no glyph (Tab icon: None) shows the tag only through the project row.
 - The colors are fixed system colors (`ProjectColor.color`). They are deliberately not derived from the ghostty palette.
+- **The choices are the accent colors of macOS, in its order and with its names** (`ProjectColor.choices`, Ethan, issue 1442). Cyan is not one of them. A project that has it keeps it, and only the menu of that project shows it.
+- `Preferences.defaultProjectColor` (Settings → Appearance → Sidebar) colors the folder of a project with no color of its own, never its tabs. The default is System, the accent color. As with the accent color, the folder is gray in an inactive window and has the row's color on a selected row.
 - The picker is AppKit's own palette menu (`SidebarOutlineMenu.colorItem`).
 - Macterm stores the color as a String, so that an unknown value becomes untagged.
 - `iconStyle` wraps both arms in `AnyShapeStyle`. Without it, `tagColor ?? .secondary` coerces to `Color.secondary` in silence and restyles every untagged row.
-- `Preferences.autoAssignProjectColors` (default off) is read only at creation, through a closure that you can inject on `ProjectStore`.
+- The choice Random (`DefaultProjectColor.random`) gives each new project the least used color as its own. It is read only at creation, through a closure that you can inject on `ProjectStore` (`assignsRandomColors`). A project with no color then has the accent color.
 
 ## Finder Services
 

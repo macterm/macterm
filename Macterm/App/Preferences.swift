@@ -465,11 +465,24 @@ final class Preferences {
         didSet { Keys.recentTabCandidates.write(recentTabCandidates, to: defaults) }
     }
 
-    /// Give each new project a color tag. Off by default, and consulted at
-    /// creation only — flipping it neither tags existing projects nor clears
-    /// tags already set.
-    var autoAssignProjectColors: Bool {
-        didSet { Keys.autoAssignProjectColors.write(autoAssignProjectColors, to: defaults) }
+    /// The color of the folder icon of each project with no color of its own.
+    /// It applies at once to each of them, and changes no project's own color.
+    /// `random` is read only when a project is made
+    /// (`ProjectStore.assignsRandomColors`).
+    var defaultProjectColor: DefaultProjectColor {
+        didSet { Keys.defaultProjectColor.write(defaultProjectColor, to: defaults) }
+    }
+
+    /// The stored choice, and the one-time step from the old toggle
+    /// "Auto-assign project colors": on becomes Random. The step removes the
+    /// old key. A name that this build does not know reads as System.
+    static func readDefaultProjectColor(from defaults: UserDefaults) -> DefaultProjectColor {
+        let legacy = Keys.legacyAutoAssignProjectColors.readStored(defaults)
+        Keys.legacyAutoAssignProjectColors.remove(from: defaults)
+        guard defaults.object(forKey: Keys.defaultProjectColor.name) == nil else { return Keys.defaultProjectColor.read(defaults) }
+        guard legacy == true else { return Keys.defaultProjectColor.defaultValue }
+        Keys.defaultProjectColor.write(.random, to: defaults)
+        return .random
     }
 
     /// Record the commands that finish in each project for the project
@@ -1323,7 +1336,7 @@ final class Preferences {
         confirmCloseSurface = Keys.confirmCloseSurface.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
-        autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
+        defaultProjectColor = Self.readDefaultProjectColor(from: defaults)
         projectMemory = Keys.projectMemory.read(defaults)
         showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
@@ -1575,7 +1588,8 @@ final class Preferences {
         static let recentTabCandidates = PreferenceStorageKey(
             "macterm.tabs.recentTabCandidates", default: unlimitedRecentTabCandidates, normalize: clampRecentTabCandidates
         )
-        static let autoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
+        static let defaultProjectColor = PreferenceStorageKey("macterm.projects.defaultColor", default: DefaultProjectColor.system)
+        static let legacyAutoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
         static let showSidebarTabPreview = PreferenceStorageKey("macterm.sidebar.tabPreview", default: true)

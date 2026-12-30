@@ -7,7 +7,7 @@ import Testing
 struct SidebarTreeTests {
     private func makeStore() -> ProjectStore {
         let store = ProjectStore(writer: ModelWriter(connection: TestModel.connection()))
-        store.autoAssignsColors = { false }
+        store.assignsRandomColors = { false }
         return store
     }
 

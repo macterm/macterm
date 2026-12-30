@@ -1453,7 +1453,6 @@ private struct AppearanceSettings: View {
     // not `@AppStorage`, which would bind to the banned `UserDefaults.standard`.
     @State private var tabIconSymbol: String = Preferences.shared.tabIconSymbol
     @State private var sidebarIconSize: String = Preferences.shared.sidebarIconSize.rawValue
-    @State private var autoAssignProjectColors: Bool = Preferences.shared.autoAssignProjectColors
     @State private var peekSidebarWhenHidden: Bool = Preferences.shared.peekSidebarWhenHidden
     @State private var showSidebarTabPreview: Bool = Preferences.shared.showSidebarTabPreview
     @State private var showTabSwitcherOverlay: Bool = Preferences.shared.showTabSwitcherOverlay
@@ -1642,10 +1641,7 @@ private struct AppearanceSettings: View {
                     Preferences.shared.sidebarIconSize = SidebarIconSize(rawValue: v) ?? .medium
                 }
 
-                Toggle("Auto-assign project colors", isOn: $autoAssignProjectColors)
-                    .onChange(of: autoAssignProjectColors) { _, v in
-                        Preferences.shared.autoAssignProjectColors = v
-                    }
+                DefaultProjectColorPicker(preferences: preferences)
 
                 Toggle("Show tab preview on hover", isOn: $showSidebarTabPreview)
                     .onChange(of: showSidebarTabPreview) { _, v in

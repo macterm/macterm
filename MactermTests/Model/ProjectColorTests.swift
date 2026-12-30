@@ -68,35 +68,47 @@ struct ProjectColorTests {
     func least_used_hands_out_every_color_before_repeating_one() {
         // "Next free, else least used" is one rule, not two: with each color
         // used once the count is flat, so the tie-break returns to the front
-        // of `allCases` and the ninth project reuses the first color.
+        // of `choices` and the ninth project reuses the first color.
         var assigned: [ProjectColor?] = []
-        for _ in ProjectColor.allCases {
+        for _ in ProjectColor.choices {
             assigned.append(ProjectColor.leastUsed(among: assigned))
         }
 
-        #expect(Set(assigned.compactMap(\.self)).count == ProjectColor.allCases.count)
-        #expect(ProjectColor.leastUsed(among: assigned) == ProjectColor.allCases[0])
+        #expect(Set(assigned.compactMap(\.self)).count == ProjectColor.choices.count)
+        #expect(ProjectColor.leastUsed(among: assigned) == ProjectColor.choices[0])
     }
 
     @Test
     func least_used_skips_colors_already_in_use() {
-        let existing: [ProjectColor?] = [.red, .orange, nil, .yellow]
+        let existing: [ProjectColor?] = [.blue, .purple, nil, .pink]
 
-        #expect(ProjectColor.leastUsed(among: existing) == .green)
+        #expect(ProjectColor.leastUsed(among: existing) == .red)
     }
 
     @Test
     func least_used_breaks_a_tie_deterministically() {
-        // Every color used twice except .cyan, which is used once.
-        var existing: [ProjectColor?] = ProjectColor.allCases.flatMap { [$0, $0] }
-        existing.removeAll { $0 == .cyan }
-        existing.append(.cyan)
+        // Every color used twice except .green, which is used once.
+        var existing: [ProjectColor?] = ProjectColor.choices.flatMap { [$0, $0] }
+        existing.removeAll { $0 == .green }
+        existing.append(.green)
 
-        #expect(ProjectColor.leastUsed(among: existing) == .cyan)
+        #expect(ProjectColor.leastUsed(among: existing) == .green)
         // The answer follows the counts, not the order they arrived in —
         // nothing rides on dictionary iteration order.
-        #expect(ProjectColor.leastUsed(among: existing.reversed()) == .cyan)
-        #expect(ProjectColor.leastUsed(among: existing.shuffled()) == .cyan)
+        #expect(ProjectColor.leastUsed(among: existing.reversed()) == .green)
+        #expect(ProjectColor.leastUsed(among: existing.shuffled()) == .green)
+    }
+
+    @Test
+    func the_choices_are_the_accent_colors_of_macOS_in_its_order() {
+        #expect(ProjectColor.choices == [.blue, .purple, .pink, .red, .orange, .yellow, .green, .graphite])
+    }
+
+    @Test
+    func a_stored_cyan_stays_and_is_never_given_to_a_new_project() {
+        #expect(Project(name: "p", path: "/tmp", colorName: "cyan").color == .cyan)
+        let existing: [ProjectColor?] = ProjectColor.choices
+        #expect(ProjectColor.leastUsed(among: existing) == .blue)
     }
 
     @Test
