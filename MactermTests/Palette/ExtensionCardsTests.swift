@@ -264,10 +264,38 @@ struct ExtensionCardsTests {
 
     @Test
     func a_card_has_its_place_and_size() throws {
-        let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large }\n"
+        let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large, sizes: [large, medium] }\n"
         let cards = try ExtensionCard.all(in: makeStore(manifest: manifest, palettes: ["docker.yaml": Self.docker]))
         #expect(cards.map(\.places) == [[.screen, .insights], [.screen, .insights], [.insights]])
         #expect(cards.map(\.size) == [.medium, .medium, .large])
+        #expect(cards.map(\.offer.sizes) == [CardSize.extensionSizes, CardSize.extensionSizes, [.medium, .large]])
+    }
+
+    /// `at:` gives a card another node and template at a size (issue 1365).
+    /// The card keeps its id, and each node has its own runs.
+    @Test
+    func a_card_shows_another_node_at_a_size() throws {
+        let manifest = Self.manifest + """
+
+          - name: Count
+            palette: docker
+            node: images
+            at: { small: { node: root, template: list }, large: {} }
+            replaces: [{ card: t/Old, size: small }, { card: macterm/git }]
+        """
+        let cards = try ExtensionCard.all(in: makeStore(manifest: manifest, palettes: ["docker.yaml": Self.docker]))
+        let card = try #require(cards.last)
+        #expect(card.node == "images")
+        #expect(card.at(.small).node == "root")
+        #expect(card.at(.small).id == card.id)
+        #expect(card.at(.small).runID != card.runID)
+        #expect(card.at(.medium) == card)
+        #expect(card.at(.large).node == "images", "an empty entry leaves the node of the card")
+        #expect(card.offer.replaces == [CardReplacement(card: "t/Old", size: .small), CardReplacement(card: "macterm/git")])
+        let plain = try #require(cards.first)
+        for size in CardSize.allCases {
+            #expect(plain.at(size) == plain, "a card with no at: is the same at every size")
+        }
     }
 
     @Test
@@ -447,8 +475,8 @@ struct ExtensionCardsTests {
     /// reason of its file (Ethan, UI review 0927), and its listing never
     /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
     @Test(arguments: [
-        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Branches", "git/Worktrees",
-        "github/Pull Requests", "github/Issues", "github/Open PRs", "github/Open Issues",
+        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Status", "git/Branches", "git/Worktrees",
+        "github/Pull Requests", "github/Issues",
     ])
     func a_repository_card_whose_when_fails_shows_its_reason(id: String) async throws {
         let store = Self.repositoryStore()
@@ -513,26 +541,27 @@ struct ExtensionCardsTests {
         #expect(try Self.runListing(command, bin: empty).status == 127)
     }
 
-    /// The Branches card lists the local branches, the branch with the
-    /// latest commit first.
-    /// The detail is the age of the latest commit, or Current for the
-    /// branch that is checked out.
-    @Test
-    func the_branches_card_lists_the_latest_commit_first_and_marks_the_current_one() throws {
-        let palette = try #require(Self.repositoryStore().palette(id: "git/branches"))
-        let command = try #require(palette.nodes["branches"]?.listing?.command)
-        let repo = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-branches-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: repo) }
-        let now = Int(Date().timeIntervalSince1970)
-        func sh(_ script: String, date: Int? = nil) throws -> String {
-            let date = date ?? now
+    /// A temporary folder where scripts run with a git of no user config.
+    private struct GitFolder {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-git-card-\(UUID().uuidString)")
+
+        init() throws {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+
+        func remove() {
+            try? FileManager.default.removeItem(at: url)
+        }
+
+        /// The output of `script`, run as a listing runs. `date` is the date
+        /// of its commits, in seconds.
+        func sh(_ script: String, date: Int = 1_700_000_000) throws -> String {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
             process.arguments = ["-o", "errexit", "-c", script]
-            process.currentDirectoryURL = repo
+            process.currentDirectoryURL = url
             process.environment = [
-                "PATH": "/usr/bin:/bin", "HOME": repo.path, "GIT_CONFIG_NOSYSTEM": "1",
+                "PATH": "/usr/bin:/bin", "HOME": url.path, "GIT_CONFIG_NOSYSTEM": "1",
                 "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@a",
                 "GIT_COMMITTER_DATE": "\(date) +0000", "GIT_AUTHOR_DATE": "\(date) +0000",
             ]
@@ -547,6 +576,68 @@ struct ExtensionCardsTests {
             #expect(process.terminationStatus == 0, "\(problem)")
             return text
         }
+    }
+
+    /// The Status card of the Git extension takes the place of Macterm's
+    /// Git card on the project screen (issue 1368).
+    @Test
+    func the_git_extension_has_the_status_card() throws {
+        let cards = ExtensionCard.all(in: Self.repositoryStore()).filter { $0.id.hasPrefix("git/") }
+        #expect(cards.map(\.id) == ["git/Status", "git/Branches", "git/Worktrees"])
+        let offer = try #require(cards.first).offer
+        #expect(offer.size == .small && offer.sizes == [.small, .medium] && offer.places == [.screen])
+        #expect(offer.replaces == [CardReplacement(card: "macterm/git")])
+        #expect(!CardOffer.builtIn.contains { $0.id == "macterm/git" && $0.places.contains(.screen) })
+    }
+
+    /// The three lines of the Status card: the branch, ahead and behind,
+    /// and the count of changed files.
+    @Test
+    func the_status_card_shows_the_branch_the_counts_and_the_changed_files() throws {
+        let command = try #require(Self.repositoryStore().palette(id: "git/branches")?.nodes["status"]?.listing?.command)
+        let repo = try GitFolder()
+        defer { repo.remove() }
+        func lines() throws -> [String] {
+            try repo.sh(command).split(separator: "\n").map { line in
+                let row = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String])
+                return try #require(row["title"])
+            }
+        }
+        _ = try repo.sh("git init -q -b main . && echo '*' > .git/info/exclude")
+        #expect(try lines() == ["main", "No upstream", "No changes"], "no commit yet")
+
+        _ = try repo.sh("echo 1 > a && echo 1 > b && git add -f a b && git commit -q -m one")
+        _ = try repo.sh("git branch base && git switch -q -c 'o\"ld' --track base")
+        #expect(try lines() == ["o\"ld", "↑0   ↓0", "No changes"])
+
+        // One commit on each side, then a staged, a changed and a new file.
+        _ = try repo.sh("git commit -q --allow-empty -m two && git commit -q --allow-empty -m three")
+        _ = try repo.sh("git switch -q base && git commit -q --allow-empty -m four && git switch -q -")
+        _ = try repo.sh("git mv a c && echo 2 > b && : > .git/info/exclude && echo 1 > 'new file'")
+        #expect(try lines() == ["o\"ld", "↑2   ↓1", "3 changed"])
+
+        _ = try repo.sh("git branch -q -D base")
+        #expect(try lines()[1] == "No upstream", "an upstream branch that is gone has no counts")
+
+        _ = try repo.sh("git switch -q --detach")
+        let commit = try repo.sh("git rev-parse HEAD").prefix(7)
+        #expect(try lines() == ["HEAD \(commit)", "No upstream", "3 changed"])
+    }
+
+    /// The Branches card lists the local branches, the branch with the
+    /// latest commit first.
+    /// The detail is the age of the latest commit, or Current for the
+    /// branch that is checked out.
+    @Test
+    func the_branches_card_lists_the_latest_commit_first_and_marks_the_current_one() throws {
+        let palette = try #require(Self.repositoryStore().palette(id: "git/branches"))
+        let command = try #require(palette.nodes["branches"]?.listing?.command)
+        let repo = try GitFolder()
+        defer { repo.remove() }
+        let now = Int(Date().timeIntervalSince1970)
+        func sh(_ script: String, date: Int? = nil) throws -> String {
+            try repo.sh(script, date: date ?? now)
+        }
         _ = try sh("git init -q -b main && git commit -q --allow-empty -m one", date: now - 3 * 86400)
         _ = try sh("git branch 'o\"ld' && git switch -q -c new && git commit -q --allow-empty -m two", date: now - 2 * 3600)
         _ = try sh("git switch -q main")
@@ -559,12 +650,14 @@ struct ExtensionCardsTests {
 
     /// A GitHub card in a folder with no GitHub repository fails with one
     /// short line, so the card shows it (gh.sh).
-    /// The count cards ask `gh api`, which puts the field that needs the
+    /// The small cards ask `gh api`, which puts the field that needs the
     /// repository before the line.
     @Test(arguments: [
         "no git remotes found",
         "none of the git remotes configured for this repository point to a known GitHub host",
         "error parsing \"owner\" value: no git remotes found",
+        "set the GH_HOST environment variable to specify which GitHub host to use",
+        "error parsing \"owner\" value: set the GH_HOST environment variable to specify which GitHub host to use",
         "error parsing \"owner\" value: none of the git remotes configured for this repository point to a known GitHub host",
     ])
     func a_github_card_with_no_repository_fails_with_one_line(message: String) throws {
@@ -582,15 +675,125 @@ struct ExtensionCardsTests {
         #expect(result.stderr == "Not a GitHub repository")
     }
 
-    /// Each GitHub count card asks GitHub for the total count of the open
+    /// The other usual errors of gh are one short line in a card, so that a
+    /// small card shows all of it (UI review 1380, `ProjectCardGridTests`
+    /// measures the lines). The palette keeps the longer line.
+    @Test(arguments: [
+        (
+            message: "To get started with GitHub CLI, please run:  gh auth login",
+            status: 4,
+            line: "Not logged in to GitHub. Run gh auth login"
+        ),
+        (
+            message: "HTTP 401: Bad credentials (https://api.github.com/graphql)\nTry authenticating with:  gh auth login",
+            status: 1,
+            line: "GitHub refused the login. Run gh auth login"
+        ),
+        (message: "gh: Bad credentials (HTTP 401)", status: 1, line: "GitHub refused the login. Run gh auth login"),
+        (
+            message: "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+            status: 1,
+            line: "Cannot connect to GitHub"
+        ),
+        (
+            message: "Post \"https://api.github.com/graphql\": dial tcp 127.0.0.1:9: connect: connection refused",
+            status: 1,
+            line: "Cannot connect to GitHub"
+        ),
+        (
+            message: "Post \"https://api.github.com/graphql\": net/http: TLS handshake timeout",
+            status: 1,
+            line: "Cannot connect to GitHub"
+        ),
+        (
+            message: "GraphQL: Could not resolve to a Repository with the name \"o/r\". (repository)",
+            status: 1,
+            line: "Repository not found"
+        ),
+        (message: "gh: Could not resolve to a Repository with the name \"o/r\".", status: 1, line: "Repository not found"),
+        (message: "the \"o/r\" repository has disabled issues", status: 1, line: "Issues are turned off"),
+        (
+            message: "GraphQL: API rate limit exceeded for user ID 1. (repository)",
+            status: 1,
+            line: "GitHub rate limit reached. Try again later"
+        ),
+        (
+            message: "HTTP 403: You have exceeded a secondary rate limit. (https://api.github.com/graphql)",
+            status: 1,
+            line: "GitHub rate limit reached. Try again later"
+        ),
+        (
+            message: "GraphQL: Resource protected by organization SAML enforcement. You must grant your OAuth token access. (repository)",
+            status: 1,
+            line: "No access to this repository"
+        ),
+        (
+            message: "GraphQL: Resource not accessible by personal access token (repository.issues)",
+            status: 1,
+            line: "The GitHub token lacks a permission"
+        ),
+        (
+            message: "GraphQL: The o organization has enabled OAuth App access restrictions. (repository)",
+            status: 1,
+            line: "No access to this repository"
+        ),
+        (
+            message: "GraphQL: o forbids access via a personal access token (classic). (repository)",
+            status: 1,
+            line: "No access to this repository"
+        ),
+        (message: "HTTP 403: Forbidden (https://api.github.com/graphql)", status: 1, line: "No access to this repository"),
+        (message: "HTTP 429: 429 Too Many Requests", status: 1, line: "GitHub rate limit reached. Try again later"),
+        (
+            message: "none of the git remotes configured for this repository correspond to the GH_HOST environment variable.",
+            status: 1,
+            line: "No git remote on your GH_HOST"
+        ),
+        (
+            message: "GraphQL: Something went wrong while executing your query.",
+            status: 1,
+            line: "GitHub has a problem. Try again later"
+        ),
+        (
+            message: "invalid character \"<\" looking for beginning of value",
+            status: 1,
+            line: "GitHub has a problem. Try again later"
+        ),
+        (message: "unexpected end of JSON input", status: 1, line: "GitHub has a problem. Try again later"),
+        (message: "A new release of gh is available", status: 0, line: "A new release of gh is available"),
+        (message: "HTTP 502: Bad Gateway (https://api.github.com/graphql)", status: 1, line: "GitHub has a problem. Try again later"),
+        (message: "unknown flag: --json", status: 1, line: "unknown flag: --json"),
+    ])
+    func a_github_card_gives_a_short_line_for_an_error(message: String, status: Int, line: String) throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions/github", isDirectory: true)
+        let bin = try Self.stubBin("gh", body: "echo '\(message)' >&2; exit \(status)")
+        defer { try? FileManager.default.removeItem(at: bin) }
+        func run(_ arguments: String) throws -> (status: Int32, stderr: String) {
+            let result = try Self.runListing(
+                "\"$MACTERM_EXTENSION_DIR/gh.sh\" \(arguments)",
+                bin: bin,
+                environment: ["MACTERM_EXTENSION_DIR": folder.path]
+            )
+            return (result.status, result.stderr)
+        }
+        let card = try run("--card pr list")
+        #expect(card.status == Int32(status))
+        #expect(card.stderr == line)
+        let palette = try run("pr list")
+        #expect(palette.stderr == (status == 4 ? "Not logged in to GitHub. Run gh auth login in a terminal." : message))
+    }
+
+    /// Each GitHub card at small asks GitHub for the total count of the open
     /// items of the project's repository in one call, not for a list
     /// (issue 0928). Its filter gives the count as the row's detail, and
     /// no row when the answer has no count.
     @Test(arguments: [
-        (palette: "github/pull-requests", field: "pullRequests", label: "Open PRs"),
-        (palette: "github/issues", field: "issues", label: "Open Issues"),
+        (palette: "github/pull-requests", field: "pullRequests", label: "Pull Requests"),
+        (palette: "github/issues", field: "issues", label: "Issues"),
     ])
-    func a_github_count_card_asks_for_the_total_count(palette id: String, field: String, label: String) throws {
+    func a_small_github_card_asks_for_the_total_count(palette id: String, field: String, label: String) throws {
         let folder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("extensions/github", isDirectory: true)
@@ -614,41 +817,66 @@ struct ExtensionCardsTests {
         let count = "{\"data\":{\"repository\":{\"\(field)\":{\"totalCount\":1104}}}}"
         #expect(try Self.jq(filter, count) == "{\"title\":\"\(label)\",\"count\":\"1104\"}")
         #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
+        if field == "issues" {
+            let off = "{\"data\":{\"repository\":{\"hasIssuesEnabled\":false,\"issues\":{\"totalCount\":0}}}}"
+            let failed = try Self.runJQ(filter, off)
+            #expect(failed.status != 0 && failed.stdout.isEmpty, "no 0 when issues are turned off")
+            #expect(failed.stderr.contains("repository has disabled issues"), "gh.sh knows this line")
+        }
         // The label is the card's name, so the card does not draw it twice
         // (`ExtensionCardStats.label`, UI review 1073).
-        let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id && $0.node == "count" })
-        #expect(card.name == label)
+        let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id })
+        #expect(card.at(.small).node == "count" && card.name == label)
     }
 
     /// The output of `jq -c` with `filter` on `input`, as `gh --jq` gives it.
     private static func jq(_ filter: String, _ input: String) throws -> String {
+        try runJQ(filter, input).stdout
+    }
+
+    private static func runJQ(_ filter: String, _ input: String) throws -> (status: Int32, stdout: String, stderr: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/jq")
         process.arguments = ["-c", filter]
-        let stdin = Pipe(), stdout = Pipe()
+        let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout
+        process.standardError = stderr
         try process.run()
         stdin.fileHandleForWriting.write(Data(input.utf8))
         try stdin.fileHandleForWriting.close()
-        let text = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let output = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        let errors = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (process.terminationStatus, output.trimmingCharacters(in: .whitespacesAndNewlines), errors)
     }
 
-    /// With no file and with GitHub's cards alone, the default screen puts
-    /// each count card beside its list (issue 0928).
+    /// GitHub has one card for each list (issue 1365): the count at small,
+    /// the list at the other sizes and in Insights. An arrangement of the
+    /// time of the count cards gets it at small in the place of the count.
     @Test
-    func with_githubs_cards_alone_each_count_card_is_beside_its_list() {
-        let offers = ExtensionCard.all(in: Self.repositoryStore())
-            .filter { $0.id.hasPrefix("github/") }
-            .map(\.offer)
-        let screen = CardArrangement.derived(extensionOffers: offers).screen
-        let cells = Dictionary(uniqueKeysWithValues: screen.map { ($0.card, $0.cell) })
-        #expect(cells["github/Open Issues"] == CardLattice.Cell(column: 0, row: 1))
-        #expect(cells["github/Issues"] == CardLattice.Cell(column: 0, row: 3))
-        #expect(cells["github/Open PRs"] == CardLattice.Cell(column: 1, row: 1))
-        #expect(cells["github/Pull Requests"] == CardLattice.Cell(column: 2, row: 1))
+    func github_has_one_card_for_each_list() {
+        let cards = ExtensionCard.all(in: Self.repositoryStore()).filter { $0.id.hasPrefix("github/") }
+        #expect(cards.map(\.id) == ["github/Pull Requests", "github/Issues"])
+        for card in cards {
+            #expect(card.node == "open" && card.template == .list)
+            #expect(card.at(.small).node == "count" && card.at(.small).template == .stats)
+            #expect(card.at(.medium) == card && card.at(.large) == card)
+        }
+        let old = ["github/Open Issues", "github/Open PRs"]
+        let stored = CardArrangement(
+            screen: old.enumerated().map {
+                .init(card: $0.element, size: .small, cell: CardLattice.Cell(column: $0.offset, row: 0))
+            },
+            insights: old,
+            seen: old + cards.map(\.id) + CardOffer.builtIn.map(\.id)
+        )
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: cards.map(\.offer), settled: ["github"])
+        let new = ["github/Issues", "github/Pull Requests"]
+        #expect(resolved.screen.map(\.card) == new)
+        #expect(resolved.screen.map(\.size) == [.small, .small])
+        #expect(resolved.screen.map(\.cell) == stored.screen.map(\.cell))
+        #expect(resolved.insights == new)
     }
 
     /// The `when:` of claude-code passes for `claude` on the PATH and for
@@ -718,6 +946,37 @@ struct ExtensionCardsTests {
     }
 
     // MARK: - One run at a time
+
+    /// A size change restarts the loops of the screen, which cancels their
+    /// tasks (issue 1365). The run goes on and gives its rows, and never the
+    /// error of a stopped command.
+    @Test
+    func a_run_ends_with_its_rows_when_its_loop_is_cancelled() async throws {
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker])
+        let card = try #require(ExtensionCard.all(in: store).first)
+        let project = Project(name: "api", path: "/tmp", sortOrder: 0)
+        let fake = FakeRunner()
+        fake.outputs = ["containers": Self.ok("api\n")]
+        fake.hold()
+        let runner: CustomPaletteCommandRunner = { [run = fake.runner] arguments, environment, directory in
+            let result = try await run(arguments, environment, directory)
+            try Task.checkCancellation()
+            return result
+        }
+        let runs = ExtensionCardRuns(runner: runner, conditionRunner: runner)
+        let loop = Task { await runs.refresh(card, in: project, store: store) }
+        while fake.commands.isEmpty {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        loop.cancel()
+        fake.release()
+        await loop.value
+        guard case let .rows(rows, 0, nil) = runs.card(card, in: project).display else {
+            Issue.record("no rows: \(runs.card(card, in: project).display)")
+            return
+        }
+        #expect(rows.map(\.title) == ["api"])
+    }
 
     @Test
     func a_refresh_during_a_run_is_skipped() async throws {

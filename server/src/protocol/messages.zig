@@ -33,7 +33,7 @@ const model = @import("../model/model.zig");
 const Raw = msgpack.Raw;
 
 /// The level that this build speaks. It counts additions to the protocol.
-pub const level: u32 = 4;
+pub const level: u32 = 5;
 
 /// The lowest level that this build accepts from a peer.
 pub const min_level: u32 = 1;
@@ -2999,6 +2999,74 @@ pub const Grid = struct {
     };
 };
 
+/// The counters of the CPU, the memory and the network of the machine of the
+/// server, for the CPU, Memory and Network cards of a remote project. They
+/// are raw: the client computes the load and the rates from two replies. The
+/// server reads them in its own process and runs no command (`stats.zig`).
+pub const SystemStats = struct {
+    pub const name = "system.stats";
+    pub const doc = "Gives the CPU, memory and network counters of the machine of the server.";
+    pub const since = 5;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{
+            .time_ms = "The time of the read on the server's clock, in milliseconds. The clock does not go back while the server runs.",
+            .cpu = "The ticks of all cores since the boot. Null when the server cannot read them.",
+            .memory = "The memory of the machine. Null when the server cannot read it.",
+            .interfaces = "The counters of each network interface that counts: each byte counts one time.",
+        };
+
+        time_ms: i64,
+        cpu: ?CpuTicks = null,
+        memory: ?MemoryUse = null,
+        interfaces: []const InterfaceCounters = &.{},
+    };
+};
+
+/// The ticks of all cores together, since the boot.
+pub const CpuTicks = struct {
+    pub const field_doc = .{
+        .cores = "The count of cores.",
+        .busy = "The ticks in which a core did work.",
+        .total = "All ticks of all cores.",
+    };
+
+    cores: u32,
+    busy: u64,
+    total: u64,
+};
+
+/// The memory of a machine, in bytes. On Linux, `used` is MemTotal less
+/// MemAvailable. On macOS, it is app, wired and compressed memory.
+pub const MemoryUse = struct {
+    pub const field_doc = .{
+        .total = "The memory of the machine, in bytes.",
+        .used = "The used memory, in bytes.",
+    };
+
+    total: u64,
+    used: u64,
+};
+
+/// The counters of one network interface since it started.
+pub const InterfaceCounters = struct {
+    pub const field_doc = .{
+        .index = "The index of the interface.",
+        .received = "The received bytes.",
+        .sent = "The sent bytes.",
+        .packets_in = "The received packets.",
+        .packets_out = "The sent packets.",
+    };
+
+    index: u32,
+    received: u64,
+    sent: u64,
+    packets_in: u64,
+    packets_out: u64,
+};
+
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
@@ -3030,7 +3098,7 @@ pub const methods = .{
     TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
     PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
     HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,    PaneRestart,
-    FileOpen,
+    FileOpen,       SystemStats,
 };
 
 /// The methods that change the model. The server answers one of them sent

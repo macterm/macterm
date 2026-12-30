@@ -3384,7 +3384,32 @@ test "project remove and tab close refuse a busy pane without --force" {
     try testing.expectEqualStrings("macterm: that pane has a running program (closing kills its session)\n  hint: re-run with --force to close anyway\n", pane.err);
     // pane close names its pane: the focused pane is not a default.
     const none = try runOffline(a, &.{ "pane", "close" }, &.{});
-    try testing.expectEqualStrings("macterm: pane.close requires a pane or session selector\n", none.err);
+    try testing.expectEqualStrings("macterm: pane close requires --pane or --session\n  hint: run `macterm pane list` for targets\n", none.err);
+}
+
+test "pane close never closes the pane of MACTERM_SESSION with no target" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // Inside a pane, as v1: a close with no --pane or --session sends nothing.
+    const inside: []const [2][]const u8 = &.{.{ "MACTERM_SESSION", "macterm-x" }};
+    for ([_][]const []const u8{
+        &.{ "pane", "close" },
+        &.{ "pane", "close", "--force" },
+        &.{ "pane", "close", "--project", "api" },
+        &.{ "pane", "close", "--tab", "1" },
+        &.{ "pane", "close", "--pane", "" },
+        &.{ "pane", "close", "--session", "" },
+    }) |words| {
+        const r = try runOffline(a, words, inside);
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings("macterm: pane close requires --pane or --session\n  hint: run `macterm pane list` for targets\n", r.err);
+    }
+    // An explicit session still closes, also the one that the variable names.
+    const stub = try withState(a, try okStub(a, m.PaneClose, .{}), try testModel(a), &.{});
+    const own = try runStub(a, stub, &.{ "pane", "close", "--session", "macterm-x", "--force" }, inside);
+    try testing.expectEqual(0, own.exit);
+    try testing.expectEqualStrings("pane.close", own.method);
 }
 
 /// `testModel` with tab T3: pane C1 shows a Markdown file.
@@ -3541,7 +3566,7 @@ test "--project alone is the active tab of that project, from inside a pane as f
         // `pane close` names its pane: a project alone closes nothing.
         const close = try runOffline(a, &.{ "pane", "close", "--project", "web" }, env);
         try testing.expectEqual(1, close.exit);
-        try testing.expectEqualStrings("macterm: pane.close requires a pane or session selector\n", close.err);
+        try testing.expectEqualStrings("macterm: pane close requires --pane or --session\n  hint: run `macterm pane list` for targets\n", close.err);
 
         // A pane that is not in the named project stays an error.
         const other = try runStub(a, try withState(a, try okStub(a, m.SessionSend, .{}), data, &.{}), &.{ "pane", "run", "--project", "web", "--session", "macterm-x", "ls" }, env);

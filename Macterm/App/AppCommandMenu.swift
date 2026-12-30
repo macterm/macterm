@@ -69,25 +69,6 @@ struct ProjectInsightsMenuItem: View {
     }
 }
 
-/// The current keybind of `action` on a `Button` in a SwiftUI `.contextMenu`
-/// (issue 1083). A closed `.contextMenu` answers no chord, so `KeyRouter`
-/// stays the one owner of the keybind. `ProjectCardMenuTests` checks it.
-///
-/// SwiftUI keeps the menu of the last draw. The modifier reads
-/// `Preferences.hotkeyVersion`, so a rebind draws the item again.
-struct ContextMenuKeybind: ViewModifier {
-    let action: HotkeyAction
-
-    func body(content: Content) -> some View {
-        content.keyboardShortcut(shortcut)
-    }
-
-    private var shortcut: KeyboardShortcut? {
-        _ = Preferences.shared.hotkeyVersion
-        return menuShortcut(for: action)
-    }
-}
-
 /// The current binding of `action` as a SwiftUI `KeyboardShortcut`, from
 /// the same parse that `HotkeyMenuSync` writes to a menu item, so the two
 /// give one key. nil, no key in the menu, when the action has no binding,

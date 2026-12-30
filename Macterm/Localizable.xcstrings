@@ -535,23 +535,6 @@
         }
       }
     },
-    "%lld changed" : {
-      "comment" : "Git card: the count of changed files (keep it short)",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld개 변경됨"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个已更改"
-          }
-        }
-      }
-    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -1489,18 +1472,18 @@
         }
       }
     },
-    "An extension, such as Git or Docker, adds screens to the command palette and cards to the project screen. Install one from the list, or write your own." : {
+    "An extension, such as Git or Docker, adds screens to the command palette. Some also have cards: add them to the project screen with Customize. Install one from the list, or write your own." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을, 프로젝트 화면에 카드를 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
+            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을 추가합니다. 카드가 있는 확장 프로그램도 있으며, 카드는 프로젝트 화면에서 사용자화로 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕，并向项目屏幕添加卡片。你可以从列表中安装，也可以自己编写。"
+            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕。有些扩展还带有卡片，可在项目屏幕中用“自定义”添加。你可以从列表中安装，也可以自己编写。"
           }
         }
       }
@@ -1550,23 +1533,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "任意命令"
-          }
-        }
-      }
-    },
-    "App" : {
-      "comment" : "Memory card: the memory of apps, as in Activity Monitor",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App"
           }
         }
       }
@@ -2009,46 +1975,6 @@
         }
       }
     },
-    "Branch %@, %lld ahead, %lld behind, changed files: %lld" : {
-      "comment" : "Git card: the accessibility label",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Branch %1$@, %2$lld ahead, %3$lld behind, changed files: %4$lld"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "브랜치 %1$@, %2$lld개 앞섬, %3$lld개 뒤처짐, 변경된 파일: %4$lld"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分支 %1$@，领先 %2$lld，落后 %3$lld，已更改的文件：%4$lld"
-          }
-        }
-      }
-    },
-    "Branch %@, no upstream branch, changed files: %lld" : {
-      "comment" : "Git card: the accessibility label of a branch with no upstream branch",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "브랜치 %1$@, 업스트림 브랜치 없음, 변경된 파일: %2$lld"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分支 %1$@，无上游分支，已更改的文件：%2$lld"
-          }
-        }
-      }
-    },
     "Browse files and folders in this project" : {
       "localizations" : {
         "ko" : {
@@ -2098,19 +2024,25 @@
         }
       }
     },
-    "CPU, %@" : {
-      "comment" : "CPU card: the accessibility label, for example CPU, 23%",
+    "CPU, %@, average of %lld cores" : {
+      "comment" : "CPU card: the accessibility label, for example CPU, 23%, average of 10 cores",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CPU, %1$@, average of %2$lld cores"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "CPU, %@"
+            "value" : "CPU, %1$@, 코어 %2$lld개 평균"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "CPU，%@"
+            "value" : "CPU，%1$@，%2$lld 个核心平均"
           }
         }
       }
@@ -3145,23 +3077,6 @@
         }
       }
     },
-    "Compressed" : {
-      "comment" : "Memory card: the compressed memory, as in Activity Monitor",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "압축됨"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已压缩"
-          }
-        }
-      }
-    },
     "Config file path" : {
       "localizations" : {
         "ko" : {
@@ -3425,23 +3340,6 @@
         }
       }
     },
-    "Cores: %lld" : {
-      "comment" : "CPU card: the number of CPU cores of this Mac",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코어: %lld개"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "核心：%lld 个"
-          }
-        }
-      }
-    },
     "Correct the errors in %@ first." : {
       "localizations" : {
         "ko" : {
@@ -3486,23 +3384,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "创建项目"
-          }
-        }
-      }
-    },
-    "Critical" : {
-      "comment" : "Memory card: the memory pressure is critical",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "위험"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "严重"
           }
         }
       }
@@ -3699,23 +3580,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "桌面小组件"
-          }
-        }
-      }
-    },
-    "Detached at %@" : {
-      "comment" : "Git card: a detached HEAD at a commit",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@에서 분리됨"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分离于 %@"
           }
         }
       }
@@ -5775,46 +5639,6 @@
         }
       }
     },
-    "Load %@" : {
-      "comment" : "CPU card: the load average of the last minute",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "부하 %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "负载 %@"
-          }
-        }
-      }
-    },
-    "Load %@ %@ %@" : {
-      "comment" : "CPU card: the load average of the last 1, 5 and 15 minutes",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Load %1$@ %2$@ %3$@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "부하 %1$@ %2$@ %3$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "负载 %1$@ %2$@ %3$@"
-          }
-        }
-      }
-    },
     "Load Ghostty's default config files" : {
       "localizations" : {
         "ko" : {
@@ -6511,6 +6335,23 @@
         }
       }
     },
+    "Macterm's server on %@ is too old for this card. Macterm updates it at the next connection." : {
+      "comment" : "System card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 Macterm 서버가 이 카드에는 너무 오래된 버전입니다. 다음에 연결할 때 Macterm이 업데이트합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上的 Macterm 服务器版本太旧，无法用于此卡片。下次连接时，Macterm 会更新它。"
+          }
+        }
+      }
+    },
     "Make Macterm the default app for text files?" : {
       "localizations" : {
         "ko" : {
@@ -6577,7 +6418,7 @@
       }
     },
     "Memory" : {
-      "comment" : "Name of the card of the memory of this Mac",
+      "comment" : "Name of the card of the memory use",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6610,25 +6451,25 @@
         }
       }
     },
-    "Memory, %@ used of %@, pressure %@" : {
+    "Memory, %@ used of %@" : {
       "comment" : "Memory card: the accessibility label",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Memory, %1$@ used of %2$@, pressure %3$@"
+            "value" : "Memory, %1$@ used of %2$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메모리, %2$@ 중 %1$@ 사용, 압력 %3$@"
+            "value" : "메모리, %2$@ 중 %1$@ 사용"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "内存，已使用 %1$@（共 %2$@），压力 %3$@"
+            "value" : "内存，已使用 %1$@（共 %2$@）"
           }
         }
       }
@@ -7156,7 +6997,7 @@
       }
     },
     "Network" : {
-      "comment" : "Name of the card of the network rate of this Mac",
+      "comment" : "Name of the card of the network rate",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7665,23 +7506,6 @@
         }
       }
     },
-    "No Git repository" : {
-      "comment" : "Git card: the folder is not in a Git repository (keep it short)",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Git 저장소 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无 Git 仓库"
-          }
-        }
-      }
-    },
     "No additional config files." : {
       "localizations" : {
         "ko" : {
@@ -7694,23 +7518,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有其他配置文件。"
-          }
-        }
-      }
-    },
-    "No branch" : {
-      "comment" : "Git card: a repository with no branch",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "브랜치 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无分支"
           }
         }
       }
@@ -7731,25 +7538,8 @@
         }
       }
     },
-    "No changes" : {
-      "comment" : "Git card: a clean working tree (keep it short)",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "변경 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无更改"
-          }
-        }
-      }
-    },
     "No connection to a Macterm server on %@." : {
-      "comment" : "Git and Disk cards: Macterm cannot read on the host of a remote project",
+      "comment" : "Disk card: Macterm cannot read on the host of a remote project",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -7830,7 +7620,7 @@
       }
     },
     "No folder" : {
-      "comment" : "Git and Disk cards: a project with no folder, such as Scratch Tabs (keep it short)",
+      "comment" : "Disk card: a project with no folder, such as Scratch Tabs (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8104,7 +7894,7 @@
       }
     },
     "No server" : {
-      "comment" : "Git and Disk cards: no Macterm server answers on the host (short; the help text names the host)",
+      "comment" : "Disk card: no Macterm server answers on the host (short; the help text names the host)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8132,23 +7922,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可输入的终端窗格"
-          }
-        }
-      }
-    },
-    "No upstream" : {
-      "comment" : "Git card: the branch has no upstream branch (keep it short)",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "업스트림 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无上游"
           }
         }
       }
@@ -8215,23 +7988,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无 — 仅从面板填充"
-          }
-        }
-      }
-    },
-    "Normal" : {
-      "comment" : "Memory card: the memory pressure is normal",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "정상"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正常"
           }
         }
       }
@@ -8638,6 +8394,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭时只读取屏幕上的文本。"
+          }
+        }
+      }
+    },
+    "Old server" : {
+      "comment" : "System card of a remote project (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 버전 서버"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器版本旧"
           }
         }
       }
@@ -9582,23 +9355,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
-          }
-        }
-      }
-    },
-    "Pressure: %@" : {
-      "comment" : "Memory card: the memory pressure",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "압력: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "压力：%@"
           }
         }
       }
@@ -13977,7 +13733,7 @@
       }
     },
     "This project has no folder." : {
-      "comment" : "Git and Disk cards: a project with no folder, such as Scratch Tabs",
+      "comment" : "Disk card: a project with no folder, such as Scratch Tabs",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -14456,23 +14212,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "卸载"
-          }
-        }
-      }
-    },
-    "Unknown" : {
-      "comment" : "Memory card: the memory pressure is not known",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "알 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未知"
           }
         }
       }
@@ -15059,23 +14798,6 @@
         }
       }
     },
-    "Wired" : {
-      "comment" : "Memory card: the wired memory, as in Activity Monitor",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "고정"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "联动"
-          }
-        }
-      }
-    },
     "Working Directory" : {
       "localizations" : {
         "ko" : {
@@ -15257,6 +14979,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动填充“%@”的密码"
+          }
+        }
+      }
+    },
+    "avg of %lld cores" : {
+      "comment" : "CPU card: under the CPU use, which is the average of all CPU cores",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코어 %lld개 평균"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个核心平均"
           }
         }
       }
@@ -15699,30 +15438,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成"
-          }
-        }
-      }
-    },
-    "memoryCard.pressure.warning" : {
-      "comment" : "Memory card: the memory pressure is at the warning level",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Warning"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "경고"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "警告"
           }
         }
       }

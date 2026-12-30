@@ -67,13 +67,68 @@
           "size": {
             "type": "string",
             "enum": ["small", "medium", "large"],
-            "description": "The size that the card gets on the project screen when Macterm adds it: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
+            "description": "The size that the card gallery picks first: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
+          },
+          "sizes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "enum": ["small", "medium", "large"] },
+            "description": "The sizes that the card can have. When absent, it can have all three. The value of size: (medium when absent) must be in the list."
           },
           "template": {
             "type": "string",
             "enum": ["list", "stats"],
             "description": "How the card shows the rows: list (the default) or stats. A stat is a row: its detail: is the number and its title: is the label. The node of a stats card must have detail:."
+          },
+          "at": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "What the card shows at a size, when it is not the node and the template of the card. Example: a count at small and a list at the other sizes.",
+            "properties": {
+              "small": { "$ref": "#/$defs/cardAtSize" },
+              "medium": { "$ref": "#/$defs/cardAtSize" },
+              "large": { "$ref": "#/$defs/cardAtSize" }
+            }
+          },
+          "replaces": {
+            "type": "array",
+            "description": "The older cards that this card takes the place of. Use it when you rename a card or make one card from two. Where a user has the old card, this card shows in its place. Macterm ignores an entry while the old card still exists.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["card"],
+              "properties": {
+                "card": {
+                  "type": "string",
+                  "pattern": "^[^/]+/.+$",
+                  "description": "The id of the old card: <extension id>/<name>."
+                },
+                "size": {
+                  "type": "string",
+                  "enum": ["small", "medium", "large"],
+                  "description": "The size that this card gets in the place of the old one. When absent, the size does not change."
+                }
+              }
+            }
           }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "cardAtSize": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "type": "string",
+          "description": "The node of the palette that lists the rows at this size. When absent, it is the node of the card."
+        },
+        "template": {
+          "type": "string",
+          "enum": ["list", "stats"],
+          "description": "How the card shows the rows at this size. When absent, it is the template of the card."
         }
       }
     }

@@ -46,7 +46,7 @@ struct StillCardTests {
                 pick: { _ in run() }
             )
         case .problem:
-            ExtensionCardProblem(text: "Not a git repository")
+            ExtensionCardProblem(text: "No git repository")
         }
     }
 

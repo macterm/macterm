@@ -134,7 +134,7 @@ struct SystemSamplerTests {
     }
 
     @Test
-    func a_pause_leaves_a_gap_in_the_history() async throws {
+    func a_long_pause_starts_the_chart_again() async throws {
         let sampler = makeSampler()
         let open = LockedBox(true)
         let id = sampler.acquire { open.value }
@@ -148,27 +148,23 @@ struct SystemSamplerTests {
         sampler.gateMayHaveOpened()
         try await waitFor { sampler.reads == 3 && clock.sleeping == 1 }
         try await step(sampler)
-        #expect(sampler.history.segments.map { $0.map(\.value) } == [[1, 2], [3, 4]])
+        #expect(sampler.history.unbroken(at: clock.now).map(\.value) == [3, 4])
         sampler.release(id)
     }
 
-    /// A pause shorter than the time rule of the history is a gap too: the
-    /// sampler marks the first sample after it.
+    /// A sleep of the Mac stops the timer with every gate open: the next
+    /// read starts a new difference.
     @Test
-    func a_short_pause_leaves_a_gap_in_the_history() async throws {
+    func a_late_read_after_a_sleep_resets_the_reader() async throws {
         let sampler = makeSampler()
-        let open = LockedBox(true)
-        let id = sampler.acquire { open.value }
+        let id = sampler.acquire { true }
         try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
         try await step(sampler)
-        open.mutate { $0 = false }
-        clock.advance(by: .seconds(2))
-        try await waitFor { sampler.isWaiting }
-        open.mutate { $0 = true }
-        sampler.gateMayHaveOpened()
+        #expect(reader.resets == 1)
+        clock.advance(by: .seconds(60))
         try await waitFor { sampler.reads == 3 && clock.sleeping == 1 }
-        try await step(sampler)
-        #expect(sampler.history.segments.map { $0.map(\.value) } == [[1, 2], [3, 4]])
+        #expect(reader.resets == 2)
+        #expect(sampler.history.unbroken(at: clock.now).map(\.value) == [3])
         sampler.release(id)
     }
 
@@ -258,7 +254,7 @@ struct SystemSamplerTests {
     }
 
     @Test
-    func a_read_with_no_value_adds_no_sample() async throws {
+    func one_read_with_no_value_adds_no_sample_and_is_no_pause() async throws {
         final class Gaps: SystemReader {
             var count = 0
             func reset() {}
@@ -275,7 +271,70 @@ struct SystemSamplerTests {
             clock.advance(by: .seconds(2))
             try await waitFor { sampler.reads == reads + 1 && clock.sleeping == 1 }
         }
-        #expect(sampler.history.segments.map { $0.map(\.value) } == [[1], [3]])
+        #expect(sampler.history.unbroken(at: clock.now).map(\.value) == [1, 3])
         sampler.release(id)
+    }
+
+    /// Behind another app the app's use reads on, and the card stands still.
+    /// When its gate opens it has every sample at once (issue 1366).
+    @Test
+    func a_closed_card_stands_still_and_then_has_every_sample() async throws {
+        let sampler = makeSampler()
+        let open = LockedBox(true)
+        let app = sampler.acquire(nil)
+        let card = sampler.acquire { open.value }
+        try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
+        #expect(sampler.history.samples.map(\.value) == [1])
+
+        open.mutate { $0 = false }
+        let shownAt = sampler.shownAt
+        try await step(sampler)
+        try await step(sampler)
+        #expect(sampler.history.samples.map(\.value) == [1])
+        #expect(sampler.shownAt == shownAt)
+        #expect(sampler.latest == 1)
+
+        open.mutate { $0 = true }
+        sampler.gateMayHaveOpened()
+        #expect(sampler.history.unbroken(at: sampler.shownAt).map(\.value) == [1, 2, 3])
+        #expect(sampler.shownAt == clock.now)
+        sampler.release(card)
+        sampler.release(app)
+        #expect(!sampler.isRunning)
+    }
+
+    @Test
+    func a_placed_chart_card_keeps_its_sampler_running() async throws {
+        let samplers = SystemSamplers()
+        samplers.keepSampling([CardOffer.cpu.id, CardOffer.disk.id])
+        #expect(samplers.cpu.isRunning)
+        #expect(!samplers.memory.isRunning && !samplers.network.isRunning)
+        #expect(samplers.isKeptAwake)
+        // It reads with no window: its use has no gate.
+        try await waitFor { samplers.cpu.reads > 0 }
+        #expect(!samplers.cpu.isWaiting)
+        samplers.keepSampling([CardOffer.memory.id, CardOffer.network.id])
+        #expect(!samplers.cpu.isRunning)
+        #expect(samplers.memory.isRunning && samplers.network.isRunning)
+        samplers.keepSampling([CardOffer.disk.id])
+        #expect(!samplers.memory.isRunning && !samplers.network.isRunning)
+        #expect(!samplers.isKeptAwake)
+    }
+
+    @Test
+    func it_follows_the_arrangement_of_the_cards() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let layout = CardLayout(store: CardLayoutStore(directoryURL: directory))
+        let samplers = SystemSamplers()
+        samplers.follow(layout)
+        #expect(!samplers.cpu.isRunning)
+        var arrangement = CardArrangement(screen: [], insights: [], seen: [])
+        arrangement.addToScreen(.cpu, size: .medium)
+        try layout.write(arrangement)
+        try await waitFor { samplers.cpu.isRunning }
+        try layout.write(CardArrangement(screen: [], insights: [], seen: []))
+        try await waitFor { !samplers.cpu.isRunning }
     }
 }

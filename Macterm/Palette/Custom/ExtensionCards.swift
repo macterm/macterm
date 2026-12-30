@@ -10,19 +10,46 @@ struct ExtensionCard: Identifiable, Equatable {
     /// The id and every value of the entry. A changed entry has a new one,
     /// so a card never shows the rows of the entry before it
     /// (`ExtensionCardRuns`).
-    let runID: String
+    private(set) var runID: String
     let extensionName: String
     let icon: PaletteIcon
     let name: String
     /// The id of its palette in `CustomPaletteStore` (`MactermExtension.paletteID`).
     let paletteID: String
-    let node: String
+    private(set) var node: String
     let interval: Duration
     let places: Set<CardPlace>
     let size: CardSize
-    let template: CardTemplate
+    /// The sizes that the user can pick (`sizes:`).
+    var sizes: [CardSize] = CardSize.extensionSizes
+    private(set) var template: CardTemplate
+    /// What it draws at each size that its `at:` names. `node` and
+    /// `template` are for the other sizes, and for Project Insights, where
+    /// a card has no size.
+    var views: [CardSize: SizeView] = [:]
+    /// The older cards that it takes the place of (`replaces:`).
+    var replaces: [CardReplacement] = []
 
-    var offer: CardOffer { CardOffer(id: id, places: places, size: size) }
+    struct SizeView: Equatable {
+        let node: String
+        let template: CardTemplate
+    }
+
+    var offer: CardOffer { CardOffer(id: id, places: places, size: size, sizes: sizes, replaces: replaces) }
+
+    /// The card as it is at `size`: with the node and the template of its
+    /// `at:`. Everything that draws or runs a card on the project screen or
+    /// in the gallery takes this one, so only the node that shows runs. The
+    /// two nodes have their own `runID`, so a card never shows the rows of
+    /// the other one. Its id, and so its place, is the same.
+    func at(_ size: CardSize) -> ExtensionCard {
+        guard let view = views[size] else { return self }
+        var card = self
+        card.node = view.node
+        card.template = view.template
+        card.runID = "\(runID)/at/\(view.node)/\(view.template.rawValue)"
+        return card
+    }
 
     /// Where the card's title goes: the root screen of its palette, with
     /// the palette's own pill (Ethan, inbox 0929, 2026-12-12). From there
@@ -127,7 +154,16 @@ struct ExtensionCard: Identifiable, Equatable {
                         interval: .seconds(card.interval),
                         places: card.places,
                         size: card.cardSize,
-                        template: card.cardTemplate
+                        sizes: card.cardSizes,
+                        template: card.cardTemplate,
+                        views: Dictionary(uniqueKeysWithValues: CardSize.extensionSizes.compactMap { size in
+                            guard card.at?[size.rawValue] != nil else { return nil }
+                            let shown = card.shown(at: size.rawValue)
+                            return (size, SizeView(node: shown.node ?? palette.root, template: shown.cardTemplate))
+                        }),
+                        replaces: (card.replaces ?? []).map {
+                            CardReplacement(card: $0.card, size: $0.size.flatMap(CardSize.init(rawValue:)))
+                        }
                     )
                 }
             }
@@ -257,6 +293,11 @@ final class ExtensionCardRuns {
 
     /// Runs `card` once in `project`, unless a run of it is under way
     /// there: a tick that comes during a run is skipped, never queued.
+    ///
+    /// The end of the caller's task does not stop a run that started. A
+    /// size change of one card starts the loops of all cards again, and a
+    /// stopped command would read as a failed one: the card would show a
+    /// wrong error until its next `every:`.
     func refresh(_ card: ExtensionCard, in project: Project, store: CustomPaletteStore) async {
         let key = Key(projectID: project.id, cardID: card.runID)
         guard !running.contains(key), let palette = store.palette(id: card.paletteID) else { return }
@@ -266,16 +307,14 @@ final class ExtensionCardRuns {
         if let folder = store.entry(id: card.paletteID)?.extensionDirectory {
             exports[MactermExtension.directoryVariable] = folder.path(percentEncoded: false)
         }
-        let outcome = await Self.run(
-            card,
-            palette: palette,
-            in: (
-                environment: CustomPaletteEnvironment.make(projectName: project.name, projectDirectory: project.path, exports: exports),
-                directory: project.path
-            ),
-            runner: runner,
-            conditionRunner: conditionRunner
+        let place = (
+            environment: CustomPaletteEnvironment.make(projectName: project.name, projectDirectory: project.path, exports: exports),
+            directory: project.path
         )
+        let (runner, conditionRunner) = (runner, conditionRunner)
+        let outcome = await Task {
+            await Self.run(card, palette: palette, in: place, runner: runner, conditionRunner: conditionRunner)
+        }.value
         cards[key, default: ExtensionCardState()].apply(outcome)
     }
 

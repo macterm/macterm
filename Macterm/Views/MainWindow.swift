@@ -15,9 +15,9 @@ struct MainWindow: View {
     /// instance of the `WindowGroup` gets its own, which is what lets two
     /// windows show different projects.
     @State
-    private var windowState = WindowState()
+    private var windowState: WindowState
     @State
-    private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    private var columnVisibility: NavigationSplitViewVisibility
     @State
     private var detailWidth: CGFloat = .infinity
     @State
@@ -29,6 +29,27 @@ struct MainWindow: View {
     @State
     private var initialSidebarVisibilityBeingApplied: Bool?
     private var sidebarPresentation: SidebarPresentationState { windowState.sidebar }
+
+    /// `savedSidebar` is the window's sidebar at the last quit
+    /// (`AppState.sidebarOfNextWindow`). Nil for a new window, which shows
+    /// the sidebar. The window state and the column start with it, and
+    /// `WindowAppearance` puts it on the split view before the window shows
+    /// (`armSidebarWidthRestore`), so the panes get their size once.
+    init(savedSidebar: AppState.SavedSidebar? = nil) {
+        let state = WindowState()
+        if let savedSidebar {
+            state.sidebarVisible = savedSidebar.visible
+            if let width = savedSidebar.width { state.sidebarWidth = width }
+        }
+        _windowState = State(initialValue: state)
+        _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
+    }
+
+    /// The column of a window whose sidebar is `sidebarVisible`.
+    static func column(sidebarVisible: Bool) -> NavigationSplitViewVisibility {
+        sidebarVisible ? .automatic : .detailOnly
+    }
+
     /// The sidebar is temporarily out because the pointer is at the leading
     /// edge while the user's toggle state still says hidden. Resize peeks use
     /// `columnVisibility`; overlay peeks leave that column hidden and mount a
@@ -255,11 +276,12 @@ struct MainWindow: View {
                 // and before the geometry hook writes the column's
                 // content-derived width over the stored value.
                 let resolved = appState.canonicalWindowState(for: window, proposed: windowState)
+                // The plan needs no server: the launch window starts with its
+                // saved sidebar (issue 1325), and the server's restore gives it
+                // the same values. Only at the first launch after v1 does the
+                // restore change it later.
                 WindowAppearance.armSidebarWidthRestore(for: window) {
-                    // nil until the launch task has read the saved windows;
-                    // the restore retries until then.
-                    guard appState.hasRestoredWindows else { return nil }
-                    return WindowAppearance.SidebarRestorePlan(
+                    WindowAppearance.SidebarRestorePlan(
                         width: CGFloat(resolved.sidebarWidth),
                         visible: resolved.sidebarVisible
                     )
@@ -358,7 +380,7 @@ struct MainWindow: View {
             // item to match before applying the width.
             initialSidebarVisibilityBeingApplied = nil
             let modelVisible = windowState.sidebarVisible
-            let column: NavigationSplitViewVisibility = modelVisible ? .automatic : .detailOnly
+            let column = Self.column(sidebarVisible: modelVisible)
             if columnVisibility != column { columnVisibility = column }
         }
         .onChange(of: windowState.sidebarWidth) { _, width in
@@ -398,10 +420,10 @@ struct MainWindow: View {
                 peekCollapseSettleTime = Date().addingTimeInterval(peekAnimationDuration)
             }
             if isInitialReconciliation {
-                columnVisibility = visible ? .automatic : .detailOnly
+                columnVisibility = Self.column(sidebarVisible: visible)
             } else {
                 withAnimation {
-                    columnVisibility = visible ? .automatic : .detailOnly
+                    columnVisibility = Self.column(sidebarVisible: visible)
                 }
             }
         }
@@ -988,40 +1010,31 @@ struct EmptyProjectView: View {
         let screen = ProjectCardGrid.screen(for: project, appState: appState, window: windowState)
         let isEditing = windowState.cardEdit?.projectID == project.id
         GeometryReader { geometry in
-            Group {
-                if screen.placed.isEmpty {
-                    // A `GeometryReader` puts its content at the top left, so
-                    // the view fills the screen to be in its center (UI review 0919).
-                    ContentUnavailableView {
-                        Label("No Cards", systemImage: "square.grid.2x2")
-                    } actions: {
-                        if !isEditing {
-                            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
-                        }
+            if screen.placed.isEmpty {
+                // A `GeometryReader` puts its content at the top left, so
+                // the view fills the screen to be in its center (UI review 0919).
+                ContentUnavailableView {
+                    Label("No Cards", systemImage: "square.grid.2x2")
+                } actions: {
+                    if !isEditing {
+                        Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
-                    ScrollView {
-                        ProjectCardGrid(
-                            project: project,
-                            layout: layout,
-                            extensionCards: screen.extensionCards,
-                            arrangement: screen.editable,
-                            isEditing: isEditing
-                        )
-                        .padding(ProjectScreenGrid.padding)
-                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
                 }
-            }
-            .contentShape(.rect)
-            .contextMenu {
-                if !isEditing {
-                    Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
-                        .modifier(ContextMenuKeybind(action: .editCards))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
+                ScrollView {
+                    ProjectCardGrid(
+                        project: project,
+                        layout: layout,
+                        extensionCards: screen.extensionCards,
+                        arrangement: screen.forEdit,
+                        isEditing: isEditing
+                    )
+                    .padding(ProjectScreenGrid.padding)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1694,6 +1707,9 @@ private struct WindowStyler: NSViewRepresentable {
         // button really closes it, which kills its surfaces.
         let view = WindowAttachmentView()
         let coordinator = context.coordinator
+        // The attach comes after AppKit shows the window, so the window
+        // stays hidden until its sidebar is in place (issue 1325).
+        view.onFirstWindow = { WindowAppearance.holdUntilSidebarRestored($0) }
         view.onAttach = { window in style(window: window, coordinator: coordinator) }
         return view
     }

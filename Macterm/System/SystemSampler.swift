@@ -14,6 +14,15 @@ protocol SystemReader: AnyObject {
     /// The value at `now`, or nil when there is none: the first read of a
     /// difference, a counter that went down, a call that failed.
     func read(at now: ContinuousClock.Instant) async -> Value?
+    /// False for a value that says why a read gave nothing. The history
+    /// keeps it apart from the samples (`SampleHistory.noteFailure`).
+    static func isSample(_ value: Value) -> Bool
+}
+
+extension SystemReader {
+    static func isSample(_: Value) -> Bool {
+        true
+    }
 }
 
 /// The host port of the readers, taken once: each `mach_host_self()` adds
@@ -31,23 +40,18 @@ protocol SamplerClock: AnyObject {
 
 final class SystemClock: SamplerClock {
     var now: ContinuousClock.Instant { .now }
+    /// With a tolerance, so that the system can put the wakeups of the
+    /// samplers together. It is far under a pause of the history
+    /// (`SampleHistory.gapFactor`).
     func sleep(for duration: Duration) async throws {
-        try await Task.sleep(for: duration)
+        try await Task.sleep(for: duration, tolerance: duration / 4)
     }
 }
 
-/// Wakes a sampler that waits with every gate closed: a new user, or one of
-/// `CardRunGate.openingNotifications` (only while it waits, and only with
-/// `observesSystem`).
+/// Wakes a sampler that waits with every gate closed.
 @MainActor
 final class SamplerWakeup {
-    private let observesSystem: Bool
     private var continuation: CheckedContinuation<Void, Never>?
-    private var observers: [NSObjectProtocol] = []
-
-    init(observesSystem: Bool) {
-        self.observesSystem = observesSystem
-    }
 
     var isWaiting: Bool { continuation != nil }
 
@@ -56,7 +60,6 @@ final class SamplerWakeup {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { return continuation.resume() }
                 self.continuation = continuation
-                observe()
             }
         } onCancel: {
             Task { @MainActor in self.wake() }
@@ -64,20 +67,9 @@ final class SamplerWakeup {
     }
 
     func wake() {
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers = []
         let waiting = continuation
         continuation = nil
         waiting?.resume()
-    }
-
-    private func observe() {
-        guard observesSystem else { return }
-        observers = CardRunGate.openingNotifications.map { name in
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.wake() }
-            }
-        }
     }
 }
 
@@ -85,34 +77,51 @@ final class SamplerWakeup {
 /// same reading, in one window or in two, share it, so the system is read
 /// once for both.
 ///
-/// It runs only while it has a user: a card on a visible screen, or an open
-/// preview of the gallery. Each user brings its gate (`CardRunGate`). The
-/// sampler reads each `cadence` while at least one gate is open. With every
-/// gate closed it waits with no timer, and with no user it has no task, so a
-/// card that nobody can see costs nothing. The history (`SampleHistory`)
-/// keeps what it measured, and a pause leaves a gap there.
+/// It runs only while it has a user: a card on a visible screen, an open
+/// preview of the gallery, or the app itself for a card that is placed on
+/// the project screen (`SystemSamplers.follow`). A card brings its gate
+/// (`CardRunGate`), and the use of the app has none. The sampler reads each
+/// `cadence` while the app uses it or at least one gate is open. With every
+/// gate closed it waits with no timer, and with no user it has no task.
+///
+/// `history` is what the cards draw. It changes only while the gate of a card
+/// is open, so a read that no card may show draws nothing (issue 1366: the
+/// drawing was the cost). It then takes every sample at once.
 @MainActor
 @Observable
 final class SystemSampler<Reader: SystemReader> {
     typealias Gate = @MainActor () -> Bool
 
     let cadence: Duration
+    /// The samples that the cards draw, as of `shownAt`.
     private(set) var history: SampleHistory<Reader.Value>
+    /// The time of `history`: a card draws the ages of its samples from it,
+    /// so that a chart that stands still does not move or empty.
+    private(set) var shownAt: ContinuousClock.Instant
+    /// The samples that the sampler has.
+    @ObservationIgnored private var recorded: SampleHistory<Reader.Value>
     /// How many reads the sampler made. Tests count them.
     @ObservationIgnored private(set) var reads = 0
 
     @ObservationIgnored private let reader: Reader
     @ObservationIgnored private let timeSource: SamplerClock
     @ObservationIgnored private let wakeup: SamplerWakeup
-    @ObservationIgnored private var users: [UUID: Gate] = [:]
+    /// The users, each with its gate. The use of the app has none.
+    @ObservationIgnored private var users: [UUID: Gate?] = [:]
+    @ObservationIgnored private let observesSystem: Bool
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
     init(reader: Reader, cadence: Duration, clock: SamplerClock? = nil, observesSystem: Bool = true) {
         self.reader = reader
         self.cadence = cadence
-        timeSource = clock ?? SystemClock()
-        wakeup = SamplerWakeup(observesSystem: observesSystem)
+        let time = clock ?? SystemClock()
+        timeSource = time
+        self.observesSystem = observesSystem
+        wakeup = SamplerWakeup()
         history = SampleHistory(cadence: cadence)
+        shownAt = time.now
+        recorded = SampleHistory(cadence: cadence)
     }
 
     /// Whether the sampler has a task. Not observed: for tests.
@@ -122,7 +131,7 @@ final class SystemSampler<Reader: SystemReader> {
     var isWaiting: Bool { wakeup.isWaiting }
 
     /// The newest value, if it is in the history's span.
-    var latest: Reader.Value? { history.latest(at: timeSource.now)?.value }
+    var latest: Reader.Value? { history.latest(at: shownAt)?.value }
 
     /// The values in the history's span, oldest first.
     var recentReadings: [Reader.Value] {
@@ -151,11 +160,14 @@ final class SystemSampler<Reader: SystemReader> {
         releases.removeValue(forKey: id)?.resume()
     }
 
-    /// Adds a user. The first user starts the sampler.
-    func acquire(_ gate: @escaping Gate) -> UUID {
+    /// Adds a user: a card with its gate, or the app with none. The first
+    /// user starts the sampler. A new card draws at once.
+    func acquire(_ gate: Gate?) -> UUID {
         let id = UUID()
-        users[id] = gate
+        users[id] = .some(gate)
+        if gate != nil { show() }
         if task == nil {
+            observe()
             // The task holds the sampler until the last release cancels it.
             task = Task { await self.run() }
         } else {
@@ -169,47 +181,64 @@ final class SystemSampler<Reader: SystemReader> {
         guard users.removeValue(forKey: id) != nil, users.isEmpty else { return }
         task?.cancel()
         task = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         wakeup.wake()
     }
 
-    /// The gate of a user may have opened. The app has the notifications;
+    /// The gate of a card may have opened. The app has the notifications;
     /// tests call this.
     func gateMayHaveOpened() {
+        if isWatched { show() }
         wakeup.wake()
+    }
+
+    private var isWatched: Bool { users.values.contains { $0?() == true } }
+
+    private func show() {
+        history = recorded
+        shownAt = timeSource.now
+    }
+
+    private func observe() {
+        guard observesSystem else { return }
+        observers = CardRunGate.openingNotifications.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.gateMayHaveOpened() }
+            }
+        }
     }
 
     private func run() async {
-        // Whether the last step read: a read after a pause starts a new
-        // difference.
-        var sampling = false
-        // Whether the next sample starts a new run of the chart: after a
-        // pause, and after a read with no value.
-        var startsRun = true
+        // The time of the last read. Nil after a closed gate.
+        var lastRead: ContinuousClock.Instant?
         while !Task.isCancelled, !users.isEmpty {
-            guard users.values.contains(where: { $0() }) else {
-                sampling = false
+            guard users.values.contains(where: { $0?() ?? true }) else {
+                lastRead = nil
                 await wakeup.wait()
                 continue
             }
             let now = timeSource.now
-            if !sampling {
-                // After a pause: a new difference, and no sample that is
-                // older than the history's span, also when this read gives
-                // no value.
+            if lastRead.map({ recorded.isPause(from: $0, to: now) }) ?? true {
+                // After a pause (also a sleep of the Mac): a new difference,
+                // and no sample that is older than the history's span, also
+                // when this read gives no value.
                 reader.reset()
-                history.prune(at: now)
-                startsRun = true
+                recorded.prune(at: now)
             }
-            sampling = true
+            lastRead = now
             reads += 1
+            recorded.noteRead(at: now)
             let value = await reader.read(at: now)
             if Task.isCancelled { return }
-            if let value {
-                history.append(value, at: now, startsRun: startsRun)
-                startsRun = false
+            if let value, Reader.isSample(value) {
+                recorded.append(value, at: now)
+            } else if let value {
+                recorded.noteFailure(value)
             } else {
-                startsRun = true
+                recorded.noteMiss()
             }
+            if isWatched { show() }
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }

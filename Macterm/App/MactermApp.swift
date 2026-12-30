@@ -53,7 +53,7 @@ struct MactermApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainWindow()
+            MainWindow(savedSidebar: appState.sidebarOfNextWindow)
                 .environment(appState)
                 .environment(projectStore)
                 .modifier(AppColorScheme())
@@ -72,6 +72,7 @@ struct MactermApp: App {
                         delegate?.openInitialWindow()
                     }
                     appDelegate.projectStore = projectStore
+                    SystemSamplers.shared.follow(appState.cardLayout)
                     projectStore.onAdd = { [appState] in appState.projectAdded($0) }
                     NotificationHandler.shared.appState = appState
                     Updater.shared.presentToast = { [appState] in appState.presentToast($0) }
