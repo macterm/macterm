@@ -690,7 +690,8 @@ private struct GeneralSettings: View {
     /// app is another app. Read again on activation, because Finder's Get Info
     /// changes a default while this app is inactive.
     @State private var textFileTypes: [UTType] = TextFileDefaults.contentTypes()
-    @State private var textFileTypesNotOpenedHere: [UTType] = []
+    @State private var textFileTypesNotOpenedHere: [UTType] = Self.firstTextFileAnswer()
+    @State private var textFileCheck: Task<Void, Never>?
     @State private var isConfirmingTextFileDefaults = false
     @State private var isSettingTextFileDefaults = false
 
@@ -865,8 +866,14 @@ private struct GeneralSettings: View {
                         .settingsSecondaryText()
                     Spacer()
                     if !textFileTypesNotOpenedHere.isEmpty {
-                        Button("Set Macterm as Default App…") { isConfirmingTextFileDefaults = true }
-                            .disabled(isSettingTextFileDefaults)
+                        Button("Set Macterm as Default App…") {
+                            // The alert gives the count, so the check must be complete.
+                            Task {
+                                await textFileCheck?.value
+                                isConfirmingTextFileDefaults = true
+                            }
+                        }
+                        .disabled(isSettingTextFileDefaults)
                     }
                 }
             } header: {
@@ -967,8 +974,26 @@ private struct GeneralSettings: View {
         """)
     }
 
+    /// The answer of the last check in this run. A check of all types asks
+    /// Launch Services about 100 questions, which took 0.4 s.
+    private static var lastTextFileAnswer: [UTType]?
+
+    /// What the pane shows until the check of all types is complete: the last
+    /// answer, or the answer for one type. One type that another app opens
+    /// is enough for the button to show.
+    private static func firstTextFileAnswer() -> [UTType] {
+        lastTextFileAnswer ?? TextFileDefaults.typesNotOpenedHere(Array(TextFileDefaults.contentTypes().prefix(1)))
+    }
+
     private func refreshTextFileDefaults() {
-        textFileTypesNotOpenedHere = TextFileDefaults.typesNotOpenedHere(textFileTypes)
+        let types = textFileTypes
+        textFileCheck?.cancel()
+        textFileCheck = Task {
+            let answer = await Task.detached { TextFileDefaults.typesNotOpenedHere(types) }.value
+            guard !Task.isCancelled else { return }
+            Self.lastTextFileAnswer = answer
+            textFileTypesNotOpenedHere = answer
+        }
     }
 
     private func makeTextFileDefaults() {
@@ -976,8 +1001,9 @@ private struct GeneralSettings: View {
         isSettingTextFileDefaults = true
         Task {
             _ = await TextFileDefaults.makeDefault(types)
-            isSettingTextFileDefaults = false
             refreshTextFileDefaults()
+            await textFileCheck?.value
+            isSettingTextFileDefaults = false
         }
     }
 
@@ -1410,10 +1436,17 @@ private struct AppearanceSettings: View {
     /// open Settings window.
     @Bindable private var preferences = Preferences.shared
     /// The themes of the two theme menus, read when the pane shows, so a
-    /// theme added to the themes folder shows at the next open.
-    @State private var themeCatalog = TerminalThemeCatalog(themes: [])
+    /// theme added to the themes folder shows at the next open. The first
+    /// frame has the themes of the last read, or only the two that the closed
+    /// menus show: their swatches do not come late and move the names.
+    @State private var themeCatalog = lastThemeCatalog ?? TerminalThemeCatalog.load(
+        directories: TerminalThemeCatalog.directories,
+        only: [Preferences.shared.terminalLightTheme, Preferences.shared.terminalDarkTheme]
+    )
     /// The monospaced font families of the Mac, read when the pane shows.
-    @State private var fontCatalog = TerminalFontCatalog(families: [])
+    @State private var fontCatalog = lastFontCatalog ?? TerminalFontCatalog(families: [])
+    private static var lastThemeCatalog: TerminalThemeCatalog?
+    private static var lastFontCatalog: TerminalFontCatalog?
 
     /// Inverted view of `Preferences.hideTitleBar`: the control reads as
     /// "Show toolbar" (on by default), the preference stores the hide.
@@ -1452,9 +1485,11 @@ private struct AppearanceSettings: View {
                 // About 900 small files: read off the main thread.
                 let directories = TerminalThemeCatalog.directories
                 themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
+                Self.lastThemeCatalog = themeCatalog
             }
             .task {
                 fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
+                Self.lastFontCatalog = fontCatalog
             }
 
             Section("Window") {
@@ -2105,26 +2140,8 @@ private struct KeymapSettings: View {
                     Text("No keybinds match “\(query.trimmingCharacters(in: .whitespaces))”.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(groups, id: \.category) { group in
-                    let expanded = isExpanded(.category(group.category))
-                    groupHeader(group.category.title, isExpanded: expanded)
-                    if expanded.wrappedValue {
-                        ForEach(group.actions) { action in
-                            hotkeyRow(action, context: context)
-                                .padding(.leading, Self.groupIndent)
-                        }
-                    }
-                }
-                if !palettes.isEmpty {
-                    let expanded = isExpanded(.extensions)
-                    groupHeader(Self.extensionsTitle, isExpanded: expanded)
-                    if expanded.wrappedValue {
-                        ForEach(palettes) { entry in
-                            customPaletteRow(entry, context: context)
-                                .padding(.leading, Self.groupIndent)
-                        }
-                    }
-                }
+                let rows = tableRows(groups: groups, palettes: palettes)
+                if !rows.isEmpty { table(rows, context: context) }
             } header: {
                 Text("Keybinds")
             }
@@ -2139,6 +2156,78 @@ private struct KeymapSettings: View {
             if stored.values != values { values = stored.values }
             if stored.passthrough != passthrough { passthrough = stored.passthrough }
             if stored.global != global { global = stored.global }
+        }
+    }
+
+    /// A row of the table: the header of a block, or one keybind.
+    private enum TableRow: Identifiable {
+        case header(KeymapGroup, title: String)
+        case action(HotkeyAction)
+        case palette(CustomPaletteStore.Entry)
+
+        enum ID: Hashable {
+            case group(KeymapGroup)
+            case binding(HotkeyBinding)
+        }
+
+        var id: ID {
+            switch self {
+            case let .header(group, _): .group(group)
+            case let .action(action): .binding(.action(action))
+            case let .palette(entry): .binding(.palette(entry.id))
+            }
+        }
+    }
+
+    /// The rows of the open blocks and the headers of all, in order.
+    private func tableRows(
+        groups: [(category: AppCommand.Category, actions: [HotkeyAction])],
+        palettes: [CustomPaletteStore.Entry]
+    ) -> [TableRow] {
+        var rows: [TableRow] = []
+        for group in groups {
+            let id = KeymapGroup.category(group.category)
+            rows.append(.header(id, title: group.category.title))
+            if isExpanded(id).wrappedValue { rows += group.actions.map(TableRow.action) }
+        }
+        if !palettes.isEmpty {
+            rows.append(.header(.extensions, title: Self.extensionsTitle))
+            if isExpanded(.extensions).wrappedValue { rows += palettes.map(TableRow.palette) }
+        }
+        return rows
+    }
+
+    /// The table is one row of the form with a lazy stack in it. A grouped
+    /// form builds all of its rows at once, also the ones out of view: the 73
+    /// keybinds were 1700 AppKit views, and the pane took half a second to
+    /// open (issue 1438). The stack builds the rows in view. Its insets and
+    /// separators are those of the rows of the form.
+    private func table(_ rows: [TableRow], context: RowContext) -> some View {
+        let last = rows.last?.id
+        return LazyVStack(spacing: 0) {
+            ForEach(rows) { row in
+                VStack(spacing: 0) {
+                    tableRow(row, context: context)
+                        .padding(.vertical, Self.rowInset)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if row.id != last { Divider() }
+                }
+                .padding(.horizontal, Self.rowInset)
+            }
+        }
+        .listRowInsets(EdgeInsets())
+    }
+
+    /// The space of a grouped form around a row, measured: 10 points on each
+    /// side, with the separator below it.
+    private static let rowInset: CGFloat = 10
+
+    @ViewBuilder
+    private func tableRow(_ row: TableRow, context: RowContext) -> some View {
+        switch row {
+        case let .header(group, title): groupHeader(title, isExpanded: isExpanded(group))
+        case let .action(action): hotkeyRow(action, context: context).padding(.leading, Self.groupIndent)
+        case let .palette(entry): customPaletteRow(entry, context: context).padding(.leading, Self.groupIndent)
         }
     }
 

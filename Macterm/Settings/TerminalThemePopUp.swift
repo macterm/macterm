@@ -25,8 +25,8 @@ struct TerminalThemePopUp: NSViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeNSView(context: Context) -> NSPopUpButton {
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+    func makeNSView(context: Context) -> FittingPopUpButton {
+        let button = FittingPopUpButton(frame: .zero, pullsDown: false)
         button.target = context.coordinator
         button.action = #selector(Coordinator.choose(_:))
         button.menu?.delegate = context.coordinator
@@ -34,15 +34,15 @@ struct TerminalThemePopUp: NSViewRepresentable {
         return button
     }
 
-    func updateNSView(_ button: NSPopUpButton, context: Context) {
+    func updateNSView(_ button: FittingPopUpButton, context: Context) {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
         coordinator.parent = self
         if changed { coordinator.fill(button) }
     }
 
-    func sizeThatFits(_: ProposedViewSize, nsView button: NSPopUpButton, context _: Context) -> CGSize? {
-        button.sizeFittingSelection
+    func sizeThatFits(_: ProposedViewSize, nsView button: FittingPopUpButton, context _: Context) -> CGSize? {
+        button.selectionSize
     }
 
     @MainActor

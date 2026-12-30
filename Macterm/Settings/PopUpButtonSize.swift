@@ -1,5 +1,20 @@
 import AppKit
 
+/// A pop-up button that measures `sizeFittingSelection` one time for each
+/// selected item. A form asks for the size many times in one layout, and each
+/// measure makes a button. `fill` makes new items, so a change of the font or
+/// the swatch measures again.
+final class FittingPopUpButton: NSPopUpButton {
+    private var measured: (item: NSMenuItem, size: CGSize)?
+
+    var selectionSize: CGSize {
+        if let measured, measured.item === selectedItem { return measured.size }
+        let size = sizeFittingSelection
+        measured = selectedItem.map { ($0, size) }
+        return size
+    }
+}
+
 /// The size of the pop-up buttons of Settings → Appearance → Terminal
 /// (`TerminalThemePopUp`, `TerminalFontPopUp`).
 extension NSPopUpButton {

@@ -97,11 +97,12 @@ struct TerminalThemeCatalog: Equatable {
     }
 
     /// The themes of `directories`, the first folder winning for a name.
-    static func load(directories: [String]) -> TerminalThemeCatalog {
+    /// With `only`, the themes with these names, and no other file is read.
+    static func load(directories: [String], only: [String]? = nil) -> TerminalThemeCatalog {
         var byName: [String: Theme] = [:]
         for directory in directories.reversed() {
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
-            for name in names where !name.hasPrefix(".") && canWrite(name) {
+            let names = only ?? (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+            for name in names where !name.isEmpty && !name.hasPrefix(".") && !name.hasPrefix("/") && canWrite(name) {
                 let path = (directory as NSString).appendingPathComponent(name)
                 var isDirectory: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
