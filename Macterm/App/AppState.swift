@@ -1136,29 +1136,29 @@ final class AppState {
             } catch {
                 failure = error
             }
-            if let toast = Self.installToast(on: destination, failure: failure) {
-                presentToast(toast.title, subtitle: toast.subtitle)
-            }
+            showInstallNotice(on: destination, failure: failure)
         }
     }
 
-    /// The notice after Install Server on Host…: nil after a No, because No
-    /// is the user's own answer, not a failure (issue 1414).
+    /// The notice of an install that ended. An install that a Markdown pane
+    /// started shows only its failure (`RemoteHosts.onInstallFailed`): after
+    /// a success, the pane shows its file.
+    func showInstallNotice(on destination: String, failure: Error?) {
+        guard let toast = Self.installToast(on: destination, failure: failure) else { return }
+        presentToast(toast.title, subtitle: toast.subtitle)
+    }
+
+    /// nil after a No or a Cancel, which are the user's own answers and not
+    /// failures (issue 1414).
     static func installToast(on destination: String, failure: Error?) -> Toast? {
-        switch failure {
-        case nil:
-            Toast(
+        guard let failure else {
+            return Toast(
                 title: String(localized: "Macterm installed its server on \(destination)"),
                 subtitle: String(localized: "Sessions in new panes keep running when the connection stops.")
             )
-        case RemoteServers.Failure.declined?:
-            nil
-        case let failure?:
-            Toast(
-                title: String(localized: "Macterm cannot install its server on \(destination)"),
-                subtitle: String(describing: failure)
-            )
         }
+        guard let sentence = ServerInstallNotice.sentence(for: failure) else { return nil }
+        return Toast(title: String(localized: "Macterm cannot install its server on \(destination)"), subtitle: sentence)
     }
 
     /// Show `toast`, replacing any toast already up (the newest outcome is the

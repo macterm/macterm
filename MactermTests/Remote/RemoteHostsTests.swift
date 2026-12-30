@@ -982,6 +982,36 @@ struct RemoteHostsTests {
         }
     }
 
+    /// Issue 1435: `~/.local` on the host is a file, so the install writes
+    /// `no-home`. `declinedFirst`: the user declined the server there before,
+    /// so the host is plain and Connect asks for the install only. Without
+    /// it, Connect logs in first.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)), arguments: [false, true])
+    func an_install_that_fails_from_a_file_pane_says_why(declinedFirst: Bool) async throws {
+        try await withSSHDHost(answer: !declinedFirst) { host in
+            try Data().write(to: host.home.appending(path: ".local"))
+            let fixture = Fixture(host)
+            var failures: [(String, RemoteServers.Failure?)] = []
+            fixture.hosts.onInstallFailed = { failures.append(($0, $1 as? RemoteServers.Failure)) }
+            if declinedFirst {
+                await fixture.host.connectForFiles()
+                #expect(fixture.host.isPlain && failures.isEmpty)
+                host.answer = true
+            }
+            await fixture.host.connectForFiles()
+            #expect(failures.map(\.0) == ["box"])
+            #expect(failures.first?.1 == .installFailed("no-home"))
+            // The pane of a plain host still says that it needs the server.
+            #expect(fixture.host.isPlain == declinedFirst)
+            if declinedFirst {
+                guard case .needsServer = fixture.host.fileAccess else {
+                    Issue.record("access: \(fixture.host.fileAccess)")
+                    return
+                }
+            }
+        }
+    }
+
     /// Issue 1414, review 1419: on a declined name, Install Server on Host…
     /// and a Markdown pane's Connect ask before anything reaches the host's
     /// server. While the question is up, no link opens and a background

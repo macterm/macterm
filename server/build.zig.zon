@@ -16,9 +16,20 @@
             .url = "git+https://github.com/ghostty-org/ghostty#58deb5fb92503433c9da25047f9e7932b0ef1a2c",
             .hash = "ghostty-1.4.1-dev-5UdBC9VIsAXr_WTePhvqdPvkznxtDut6pE0flQdofJ-u",
         },
+        // These two come from GitHub, because the runners could not always
+        // reach codeberg.org (issue 1476). ziglang/translate-c is archived
+        // there, so a later commit of it is only on codeberg.org.
         .translate_c = .{
-            .url = "git+https://codeberg.org/ziglang/translate-c?ref=zig-0.17.x#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
+            .url = "git+https://github.com/ziglang/translate-c#cfac21f3199b2b02ce3fd7db652aa456421fe4ab",
             .hash = "translate_c-2.0.2-Q_BUWvBNBwDnyehSiuAJmdFcMYHYGA-Jc3KiYdrV2Dqx",
+        },
+        // Only translate_c uses aro, and its own manifest gives a codeberg.org
+        // address. Zig fetches a hash one time, from the first address that it
+        // reads, which is this one. Keep the commit and the hash equal to
+        // those in translate_c's build.zig.zon, and do not make it lazy.
+        .aro = .{
+            .url = "git+https://github.com/Vexu/arocc#630d99ed60fe61ccabe721f1af60881f8b2adde3",
+            .hash = "aro-0.0.0-JSD1QvCRNwC2O1Jkop9TO6sXb1U1vhrH8FnYK1VdEMKn",
         },
     },
     .paths = .{
