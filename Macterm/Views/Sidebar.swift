@@ -273,6 +273,7 @@ struct SidebarContent: View {
                     case let .tab(_, tabID): requestTabRename(tabID)
                     }
                 },
+                renameRequest: isInteractive ? presentation.renameRequest : nil,
                 scrollPosition: presentation.scrollPosition,
                 onScroll: { top in
                     guard isInteractive else { return }
@@ -965,6 +966,8 @@ private struct SidebarProjectRow: View {
     }
 
     private var renameTarget: SidebarRenameTarget { .project(project.id) }
+    /// Only the copy of the sidebar that the user can use takes a request.
+    private var isRenameRequested: Bool { isInteractive && presentation.renameRequest == renameTarget }
 
     /// The host of a remote project whose panes are plain ssh shells: the
     /// user declined the server, or the host has no build. The row shows it,
@@ -1065,8 +1068,8 @@ private struct SidebarProjectRow: View {
                 TabRowIcon(symbol: "folder", index: 1)
             }
         }
-        .task(id: appState.renamingProjectID) {
-            if appState.renamingProjectID == project.id { beginRename() }
+        .task(id: isRenameRequested) {
+            if isRenameRequested { beginRename() }
         }
     }
 
@@ -1078,7 +1081,6 @@ private struct SidebarProjectRow: View {
             originalCustomTitle: project.name,
             commit: { commit(restoresFocus: false) }
         )
-        appState.renamingProjectID = nil
     }
 
     /// Return, or a focus that goes to another place, ends the rename with
@@ -1123,6 +1125,8 @@ private struct SidebarTabRow: View {
     private var focused: Bool
 
     private var renameTarget: SidebarRenameTarget { .tab(tab.id) }
+    /// Only the copy of the sidebar that the user can use takes a request.
+    private var isRenameRequested: Bool { isInteractive && presentation.renameRequest == renameTarget }
 
     @ViewBuilder
     private var titleContent: some View {
@@ -1199,8 +1203,8 @@ private struct SidebarTabRow: View {
         .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
         // Not `onChange`: the request can come before the row is there (a
         // rename with the sidebar hidden).
-        .task(id: appState.renamingTabID) {
-            if appState.renamingTabID == tab.id { beginRename() }
+        .task(id: isRenameRequested) {
+            if isRenameRequested { beginRename() }
         }
     }
 
@@ -1212,7 +1216,6 @@ private struct SidebarTabRow: View {
             originalCustomTitle: tab.customTitle,
             commit: { commit(restoresFocus: false) }
         )
-        appState.renamingTabID = nil
     }
 
     /// Return, or a focus that goes to another place, ends the rename with

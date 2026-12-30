@@ -1536,38 +1536,22 @@ struct AppStateTests {
     // MARK: - Rename state
 
     @Test
-    func renamingTabID_defaults_to_nil() {
-        let state = makeAppState()
-        #expect(state.renamingTabID == nil)
-    }
-
-    @Test
-    func renamingTabID_can_be_set_and_cleared() {
-        let state = makeAppState()
-        let id = UUID()
-        state.renamingTabID = id
-        #expect(state.renamingTabID == id)
-        state.renamingTabID = nil
-        #expect(state.renamingTabID == nil)
-    }
-
-    @Test
-    func renameTabContaining_targets_the_panes_tab() async throws {
+    func renameTabContaining_targets_the_panes_tab() throws {
         let state = makeAppState()
         let p = seedProject(state)
+        let window = WindowState(activeProjectID: p.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
         let tab = try #require(state.liveTabs[p.id]?.activeTab)
         let paneID = try #require(tab.splitRoot.allPanes().first?.id)
-        state.sidebarVisible = false
+        window.sidebarVisible = false
+        window.expandedRows = []
 
         state.renameTab(containing: paneID, projectID: p.id)
 
-        #expect(state.sidebarVisible)
-        // The rename target lands a runloop tick later (the sidebar row's
-        // TextField must exist before it's asked to edit) — poll with sleeps.
-        for _ in 0 ..< 100 where state.renamingTabID == nil {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        #expect(state.renamingTabID == tab.id)
+        #expect(window.sidebarVisible)
+        #expect(window.expandedRows == [p.id])
+        #expect(window.sidebar.renameRequest == .tab(tab.id))
     }
 
     @Test
@@ -1598,22 +1582,6 @@ struct AppStateTests {
         // ghostty keybind.
         state.setTabTitle(containing: paneID, projectID: p.id, title: nil)
         #expect(tab.customTitle == nil)
-    }
-
-    @Test
-    func renamingProjectID_defaults_to_nil() {
-        let state = makeAppState()
-        #expect(state.renamingProjectID == nil)
-    }
-
-    @Test
-    func renamingProjectID_can_be_set_and_cleared() {
-        let state = makeAppState()
-        let id = UUID()
-        state.renamingProjectID = id
-        #expect(state.renamingProjectID == id)
-        state.renamingProjectID = nil
-        #expect(state.renamingProjectID == nil)
     }
 
     @Test

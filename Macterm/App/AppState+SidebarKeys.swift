@@ -6,14 +6,35 @@ import AppKit
 extension AppState {
     /// Opens the rename field of a project row in the sidebar of `window`.
     func requestProjectRename(_ projectID: UUID, in window: WindowState) {
-        window.sidebarVisible = true
-        DispatchQueue.main.async { [weak self] in self?.renamingProjectID = projectID }
+        if let parent = model.project(projectID)?.parent { openRows(toShowInside: parent, in: window) }
+        requestRename(.project(projectID), in: window)
     }
 
     /// Opens the rename field of a tab row in the sidebar of `window`.
     func requestTabRename(_ tabID: UUID, in window: WindowState) {
+        if let owner = model.projectID(ofTab: tabID) { openRows(toShowInside: owner, in: window) }
+        requestRename(.tab(tabID), in: window)
+    }
+
+    /// Shows the sidebar and asks the row to open its field. The field comes
+    /// some frames later, so a terminal gives up the keys now: what the user
+    /// types must never reach the shell (issue 1472). A key that comes before
+    /// the field does nothing. When no field opens, the pane gets the keys
+    /// back.
+    private func requestRename(_ target: SidebarRenameTarget, in window: WindowState) {
         window.sidebarVisible = true
-        DispatchQueue.main.async { [weak self] in self?.renamingTabID = tabID }
+        let nsWindow = nsWindow(for: window)
+        if let nsWindow {
+            FocusRestoration.keepKeysForRename(of: window.sidebar, in: nsWindow)
+            if nsWindow.firstResponder is GhosttyTerminalNSView { nsWindow.makeFirstResponder(nil) }
+        }
+        window.sidebar.requestRename(target) { [weak self, weak window, weak nsWindow] in
+            guard let self, let window, let nsWindow, nsWindow.firstResponder === nsWindow,
+                  let projectID = window.activeProjectID,
+                  let tab = selectedTab(for: projectID, in: window), let paneID = tab.focusedPaneID
+            else { return }
+            FocusRestoration.restoreFocus(to: paneID, in: tab.splitRoot, window: nsWindow)
+        }
     }
 
     /// Removes sidebar rows of `window`, one row or a set, in the order of

@@ -53,6 +53,16 @@ enum FocusRestoration {
         sidebarHolds.object(forKey: window) as UUID? == paneID
     }
 
+    /// For each window, the sidebar whose rename can hold the keys.
+    private static let renameHolds = NSMapTable<NSWindow, SidebarPresentationState>.weakToWeakObjects()
+
+    /// While `sidebar` waits for the field of a rename, a pane that renders
+    /// in `window` does not take the keys (issue 1472,
+    /// `SidebarPresentationState.holdsKeysForRename`).
+    static func keepKeysForRename(of sidebar: SidebarPresentationState, in window: NSWindow) {
+        renameHolds.setObject(sidebar, forKey: window)
+    }
+
     /// Restore first responder to the pane's NSView inside `window`. If the
     /// view isn't in `window` yet (tree reshape, split tear-down), retry on the
     /// main run loop until it is or we hit the attempt cap. Safe to call from
@@ -129,7 +139,10 @@ enum FocusRestoration {
             return
         }
         if let window, let surface = find(window), surface.contentView?.window === window {
-            if yieldsToSidebar, sidebarKeepsKeys(over: surface.pane.id, in: window) { return }
+            if yieldsToSidebar,
+               sidebarKeepsKeys(over: surface.pane.id, in: window)
+               || renameHolds.object(forKey: window)?.holdsKeysForRename == true
+            { return }
             surface.content.focus(in: window)
             return
         }

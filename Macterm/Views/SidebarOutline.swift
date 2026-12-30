@@ -37,6 +37,9 @@ struct SidebarOutline: NSViewRepresentable {
     let menu: (Set<SidebarItem>) -> [NSMenuItem]
     /// A double-click on a row: its rename.
     let onRename: (SidebarItem) -> Void
+    /// The row that a rename waits for. The outline view scrolls to it: a
+    /// row out of view has no cell, so it cannot open its field.
+    var renameRequest: SidebarRenameTarget?
     /// The row at the top of the visible rows (`presentation.scrollPosition`).
     /// The outline view writes it when the user scrolls, and scrolls to it
     /// when it changes from another place.
@@ -215,9 +218,25 @@ struct SidebarOutline: NSViewRepresentable {
             if rowsChanged || insetsChanged || restorePending || config.scrollPosition != shownTop {
                 scrollToTop(config.scrollPosition)
             }
+            if config.renameRequest != nil {
+                // After this update: the scroll is then a scroll of the
+                // user, and the model gets the new top row.
+                DispatchQueue.main.async { [weak self] in self?.revealRenameRow() }
+            }
         }
 
         // MARK: Scroll position
+
+        /// Scrolls to the row that a rename waits for, as little as it takes.
+        private func revealRenameRow() {
+            guard let request = config?.renameRequest,
+                  let entry = entries.first(where: { request.isRow($0.key) })?.value
+            else { return }
+            let row = outline.row(forItem: entry)
+            guard row >= 0 else { return }
+            outline.layoutSubtreeIfNeeded()
+            outline.scrollRowToVisible(row)
+        }
 
         /// Puts `item`'s row at the top of the visible rows, as far as the
         /// rows go.
