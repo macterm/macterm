@@ -42,6 +42,46 @@ def windows(*rows):
     return "desk_windows() { %s }" % " ".join('echo "%s";' % r for r in rows)
 
 
+SETTINGS_RB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "settings.rb")
+
+
+def read_setting(path, key=None, default=None):
+    """settings.rb, the reader of record-demos.sh: (exit code, value)."""
+    args = ["/usr/bin/ruby", SETTINGS_RB, path] + ([key, default] if key else [])
+    run = subprocess.run(args, capture_output=True, text=True)
+    return run.returncode, run.stdout.strip()
+
+
+@unittest.skipUnless(os.path.exists("/usr/bin/ruby"), "needs /usr/bin/ruby")
+class SettingsReaderTests(unittest.TestCase):
+    def read(self, text, key=None, default="dflt"):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "settings.yaml")
+            if text is not None:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            return read_setting(path, key, default if key else None)
+
+    def test_no_file_and_no_key_give_the_default(self):
+        self.assertEqual(self.read(None, "keys.recent_tab"), (0, "dflt"))
+        self.assertEqual(self.read("version: 1\n", "keys.recent_tab"), (0, "dflt"))
+        self.assertEqual(self.read("keys:\n", "keys.recent_tab"), (0, "dflt"))
+
+    def test_a_value_in_each_style(self):
+        text = ('\ufeffversion: 1 # mark\nkeys:\n  recent_tab: "ctrl+`"\ngeneral: {copy-mode-keys: helix}\n'
+                'base: &q {width: 0.625}\nquick-terminal: *q\n')
+        self.assertEqual(self.read(text, "keys.recent_tab"), (0, "ctrl+`"))
+        self.assertEqual(self.read(text, "general.copy-mode-keys"), (0, "helix"))
+        self.assertEqual(self.read(text, "quick-terminal.width"), (0, "0.625"))
+
+    def test_a_file_that_the_app_refuses_fails(self):
+        for text in ("general:\n  copy-mode-keys: [vim\n",
+                     "animations:\n  splits: true\nanimations:\n  smooth-cursor: true\n",
+                     "quick-terminal:\n  x: 0.5\n  x: 0.7\n"):
+            self.assertEqual(self.read(text)[0], 2, text)
+            self.assertEqual(self.read(text, "animations.splits")[0], 2, text)
+
+
 @unittest.skipUnless(shutil.which("bash") and shutil.which("perl"), "needs bash and perl")
 class LibTests(unittest.TestCase):
     def bash(self, script, **env):
@@ -180,7 +220,6 @@ class LibTests(unittest.TestCase):
         self.assertEqual((code, out.strip()), (0, "com.thdxg.macterm.take"), err)
 
     def test_the_settings_go_in_the_file_of_the_copy(self):
-        # Ruby reads the file as the app's YAML parser would, with no PyYAML.
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "home", ".config", "macterm", "settings.yaml")
             code, _, err = self.bash('desk_pref intelligence.project-insights true\n'
@@ -191,10 +230,10 @@ class LibTests(unittest.TestCase):
             with open(path) as f:
                 self.assertEqual(f.read(), "version: 1\nintelligence:\n  project-insights: true\n"
                                            "terminal:\n  font-size: 11\n  padding-x: 8\n")
-            read = subprocess.run(["/usr/bin/ruby", "-ryaml", "-e", "p YAML.safe_load(File.read(ARGV[0]))", path],
-                                  capture_output=True, text=True)
-            self.assertEqual(read.stdout.strip(), '{"version"=>1, "intelligence"=>{"project-insights"=>true}, '
-                                                  '"terminal"=>{"font-size"=>11, "padding-x"=>8}}', read.stderr)
+            if os.path.exists("/usr/bin/ruby"):  # the reader of record-demos.sh reads it back
+                for key, want in (("terminal.font-size", "11"), ("terminal.padding-x", "8"),
+                                  ("intelligence.project-insights", "true")):
+                    self.assertEqual(read_setting(path, key, "none"), (0, want))
 
     def test_a_setting_needs_a_section_and_a_value(self):
         for call in ("desk_pref font-size 11", "desk_pref terminal.font-size"):

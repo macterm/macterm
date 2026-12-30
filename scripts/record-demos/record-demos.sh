@@ -95,7 +95,7 @@ ORBIT_MARK="$ORBIT_DIR/.written-by-record-demos"
 MACTERM=/Applications/Macterm.app/Contents/Resources/bin/macterm
 # The settings of the installed app. The script reads this file and never
 # writes it: quick-prefs and anim-prefs print the lines that you put in it.
-SETTINGS_FILE="${MACTERM_SETTINGS_FILE:-$HOME/.config/macterm/settings.yaml}"
+SETTINGS_FILE="$HOME/.config/macterm/settings.yaml"
 # opencode offers its own update in a dialog over the TUI when one is out,
 # which is not what demos 2 and 6 are about (the prefix is nushell's syntax,
 # and every POSIX shell's)
@@ -110,24 +110,14 @@ WORK="$OUT/.work"; RAW="$WORK/raw"
 PODMAN_MARK="$WORK/podman-machine-started"
 mkdir -p "$RAW"
 
-# setting <section.key> <default>: the value of the installed app. A key
-# that is not in the file has its default. /usr/bin/ruby has a YAML parser,
-# and python3 of macOS has none.
-setting() {
-  local value
-  value="$(/usr/bin/ruby -ryaml -e '
-    file, path, fallback = ARGV
-    begin
-      data = File.exist?(file) ? YAML.safe_load(File.read(file)) : nil
-    rescue StandardError => e
-      warn e.message
-      exit 2
-    end
-    section, key = path.split(".", 2)
-    value = data.is_a?(Hash) && data[section].is_a?(Hash) ? data[section][key] : nil
-    puts value.nil? ? fallback : value
-  ' "$SETTINGS_FILE" "$1" "$2")" || die "cannot read $SETTINGS_FILE: correct the file (Macterm shows the error in Settings)"
-  printf '%s\n' "$value"
+# setting <section.key> <default>: the value of the installed app
+# (settings.rb). Call settings_check first: a die in $(...) stops only the
+# subshell.
+setting() { /usr/bin/ruby "$HERE/settings.rb" "$SETTINGS_FILE" "$1" "$2"; }
+
+settings_check() {
+  /usr/bin/ruby "$HERE/settings.rb" "$SETTINGS_FILE" \
+    || die "Macterm cannot use $SETTINGS_FILE: correct it (Settings shows the error)"
 }
 
 say() { printf '\033[1m==\033[0m %s\n' "$*"; }
@@ -206,6 +196,7 @@ EOF
     exit 1
   fi
   say "window ${wx},${wy} ${ww}x${wh}  →  capture ${REGION_X},${REGION_Y} ${REGION_W}x${REGION_H}"
+  settings_check
   # the clips show the window taking on the running program's background
   [ "$(setting appearance.adaptive-background false)" = true ] \
     || die "adaptive background is off — turn it on (Settings → Appearance), or set adaptive-background: true under appearance: in $SETTINGS_FILE"
@@ -863,6 +854,7 @@ restore_sidebar() {
 }
 
 claude_up() {
+  settings_check
   command -v claude >/dev/null || die "claude (Claude Code) not on PATH — demo 7 needs it"
   app_has_anim_kit \
     || die "installed Macterm ($(app_version)) predates the scrolling animation; demo 7 needs 1.29.3 or newer"
@@ -1728,15 +1720,17 @@ demo12() {  # copy mode scrolls up a long traceback, and Explain Output explains
 }
 
 anim_prefs() {  # print what demo 7 needs; the script never writes the file
+  settings_check
   cat <<EOF
-   Demo 7 needs every animation on. Put these lines in $SETTINGS_FILE
-   (or turn the animations on in Settings → Animations). Macterm applies
-   a change of the file at once. Remove the lines again after the take.
+   Demo 7 needs every animation on. Put these values in $SETTINGS_FILE,
+   in its animations: section if it has one (or turn the animations on in
+   Settings → Animations). Macterm applies a change of the file at once.
+   After the take, put back the values that the comments give.
 
 animations:
 EOF
   local k; for k in $ANIM_KEYS; do
-    echo "  ${k%%:*}: true    # now $(setting "animations.${k%%:*}" "${k#*:}")"
+    echo "  ${k%%:*}: true    # was $(setting "animations.${k%%:*}" "${k#*:}")"
   done
 }
 
@@ -1754,24 +1748,25 @@ PY
 }
 
 quick_prefs() {  # print what demo 4 needs; the script never writes the file
-  local width height x y
-  read -r width height x y <<< "$(quick_values)"
+  settings_check
+  local want key i=0
+  read -r -a want <<< "fixed fixed $(quick_values)"
   cat <<EOF
-   Demo 4 needs the quick terminal at the frame of the clip. Put these lines
-   in $SETTINGS_FILE. Macterm applies a change of the file at once.
-   Remove the lines again after the take.
+   Demo 4 needs the quick terminal at the frame of the clip. Put these values
+   in $SETTINGS_FILE, in its quick-terminal: section if it has one. Macterm
+   applies a change of the file at once. After the take, put back the values
+   that the comments give.
 
 quick-terminal:
-  size-mode: fixed
-  position-mode: fixed
-  width: $width
-  height: $height
-  x: $x
-  y: $y
 EOF
+  for key in size-mode:fixed position-mode:fixed width:0.6 height:0.5 x:0.5 y:0.5; do
+    echo "  ${key%%:*}: ${want[i]}    # was $(setting "quick-terminal.${key%%:*}" "${key#*:}")"
+    i=$((i + 1))
+  done
 }
 
 quick_check() {  # stop unless the settings put the panel at the rect above
+  settings_check
   local want got key value i=0
   read -r -a want <<< "$(quick_values)"
   for key in size-mode position-mode; do
