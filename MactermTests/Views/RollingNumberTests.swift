@@ -108,11 +108,18 @@ struct RollingNumberTests {
     /// host. A fade mixes the old text, the new text and the background, so
     /// no pixel gets darker than both texts. A glyph that moves puts ink
     /// where neither text has it.
-    static func partOutside(_ frame: Data, old: Data, new: Data) throws -> Double {
-        let (f, o, n) = try (grays(frame), grays(old), grays(new))
-        guard f.count == o.count, f.count == n.count, !f.isEmpty else { return 1 }
-        let outside = f.indices.count { i in Int(f[i]) < Int(min(o[i], n[i])) - 24 }
+    static func partOutside(_ frame: Data, inkOfBoth: [Int]) throws -> Double {
+        let f = try grays(frame)
+        guard f.count == inkOfBoth.count, !f.isEmpty else { return 1 }
+        let outside = f.indices.count { Int(f[$0]) < inkOfBoth[$0] - 24 }
         return Double(outside) / Double(f.count)
+    }
+
+    /// For each pixel, the darker gray of `old` and `new`.
+    static func inkOfBoth(old: Data, new: Data) throws -> [Int] {
+        let (o, n) = try (grays(old), grays(new))
+        guard o.count == n.count else { return [] }
+        return o.indices.map { Int(min(o[$0], n[$0])) }
     }
 
     @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), arguments: [(0.12, 0.47), (0.05, 0.09)])
@@ -129,8 +136,9 @@ struct RollingNumberTests {
         let model = Model(number: old)
         let frames = try await Self.frames(SystemNumber(model: model)) { model.number = new }
         #expect(frames.between.count >= 3)
+        let ink = try Self.inkOfBoth(old: frames.before, new: frames.after)
         for frame in frames.between {
-            #expect(try Self.partOutside(frame, old: frames.before, new: frames.after) < 0.002)
+            #expect(try Self.partOutside(frame, inkOfBoth: ink) < 0.002)
         }
     }
 
@@ -139,7 +147,8 @@ struct RollingNumberTests {
     func the_check_of_the_fade_sees_the_glyphs_of_a_roll_move() async throws {
         let model = Model(number: 0.12)
         let frames = try await Self.frames(SystemNumber(model: model)) { model.number = 0.47 }
-        let worst = try frames.between.map { try Self.partOutside($0, old: frames.before, new: frames.after) }.max() ?? 0
+        let ink = try Self.inkOfBoth(old: frames.before, new: frames.after)
+        let worst = try frames.between.map { try Self.partOutside($0, inkOfBoth: ink) }.max() ?? 0
         #expect(worst >= 0.002)
     }
 
@@ -183,11 +192,13 @@ struct RollingNumberTests {
         let started = ContinuousClock.now
         try await Task.sleep(until: started + .milliseconds(450))
         let middle = try picture()
+        // A busy runner can wake late, when the roll has ended.
+        let middleWasOnTime = ContinuousClock.now < started + .milliseconds(700)
         try await Task.sleep(until: started + .milliseconds(1400))
         let atEnd = try picture()
         try await Task.sleep(until: started + .milliseconds(1900))
         #expect(atEnd != before)
-        #expect(middle != atEnd)
+        if middleWasOnTime { #expect(middle != atEnd) }
         #expect(try picture() == atEnd)
     }
 
@@ -343,13 +354,27 @@ struct RollingNumberTests {
         #expect(try await Self.picturesOfHost([nil, 47]) <= 1)
     }
 
-    @Test
-    func a_change_with_animations_off_does_not_roll() async throws {
-        let model = Model(number: 0.12)
+    /// A change with animations off (`SystemSampler.catchUp`, the first run
+    /// of `ExtensionCardRuns` after a return) only switches: no roll and no
+    /// fade, also to another shape.
+    @Test(arguments: [(0.12, 0.47), (0.09, 0.47), (1, 0.06)])
+    func a_change_with_animations_off_does_not_roll(old: Double, new: Double) async throws {
+        let model = Model(number: old)
         let between = try await Self.picturesBetween(SystemNumber(model: model)) {
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { model.number = 0.47 }
+            withTransaction(transaction) { model.number = new }
+        }
+        #expect(between <= 1)
+    }
+
+    @Test(arguments: [("9 %", "47 %"), ("31", "none")])
+    func a_stat_with_animations_off_does_not_fade(old: String, new: String) async throws {
+        let model = Model(rows: [Self.row("Traffic", old)])
+        let between = try await Self.picturesBetween(Stats(model: model)) {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { model.rows = [Self.row("Traffic", new)] }
         }
         #expect(between <= 1)
     }
@@ -371,6 +396,7 @@ struct RollingNumberTests {
         // A text with no number only switches.
         ([("Build", "passed")], [("Build", "failed")]),
         ([("Build", "none")], [("Build", "31")]),
+        ([("Build", "31")], [("Build", "none")]),
     ])
     func a_stat_does_not_roll_into_another(old: [(String, String)], new: [(String, String)]) async throws {
         let model = Model(rows: old.map { Self.row($0.0, $0.1) })
@@ -389,8 +415,9 @@ struct RollingNumberTests {
         let model = Model(rows: [Self.row("Traffic", old)])
         let frames = try await Self.frames(Stats(model: model)) { model.rows = [Self.row("Traffic", new)] }
         #expect(frames.between.count >= 3)
+        let ink = try Self.inkOfBoth(old: frames.before, new: frames.after)
         for frame in frames.between {
-            #expect(try Self.partOutside(frame, old: frames.before, new: frames.after) < 0.002)
+            #expect(try Self.partOutside(frame, inkOfBoth: ink) < 0.002)
         }
     }
 

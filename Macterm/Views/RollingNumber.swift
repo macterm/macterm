@@ -7,9 +7,9 @@ import SwiftUI
 /// It rolls only to a text of the same shape (`StatNumber.shape`), because
 /// SwiftUI draws a sign or a unit on the digits while it moves to its new
 /// place (UI review 1413). A text of another shape (9 % to 10 %, kB/s to
-/// MB/s) is a new view: the old one fades out, then the new one fades in,
-/// in the time of a roll: a switch next to numbers that roll looked like a glitch
-/// (issue 1475). A fade moves no glyph. A first value, a text with no number
+/// MB/s) is a new view. The old text fades out, then the new one fades in,
+/// in the time of a roll. A switch next to numbers that roll looked like a
+/// glitch (issue 1475). A fade moves no glyph. A first value, a text with no number
 /// and a view that shows for the first time only switch. `SystemSampler` and
 /// `ExtensionCardRuns` turn the animation off for the first values after a
 /// time when the card did not show, and `SystemSampler` also for the first
