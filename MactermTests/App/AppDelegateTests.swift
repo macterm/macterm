@@ -52,6 +52,37 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow === terminal)
     }
 
+    /// Issue 1491: a merge removed both calls, and no test failed.
+    @Test
+    func the_launch_follows_the_settings_file_and_the_quit_writes_the_last_change() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("settings.yaml")
+        try Data("general:\n  auto-tile: false\n".utf8).write(to: url)
+        let file = PreferenceFile(
+            location: SettingsFileLocation(file: url, lastGood: folder.appendingPathComponent("last-good.yaml")),
+            defaults: IsolatedDefaults.make()
+        )
+        file.copyOnce()
+        let delegate = AppDelegate()
+        delegate.settingsFile = { file }
+
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        let autoTile = Preferences.InFile.autoTiling.key
+        #expect(file.current(autoTile) == .bool(false))
+        try Data("general:\n  auto-tile: true\n".utf8).write(to: url, options: .atomic)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while file.current(autoTile) != .bool(true), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(file.current(autoTile) == .bool(true))
+
+        file.set(.number(18), for: Preferences.InFile.terminalFontSize.key)
+        delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("font-size: 18"))
+    }
+
     /// Issue #241: a launch that never brings the app to the front (how macOS
     /// relaunches apps for "Reopen windows when logging back in") skips
     /// AppKit's open-untitled step, so SwiftUI never builds the `WindowGroup`

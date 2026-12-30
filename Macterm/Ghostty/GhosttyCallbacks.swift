@@ -340,7 +340,13 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // has no separate title UI), so both the surface and tab variants
             // route to the containing tab's rename flow.
             guard let view = surfaceView(from: target) else { return true }
-            DispatchQueue.main.async { view.onPromptTitle?() }
+            // In the key press itself: the next key must not reach the shell
+            // (`AppState.renameTab(containing:projectID:in:)`).
+            if Thread.isMainThread {
+                MainActor.assumeIsolated { view.onPromptTitle?() }
+            } else {
+                DispatchQueue.main.async { view.onPromptTitle?() }
+            }
             return true
         case GHOSTTY_ACTION_SET_TAB_TITLE:
             // The `set_tab_title` keybind: an explicit user-driven title, so

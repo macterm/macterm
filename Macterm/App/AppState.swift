@@ -174,9 +174,16 @@ final class AppState {
     }
 
     /// The saved windows, read once from `gui-state.json` before the restore
-    /// (`sidebarOfNextWindow`). The restore reads the file again.
-    @ObservationIgnored private lazy var launchWindowSnapshots: [WindowSnapshot] =
-        guiStateStore.load()?.windows ?? []
+    /// (`sidebarOfNextWindow`, `registerWindow`). The restore reads the file
+    /// again. The first launch after v1 has no such file until the import,
+    /// which needs the server: it reads v1's own file.
+    @ObservationIgnored private lazy var launchWindowSnapshots: [WindowSnapshot] = {
+        let gui = guiStateStore.load()
+        return guiStateStore.existed ? gui?.windows ?? [] : v1TabsStore.load().windows
+    }()
+
+    /// The saved frame that the launch window got when it registered.
+    @ObservationIgnored private var launchFrame: (window: UUID, frame: String)?
 
     /// Every window of the last run is open, or will not open: what the
     /// windows show is known.
@@ -242,7 +249,9 @@ final class AppState {
         // After the project: making a project active opens its section, and
         // the saved set must win over that.
         if let expanded = saved[0].expandedProjectIDs { first.expandedRows = Set(expanded) }
-        if let frame = saved[0].frame {
+        // Not when the window has it from `registerWindow`: the user can have
+        // moved the window since, on a slow launch.
+        if let frame = saved[0].frame, launchFrame?.window != first.id || launchFrame?.frame != frame {
             first.frame = frame
             applyRestoredFrame(of: first)
         }
@@ -255,33 +264,39 @@ final class AppState {
         pendingKeyWindowIndex = saved.firstIndex { $0.isKey == true }
         pendingWindowRestores = Array(saved.dropFirst())
         logger.info("restoreWindows: reopening \(saved.count - 1, privacy: .public) extra window(s)")
-        // Deferred, and spaced. This runs inside the launch task, and AppKit
-        // ignores an open-untitled request made while it is still handling
-        // launch — asking immediately opened nothing at all. Spacing keeps
-        // registration order equal to request order, which is what lets the
-        // FIFO hand each window its own entry.
-        for offset in 0 ..< (saved.count - 1) {
-            let delay = Self.windowRestoreDelay * Double(offset + 1)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.requestNewWindow()
+        openNextRestoredWindow()
+    }
+
+    /// Ask for the window of the first pending entry. The next one is asked
+    /// for when this one registered (`registerWindow`): a window's view is
+    /// built with the first pending entry (`sidebarOfNextWindow`), and two
+    /// views built at the same time both got the sidebar width of the first.
+    ///
+    /// Deferred: `restoreWindows` runs inside the launch task, and AppKit
+    /// ignores an open-untitled request while it still handles the launch.
+    private func openNextRestoredWindow() {
+        let waiting = pendingWindowRestores.count
+        guard waiting > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.windowRestoreDelay) { [weak self] in
+            guard let self, pendingWindowRestores.count == waiting else { return }
+            requestNewWindow()
+            // An entry that still waits belongs to a window that AppKit never
+            // opened. Drop it, or a window that the user opens later would
+            // adopt a stale project and width.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.windowRestoreTimeout) { [weak self] in
+                guard let self, pendingWindowRestores.count == waiting else { return }
+                logger.warning("restoreWindows: a window never opened, \(waiting - 1, privacy: .public) left")
+                pendingWindowRestores.removeFirst()
+                pendingKeyWindowIndex = nil
+                openNextRestoredWindow()
             }
-        }
-        // An entry still queued well after the last request belongs to a
-        // window AppKit never opened. Drop it, or a window the user opens
-        // later would adopt a stale project and width.
-        let cutoff = Self.windowRestoreDelay * Double(saved.count) + 3
-        DispatchQueue.main.asyncAfter(deadline: .now() + cutoff) { [weak self] in
-            guard let self, !pendingWindowRestores.isEmpty else { return }
-            logger.warning(
-                "restoreWindows: \(self.pendingWindowRestores.count, privacy: .public) window(s) never opened"
-            )
-            pendingWindowRestores = []
-            pendingKeyWindowIndex = nil
         }
     }
 
-    /// Spacing between restored window opens (see `restoreWindows`).
+    /// The wait before each request of `openNextRestoredWindow`.
     private static let windowRestoreDelay: TimeInterval = 0.6
+    /// How long a requested window can take to register.
+    private static let windowRestoreTimeout: TimeInterval = 3
 
     /// Once the last restored window is in, front the one that was key at
     /// quit. Deferred a turn: the window that just registered is mid-attach
@@ -454,6 +469,7 @@ final class AppState {
             if let visible = restoring.projectMemoryPanelVisible { window.projectMemoryPanelVisible = visible }
             if let expanded = restoring.expandedProjectIDs { window.expandedRows = Set(expanded) }
             if let frame = restoring.frame { window.frame = frame }
+            openNextRestoredWindow()
         } else if hasRestoredWindows {
             // A window the user opened, not one being restored: the sidebar
             // comes up at the app's defaults — shown, at the default width.
@@ -463,6 +479,11 @@ final class AppState {
             // not a fresh window.
             window.sidebarWidth = Preferences.defaultSidebarWidth
             window.sidebarVisible = true
+        } else if windows.isEmpty, let frame = launchWindowSnapshots.first?.frame {
+            // The launch window, before the restore: it shows at its saved
+            // frame, which needs no server (issue 1447).
+            launchFrame = (window.id, frame)
+            window.frame = frame
         }
         // A new window opens on whatever the user was last looking at, which
         // is both the useful default and what a single-window build did.
@@ -1093,8 +1114,6 @@ final class AppState {
     /// `PendingDialogAlert` per scene.
     var pendingDialog: PendingDialog?
     var postPaletteAction: (() -> Void)?
-    var renamingTabID: UUID?
-    var renamingProjectID: UUID?
     private(set) var hasRestoredSelection = false
     /// Whether this launch started the pinned tabs. They start one time: a
     /// second start trusts a session list that does not have the sessions
@@ -1180,6 +1199,10 @@ final class AppState {
 
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
+
+    /// Keeps the keys of a window while the field of a rename opens.
+    @ObservationIgnored
+    let renameKeys = RenameKeyHold()
 
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
@@ -3399,7 +3422,7 @@ final class AppState {
     /// rows inside `projectID` show. Returns false, and opens nothing, for
     /// no window or a project that is not in the tree.
     @discardableResult
-    private func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
+    func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
         guard let window, model.project(projectID)?.isTreeProject == true else { return false }
         var open = [projectID]
         var next = model.project(projectID)?.parent
@@ -4219,15 +4242,20 @@ final class AppState {
     /// Begin the sidebar rename flow for the tab containing `paneID` — the
     /// ghostty `prompt_surface_title` keybind's Macterm mapping (titles live
     /// on tabs here, not surfaces). No-op for panes outside any project
-    /// (the quick terminal has no tab UI to rename).
-    func renameTab(containing paneID: UUID, projectID: UUID) {
-        guard let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) })
+    /// (the quick terminal has no tab UI to rename). `nsWindow` is the window
+    /// of the key.
+    func renameTab(containing paneID: UUID, projectID: UUID, in nsWindow: NSWindow? = nil) {
+        guard model.project(projectID)?.isSelectable == true,
+              let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) }),
+              let window = nsWindow.flatMap({ windowRegistry.state(for: $0) }) ?? keyOrFirstWindow
         else { return }
-        sidebarVisible = true
-        let tabID = tab.id
-        // Defer a tick so the sidebar row's TextField exists before it's asked
-        // to begin editing.
-        DispatchQueue.main.async { self.renamingTabID = tabID }
+        // libghostty still handles the key that asked, so the focus of its
+        // surface must not change yet. The keys that follow are kept from now
+        // on, because they can come before the next turn.
+        if let nsWindow = self.nsWindow(for: window) {
+            renameKeys.begin(.tab(tab.id), of: window.sidebar, in: nsWindow)
+        }
+        DispatchQueue.main.async { [weak self] in self?.requestTabRename(tab.id, in: window) }
     }
 
     /// Set (or, with nil, clear) the custom title of the tab containing

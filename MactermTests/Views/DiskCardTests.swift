@@ -91,6 +91,12 @@ struct DiskCardTests {
         #expect(DiskCardContent.freeOfTotal(500_000_000_000) == "free of 500 GB")
         // 3 digits, so that a small card shows it at the full type size.
         #expect(DiskCardContent.bytes(494_384_795_648) == "494 GB")
+        // The number of the card keeps its zeros, so that it rolls (UI review 1488).
+        #expect(DiskCardContent.number(12_000_000_000) == "12.0 GB")
+        #expect(DiskCardContent.number(9_996_000_000) == "10.0 GB")
+        #expect(DiskCardContent.number(99_960_000_000) == "100 GB")
+        #expect(DiskCardContent.number(999_600_000_000) == "1.00 TB")
+        #expect(DiskCardContent.number(3_000_000_000) == "3.00 GB")
         #expect(DiskCardContent.usedFraction(Self.space) == 0.76)
         #expect(DiskCardContent.usedFraction(.init(available: 3, total: 2, volumeName: nil)) == 0)
     }

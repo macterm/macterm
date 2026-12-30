@@ -651,6 +651,84 @@ struct MarkdownPaneTests {
         return (view as? V).map { [$0] } ?? view.subviews.flatMap { views(V.self, in: $0) }
     }
 
+    private enum Pill: Int, CaseIterable {
+        case edit
+        case back
+        case zoomed
+    }
+
+    /// A click on a pill leaves the keys in the document, also when they were not
+    /// there before (issue 1292). The Edit pill opens nothing here.
+    @Test(arguments: Pill.allCases, [true, false])
+    private func find_works_after_a_click_on_a_pill(pill: Pill, hadKeys: Bool) async throws {
+        let folder = TestModel.folder("markdown-pill-keys")
+        let file = folder.appending(path: "a.md")
+        try "# One".write(to: file, atomically: true, encoding: .utf8)
+        try "# Two".write(to: folder.appending(path: "b.md"), atomically: true, encoding: .utf8)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: file.path(percentEncoded: false))
+        let host = SurfaceHost.window(UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let document = try #require(surface.document)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 700, height: 400), styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        var unzooms = 0
+        window.contentView = NSHostingView(rootView: MarkdownPane(
+            pane: pane, surface: surface, document: document, focused: true, isZoomed: true, onFocus: {}, onSplitRequest: { _, _ in },
+            onZoomRequest: { unzooms += 1 }
+        ).environment(TestModel.appState()).environment(\.paneHost, host))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.contentView = nil }
+        #expect(try await MarkdownMediaTests.poll { document.markdownView?.window === window })
+        let view = try #require(document.markdownView)
+        await view.waitForLoad()
+        view.follow(MarkdownLink("b.md", from: view.url))
+        await view.waitForLoad()
+        #expect(view.canGoBack)
+        var edited: [URL] = []
+
+        func pills() -> [NSRect] {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return views(ArrowCursorArea.CursorView.self, in: window.contentView).map { $0.convert($0.bounds, to: nil) }
+                .sorted { $0.minX < $1.minX }
+        }
+        #expect(try await MarkdownMediaTests.poll { pills().count == 3 })
+        // The row stops moving after the Back pill comes in.
+        var last: [NSRect] = []
+        #expect(try await MarkdownMediaTests.poll {
+            defer { last = pills() }
+            return pills() == last
+        })
+        view.openInEditor = { edited.append($0) }
+        if hadKeys { view.focus() } else { window.makeFirstResponder(nil) }
+        let place = try #require(pills().dropFirst(pill.rawValue).first)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            try window.sendEvent(#require(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: place.midX, y: place.midY), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )))
+        }
+        #expect(try await MarkdownMediaTests.poll {
+            switch pill {
+            case .edit: !edited.isEmpty
+            case .back: view.url.lastPathComponent == "a.md"
+            case .zoomed: unzooms == 1
+            }
+        })
+        await view.waitForLoad()
+        #expect(window.firstResponder === view.textView)
+        #expect(try window.performKeyEquivalent(with: #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3
+        ))))
+        #expect(view.textView.enclosingScrollView?.isFindBarVisible == true)
+    }
+
     /// The find bar and the pills are both whole, at a wide and at a narrow
     /// width, and the scroll bar starts under the pills, in both styles of the
     /// scroll bar.
