@@ -315,10 +315,10 @@ struct PinnedTabsTests {
     }
 
     /// The CLI moved the one pinned tab out, and made another one in another
-    /// folder, while the app was closed. The entry stays as a row, and the
-    /// new tab does not take its `run:`.
+    /// folder, while the app was closed. The new tab does not take the entry,
+    /// and the entry starts no second tab.
     @Test
-    func a_tab_moved_out_while_the_app_was_closed_leaves_its_entry() throws {
+    func a_tab_moved_out_while_the_app_was_closed_keeps_its_row() async throws {
         let fx = makeFixture()
         fx.state.restoreSelection(projects: [])
         let p = seedProject(fx.state)
@@ -335,14 +335,16 @@ struct PinnedTabsTests {
         try fx.state.pinnedLayoutStore.write(tabs: [entry])
 
         let state = fx.relaunch()
+        state.sessionClient.isBundled = { true }
+        state.sessionClient.listSessions = { nil }
         state.restorePinnedState(records)
         state.reconcilePinnedLayoutAtLaunch(projects: [])
-        state.persistState()
+        await state.materializeRestoredPinnedTabs()
 
         #expect(state.pinnedRecords.count == 2)
-        #expect(state.pinnedRecord(moved.id) == nil)
-        #expect(state.pinnedRecords.first { $0.declaration == entry }.map { $0.id != made.id } == true)
+        #expect(state.pinnedRecord(moved.id)?.declaration == entry)
         #expect(state.pinnedRecord(made.id)?.declaration.layout == .pane(LayoutPane(cwd: "/usr")))
+        #expect(state.pinnedTabs.map(\.id) == [made.id])
         #expect(state.model.projectID(ofTab: moved.id) == p.id)
         #expect(state.model.tab(moved.id)?.splitRoot.allPanes().map(\.id) == paneIDs)
     }
