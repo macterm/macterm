@@ -31,9 +31,7 @@ Conventions:
 
 ## Release build and older macOS (`scripts/older-macos-smoke.sh`)
 
-`Test / Release Build` builds the Release app and its DMG with `.github/actions/build-release`. This is the same recipe that `release.yml` and `tip-build.yml` use. The test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder key, and is never published. A release never reuses it. A release always builds again from its tagged commit, with the certificate and the key.
-
-`Test / Smoke` starts the Release build on `macos-26` and `macos-15`, isolated, and requires these things:
+No pull request builds the Release app (issue 1439). `tip-build.yml` builds it on each push to main that changes what ships, with `.github/actions/build-release`, the recipe of `release.yml`. The jobs `Smoke (macos-26)` and `Smoke (macos-15)` of `release-tip.yml` copy the app out of that DMG and start it on `macos-26` and `macos-15`, isolated. The publish does not wait for them. A tip run that builds no DMG skips them. The script requires these things:
 
 - `macterm status` exits 0, so the app serves. A newer SDK or Swift runtime can break the launch on an older system without a compile error.
 - The app is a terminal. A new tab and a split each get a shell through the bundled server, and a command that the script types there shows its output in `pane dump`.

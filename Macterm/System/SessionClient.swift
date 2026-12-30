@@ -34,6 +34,10 @@ struct SessionClient {
     /// the server cannot be reached. nil means UNKNOWN: a caller never ends
     /// or restarts anything on it.
     var listSessions: @Sendable () async -> [SessionInfo]?
+    /// What the session of a pane says of its terminal, through the local
+    /// server, which asks a remote pane's host over a connection that is up.
+    /// nil when nothing answers: it never logs in.
+    var inspectSession: @Sendable (_ sessionID: String) async -> MactermProtocol.TerminalState? = { _ in nil }
     /// The v1 sessions of these names that have a program in front, so this
     /// launch keeps them (`V1Sessions.sessionsToKeep`). None on the
     /// unit-test host. Migration code: see `V1Sessions`.
@@ -77,6 +81,10 @@ extension SessionClient {
                 // The unit-test host starts no server (`ZmxBypass.unitTestHost`).
                 guard runsSessions() else { return nil }
                 return await LocalSessions.shared.list()
+            },
+            inspectSession: { sessionID in
+                guard runsSessions() else { return nil }
+                return await LocalSessions.shared.inspect(sessionID)
             },
             v1SessionsToKeep: { names in
                 guard runsSessions(), let client = V1Client.bundled else { return [] }

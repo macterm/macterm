@@ -89,10 +89,10 @@ final class AppActions {
         case Proto.TutorRender.name:
             return try reply(request, Proto.TutorRender.self, tutorRender(decode(request, Proto.TutorRender.self)))
         case Proto.LayoutApply.name:
-            try layoutApply(decode(request, Proto.LayoutApply.self))
+            try await layoutApply(decode(request, Proto.LayoutApply.self))
             return reply(request, Proto.LayoutApply.self, .init())
         case Proto.LayoutSave.name:
-            try layoutSave(decode(request, Proto.LayoutSave.self))
+            try await layoutSave(decode(request, Proto.LayoutSave.self))
             return reply(request, Proto.LayoutSave.self, .init())
         case Proto.PaneSurface.name:
             let args = try decode(request, Proto.PaneSurface.self)

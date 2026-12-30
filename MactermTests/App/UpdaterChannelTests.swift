@@ -53,7 +53,7 @@ struct UpdaterChannelTests {
             encoding: .utf8
         )
         // Both release workflows build through the one recipe, and the
-        // recipe refuses the placeholder for a build that ships.
+        // recipe refuses the placeholder.
         let buildRecipe = try String(
             contentsOf: root.appendingPathComponent(".github/actions/build-release/action.yml"),
             encoding: .utf8
@@ -71,7 +71,6 @@ struct UpdaterChannelTests {
         ))
         for workflow in releaseWorkflows {
             #expect(workflow.contains("uses: ./.github/actions/build-release"))
-            #expect(!workflow.contains("distribute: \"false\""))
         }
     }
 
@@ -428,18 +427,44 @@ struct UpdaterChannelTests {
             try String(contentsOf: repoRoot().appendingPathComponent(path), encoding: .utf8)
         }
         let tipWorkflow = try read(".github/workflows/release-tip.yml")
-        let testWorkflow = try read(".github/workflows/test.yml")
         let tipBuild = try read(".github/workflows/tip-build.yml")
-        for workflow in [tipBuild, testWorkflow] {
-            #expect(workflow.contains(#"TIP="$(macterm_tip_version)""#))
-            #expect(workflow.contains(#"read -r VERSION COMPARISON <<< "$TIP""#))
-            #expect(workflow.contains("build-number: ${{ steps.version.outputs.comparison }}"))
-        }
+        #expect(tipBuild.contains(#"TIP="$(macterm_tip_version)""#))
+        #expect(tipBuild.contains(#"read -r VERSION COMPARISON <<< "$TIP""#))
+        #expect(tipBuild.contains("build-number: ${{ steps.version.outputs.comparison }}"))
         #expect(tipWorkflow.contains("COMPARISON_VERSION: ${{ needs.build.outputs.comparison }}"))
         let recipe = try read(".github/actions/build-release/action.yml")
         #expect(recipe.contains("BUILD_NUMBER: ${{ inputs.build-number }}"))
         #expect(try read("scripts/build.sh").contains(#"CURRENT_PROJECT_VERSION="$BUILD_NUMBER""#))
         #expect(try read("scripts/publish-appcast.sh").contains("<sparkle:version>${COMPARISON_VERSION}</sparkle:version>"))
+    }
+
+    /// The two Smoke jobs test the DMG of the tip build, and the publish does
+    /// not wait for them (issue 1439). A run that uploaded no DMG skips them.
+    @Test
+    func the_smoke_jobs_test_the_tip_dmg_and_hold_back_no_publish() throws {
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: repoRoot().appendingPathComponent(path), encoding: .utf8)
+        }
+        let workflow = try read(".github/workflows/release-tip.yml")
+        for runner in ["macos-26", "macos-15"] {
+            let parts = workflow.components(separatedBy: "\n  smoke-\(runner):\n")
+            try #require(parts.count == 2)
+            let job = try #require(parts[1].components(separatedBy: "\n  smoke-").first)
+            #expect(job.contains("name: Smoke (\(runner))"))
+            #expect(job.contains("needs: build\n    if: needs.build.outputs.dmg == 'true'"))
+            #expect(job.contains("runs-on: \(runner)"))
+            #expect(job.contains("name: dmg"))
+            #expect(job.contains("run: scripts/older-macos-smoke.sh build/Macterm.app"))
+            #expect(!job.contains("concurrency:"))
+        }
+        let publish = try #require(workflow.components(separatedBy: "\n  publish:\n").last?
+            .components(separatedBy: "\n  smoke-").first)
+        #expect(publish.contains("needs: build\n"))
+        let tipBuild = try read(".github/workflows/tip-build.yml")
+        #expect(tipBuild.contains("value: ${{ jobs.build.outputs.dmg }}"))
+        #expect(tipBuild.contains("dmg: ${{ steps.upload.outcome == 'success' }}"))
+        // No pull request builds the Release app.
+        #expect(try !read(".github/workflows/test.yml").contains("build-release"))
     }
 
     /// A newer push cancels a tip build and never a publish. A cancel between

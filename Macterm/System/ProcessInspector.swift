@@ -17,7 +17,7 @@ enum ProcessInspector {
     /// run). The surface's own pid is correct only for a plain shell (no
     /// bundled server, or a bypass), also when a palette command wraps it.
     @MainActor
-    private static func foregroundPID(forPane pane: Pane) -> pid_t? {
+    static func foregroundPID(forPane pane: Pane) -> pid_t? {
         // Remote panes (#104): the only local process is the ssh client. Every
         // pid-based API returns nil or false; `runningCommand` answers from
         // the latest report's command line.
@@ -149,10 +149,14 @@ enum ProcessInspector {
         // client, so the answer comes from the remote foreground probe's
         // cached command line instead (`ps -o args=` on the host — the same
         // full-argv shape, nil while idle at the remote prompt or before any
-        // probe result has landed). Both layout seams read this function, so
-        // save and apply stay symmetric.
+        // probe result has landed).
         if pane.isRemote { return pane.remoteForegroundCommand }
         guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return runningCommand(pid: pid)
+    }
+
+    /// `runningCommand(forPane:)` for the leader of the foreground group.
+    static func runningCommand(pid: pid_t) -> String? {
         guard let args = argv(pid: pid), !args.isEmpty else { return nil }
         // Idle at a prompt: the foreground process is the shell itself. Nothing
         // worth recording as a `run` command.
@@ -363,6 +367,10 @@ enum ProcessInspector {
     @MainActor
     static func runningProcessName(forPane pane: Pane) -> String? {
         guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return runningProcessName(pid: pid)
+    }
+
+    static func runningProcessName(pid: pid_t) -> String? {
         guard var comm = comm(pid: pid), !comm.isEmpty else { return nil }
         // A login shell's comm may carry a leading `-` (e.g. `-zsh`).
         if comm.hasPrefix("-") { comm.removeFirst() }
@@ -685,6 +693,11 @@ enum ProcessInspector {
     @MainActor
     static func runningShell(forPane pane: Pane) -> String? {
         guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return runningShell(pid: pid)
+    }
+
+    /// `runningShell(forPane:)` for the leader of the foreground group.
+    static func runningShell(pid: pid_t) -> String? {
         guard let args = argv(pid: pid), let first = args.first, isShell(first) else { return nil }
         // Skip the user's default login shell — only a shell they switched to is
         // worth recording.

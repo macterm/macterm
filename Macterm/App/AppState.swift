@@ -534,8 +534,7 @@ final class AppState {
     /// The window the user is in, so a busy-close warning appears where they
     /// clicked rather than in every open window — each window's scene carries
     /// its own copy of those alerts, and an ungated binding presents in all of
-    /// them (#345). Same failure the `DialogHost.settings` gate already
-    /// prevents for the Settings window.
+    /// them (#345).
     ///
     /// Falls back to the first window when nothing is key, so a dialog is
     /// never staged with nowhere to appear — silently swallowing a
@@ -1122,12 +1121,10 @@ final class AppState {
     /// (`UpdateToast`), because it asks for no decision.
     private(set) var activeToast: Toast?
 
-    /// Settings → Projects → Install Server on Host…, after the user declined
-    /// the server on that host (0057). The consent sheet asks again, on a
-    /// terminal window, which comes to the front first: Settings would cover
-    /// it. New panes there then get sessions.
+    /// Install Server on Host… of a project's sidebar menu, after the user
+    /// declined the server on that host (0057). The consent sheet asks again,
+    /// on a terminal window. New panes there then get sessions.
     func installRemoteServer(on destination: String) {
-        appDelegate?.showWindow()
         Task {
             var failure: Error?
             do {
@@ -1411,6 +1408,29 @@ final class AppState {
     /// session kills without a real server.
     @ObservationIgnored
     var sessionClient: SessionClient = .live
+
+    /// What a pane runs, from the shell of its session, for Save and Apply Layout. A
+    /// test reads no process table.
+    @ObservationIgnored
+    var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
+
+    /// The projects whose Apply Layout reads the panes now.
+    @ObservationIgnored
+    private var applyingLayouts: Set<UUID> = []
+
+    func isApplyingLayout(_ projectID: UUID) -> Bool {
+        applyingLayouts.contains(projectID)
+    }
+
+    /// What the staged apply could not read in a pane that it closes, which
+    /// its question and the CLI say. nil when it could read each one.
+    @ObservationIgnored
+    private(set) var layoutApplyUnread: UnreadPanes?
+
+    /// Whether the panes of a host are plain ssh shells (`RemoteHost.isPlain`),
+    /// which have no session to ask. A seam for a test.
+    @ObservationIgnored
+    var isPlainHost: (_ destination: String) -> Bool = { RemoteHosts.shared.hosts[$0]?.isPlain == true }
 
     /// The quick terminal's split state once this AppState has adopted it
     /// (`adoptQuickTerminal`) — the one whose tab the snapshot carries and
@@ -2686,6 +2706,14 @@ final class AppState {
         return shells
     }
 
+    /// The sessions of the project's panes on `destination`, which its Ports
+    /// card sends to that host's server.
+    func paneSessions(ofProject projectID: UUID, on destination: String) -> [String] {
+        model.allTabs.filter { $0.0 == projectID }.flatMap { _, tab in
+            tab.splitRoot.allPanes().filter { $0.remoteDestination == destination }.compactMap(\.sessionName)
+        }
+    }
+
     /// The per-pane half of the verdict — `Pane.needsConfirmClose` in
     /// production. A seam because that property short-circuits on a
     /// missing surface, and no pane in a windowless test ever builds one, so
@@ -2718,9 +2746,8 @@ final class AppState {
     var plainShellAnswerTimeout: Duration = .seconds(2)
 
     /// Shows the folder panel, adds the selected directory as a new project,
-    /// and selects it: the Select in Finder row of the New Project screen,
-    /// the `+` of Settings → Projects and New Project Inside. Returns the
-    /// project, nil if cancelled. With `parent` (New Project Inside), the
+    /// and selects it: the Select in Finder row of the New Project screen
+    /// and New Project Inside. Returns the project, nil if cancelled. With `parent` (New Project Inside), the
     /// panel starts in the folder of `parent` when it is a local folder, and
     /// the new project goes at the end of the projects inside `parent`.
     @discardableResult
@@ -2771,8 +2798,7 @@ final class AppState {
             present(.notice(
                 .refusedProjectName,
                 title: String(localized: "Cannot rename project"),
-                message: message,
-                host: .mainWindow
+                message: message
             ))
         }
     }
@@ -2861,7 +2887,6 @@ final class AppState {
     func requestRemoveProject(
         _ projectID: UUID,
         store: ProjectStore,
-        host: DialogHost = .mainWindow,
         willRemove: @escaping @MainActor () -> Void = {}
     ) {
         guard let project = store.row(projectID) else { return }
@@ -2888,7 +2913,6 @@ final class AppState {
                 title: String(localized: "Remove the project “\(SidebarTree.pathName(of: project, in: store))”?"),
                 message: message,
                 confirmTitle: String(localized: "Remove"),
-                host: host,
                 onConfirm: removal
             ))
         }
@@ -3000,7 +3024,6 @@ final class AppState {
                 title: kind.title,
                 message: kind.message(tabs: tabCount, nested: nested, holdsTabs: tabsInProjects > 0 || nested > 0),
                 confirmTitle: kind.confirmTitle,
-                host: .mainWindow,
                 onConfirm: removal
             ))
         }
@@ -3237,8 +3260,7 @@ final class AppState {
             kind: .closeTab(tabID: tabID, projectID: projectID),
             title: String(localized: "Close running processes?"),
             message: String(localized: "A process is still running in this tab. Closing the tab ends it."),
-            confirmTitle: String(localized: "Close"),
-            host: .mainWindow
+            confirmTitle: String(localized: "Close")
         ) { [weak self] in
             willClose()
             self?.closeTab(tabID, projectID: projectID)
@@ -3888,12 +3910,27 @@ final class AppState {
             message: closesTab
                 ? String(localized: "A process is still running in this pane. Closing the pane ends it and closes the tab.")
                 : String(localized: "A process is still running in this pane. Close the pane anyway?"),
-            confirmTitle: String(localized: "Close"),
-            host: .mainWindow
+            confirmTitle: String(localized: "Close")
         ) { [weak self] in self?.closePane(paneID, projectID: projectID) })
     }
 
     // MARK: - Layout files
+
+    /// Whether Apply Layout acts on `project`: it has a file that declares
+    /// tabs. An invalid file stays applicable on purpose, so that the apply
+    /// shows the parse error instead of nothing.
+    func canApplyLayout(to project: Project) -> Bool {
+        guard project.hasFolder else { return false }
+        return switch projectFiles.applyState(
+            forProjectPath: project.path,
+            preferredSlug: ProjectSlug.slug(from: project.name)
+        ) {
+        case .applicable,
+             .invalid: true
+        case .none,
+             .emptyTabs: false
+        }
+    }
 
     /// Apply the central project file matching `project.path` to its live
     /// project, reconciling with minimal destruction (see
@@ -3902,8 +3939,15 @@ final class AppState {
     /// staged as a `pendingDialog` for confirmation. Returns an error to
     /// surface when no file matches, the file is unparseable, or it declares
     /// no tabs (an empty declaration must never plan "close every tab").
+    /// What runs is read as for a save (`layoutReadings`): a pane that cannot
+    /// be read is not an idle one, so the apply asks before it closes it.
     @discardableResult
-    func applyLayout(project: Project, host: DialogHost = .mainWindow) -> Error? {
+    func applyLayout(project: Project) async -> Error? {
+        // A second apply while the first reads would ask to close the panes
+        // that the first one makes, so it does nothing. A caller that must
+        // say so asks `isApplyingLayout` first.
+        guard applyingLayouts.insert(project.id).inserted else { return nil }
+        defer { applyingLayouts.remove(project.id) }
         logger.info("applyLayout: project=\(project.name, privacy: .public)")
         let layout: LayoutFile
         do {
@@ -3916,23 +3960,43 @@ final class AppState {
             logger.error("applyLayout: no full path for \(markdown, privacy: .public)")
             return LayoutFileError.markdownPath(markdown)
         }
+        let readings = await layoutReadings(of: panes(inProject: project.id))
+        // The project can go while the server is asked.
+        guard model.project(project.id) != nil else { return nil }
+        // A pane that came while the server was asked has no reading.
+        let unread = panes(inProject: project.id).filter { pane in
+            pane.sessionName != nil && (readings[pane.id] == nil || readings[pane.id]?.hidden != nil)
+        }
         let plan = LayoutReconciler.plan(
             layout: layout,
             tabs: model.tabs(of: project.id),
             projectRoot: project.path,
-            projectID: project.id
+            projectID: project.id,
+            liveCommand: { readings[$0.id]?.command },
+            liveShellName: { readings[$0.id]?.process },
+            liveCwd: { pane in
+                // A remote pane's identity is its `projectPath`, which the
+                // save records.
+                LayoutBuilder.canonicalizeLocal(
+                    pane.isRemote ? pane.projectPath : (readings[pane.id]?.folder ?? pane.projectPath)
+                )
+            },
+            unread: Set(unread.map(\.id))
         )
         let planDesc = "tabs=\(plan.tabs.count) destroy=\(plan.panesToDestroy.count) closeTabs=\(plan.tabsToClose.count)"
         logger.info("applyLayout plan: \(planDesc, privacy: .public)")
         if plan.isDestructive {
             logger.info("applyLayout: staged for confirmation")
             let projectID = project.id
+            let closed = Set(plan.panesToDestroy.map(\.id))
+            layoutApplyUnread = UnreadPanes(of: unread.filter { closed.contains($0.id) }, readings: readings)
+            var message = String(localized: "If you apply this layout, Macterm closes some panes and ends the processes in them.")
+            if let why = layoutApplyUnread { message += "\n\n" + String(localized: why.sentence) }
             present(PendingDialog(
                 kind: .applyLayout(projectID: projectID),
-                title: String(localized: "Apply layout?"),
-                message: String(localized: "If you apply this layout, Macterm closes some panes and ends the processes in them."),
-                confirmTitle: String(localized: "Apply"),
-                host: host
+                title: String(localized: "Apply layout to \(project.displayName)?"),
+                message: message,
+                confirmTitle: String(localized: "Apply")
             ) { [weak self] in
                 guard let self else { return }
                 executeLayoutPlan(plan, projectID: projectID)
@@ -3948,17 +4012,19 @@ final class AppState {
 
     /// `applyLayout` + error presentation: failures land in
     /// `pendingDialog` as a layout notice. The shared entry
-    /// point for the palette/menu command and the Settings row menu — every
+    /// point for the palette/menu command and the sidebar menu — every
     /// caller is user-invoked, so a clean apply gets a success toast.
-    func applyLayoutPresentingError(_ project: Project, host: DialogHost = .mainWindow) {
-        if let error = applyLayout(project: project, host: host) {
-            presentLayoutError(verb: .apply, message: error.localizedDescription, host: host)
+    func applyLayoutPresentingError(_ project: Project) async {
+        // The apply that reads now says how it went.
+        guard !isApplyingLayout(project.id) else { return }
+        if let error = await applyLayout(project: project) {
+            presentLayoutError(verb: .apply, message: error.localizedDescription)
             return
         }
         // A destructive plan is staged, not applied — its confirmation dialog is
         // up, and the toast belongs to whatever the user chooses there
         // (`confirmPendingDialog`), not to merely opening the prompt.
-        if !isLayoutApplyPending {
+        if !isLayoutApplyPending, model.project(project.id) != nil {
             presentToast(String(localized: "Layout applied"))
         }
     }
@@ -3973,15 +4039,26 @@ final class AppState {
     /// callers pass it; the default empty list keeps the shared-path check
     /// inert for callers that don't have it (and for tests that don't care).
     @discardableResult
-    func saveLayout(project: Project, siblingProjects: [Project] = [], host: DialogHost = .mainWindow) -> Error? {
+    func saveLayout(project: Project, siblingProjects: [Project] = []) async -> Error? {
         logger.info("saveLayout: project=\(project.name, privacy: .public)")
-        let tabs = model.tabs(of: project.id)
         do {
-            let layout = LayoutSerializer.layout(tabs: tabs, projectName: project.name, projectRoot: project.path)
+            let readings = await layoutReadings(of: panes(inProject: project.id))
+            // The project can go while the server is asked.
+            guard model.project(project.id) != nil else { return nil }
+            try refuseLossySave(of: project, readings: readings)
+            let tabs = model.tabs(of: project.id)
+            let layout = LayoutSerializer.layout(
+                tabs: tabs,
+                projectName: project.name,
+                projectRoot: project.path,
+                liveCommand: { readings[$0.id]?.command },
+                liveShell: { readings[$0.id]?.shell },
+                liveFolder: { readings[$0.id]?.folder }
+            )
             let saved = try layoutFiles.save(layout, for: project, siblingProjects: siblingProjects)
             logger.info("saveLayout succeeded: tabs=\(tabs.count, privacy: .public)")
             if let conflict = saved.conflict {
-                presentLayoutSaveConflict(conflict, savedTo: saved.target, host: host)
+                presentLayoutSaveConflict(conflict, savedTo: saved.target)
             }
             // Confirm the clean save only. A conflict raises a dialog that
             // says the file landed *and* what's wrong with it — a cheerful
@@ -4003,8 +4080,7 @@ final class AppState {
 
     private func presentLayoutSaveConflict(
         _ conflict: LayoutFileService.SaveConflict,
-        savedTo target: URL,
-        host: DialogHost
+        savedTo target: URL
     ) {
         switch conflict {
         case let .strayFiles(names):
@@ -4015,8 +4091,7 @@ final class AppState {
                 declare the path of this project, and Macterm ignores them: \(names). \
                 Remove them or merge them in the projects folder.
                 """),
-                title: String(localized: "Layout saved with a conflict"),
-                host: host
+                title: String(localized: "Layout saved with a conflict")
             )
         case let .sharedFile(names):
             presentLayoutError(
@@ -4026,8 +4101,7 @@ final class AppState {
                 Your save replaced their layout. Each save replaces the one before. \
                 Give the projects different names to keep separate layout files.
                 """),
-                title: String(localized: "Layout file shared with another project"),
-                host: host
+                title: String(localized: "Layout file shared with another project")
             )
         }
     }
@@ -4035,11 +4109,10 @@ final class AppState {
     /// `saveLayout` + error presentation, mirroring `applyLayoutPresentingError`.
     func saveLayoutPresentingError(
         _ project: Project,
-        siblingProjects: [Project] = [],
-        host: DialogHost = .mainWindow
-    ) {
-        if let error = saveLayout(project: project, siblingProjects: siblingProjects, host: host) {
-            presentLayoutError(verb: .save, message: error.localizedDescription, host: host)
+        siblingProjects: [Project] = []
+    ) async {
+        if let error = await saveLayout(project: project, siblingProjects: siblingProjects) {
+            presentLayoutError(verb: .save, message: error.localizedDescription)
         }
     }
 

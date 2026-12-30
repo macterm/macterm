@@ -536,4 +536,89 @@ struct AdaptiveTerminalBackgroundTests {
         #expect(stabilizer.observe(nil) == .clear)
         #expect(stabilizer.hasConfirmedColor == false)
     }
+
+    @Test
+    func a_forgotten_stabilizer_confirms_its_old_color_again() {
+        let color = NSColor(srgbRed: 0.3, green: 0.4, blue: 0.5, alpha: 1)
+        var stabilizer = AdaptiveTerminalBackgroundStabilizer(seededWith: color)
+        #expect(stabilizer.hasConfirmedColor)
+
+        stabilizer.forget()
+
+        // The gate lets a pane with no confirmed color adopt one with no output.
+        #expect(!stabilizer.hasConfirmedColor)
+        #expect(stabilizer.observe(color) == nil)
+        #expect(stabilizer.observe(color) == .applyColor)
+        #expect(stabilizer.hasConfirmedColor)
+    }
+
+    @Test
+    func a_forgotten_stabilizer_confirms_a_clear() {
+        var stabilizer = AdaptiveTerminalBackgroundStabilizer.forgotten
+        #expect(stabilizer.observe(nil) == nil)
+        #expect(stabilizer.observe(nil) == .clear)
+    }
+
+    @Test
+    func a_frame_is_read_in_the_color_space_of_its_tag() throws {
+        #expect(try RendererFrameColorSpace.of(makeSurface(painted: (0, 0, 0), tag: nil)) == .displayP3)
+        #expect(try RendererFrameColorSpace.of(makeSurface(painted: (0, 0, 0), tag: CGColorSpace.sRGB)) == .sRGB)
+        #expect(try RendererFrameColorSpace.of(makeSurface(painted: (0, 0, 0), tag: CGColorSpace.displayP3)) == .displayP3)
+    }
+
+    /// The renderer reads a program's color in the space of the Display P3
+    /// colors setting and draws it in Display P3. The sampled frame must give
+    /// the color that the pane shows in both settings. With the setting off,
+    /// a green of (28, 160, 60) is the pixels (76, 158, 73), which Macterm
+    /// read as sRGB: the frame was paler than the pane (issue 1454).
+    @Test(arguments: [NSColorSpace.sRGB, NSColorSpace.displayP3])
+    func the_sampled_frame_has_the_color_of_the_pane(programSpace: NSColorSpace) throws {
+        let numbers: [CGFloat] = [28.0 / 255, 160.0 / 255, 60.0 / 255, 1]
+        let pane = NSColor(colorSpace: programSpace, components: numbers, count: 4)
+        let drawn = try #require(pane.usingColorSpace(.displayP3))
+        func byte(_ value: CGFloat) -> UInt8 {
+            UInt8((min(max(value, 0), 1) * 255).rounded())
+        }
+        let surface = try makeSurface(
+            painted: (byte(drawn.redComponent), byte(drawn.greenComponent), byte(drawn.blueComponent)),
+            tag: CGColorSpace.displayP3
+        )
+
+        let match = try #require(AdaptiveTerminalBackgroundDetector.dominantColor(in: surface))
+        let sampled = try #require(match.color(in: RendererFrameColorSpace.of(surface)).usingColorSpace(.sRGB))
+        let shown = try #require(pane.usingColorSpace(.sRGB))
+        #expect(abs(sampled.redComponent - shown.redComponent) < 1.5 / 255)
+        #expect(abs(sampled.greenComponent - shown.greenComponent) < 1.5 / 255)
+        #expect(abs(sampled.blueComponent - shown.blueComponent) < 1.5 / 255)
+    }
+
+    private func makeSurface(painted color: (UInt8, UInt8, UInt8), tag: CFString?) throws -> IOSurface {
+        let properties = [
+            kIOSurfaceWidth: NSNumber(value: 40),
+            kIOSurfaceHeight: NSNumber(value: 30),
+            kIOSurfaceBytesPerElement: NSNumber(value: 4),
+            kIOSurfacePixelFormat: NSNumber(value: kCVPixelFormatType_32BGRA),
+        ] as CFDictionary
+        let surface = try #require(IOSurfaceCreate(properties))
+        if let tag {
+            let space = try #require(CGColorSpace(name: tag))
+            let list = try #require(space.copyPropertyList())
+            IOSurfaceSetValue(surface, kIOSurfaceColorSpace, list)
+        }
+        var seed: UInt32 = 0
+        #expect(IOSurfaceLock(surface, [], &seed) == kIOReturnSuccess)
+        let base = IOSurfaceGetBaseAddress(surface)
+        let bytesPerRow = IOSurfaceGetBytesPerRow(surface)
+        for y in 0 ..< IOSurfaceGetHeight(surface) {
+            for x in 0 ..< IOSurfaceGetWidth(surface) {
+                let offset = y * bytesPerRow + x * 4
+                base.storeBytes(of: color.2, toByteOffset: offset, as: UInt8.self)
+                base.storeBytes(of: color.1, toByteOffset: offset + 1, as: UInt8.self)
+                base.storeBytes(of: color.0, toByteOffset: offset + 2, as: UInt8.self)
+                base.storeBytes(of: UInt8(255), toByteOffset: offset + 3, as: UInt8.self)
+            }
+        }
+        #expect(IOSurfaceUnlock(surface, [], &seed) == kIOReturnSuccess)
+        return surface
+    }
 }

@@ -490,6 +490,23 @@ enum AdaptiveTerminalBackgroundDetector {
     }
 }
 
+/// The color space of the pixels of a frame that the renderer drew: the space
+/// that the frame's IOSurface has as its tag. ghostty's Metal target tags each
+/// frame Display P3 (`src/renderer/metal/Target.zig`), whatever
+/// `window-colorspace` says. That key only says how the renderer reads the
+/// colors of the theme and of programs, which it then draws in Display P3. A
+/// frame with no tag is Display P3 for the same reason (issue 1454).
+enum RendererFrameColorSpace {
+    static func of(_ surface: IOSurface) -> NSColorSpace {
+        guard let list = IOSurfaceCopyValue(surface, kIOSurfaceColorSpace),
+              let space = CGColorSpace(propertyListPlist: list),
+              let color = NSColorSpace(cgColorSpace: space),
+              color.colorSpaceModel == .rgb
+        else { return .displayP3 }
+        return color
+    }
+}
+
 /// Rejects single-frame color changes in either direction. Entering a TUI,
 /// leaving it, and changing between two full-screen colors all require two
 /// matching observations, preventing chrome flashes during redraws.
@@ -502,6 +519,8 @@ struct AdaptiveTerminalBackgroundStabilizer {
     private enum Token: Equatable {
         case clear
         case color(red: UInt8, green: UInt8, blue: UInt8)
+        /// No confirmed state (`forget`): every observation is a change.
+        case unknown
 
         init(_ color: NSColor?) {
             guard let rgb = color?.usingColorSpace(.sRGB) else {
@@ -536,7 +555,26 @@ struct AdaptiveTerminalBackgroundStabilizer {
     /// presentation. The inference gate protects a confirmed color from
     /// output-free repaints while leaving a pane that has nothing to protect
     /// free to adopt its first one.
-    var hasConfirmedColor: Bool { current != .clear }
+    var hasConfirmedColor: Bool {
+        if case .color = current { return true }
+        return false
+    }
+
+    /// A stabilizer that confirms no state yet (`forget`).
+    static var forgotten: Self {
+        var stabilizer = Self()
+        stabilizer.forget()
+        return stabilizer
+    }
+
+    /// Drops the confirmed state, so that the next two matching observations
+    /// confirm a color or a clear, also one that matches the old state. For a
+    /// pane whose pixels changed with no output from its program
+    /// (`AdaptiveTerminalChrome.colorSpaceDidChange`).
+    mutating func forget() {
+        current = .unknown
+        pending = nil
+    }
 
     mutating func reset(to color: NSColor?) {
         current = Token(color)

@@ -150,7 +150,7 @@ extension LayoutNode {
 
 @MainActor
 struct PinnedLayoutStore {
-    static let filename = "pinned.yaml"
+    nonisolated static let filename = "pinned.yaml"
 
     /// `~/.config/macterm` (user config, shared across debug/release like
     /// the ghostty config — the pinned SET is user-level; only the live

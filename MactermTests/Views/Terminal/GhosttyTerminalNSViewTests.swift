@@ -457,4 +457,20 @@ struct GhosttyTerminalNSViewTests {
 /// Counts the posts of a notification in a test.
 private final class PostCounter: @unchecked Sendable {
     var posted = 0
+
+    /// After a change of the Display P3 colors setting, the renderer reads a
+    /// reported color's numbers in the new space, so Macterm does too.
+    @Test
+    func a_reported_color_keeps_its_numbers_in_the_new_color_space() throws {
+        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "report-test")
+        view.surfaceDidChangeBackgroundColor(NSColor(srgbRed: 0.1, green: 0.6, blue: 0.2, alpha: 1))
+
+        view.readReportedColor(in: .displayP3)
+
+        let color = try #require(view.reportedBackgroundColor)
+        #expect(color.colorSpace == .displayP3)
+        #expect(abs(color.redComponent - 0.1) < 0.0001)
+        #expect(abs(color.greenComponent - 0.6) < 0.0001)
+        #expect(abs(color.blueComponent - 0.2) < 0.0001)
+    }
 }

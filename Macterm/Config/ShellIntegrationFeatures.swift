@@ -10,7 +10,8 @@ import Foundation
 /// `shell-integration-features = no-ssh-env` in the overrides file — loaded
 /// last — would therefore silently wipe user flags like `no-cursor` from
 /// the selected user Ghostty config. So Macterm re-emits the user's effective
-/// value first and appends its own forced `no-*` flags; ghostty applies the
+/// value first and appends its own forced flags (`no-path`, and `cursor` or
+/// `no-cursor` from the cursor shape setting); ghostty applies the
 /// comma-separated parts left to right with later parts winning per-flag, so
 /// the forced flags take precedence while every other user flag survives.
 ///
@@ -74,21 +75,22 @@ enum ShellIntegrationFeatures {
 
     /// The value to write after `shell-integration-features = ` in
     /// macterm-overrides.conf, or nil when no override line is needed.
-    /// `disabled` are the `no-*` flags Macterm must force (see
-    /// `MactermConfig.regenerate`).
-    static func overrideValue(userConfigText: String?, disabled: [String]) -> String? {
-        guard !disabled.isEmpty else { return nil }
-        let ours = disabled.joined(separator: ",")
+    /// `forced` are the flags Macterm must force (see
+    /// `MactermConfig.overridesBody`).
+    static func overrideValue(userConfigText: String?, forced: [String]) -> String? {
+        guard !forced.isEmpty else { return nil }
+        let ours = forced.joined(separator: ",")
         guard let text = userConfigText, let user = userValue(inConfigText: text) else { return ours }
         // A bool literal flips every flag at once and is only valid as the
-        // whole value: expand "all on" to the explicit list so our flags can
-        // follow; "all off" already includes everything we'd disable.
+        // whole value: expand it to the explicit list so our flags can
+        // follow.
         if trueLiterals.contains(user) {
-            return (allFeatures + disabled).joined(separator: ",")
+            return (allFeatures + forced).joined(separator: ",")
         }
         if falseLiterals.contains(user) {
-            return "false"
+            return (allFeatures.map { "no-\($0)" } + forced).joined(separator: ",")
         }
-        return "\(user),\(ours)"
+        guard let known = GhosttyConfigText.validFlags(user, known: allFeatures) else { return ours }
+        return "\(known),\(ours)"
     }
 }

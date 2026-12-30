@@ -111,13 +111,13 @@ final class GhosttyCallbacks: @unchecked Sendable {
                 green: CGFloat(change.g) / 255,
                 blue: CGFloat(change.b) / 255
             )
-            // Built on main, in the renderer's own color space (the user's
-            // `window-colorspace`): these are the numbers ghostty will paint
-            // with, so reading them as sRGB would tint the chrome a shade off
-            // the pane it is matching.
+            // Built on main, in the space in which the renderer reads a
+            // program's colors (the Display P3 colors setting): read in
+            // another space, the chrome would tint a shade off the pane that
+            // it must match.
             DispatchQueue.main.async {
                 let color = NSColor(
-                    colorSpace: view.surfaceColorSpace,
+                    colorSpace: view.programColorSpace,
                     components: [components.red, components.green, components.blue, 1],
                     count: 4
                 )
@@ -776,10 +776,10 @@ final class GhosttyCallbacks: @unchecked Sendable {
         confirm: Bool
     ) {
         guard let content, len > 0 else { return }
-        // macOS has no separate X11-style selection clipboard, so both
-        // STANDARD and SELECTION target the general pasteboard (matching
-        // upstream Ghostty on macOS) — hence `location` is intentionally
-        // ignored here.
+        // Both STANDARD and SELECTION target the general pasteboard, so
+        // `location` is ignored here. Upstream Ghostty keeps a private
+        // pasteboard for SELECTION. Here a selection under `copy-on-select`
+        // goes to the clipboard (the Copy on select setting).
         for item in UnsafeBufferPointer(start: content, count: Int(len)) {
             guard item.len > 0, String(cString: item.mime).hasPrefix("text/plain") else { continue }
             // The wire data is length-delimited and not necessarily

@@ -345,6 +345,22 @@
         }
       }
     },
+    "%@ runs plain shells, so Macterm cannot read what runs in its panes and did not change the layout file. Edit the file to change it." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서는 일반 셸이 실행되어 Macterm이 페인에서 실행 중인 항목을 읽을 수 없으므로 레이아웃 파일을 변경하지 않았습니다. 변경하려면 파일을 직접 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 运行的是普通 shell，Macterm 无法读取其窗格中正在运行的内容，因此未更改布局文件。如需更改，请编辑该文件。"
+          }
+        }
+      }
+    },
     "%@ share this folder and the layout file “%@” with this project. Your save replaced their layout. Each save replaces the one before. Give the projects different names to keep separate layout files." : {
       "localizations" : {
         "en" : {
@@ -384,7 +400,7 @@
       }
     },
     "%@ — %lld tabs" : {
-      "comment" : "Settings → Layouts: a layout file's path and tab count",
+      "comment" : "Settings → General → Layouts: a layout file's path and tab count",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -407,7 +423,7 @@
       }
     },
     "%@ — 1 tab" : {
-      "comment" : "Settings → Layouts: a layout file's path and tab count",
+      "comment" : "Settings → General → Layouts: a layout file's path and tab count",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -441,7 +457,7 @@
       }
     },
     "%@ — no tabs" : {
-      "comment" : "Settings → Layouts: a layout file's path and tab count",
+      "comment" : "Settings → General → Layouts: a layout file's path and tab count",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -535,6 +551,23 @@
         }
       }
     },
+    "%@×" : {
+      "comment" : "Settings → a scroll speed",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@×"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -603,6 +636,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍有 %lld 个进程在运行。仍要退出吗？"
+          }
+        }
+      }
+    },
+    "%lld%%" : {
+      "comment" : "Settings → Line height, in percent of the font's height",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%%"
           }
         }
       }
@@ -925,22 +975,6 @@
         }
       }
     },
-    "A project is a folder, on this Mac or on a remote machine. A layout is a file that says which tabs, splits and commands a project has." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트는 이 Mac 또는 원격 컴퓨터에 있는 폴더입니다. 레이아웃은 프로젝트에 어떤 탭, 분할 화면, 명령이 있는지 정하는 파일입니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "项目是这台 Mac 或远程机器上的一个文件夹。布局是一个文件，用来指定项目有哪些标签页、分屏和命令。"
-          }
-        }
-      }
-    },
     "A project name cannot contain \">\"." : {
       "localizations" : {
         "ko" : {
@@ -1198,22 +1232,6 @@
         }
       }
     },
-    "Add Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加项目"
-          }
-        }
-      }
-    },
     "Add a config file" : {
       "localizations" : {
         "ko" : {
@@ -1274,22 +1292,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加密码"
-          }
-        }
-      }
-    },
-    "Add a project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加项目"
           }
         }
       }
@@ -1468,6 +1470,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "始终"
+          }
+        }
+      }
+    },
+    "An Option key that does not send Alt types special characters." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt를 보내지 않는 Option 키는 특수 문자를 입력합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不发送 Alt 的 Option 键输入特殊字符。"
           }
         }
       }
@@ -1666,18 +1684,18 @@
         }
       }
     },
-    "Apply layout?" : {
+    "Apply layout to %@?" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "레이아웃을 적용하시겠습니까?"
+            "value" : "%@에 레이아웃을 적용하시겠습니까?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要应用布局吗？"
+            "value" : "要将布局应用到 %@ 吗？"
           }
         }
       }
@@ -1876,6 +1894,39 @@
         }
       }
     },
+    "Bar" : {
+      "comment" : "Settings → Terminal → Cursor shape",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "막대"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "竖线"
+          }
+        }
+      }
+    },
+    "Bell" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "벨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "响铃"
+          }
+        }
+      }
+    },
     "Beta" : {
       "comment" : "Update channel",
       "localizations" : {
@@ -1905,6 +1956,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一版本的测试版和稳定版。"
+          }
+        }
+      }
+    },
+    "Blink" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "깜빡임"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "闪烁"
+          }
+        }
+      }
+    },
+    "Block" : {
+      "comment" : "Settings → Terminal → Cursor shape",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "블록"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方块"
           }
         }
       }
@@ -1971,6 +2055,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "底部"
+          }
+        }
+      }
+    },
+    "Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 활성 상태가 아닐 때 Dock 아이콘이 튑니다. 아이콘에 벨이 울린 탭의 수가 표시됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不在前台时，程序坞图标会跳动。图标显示有响铃的标签页数量。"
           }
         }
       }
@@ -3242,6 +3342,22 @@
         }
       }
     },
+    "Copies selected text to the clipboard." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 텍스트를 클립보드에 복사합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将所选文本复制到剪贴板。"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Command palette: the Option action of an extension row that copies text",
       "localizations" : {
@@ -3320,6 +3436,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝会话 ID"
+          }
+        }
+      }
+    },
+    "Copy on select" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택 시 복사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选中时复制"
           }
         }
       }
@@ -3617,6 +3749,22 @@
         }
       }
     },
+    "Dim unfocused splits" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포커스 없는 분할 어둡게"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调暗未聚焦的拆分"
+          }
+        }
+      }
+    },
     "Directories" : {
       "comment" : "Command palette: the section of folder rows in path mode",
       "localizations" : {
@@ -3704,6 +3852,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "磁盘，尚无数值"
+          }
+        }
+      }
+    },
+    "Display P3 colors" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display P3 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display P3 颜色"
           }
         }
       }
@@ -4434,6 +4598,38 @@
         }
       }
     },
+    "Focus follows mouse" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마우스를 따라 포커스 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聚焦跟随鼠标"
+          }
+        }
+      }
+    },
+    "Focuses the pane under the pointer in the active window." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "활성 윈도우에서 포인터 아래의 페인에 포커스를 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聚焦活跃窗口中指针下方的窗格。"
+          }
+        }
+      }
+    },
     "Folder" : {
       "localizations" : {
         "ko" : {
@@ -4446,6 +4642,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件夹"
+          }
+        }
+      }
+    },
+    "Folder of the current pane" : {
+      "comment" : "Settings → New tab or split folder",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 페인의 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前窗格的文件夹"
           }
         }
       }
@@ -4478,6 +4691,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "字体"
+          }
+        }
+      }
+    },
+    "Font ligatures" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴 합자"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体连字"
           }
         }
       }
@@ -5275,6 +5504,22 @@
         }
       }
     },
+    "Keyboard" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "키보드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘"
+          }
+        }
+      }
+    },
     "Keychain: %@" : {
       "comment" : "A keychain error. The argument is the system message.",
       "localizations" : {
@@ -5377,22 +5622,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近 2 分钟：最低 %1$@，最高 %2$@"
-          }
-        }
-      }
-    },
-    "Layout" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "레이아웃"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局"
           }
         }
       }
@@ -5571,6 +5800,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浅色主题"
+          }
+        }
+      }
+    },
+    "Line height" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "줄 높이"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行高"
           }
         }
       }
@@ -5832,6 +6077,114 @@
         }
       }
     },
+    "Macterm cannot read what %@ runs, so it did not change the layout file. Quit %@, then save again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Macterm cannot read what %1$@ runs, so it did not change the layout file. Quit %2$@, then save again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %1$@에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@ 명령을 종료한 다음 다시 저장하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %1$@ 正在运行的内容，因此未更改布局文件。请退出 %2$@，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what %@ runs." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@ 명령이 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 正在运行的内容。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs in some panes on %@, so it did not change the layout file. Connect to %@, then save again. If %@ runs plain shells, edit the file instead." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Macterm cannot read what runs in some panes on %1$@, so it did not change the layout file. Connect to %2$@, then save again. If %3$@ runs plain shells, edit the file instead."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %1$@의 일부 페인에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@에 연결한 다음 다시 저장하십시오. %3$@에서 일반 셸이 실행되는 경우에는 파일을 직접 편집하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %1$@ 上部分窗格中正在运行的内容，因此未更改布局文件。请连接到 %2$@，然后重新存储。如果 %3$@ 运行的是普通 shell，请改为编辑该文件。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs in some panes, so it did not change the layout file. Show the project in a window, then save again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. 창에 프로젝트를 표시한 다음 다시 저장하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取部分窗格中正在运行的内容，因此未更改布局文件。请在窗口中显示该项目，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs in some panes." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取部分窗格中正在运行的内容。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs on %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에서 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 上正在运行的内容。"
+          }
+        }
+      }
+    },
     "Macterm cannot type the path of that worktree." : {
       "localizations" : {
         "ko" : {
@@ -6020,6 +6373,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 将删除“%@”。使用它的项目会保留，但会失去已存储的布局。"
+          }
+        }
+      }
+    },
+    "Macterm has no connection to %@." : {
+      "comment" : "Ports card of a remote project: the help text, with the host's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에 연결되어 있지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 未连接到 %@。"
           }
         }
       }
@@ -6503,6 +6873,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移动时光标变形"
+          }
+        }
+      }
+    },
+    "Mouse and Trackpad" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마우스 및 트랙패드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鼠标和触控板"
+          }
+        }
+      }
+    },
+    "Mouse wheel speed" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마우스 휠 속도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鼠标滚轮速度"
           }
         }
       }
@@ -7247,6 +7649,22 @@
         }
       }
     },
+    "New Tabs and Splits" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭 및 분할"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新标签页和拆分"
+          }
+        }
+      }
+    },
     "New Widget" : {
       "localizations" : {
         "ko" : {
@@ -7345,6 +7763,22 @@
         }
       }
     },
+    "New split folder" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 분할 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新拆分的文件夹"
+          }
+        }
+      }
+    },
     "New tab" : {
       "comment" : "Opening text files: open the editor in a new tab",
       "localizations" : {
@@ -7358,6 +7792,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建标签页"
+          }
+        }
+      }
+    },
+    "New tab folder" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 탭 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新标签页的文件夹"
           }
         }
       }
@@ -7518,6 +7968,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有分支。"
+          }
+        }
+      }
+    },
+    "No connection" : {
+      "comment" : "Ports card of a remote project (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无连接"
           }
         }
       }
@@ -7829,22 +8296,6 @@
         }
       }
     },
-    "No projects." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트가 없습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有项目。"
-          }
-        }
-      }
-    },
     "No saved passwords match “%@”." : {
       "localizations" : {
         "ko" : {
@@ -8043,7 +8494,7 @@
       }
     },
     "Not available" : {
-      "comment" : "Disk and Ports cards: the card has nothing to show here (keep it short)",
+      "comment" : "Disk card: the card has nothing to show here (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -8055,23 +8506,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不可用"
-          }
-        }
-      }
-    },
-    "Not available for a remote project" : {
-      "comment" : "Ports card: the card shows no port of a remote project",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "원격 프로젝트에서는 사용할 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不适用于远程项目"
           }
         }
       }
@@ -8833,6 +9267,22 @@
         }
       }
     },
+    "Option as Alt" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Option을 Alt로 사용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 Option 用作 Alt"
+          }
+        }
+      }
+    },
     "Orange" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -9275,6 +9725,61 @@
         }
       }
     },
+    "Play a sound" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "소리 재생"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放声音"
+          }
+        }
+      }
+    },
+    "Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS의 알림 소리를 재생합니다. ghostty의 `bell-features = audio`도 자체 파일을 재생합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放 macOS 的提示音。ghostty 的 `bell-features = audio` 也会播放其自己的文件。"
+          }
+        }
+      }
+    },
+    "Port %@ listens only on the loopback address of %@. This Mac cannot open it." : {
+      "comment" : "Ports card of a remote project: the help text of a port that has no click",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Port %1$@ listens only on the loopback address of %2$@. This Mac cannot open it."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 포트는 %2$@의 루프백 주소에서만 수신 대기합니다. 이 Mac에서는 열 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口 %1$@ 只监听 %2$@ 的回环地址。这台 Mac 无法打开它。"
+          }
+        }
+      }
+    },
     "Ports" : {
       "comment" : "Name of the card of the TCP ports that the project's processes listen on",
       "localizations" : {
@@ -9568,6 +10073,23 @@
         }
       }
     },
+    "Project folder" : {
+      "comment" : "Settings → New tab or split folder",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 폴더"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目文件夹"
+          }
+        }
+      }
+    },
     "Project name" : {
       "comment" : "Placeholder of the Rename Project field in the palette",
       "localizations" : {
@@ -9792,6 +10314,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在从 Macterm 仓库读取扩展…"
+          }
+        }
+      }
+    },
+    "Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "테마와 프로그램의 색상을 Display P3로 읽습니다. 광색역 디스플레이에서 색상이 더 선명합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将主题和程序的颜色按 Display P3 读取。在广色域显示器上颜色更鲜艳。"
           }
         }
       }
@@ -11543,6 +12081,22 @@
         }
       }
     },
+    "Shape" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모양"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "形状"
+          }
+        }
+      }
+    },
     "Shortcut" : {
       "localizations" : {
         "ko" : {
@@ -11701,6 +12255,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示标签页并将其窗口移到前面。"
+          }
+        }
+      }
+    },
+    "Show in the Dock" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock에 표시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在程序坞中显示"
           }
         }
       }
@@ -13943,6 +14513,22 @@
         }
       }
     },
+    "Trackpad speed" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "트랙패드 속도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "触控板速度"
+          }
+        }
+      }
+    },
     "Turn off read-only" : {
       "localizations" : {
         "ko" : {
@@ -14132,6 +14718,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不可用"
+          }
+        }
+      }
+    },
+    "Underline" : {
+      "comment" : "Settings → Terminal → Cursor shape",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "밑줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下划线"
           }
         }
       }
@@ -14762,6 +15365,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "With Default, the cursor blinks, and a program can stop the blink. With On or Off, a program can change it only when it sets the cursor shape. An open shell keeps its prompt blink until it starts again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값에서는 커서가 깜빡이고, 프로그램이 깜빡임을 멈출 수 있습니다. 켬이나 끔에서는 프로그램이 커서 모양을 설정할 때만 이를 바꿀 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择“默认”时，光标会闪烁，程序可以停止闪烁。选择“开”或“关”时，程序只有在设置光标形状时才能更改它。已打开的 shell 在重新启动前保留其提示符的闪烁。"
+          }
+        }
+      }
+    },
+    "With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값에서는 zsh, bash, fish, elvish의 프롬프트에 막대가, 프로그램에 블록이 표시됩니다. 셸이나 프로그램은 자체 모양을 설정할 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트 모양을 유지합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择“默认”时，zsh、bash、fish 和 elvish 的提示符显示竖线，程序显示方块。shell 或程序可以设置自己的形状。已打开的 shell 在重新启动前保留其提示符的形状。"
           }
         }
       }
@@ -15719,6 +16354,198 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@%2$@。"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.both" : {
+      "comment" : "Settings → Option as Alt: both Option keys send Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Both"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "양쪽"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两侧"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.left" : {
+      "comment" : "Settings → Option as Alt: the left Option key sends Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Left"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左侧"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.off" : {
+      "comment" : "Settings → Option as Alt: no Option key sends Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.right" : {
+      "comment" : "Settings → Option as Alt: the right Option key sends Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Right"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右侧"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorBlink.default" : {
+      "comment" : "Settings → Terminal → Cursor blink: the cursor blinks and a program can stop it",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Default"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorBlink.off" : {
+      "comment" : "Settings → Terminal → Cursor blink: the cursor never blinks",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorBlink.on" : {
+      "comment" : "Settings → Terminal → Cursor blink: the cursor always blinks",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "켬"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorShape.default" : {
+      "comment" : "Settings → Terminal → Cursor shape: a bar at the prompt and a block in programs",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Default"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
           }
         }
       }

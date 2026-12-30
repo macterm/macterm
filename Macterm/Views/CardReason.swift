@@ -7,7 +7,7 @@ struct CardReasonView: View {
     let text: String
 
     static var notAvailable: String {
-        String(localized: "Not available", comment: "Disk and Ports cards: the card has nothing to show here (keep it short)")
+        String(localized: "Not available", comment: "Disk card: the card has nothing to show here (keep it short)")
     }
 
     var body: some View {

@@ -601,7 +601,7 @@ final class Preferences {
 
     /// The ssh destinations where the user declined the install of the
     /// server (0057): their remote panes are plain ssh shells until
-    /// Settings → Projects installs it. `RemoteHosts.declined` mirrors it.
+    /// Install Server on Host… of the sidebar menu installs it. `RemoteHosts.declined` mirrors it.
     var remoteServerDeclines: [String] {
         get { defaults.stringArray(forKey: Keys.remoteServerDeclines) ?? [] }
         set { defaults.set(newValue, forKey: Keys.remoteServerDeclines) }
@@ -706,14 +706,14 @@ final class Preferences {
     }
 
     /// Sentinel for "no icon" — tab rows skip the leading glyph when set.
-    static let noIcon = "none"
+    nonisolated static let noIcon = "none"
     /// Sentinels for "show 1-based top-down position" — sidebar rows render a number glyph.
     /// Each variant picks a different SF Symbols container (or plain text) around the digit.
-    static let numberIconCircleFill = "number.circle.fill"
-    static let numberIconCircle = "number.circle"
-    static let numberIconSquareFill = "number.square.fill"
-    static let numberIconSquare = "number.square"
-    static let numberIconPlain = "number.plain"
+    nonisolated static let numberIconCircleFill = "number.circle.fill"
+    nonisolated static let numberIconCircle = "number.circle"
+    nonisolated static let numberIconSquareFill = "number.square.fill"
+    nonisolated static let numberIconSquare = "number.square"
+    nonisolated static let numberIconPlain = "number.plain"
 
     static let numberIconChoices: Set<String> = [
         numberIconCircleFill,
@@ -724,7 +724,7 @@ final class Preferences {
     ]
 
     /// Curated SF Symbols offered in Settings — keeps users from typing invalid names.
-    static let tabIconChoices: [String] = [
+    nonisolated static let tabIconChoices: [String] = [
         noIcon,
         numberIconCircleFill,
         numberIconCircle,
@@ -897,6 +897,183 @@ final class Preferences {
             Keys.terminalPaddingY.write(terminalPaddingY, to: defaults)
             terminalSettingDidChange()
         }
+    }
+
+    /// The shape of the cursor. With the other values of `TerminalBehavior`,
+    /// it wins over the ghostty config.
+    var terminalCursorShape: CursorShape {
+        didSet {
+            Keys.terminalCursorShape.write(terminalCursorShape, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The blink of the cursor.
+    var terminalCursorBlink: CursorBlink {
+        didSet {
+            Keys.terminalCursorBlink.write(terminalCursorBlink, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The Option keys that send Alt.
+    var terminalOptionAsAlt: OptionAsAlt {
+        didSet {
+            Keys.terminalOptionAsAlt.write(terminalOptionAsAlt, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The bell bounces the Dock icon and shows the Dock badge.
+    var terminalBellAttention: Bool {
+        didSet {
+            Keys.terminalBellAttention.write(terminalBellAttention, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The bell plays the alert sound of macOS.
+    var terminalBellSound: Bool {
+        didSet {
+            Keys.terminalBellSound.write(terminalBellSound, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// An unfocused split is dimmed.
+    var terminalDimsUnfocusedSplits: Bool {
+        didSet {
+            Keys.terminalDimsUnfocusedSplits.write(terminalDimsUnfocusedSplits, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The folder of a new tab.
+    var terminalNewTabFolder: WorkingFolder {
+        didSet {
+            Keys.terminalNewTabFolder.write(terminalNewTabFolder, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The folder of a new split.
+    var terminalNewSplitFolder: WorkingFolder {
+        didSet {
+            Keys.terminalNewSplitFolder.write(terminalNewSplitFolder, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// A selection goes to the clipboard.
+    var terminalCopiesOnSelect: Bool {
+        didSet {
+            Keys.terminalCopiesOnSelect.write(terminalCopiesOnSelect, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The scroll speed of a trackpad.
+    var terminalTrackpadScrollSpeed: Double {
+        didSet {
+            Keys.terminalTrackpadScrollSpeed.write(terminalTrackpadScrollSpeed, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The scroll speed of a mouse wheel, in lines for each click.
+    var terminalWheelScrollSpeed: Double {
+        didSet {
+            Keys.terminalWheelScrollSpeed.write(terminalWheelScrollSpeed, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The line height, in percent of the font's height.
+    var terminalLineHeight: Int {
+        didSet {
+            Keys.terminalLineHeight.write(terminalLineHeight, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The ligatures of the font.
+    var terminalFontLigatures: Bool {
+        didSet {
+            Keys.terminalFontLigatures.write(terminalFontLigatures, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The pointer focuses the pane under it.
+    var terminalFocusFollowsMouse: Bool {
+        didSet {
+            Keys.terminalFocusFollowsMouse.write(terminalFocusFollowsMouse, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// Colors are in Display P3.
+    var terminalDisplayP3Colors: Bool {
+        didSet {
+            Keys.terminalDisplayP3Colors.write(terminalDisplayP3Colors, to: defaults)
+            terminalSettingDidChange()
+            if terminalDisplayP3Colors != oldValue, !isCopyingTerminalSettings {
+                AdaptiveTerminalChrome.shared.colorSpaceDidChange()
+            }
+        }
+    }
+
+    var terminalBehavior: TerminalBehavior {
+        TerminalBehavior(
+            cursorShape: terminalCursorShape,
+            cursorBlink: terminalCursorBlink,
+            optionAsAlt: terminalOptionAsAlt,
+            bellAttention: terminalBellAttention,
+            bellSound: terminalBellSound,
+            dimsUnfocusedSplits: terminalDimsUnfocusedSplits,
+            newTabFolder: terminalNewTabFolder,
+            newSplitFolder: terminalNewSplitFolder,
+            copiesOnSelect: terminalCopiesOnSelect,
+            trackpadScrollSpeed: terminalTrackpadScrollSpeed,
+            wheelScrollSpeed: terminalWheelScrollSpeed,
+            lineHeight: terminalLineHeight,
+            fontLigatures: terminalFontLigatures,
+            focusFollowsMouse: terminalFocusFollowsMouse,
+            displayP3Colors: terminalDisplayP3Colors
+        )
+    }
+
+    /// Copies the values of `TerminalBehavior` from the user's ghostty config into the settings before the first config load
+    /// (`GhosttyApp`). Each setting is copied one time for this install:
+    /// the names of the copied settings are stored
+    /// (`Keys.copiedTerminalBehaviorFields`), so a setting that a later
+    /// version adds is copied at its first launch, and the others keep the
+    /// user's choices. Returns true when it copied a setting.
+    @discardableResult
+    func copyTerminalBehaviorOnce(_ copied: () -> TerminalBehavior) -> Bool {
+        let done = Set(defaults.stringArray(forKey: Keys.copiedTerminalBehaviorFields) ?? [])
+        let names = TerminalBehavior.fields.map(\.name)
+        guard !Set(names).isSubset(of: done) else { return false }
+        defaults.set(Array(done.union(names)).sorted(), forKey: Keys.copiedTerminalBehaviorFields)
+        let behavior = terminalBehavior.filling(from: copied(), except: done)
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        terminalCursorShape = behavior.cursorShape
+        terminalCursorBlink = behavior.cursorBlink
+        terminalOptionAsAlt = behavior.optionAsAlt
+        terminalBellAttention = behavior.bellAttention
+        terminalBellSound = behavior.bellSound
+        terminalDimsUnfocusedSplits = behavior.dimsUnfocusedSplits
+        terminalNewTabFolder = behavior.newTabFolder
+        terminalNewSplitFolder = behavior.newSplitFolder
+        terminalCopiesOnSelect = behavior.copiesOnSelect
+        terminalTrackpadScrollSpeed = behavior.trackpadScrollSpeed
+        terminalWheelScrollSpeed = behavior.wheelScrollSpeed
+        terminalLineHeight = behavior.lineHeight
+        terminalFontLigatures = behavior.fontLigatures
+        terminalFocusFollowsMouse = behavior.focusFollowsMouse
+        terminalDisplayP3Colors = behavior.displayP3Colors
+        return true
     }
 
     /// True while `copyTerminalSettingsOnce` sets the values, which happens
@@ -1191,6 +1368,21 @@ final class Preferences {
         terminalFontSize = Keys.terminalFontSize.read(defaults)
         terminalPaddingX = Keys.terminalPaddingX.read(defaults)
         terminalPaddingY = Keys.terminalPaddingY.read(defaults)
+        terminalCursorShape = Keys.terminalCursorShape.read(defaults)
+        terminalCursorBlink = Keys.terminalCursorBlink.read(defaults)
+        terminalOptionAsAlt = Keys.terminalOptionAsAlt.read(defaults)
+        terminalBellAttention = Keys.terminalBellAttention.read(defaults)
+        terminalBellSound = Keys.terminalBellSound.read(defaults)
+        terminalDimsUnfocusedSplits = Keys.terminalDimsUnfocusedSplits.read(defaults)
+        terminalNewTabFolder = Keys.terminalNewTabFolder.read(defaults)
+        terminalNewSplitFolder = Keys.terminalNewSplitFolder.read(defaults)
+        terminalCopiesOnSelect = Keys.terminalCopiesOnSelect.read(defaults)
+        terminalTrackpadScrollSpeed = Keys.terminalTrackpadScrollSpeed.read(defaults)
+        terminalWheelScrollSpeed = Keys.terminalWheelScrollSpeed.read(defaults)
+        terminalLineHeight = Keys.terminalLineHeight.read(defaults)
+        terminalFontLigatures = Keys.terminalFontLigatures.read(defaults)
+        terminalFocusFollowsMouse = Keys.terminalFocusFollowsMouse.read(defaults)
+        terminalDisplayP3Colors = Keys.terminalDisplayP3Colors.read(defaults)
         windowBlurRadius = Keys.windowBlurRadius.read(defaults)
         windowGlassEnabled = Keys.windowGlassEnabled.read(defaults)
         windowGlassStyle = Keys.windowGlassStyle.read(defaults)
@@ -1302,19 +1494,16 @@ final class Preferences {
             defaults.removeObject(forKey: "macterm.session.terminateOnQuit")
             defaults.set(true, forKey: Keys.migrationRetiredToggleKeys)
         }
-        // The unfocused-split dim is now driven by the user's ghostty config
-        // (`unfocused-split-opacity` / `unfocused-split-fill`), so the
-        // Macterm-side slider key is dead.
+        // The old dim slider key is dead: the dim is the ghostty
+        // `unfocused-split-opacity` and `unfocused-split-fill`.
         if !defaults.bool(forKey: Keys.migrationRetiredPaneDimKey) {
             defaults.removeObject(forKey: "macterm.pane.dimOpacity")
             defaults.set(true, forKey: Keys.migrationRetiredPaneDimKey)
         }
-        // The new tab / split directory choice and Shortcuts access are
-        // ghostty keys now (`tab-inherit-working-directory` /
-        // `split-inherit-working-directory`, `macos-shortcuts`), read off the
-        // loaded config with Macterm's defaults in `macterm-defaults.conf`;
-        // scrolling is libghostty's own (`mouse-scroll-multiplier`) with no
-        // Macterm-side speed at all. The old keys are dead.
+        // The old keys of the new tab and split folders, the scroll speed and
+        // Shortcuts access are dead. The folders and the scroll speeds are
+        // settings of `TerminalBehavior` now, with other keys, and Shortcuts
+        // access is `macos-shortcuts`.
         if !defaults.bool(forKey: Keys.migrationRetiredGhosttyOwnedKeys) {
             defaults.removeObject(forKey: "macterm.terminal.scrollSpeed")
             defaults.removeObject(forKey: "macterm.tabs.newTabWorkingDirectory")
@@ -1415,7 +1604,60 @@ final class Preferences {
             min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
         }
 
+        static let terminalCursorShape = PreferenceStorageKey(
+            "macterm.terminal.cursorShape", default: TerminalBehavior.defaults.cursorShape
+        )
+        static let terminalCursorBlink = PreferenceStorageKey(
+            "macterm.terminal.cursorBlink", default: TerminalBehavior.defaults.cursorBlink
+        )
+        static let terminalOptionAsAlt = PreferenceStorageKey(
+            "macterm.terminal.optionAsAlt", default: TerminalBehavior.defaults.optionAsAlt
+        )
+        static let terminalBellAttention = PreferenceStorageKey(
+            "macterm.terminal.bellAttention", default: TerminalBehavior.defaults.bellAttention
+        )
+        static let terminalBellSound = PreferenceStorageKey("macterm.terminal.bellSound", default: TerminalBehavior.defaults.bellSound)
+        static let terminalDimsUnfocusedSplits = PreferenceStorageKey(
+            "macterm.terminal.dimsUnfocusedSplits", default: TerminalBehavior.defaults.dimsUnfocusedSplits
+        )
+        static let terminalNewTabFolder = PreferenceStorageKey(
+            "macterm.terminal.newTabFolder", default: TerminalBehavior.defaults.newTabFolder
+        )
+        static let terminalNewSplitFolder = PreferenceStorageKey(
+            "macterm.terminal.newSplitFolder", default: TerminalBehavior.defaults.newSplitFolder
+        )
+        static let terminalCopiesOnSelect = PreferenceStorageKey(
+            "macterm.terminal.copiesOnSelect", default: TerminalBehavior.defaults.copiesOnSelect
+        )
+        static let terminalTrackpadScrollSpeed = PreferenceStorageKey(
+            "macterm.terminal.trackpadScrollSpeed", default: TerminalBehavior.defaults.trackpadScrollSpeed
+        ) {
+            min(max($0, TerminalBehavior.trackpadScrollRange.lowerBound), TerminalBehavior.trackpadScrollRange.upperBound)
+        }
+
+        static let terminalWheelScrollSpeed = PreferenceStorageKey(
+            "macterm.terminal.wheelScrollSpeed", default: TerminalBehavior.defaults.wheelScrollSpeed
+        ) {
+            min(max($0, TerminalBehavior.wheelScrollRange.lowerBound), TerminalBehavior.wheelScrollRange.upperBound)
+        }
+
+        static let terminalLineHeight = PreferenceStorageKey(
+            "macterm.terminal.lineHeight", default: TerminalBehavior.defaults.lineHeight
+        ) {
+            min(max($0, TerminalBehavior.lineHeightRange.lowerBound), TerminalBehavior.lineHeightRange.upperBound)
+        }
+
+        static let terminalFontLigatures = PreferenceStorageKey(
+            "macterm.terminal.fontLigatures", default: TerminalBehavior.defaults.fontLigatures
+        )
+        static let terminalFocusFollowsMouse = PreferenceStorageKey(
+            "macterm.terminal.focusFollowsMouse", default: TerminalBehavior.defaults.focusFollowsMouse
+        )
+        static let terminalDisplayP3Colors = PreferenceStorageKey(
+            "macterm.terminal.displayP3Colors", default: TerminalBehavior.defaults.displayP3Colors
+        )
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
+        static let copiedTerminalBehaviorFields = "macterm.terminal.copiedGhosttyConfigFields"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default, and a
