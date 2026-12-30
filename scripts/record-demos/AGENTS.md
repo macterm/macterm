@@ -4,9 +4,11 @@ This file loads when you work in `scripts/record-demos/`. The root `AGENTS.md` h
 
 ## Demo recordings
 
-`scripts/record-demos/record-demos.sh` records the twelve clips that the landing page plays. It drives the **installed** app with synthetic keystrokes. For demos 8, 9 and 12, it also drives the pointer. Whatever runs it therefore needs Accessibility and Screen Recording. It also needs ffmpeg, and podman for demos 5 and 10 (it starts the podman machine itself).
+`scripts/record-demos/record-demos.sh` records twelve demos. The landing page plays ten of them. It drives the **installed** app with synthetic keystrokes. For demos 8, 9 and 12, it also drives the pointer. Whatever runs it therefore needs Accessibility and Screen Recording. It also needs ffmpeg, and podman for demos 5 and 10 (it starts the podman machine itself).
 
-Masters land in `$MACTERM_DEMOS_OUT` (default `~/Desktop/macterm-demos`). Only `record-demos.sh web` writes outside the masters, and it writes into a checkout of `macterm/website` (`MACTERM_WEBSITE_DIR`, default `../website` next to this repository). It encodes the finished clips again to 1400×792 with CRF 26, and a poster of the first frame, in `assets/demo/` of the website. The website build copies them to `public/assets`, so they are served as `/assets/demo/…`. Commit them in the website repository.
+Masters land in `$MACTERM_DEMOS_OUT` (default `~/Desktop/macterm-demos`). Only `record-demos.sh web` writes outside the masters, and it writes into a checkout of `macterm/website` (`MACTERM_WEBSITE_DIR`, default `../website` next to this repository). It encodes the finished clips again to 1400×792 with CRF 26, and a poster of the frame at 0.2 s, in `assets/demo/` of the website. The website build copies them to `public/assets`, so they are served as `/assets/demo/…`. Commit them in the website repository.
+
+The website does not use demos 2 (sidebar and tabs) and 5 (remote project): `all` records them, and the `web` step does not write them. The page shows the What's New clips of nested projects and remote projects in their place. It plays each clip of `Macterm/WhatsNew/clips/`, from copies in the whats-new folder of the demo clips in macterm/website. The `web` step does not make these copies. After a new take of a What's New clip, copy it with the commands in the README of the website ("Landing page").
 
 The script has these rules. We learned each one with the real app:
 

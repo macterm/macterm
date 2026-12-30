@@ -2483,22 +2483,6 @@
         }
       }
     },
-    "Change the order in the menu of a row." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "행 메뉴에서 순서를 변경하십시오."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在行的菜单中更改顺序。"
-          }
-        }
-      }
-    },
     "Change to \"%@\"" : {
       "localizations" : {
         "ko" : {
@@ -10301,22 +10285,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除…"
-          }
-        }
-      }
-    },
-    "Removing a layout deletes its file. The project stays." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "레이아웃을 제거하면 해당 파일이 삭제됩니다. 프로젝트는 유지됩니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移除布局会删除其文件。项目会保留。"
           }
         }
       }

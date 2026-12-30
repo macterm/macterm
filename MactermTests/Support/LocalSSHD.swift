@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 @testable import Macterm
+import Testing
 
 /// An sshd of this user on a free port of 127.0.0.1, with its own host key,
 /// a key for the client, and an ssh config that names it `box`.
@@ -77,6 +78,15 @@ struct LocalSSHD {
         let text = try String(contentsOf: configFile, encoding: .utf8)
         try (text.replacingOccurrences(of: "Host box\n", with: "Host box\n  \(line)\n"))
             .write(to: configFile, atomically: true, encoding: .utf8)
+    }
+
+    /// A second name in the ssh config for the same sshd, user and key, as
+    /// a user's two `Host` entries for one machine.
+    func addName(_ name: String) throws {
+        let text = try String(contentsOf: configFile, encoding: .utf8)
+        let block = try #require(text.components(separatedBy: "\n\n").first { $0.hasPrefix("Host box\n") })
+        let copy = block.replacingOccurrences(of: "Host box\n", with: "Host \(name)\n")
+        try (text + copy + "\n\n").write(to: configFile, atomically: true, encoding: .utf8)
     }
 
     /// A ControlMaster that the user started, outside Macterm.

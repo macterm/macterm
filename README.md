@@ -34,8 +34,25 @@
   <a href="https://macterm.thdxg.dev/#features"><b>Watch demos →</b></a>
 </p>
 
-> [!NOTE]
-> This project has no relation to [MacTerm](https://github.com/kmgrant/macterm), an earlier macOS terminal emulator with the same name.
+## Install
+
+### Homebrew
+
+```bash
+brew install --cask macterm/tap/macterm
+```
+
+The cask removes the Gatekeeper quarantine attribute when it installs. The app then starts with no extra prompts.
+
+### From Releases
+
+Download the latest `.dmg` from [Releases](https://github.com/macterm/macterm/releases). Open it and drag Macterm to Applications. The app has no Apple Developer certificate signature, so clear the quarantine flag one time:
+
+```bash
+xattr -cr /Applications/Macterm.app
+```
+
+After that, Sparkle installs updates. It checks an EdDSA signature on each update. You do not need `xattr` again.
 
 ## Features
 
@@ -56,26 +73,6 @@
 - **Password autofill**: Macterm saves the passwords that you type at a prompt and fills them in again.
 - **Adaptive background**: the window takes the background color of the running program.
 - **Ghostty compatibility**: your Ghostty config, theme, font and keybinds carry over.
-
-## Install
-
-### Homebrew
-
-```bash
-brew install --cask macterm/tap/macterm
-```
-
-The cask removes the Gatekeeper quarantine attribute when it installs. The app then starts with no extra prompts.
-
-### From Releases
-
-Download the latest `.dmg` from [Releases](https://github.com/macterm/macterm/releases). Open it and drag Macterm to Applications. The app has no Apple Developer certificate signature, so clear the quarantine flag one time:
-
-```bash
-xattr -cr /Applications/Macterm.app
-```
-
-After that, Sparkle installs updates. It checks an EdDSA signature on each update. You do not need `xattr` again.
 
 ## Configuration
 
@@ -105,6 +102,5 @@ Do you have a recipe? [Start a Cookbook topic](https://github.com/macterm/macter
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, build and pull request rules.
 
-## License
-
-MIT
+> [!NOTE]
+> This project has no relation to [MacTerm](https://github.com/kmgrant/macterm), an earlier macOS terminal emulator with the same name.
