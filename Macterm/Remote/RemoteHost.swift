@@ -163,6 +163,9 @@ final class RemoteHost {
     private(set) var isQuiet = false
     private(set) var sessions: [String: SessionState] = [:]
 
+    /// Why the last connect failed, when the install of the server was the
+    /// reason.
+    @ObservationIgnored private(set) var installFailure: RemoteServers.Failure?
     @ObservationIgnored private unowned let owner: RemoteHosts
     /// The connect that runs. The token tells it from a later one.
     /// `prompts`: the login may ask the user.
@@ -590,6 +593,7 @@ final class RemoteHost {
     private func open(prompts: Bool) {
         let token = UUID()
         opening = (token, prompts)
+        installFailure = nil
         state = .loggingIn
         let destination = destination
         let step: @MainActor (Step) -> Void = { [weak self] step in
@@ -704,6 +708,7 @@ final class RemoteHost {
         case let .failure(error):
             let reason = String(describing: error)
             failure = reason
+            if case RemoteServers.Failure.installFailed = error { installFailure = error as? RemoteServers.Failure }
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
@@ -749,11 +754,15 @@ final class RemoteHost {
     /// another name of the host installed it. The decline stays until the
     /// link is open, so no background read uses the server while the
     /// question is up (issue 1414).
+    ///
+    /// When the login works and the install fails, a host that was plain
+    /// stays plain: its panes still say that they need the server.
     func installServer() async throws {
         while opening != nil {
             _ = try await opened.wait()
         }
         let wasDeclined = owner.declined.contains(destination)
+        let wasPlain = isPlain || wasDeclined
         // The user's install drops the connection, which did not end.
         let ended = connectionEnded
         drop()
@@ -782,6 +791,9 @@ final class RemoteHost {
                 owner.decline(destination)
                 if opening?.token == token { state = .plain(route) }
                 failure = RemoteServers.Failure.declined
+            } catch let refused as RemoteServers.Failure where wasPlain && refused.keepsLogin {
+                if opening?.token == token { state = .plain(route) }
+                failure = refused
             }
         } catch {
             if opening?.token == token { state = .idle }
@@ -792,6 +804,10 @@ final class RemoteHost {
             opened.fire(nil)
         }
         if let failure { throw failure }
+    }
+
+    func reportInstallFailure(_ error: Error) {
+        owner.onInstallFailed?(destination, error)
     }
 
     /// Forget the host's link: the next pane checks the connection again.

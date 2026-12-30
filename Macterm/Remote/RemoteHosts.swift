@@ -139,6 +139,10 @@ final class RemoteHosts {
         didSet { if pane != nil { paneInstalled.fire(()) } }
     }
 
+    /// An install of the server failed that started from a pane that shows a
+    /// file (`RemoteHost.connectForFiles`): the destination and the error.
+    @ObservationIgnored var onInstallFailed: (@MainActor (String, Error) -> Void)?
+
     @ObservationIgnored private let paneInstalled = AsyncSignal<Void>()
 
     /// The destinations whose panes are plain ssh shells: the user declined

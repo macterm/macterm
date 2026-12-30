@@ -95,6 +95,16 @@ final class RemoteServers {
         /// The host's server speaks a level under this app's lowest.
         case serverTooOld(level: UInt32)
 
+        /// The host answered, so plain shells still work there. False for a
+        /// lost link, and for Windows, where they never work.
+        var keepsLogin: Bool {
+            switch self {
+            case .attachFailed,
+                 .windowsHost: false
+            default: true
+            }
+        }
+
         var description: String {
             switch self {
             case .notBundled: "this build of Macterm has no server for hosts"
@@ -287,7 +297,7 @@ final class RemoteServers {
                 case let .unsupported(system, machine):
                     throw Failure.unsupported(system: system, machine: machine)
                 case let .missing(host):
-                    guard !installed else { throw Failure.installFailed("the server is not there after the install") }
+                    guard !installed else { throw Failure.installFailed(ServerInstallNotice.Code.notThere.rawValue) }
                     guard mayInstall else { throw Failure.notInstalled }
                     try await install(destination, key: key, host: host, asked: ask, step: step)
                     commands += 1

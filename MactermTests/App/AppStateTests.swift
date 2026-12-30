@@ -3388,6 +3388,8 @@ struct AppStateTests {
         #expect(AppState.installToast(on: "shed", failure: RemoteServers.Failure.declined) == nil)
         let failed = AppState.installToast(on: "shed", failure: RemoteServers.Failure.notBundled)
         #expect(failed?.title == "Macterm cannot install its server on shed")
+        #expect(failed?.subtitle == "This build of Macterm has no server for hosts.")
+        #expect(AppState.installToast(on: "shed", failure: SSHConnections.Failure.cancelled) == nil)
         #expect(AppState.installToast(on: "shed", failure: nil)?.title == "Macterm installed its server on shed")
     }
 }
