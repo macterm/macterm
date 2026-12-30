@@ -130,7 +130,25 @@ struct AppStateSaveLayoutTests {
     @Test
     func a_command_whose_arguments_do_not_read_is_not_a_prompt() {
         // launchd is root's: macOS gives its arguments to no other user.
-        #expect(LayoutPaneReading.local(front: 1) == nil)
+        #expect(LayoutPaneReading.local(front: 1) == LayoutPaneReading(hidden: "launchd"))
+    }
+
+    @Test
+    func a_command_that_does_not_show_is_named_and_the_file_stays() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun()
+        let before = try #require(f.fileText())
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+
+        let error = await f.state.saveLayout(project: f.project)
+
+        guard case .unreadCommand("sudo")? = error as? LayoutFileError else {
+            Issue.record("expected unreadCommand, got \(String(describing: error))")
+            return
+        }
+        #expect(f.fileText() == before)
     }
 
     // MARK: - Remote
@@ -327,5 +345,18 @@ struct AppStateSaveLayoutTests {
 
         #expect(f.state.pendingDialog == nil)
         #expect(f.state.panes(inProject: f.project.id).count == 2)
+    }
+
+    @Test
+    func apply_asks_before_it_closes_a_command_that_does_not_show() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        let session = f.session
+        f.state.sessionClient.listSessions = { [SessionInfo(name: session, shellPID: 4242)] }
+        f.state.readLocalShell = { _ in LayoutPaneReading(hidden: "sudo") }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.isLayoutApplyPending)
     }
 }

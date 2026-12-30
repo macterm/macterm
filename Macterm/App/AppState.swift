@@ -3952,7 +3952,9 @@ final class AppState {
         // The project can go while the server is asked.
         guard model.project(project.id) != nil else { return nil }
         // A pane that came while the server was asked has no reading.
-        let unread = panes(inProject: project.id).filter { $0.sessionName != nil && readings[$0.id] == nil }
+        let unread = panes(inProject: project.id).filter { pane in
+            pane.sessionName != nil && (readings[pane.id] == nil || readings[pane.id]?.hidden != nil)
+        }
         let plan = LayoutReconciler.plan(
             layout: layout,
             tabs: model.tabs(of: project.id),
