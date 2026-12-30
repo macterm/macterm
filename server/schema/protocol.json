@@ -1,5 +1,5 @@
 {
-  "level": 4,
+  "level": 5,
   "min_level": 1,
   "trust": [
     "local",
@@ -1139,6 +1139,18 @@
       "args": "FileOpen.Args",
       "result": "FileOpen.Result",
       "doc": "Opens a text file of this Mac in a new pane beside a pane. The user's setting decides what shows a Markdown file (.md or .markdown): a Markdown pane, or the user's editor. Each other text file opens in the editor, in a terminal pane. When a Markdown pane of that tab shows the file already, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "debug_only": false
+    },
+    {
+      "name": "system.stats",
+      "type": "SystemStats",
+      "since": 5,
+      "senders": [
+        "local"
+      ],
+      "args": "SystemStats.Args",
+      "result": "SystemStats.Result",
+      "doc": "Gives the CPU, memory and network counters of the machine of the server.",
       "debug_only": false
     }
   ],
@@ -6875,6 +6887,144 @@
           "optional": false,
           "since": 4,
           "doc": "The id of the pane that shows the file: a new pane, or the Markdown pane that showed it already."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SystemStats.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SystemStats.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "time_ms",
+          "type": "i64",
+          "optional": false,
+          "since": 5,
+          "doc": "The time of the read on the server's clock, in milliseconds. The clock does not go back while the server runs."
+        },
+        {
+          "name": "cpu",
+          "type": "CpuTicks",
+          "optional": true,
+          "since": 5,
+          "doc": "The ticks of all cores since the boot. Null when the server cannot read them."
+        },
+        {
+          "name": "memory",
+          "type": "MemoryUse",
+          "optional": true,
+          "since": 5,
+          "doc": "The memory of the machine. Null when the server cannot read it."
+        },
+        {
+          "name": "interfaces",
+          "type": "[InterfaceCounters]",
+          "optional": false,
+          "default": "[]",
+          "since": 5,
+          "doc": "The counters of each network interface that counts: each byte counts one time."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "CpuTicks",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "cores",
+          "type": "u32",
+          "optional": false,
+          "since": 5,
+          "doc": "The count of cores."
+        },
+        {
+          "name": "busy",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The ticks in which a core did work."
+        },
+        {
+          "name": "total",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "All ticks of all cores."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryUse",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "total",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The memory of the machine, in bytes."
+        },
+        {
+          "name": "used",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The used memory, in bytes."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "InterfaceCounters",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "index",
+          "type": "u32",
+          "optional": false,
+          "since": 5,
+          "doc": "The index of the interface."
+        },
+        {
+          "name": "received",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The received bytes."
+        },
+        {
+          "name": "sent",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The sent bytes."
+        },
+        {
+          "name": "packets_in",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The received packets."
+        },
+        {
+          "name": "packets_out",
+          "type": "u64",
+          "optional": false,
+          "since": 5,
+          "doc": "The sent packets."
         }
       ],
       "cases": [],
