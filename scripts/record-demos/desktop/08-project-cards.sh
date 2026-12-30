@@ -68,7 +68,7 @@ HOME_POINTER=$(pointer)
 HOME_SPACE=$(aerospace list-workspaces --focused 2>/dev/null || true)
 
 desk_begin 08-project-cards
-# Gives back the workspace and the pointer, one time. A pointer that someone
+# Gives back the space of AeroSpace and the pointer, one time. A pointer that someone
 # else moved stays where it is.
 restore() {
   [ -z "$HOME_SPACE" ] || aerospace workspace "$HOME_SPACE" >/dev/null 2>&1 || true
