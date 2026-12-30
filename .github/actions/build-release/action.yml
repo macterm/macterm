@@ -1,6 +1,6 @@
 name: Build Release
 description: >-
-  Build the universal Release app and its DMG with scripts/build.sh: the
+  Build the Release app and its DMG with scripts/build.sh: the
   setup of app-setup, the stable signing certificate and the Sparkle public
   key.
 
@@ -63,7 +63,7 @@ runs:
 
     # Direct script call, not `mise run build`: that also runs format, lint
     # and test, and checks.yml and test.yml gate those before any release.
-    - name: Build Universal Release Artifact
+    - name: Build Release Artifact
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
@@ -92,6 +92,14 @@ runs:
           fi
         fi
         codesign --verify --deep --strict "$APP"
-        lipo -info "$APP/Contents/MacOS/Macterm"
-        lipo -info "$APP/Contents/Helpers/macterm-icon-renderer"
+        # The two programs that we compile are for Apple silicon only. The
+        # appcast item has the same limit (scripts/publish-appcast.sh). The
+        # server, the v1 session client and Sparkle stay universal.
+        for binary in MacOS/Macterm Helpers/macterm-icon-renderer; do
+          ARCHS=$(lipo -archs "$APP/Contents/$binary")
+          if [[ "$ARCHS" != "arm64" ]]; then
+            echo "error: $binary is built for '$ARCHS', not for arm64 only" >&2
+            exit 1
+          fi
+        done
         ls -la build/*.dmg
