@@ -47,11 +47,16 @@ extension AppState {
         previous: LayoutTab?,
         read: ((Pane) -> LayoutPaneReading?)? = nil
     ) -> LayoutTab {
+        let oldRuns = Set(previous?.layout.leaves.compactMap(\.run) ?? [])
         var commands: [UUID: String] = [:]
         var leftOut: [Int: String] = [:]
         for (index, pane) in tab.splitRoot.allPanes().enumerated() {
             guard let reading = read.map({ $0(pane) }) ?? captureReading(of: pane) else { continue }
-            if reading.unwritten == nil, reading.hidden == nil {
+            // A `run:` that is the line the shell ran stays as it is, also in
+            // a tree that a split or a close changed.
+            if let typed = reading.typedLine, oldRuns.contains(typed) {
+                commands[pane.id] = typed
+            } else if reading.unwritten == nil, reading.hidden == nil {
                 commands[pane.id] = reading.command
             } else if let typed = reading.typedLine {
                 leftOut[index] = typed

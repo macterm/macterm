@@ -22,8 +22,8 @@ struct LayoutPaneReading: Equatable {
     /// (`RunLine`), as a message names it (`label`). A save leaves its `run:`
     /// out, and `command` is only what an apply matches.
     var unwritten: String?
-    /// The line that the shell ran, with a command that is left out. Pinned
-    /// tabs and widgets keep a `run:` that is this line.
+    /// The line that the shell ran, where it is not `command`. Pinned tabs and
+    /// widgets keep a `run:` that is this line.
     var typedLine: String?
 
     /// A local pane from the shell of its session: what a pane reads that no
@@ -60,10 +60,8 @@ struct LayoutPaneReading: Equatable {
         let line = RunLine.line(typed: typed(current), job: job, shell: shell)
         // An apply compares this with the file, also when a save leaves it out.
         reading.command = line ?? alone(job) ?? args.joined(separator: " ")
-        if line == nil {
-            reading.unwritten = label(typed: typed(current), argv: args, shell: shell)
-            reading.typedLine = typed(current)
-        }
+        if line != typed(current) { reading.typedLine = typed(current) }
+        if line == nil { reading.unwritten = label(typed: typed(current), argv: args, shell: shell) }
         return reading
     }
 
@@ -148,7 +146,7 @@ struct LayoutPaneReading: Equatable {
         }
         let job = state.job.flatMap(processes) ?? []
         if let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
-            return LayoutPaneReading(command: line)
+            return LayoutPaneReading(command: line, typedLine: typed(state).flatMap { $0 == line ? nil : $0 })
         }
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil

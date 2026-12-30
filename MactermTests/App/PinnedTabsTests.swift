@@ -914,6 +914,13 @@ struct PinnedTabsTests {
         #expect(try captured(old: "tail -f a.log | grep x", reading: reading) == "tail -f a.log | grep x")
     }
 
+    /// A hand-written alias is the line that the shell ran, so the arguments
+    /// of its program do not take its place.
+    @Test
+    func a_written_run_that_the_shell_ran_stays_over_the_arguments() throws {
+        #expect(try captured(old: "ll", reading: LayoutPaneReading(command: "ls -l", typedLine: "ll")) == "ll")
+    }
+
     /// A pin and a quit write no command that the server did not read.
     @Test
     func a_capture_with_no_read_of_the_server_writes_no_command() throws {
