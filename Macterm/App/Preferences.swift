@@ -1237,6 +1237,11 @@ final class Preferences {
     /// Regenerate + reload the ghostty config shortly after the last call,
     /// so a slider drag costs one whole-config reload instead of dozens.
     private func scheduleGhosttyConfigReload() {
+        // An edit of the file reloads one time, for all its keys.
+        guard !isApplyingFile else {
+            waitsForReload = true
+            return
+        }
         ghosttyOpacityReloadTask?.cancel()
         ghosttyOpacityReloadTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
@@ -1396,7 +1401,7 @@ final class Preferences {
         file = PreferenceFile(location: location, defaults: defaults)
         // The step from the old toggle writes the key that the copy reads.
         _ = Self.readAppIconTheme(from: defaults)
-        file.copyOnce(InFile.all)
+        file.copyOnce()
         autoTilingEnabled = file.value(of: InFile.autoTiling)
         smoothScrolling = file.value(of: InFile.smoothScrolling)
         snapScrollToRow = file.value(of: InFile.snapScrollToRow)
@@ -1498,7 +1503,7 @@ final class Preferences {
     /// Applies an edit of the file. All its keys give one config reload.
     private func settingsFileDidChange(_ changed: Set<SettingsKey>) {
         // Keys are left when the file did not read at the launch.
-        let copied = file.copyOnce(InFile.all)
+        let copied = file.copyOnce()
         file.markCopied(Set(changed.map(\.path)))
         isApplyingFile = true
         for preference in InFile.all where changed.contains(preference.key) || copied.contains(preference.key.path) {

@@ -134,6 +134,8 @@ struct AnyFilePreference {
 
     let key: SettingsKey
     let oldName: String
+    /// The default of the preference, as the file would have it.
+    let defaultValue: SettingsValue?
     let oldValue: (UserDefaults, _ current: SettingsValue) -> Old
     /// Sets the property to the value of the file, if it is another one.
     let apply: (Preferences) -> Void
@@ -141,6 +143,7 @@ struct AnyFilePreference {
     init(_ preference: FilePreference<some Any>) {
         key = preference.key
         oldName = preference.old.name
+        defaultValue = preference.encode(preference.old.defaultValue, preference.key.defaultValue)
         oldValue = { defaults, current in
             guard let value = preference.old.readStored(defaults) else { return .none }
             let new = preference.encode(value, current)
@@ -230,11 +233,11 @@ final class PreferenceFile {
     /// build adds to the file is copied at its first launch. Returns the
     /// paths of the keys that this call finished.
     @discardableResult
-    func copyOnce(_ preferences: [AnyFilePreference]) -> Set<String> {
-        let left = preferences.filter { !copied.contains($0.key.path) }
-        guard !left.isEmpty else { return [] }
-        // The old values are in use until the file reads.
-        if case .bad = store.state { return [] }
+    func copyOnce() -> Set<String> {
+        let left = Preferences.InFile.all.filter { !copied.contains($0.key.path) }
+        // The old values are in use until the file reads, and until this
+        // Macterm can write it.
+        guard !left.isEmpty, isWritable else { return [] }
         var batch: [String: Change] = [:]
         var done: Set<String> = []
         for preference in left {
@@ -251,9 +254,11 @@ final class PreferenceFile {
                 done.insert(path)
             }
         }
+        guard !done.isEmpty else { return [] }
         do {
             try store.set(Self.ordered(batch))
             markCopied(done)
+            writeError = nil
             logger.info("copied \(batch.count, privacy: .public) settings to the settings file")
             return done
         } catch {
@@ -282,6 +287,9 @@ final class PreferenceFile {
     // MARK: - Writing
 
     func set<Value>(_ value: Value, for preference: FilePreference<Value>) {
+        // When the copy at the launch failed. A key that two preferences
+        // share must have the old value of the other one first.
+        copyOnce()
         let key = preference.key
         let new = preference.encode(value, current(key))
         if let new, key.checked(new).value == nil {
@@ -295,6 +303,15 @@ final class PreferenceFile {
             return
         }
         add(Change(key: key, value: new))
+    }
+
+    /// Makes the file when there is none, for an editor to open. A file
+    /// that is there wins over the old values, so they go in first.
+    func makeFile() throws {
+        flush()
+        copyOnce()
+        if isWritable, copied.isEmpty { throw writeError ?? .readOnly }
+        try store.makeFile()
     }
 
     func remove(_ key: SettingsKey) {

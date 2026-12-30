@@ -6567,22 +6567,6 @@
         }
       }
     },
-    "Macterm keeps your settings in this file and applies each change of it at once." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm은 설정을 이 파일에 저장하고, 파일이 변경되면 바로 적용합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 将你的设置存储在此文件中，并立即应用对它的每次更改。"
-          }
-        }
-      }
-    },
     "Macterm loads the files from top to bottom. A later file overrides an earlier file." : {
       "localizations" : {
         "ko" : {

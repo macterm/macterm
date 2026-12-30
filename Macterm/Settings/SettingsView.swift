@@ -1649,6 +1649,7 @@ private struct AppearanceSettings: View {
                 AdaptiveIconPreview.ThemePicker(preferences: preferences)
                 AdaptiveIconPreview.Footnote()
             }
+            .inSettingsFile()
 
             Section("Sidebar") {
                 Toggle("Peek sidebar when hidden", isOn: $preferences.peekSidebarWhenHidden)

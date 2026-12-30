@@ -106,8 +106,8 @@ struct PreferencesInFileTests {
     func a_new_preference_is_in_the_file_or_has_a_reason_not_to_be() throws {
         let inFile = Set(Preferences.InFile.all.map(\.oldName))
         let out = Set(Self.outOfTheFile.flatMap(\.names))
-        #expect(try Self.namesInKeys().subtracting(inFile).subtracting(out).sorted() == [])
-        #expect(try out.subtracting(Self.namesInKeys()).sorted() == [])
+        #expect(try Self.namesInKeys().subtracting(inFile).subtracting(out).isEmpty)
+        #expect(try out.subtracting(Self.namesInKeys()).isEmpty)
         #expect(inFile.isDisjoint(with: out))
     }
 
@@ -115,36 +115,25 @@ struct PreferencesInFileTests {
     @Test
     func each_key_of_the_file_has_a_preference() {
         let used = Set(Preferences.InFile.all.map(\.key) + Preferences.InFile.styleFonts)
-        #expect(SettingsKey.all.filter { $0.group != SettingsKey.bindingsGroup && !used.contains($0) }.map(\.path) == [])
+        #expect(SettingsKey.all.filter { $0.group != SettingsKey.bindingsGroup && !used.contains($0) }.map(\.path).isEmpty)
     }
 
     @Test
     func a_new_mac_has_the_defaults_and_no_file() {
         defer { removeFolder() }
         let preferences = launch()
-        for preference in Preferences.InFile.all {
-            #expect(preferences.file.current(preference.key) == preference.key.defaultValue, "\(preference.key.path)")
-        }
         #expect(preferences.terminalSettings == .defaults)
         #expect(preferences.terminalBehavior == .defaults)
         #expect(!FileManager.default.fileExists(atPath: location.file.path))
     }
 
     /// A default in `Preferences.Keys` and the default of the file are one.
+    /// The empty text is "not set".
     @Test
     func each_default_is_the_default_of_the_file() {
-        defer { removeFolder() }
-        let preferences = launch()
-        func check(_ preference: FilePreference<some Any>) {
-            #expect(preferences[keyPath: preference.property] == preference.old.defaultValue, "\(preference.key.path)")
+        for preference in Preferences.InFile.all {
+            #expect(preference.defaultValue ?? .text("") == preference.key.defaultValue, "\(preference.key.path)")
         }
-        check(Preferences.InFile.quickTerminalFixedY)
-        check(Preferences.InFile.recentTabCandidates)
-        check(Preferences.InFile.terminalOptionAsAlt)
-        check(Preferences.InFile.terminalNewTabFolder)
-        check(Preferences.InFile.terminalNewSplitFolder)
-        check(Preferences.InFile.terminalBellAttention)
-        check(Preferences.InFile.terminalBellSound)
     }
 
     // MARK: - The copy
@@ -260,6 +249,50 @@ struct PreferencesInFileTests {
         #expect(text().isEmpty)
         checkOldValues(launch())
         #expect(text().contains("auto-tile: true"))
+    }
+
+    /// The file that Open makes must not count as one that was there first.
+    @Test
+    func opening_the_file_after_a_failed_copy_loses_no_old_value() throws {
+        defer { removeFolder() }
+        storeOldValues()
+        let config = location.file.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: config.path)
+        let preferences = launch()
+        #expect(throws: SettingsFileError.self) { try preferences.file.makeFile() }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: config.path)
+        try preferences.file.makeFile()
+        #expect(preferences.file.writeError == nil)
+        checkOldValues(launch())
+    }
+
+    /// The two words of `bell` are two preferences.
+    @Test
+    func a_change_after_a_failed_copy_keeps_the_other_old_values() throws {
+        defer { removeFolder() }
+        storeOldValues()
+        let config = location.file.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: config.path)
+        let preferences = launch()
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: config.path)
+        preferences.terminalBellAttention = true
+        #expect(preferences.file.flush())
+        #expect(launch().terminalBellAttention)
+        #expect(launch().terminalBellSound)
+        #expect(launch().terminalFontFamily == "Menlo")
+    }
+
+    @Test
+    func a_file_of_a_newer_macterm_loses_no_old_value_and_shows_no_failed_save() throws {
+        defer { removeFolder() }
+        storeOldValues()
+        try write("version: 2\nterminal:\n  font-size: 20\n")
+        let preferences = launch()
+        #expect(preferences.terminalFontSize == 20)
+        #expect(preferences.terminalFontFamily == "Menlo")
+        #expect(!preferences.file.isWritable)
+        #expect(preferences.file.writeError == nil)
+        #expect(text() == "version: 2\nterminal:\n  font-size: 20\n")
     }
 
     /// The ghostty config can name a theme by its path. The file has no form
@@ -399,10 +432,15 @@ struct PreferencesInFileTests {
         preferences.file.flush()
         #expect(text() == new)
 
+        try write(new + "appearance:\n  window-opacity: 0.4\n")
+        preferences.file.store.reload()
+        #expect(preferences.windowOpacity == 0.4)
+        #expect(reloads == 2)
+
         try write(new.replacingOccurrences(of: "  font-size: 14\n", with: "  font-family-bold: Menlo Bold\n"))
         preferences.file.store.reload()
         #expect(preferences.terminalFontSize == 16)
-        #expect(reloads == 2)
+        #expect(reloads == 3)
         #expect(preferences.terminalSettings.onlyInFile.styleFonts[0] == "Menlo Bold")
     }
 

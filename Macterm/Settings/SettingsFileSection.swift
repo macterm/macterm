@@ -20,14 +20,10 @@ struct SettingsFileSection: View {
                 Image(systemName: "doc.text")
                     .foregroundStyle(.secondary)
                     .frame(width: 16)
-                VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
-                    Text(verbatim: (file.store.file.path as NSString).abbreviatingWithTildeInPath)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .appKitHelp(verbatim: file.store.file.path)
-                    Text("Macterm keeps your settings in this file and applies each change of it at once.")
-                        .settingsSecondaryText()
-                }
+                Text(verbatim: (file.store.file.path as NSString).abbreviatingWithTildeInPath)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .appKitHelp(verbatim: file.store.file.path)
                 Spacer(minLength: 8)
                 Button("Open") { appState.openSettingsFile() }
             }
@@ -204,9 +200,8 @@ extension AppState {
     /// none, so that the editor has the version and the schema.
     func openSettingsFile() {
         let file = Preferences.shared.file
-        file.flush()
         do {
-            try file.store.makeFile()
+            try file.makeFile()
         } catch {
             presentToast(String(localized: "Macterm cannot make the settings file."))
             return
