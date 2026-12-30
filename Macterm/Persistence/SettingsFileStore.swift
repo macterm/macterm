@@ -72,7 +72,9 @@ final class SettingsFileStore {
         reload()
     }
 
-    func value(for key: SettingsKey) -> SettingsValue { contents.value(for: key) }
+    func value(for key: SettingsKey) -> SettingsValue {
+        contents.value(for: key)
+    }
 
     // MARK: - Reading
 
@@ -93,7 +95,9 @@ final class SettingsFileStore {
         } catch {
             return .bad(.unreadable(detail: EnglishErrorText.describe(error)))
         }
-        guard let text = String(data: data, encoding: .utf8) else { return .bad(.unreadable(detail: "the file is not UTF-8")) }
+        guard String(data: data, encoding: .utf8) != nil else { return .bad(.unreadable(detail: "the file is not UTF-8")) }
+        // This keeps a byte order mark, which `String(data:encoding:)` drops.
+        let text = String(decoding: data, as: UTF8.self)
         guard !text.allSatisfy(\.isWhitespace) else { return .absent }
         do {
             return try .text(text, SettingsFileContents(parsing: text))
@@ -110,22 +114,19 @@ final class SettingsFileStore {
 
     /// Returns the keys that have another value now.
     private func take(_ disk: Disk) -> Set<SettingsKey> {
-        if case .absent = disk {
-            waitForFile()
-            return []
-        }
-        gone?.cancel()
-        gone = nil
         switch disk {
         case .absent:
+            waitForFile()
             return []
         case let .bad(error):
+            stopWaiting()
             if state != .bad(error) {
                 state = .bad(error)
                 logger.error("the settings file does not read: \(String(describing: error), privacy: .public)")
             }
             return []
         case let .text(new, contents):
+            stopWaiting()
             return take(new, contents)
         }
     }
@@ -145,8 +146,13 @@ final class SettingsFileStore {
         return changed
     }
 
+    private func stopWaiting() {
+        gone?.cancel()
+        gone = nil
+    }
+
     private func waitForFile() {
-        guard gone == nil, text != nil || state != .good else { return }
+        guard gone == nil else { return }
         gone = Task { [weak self, goneTime] in
             try? await Task.sleep(for: goneTime)
             guard !Task.isCancelled, let self else { return }
@@ -156,12 +162,13 @@ final class SettingsFileStore {
                 reload()
                 return
             }
+            // A bad file that comes later must not bring the old values back.
+            try? FileManager.default.removeItem(at: location.lastGood)
+            guard text != nil || state != .good else { return }
             let changed = contents.changes(to: SettingsFileContents())
             text = nil
             contents = SettingsFileContents()
             state = .good
-            // A bad file that comes later must not bring these values back.
-            try? FileManager.default.removeItem(at: location.lastGood)
             logger.info("the settings file is gone: each setting has its default")
             if !changed.isEmpty { onChange(changed) }
         }
@@ -169,20 +176,25 @@ final class SettingsFileStore {
 
     // MARK: - Writing
 
-    func set(_ value: SettingsValue, for key: SettingsKey) throws {
+    /// No value removes the key from the file.
+    func set(_ value: SettingsValue?, for key: SettingsKey) throws {
         try set([(key, value)])
     }
 
     /// Writes some values in one write, or throws and writes nothing. A
     /// value out of range is written as the nearest limit.
-    func set(_ changes: [(key: SettingsKey, value: SettingsValue)]) throws {
+    func set(_ changes: [(key: SettingsKey, value: SettingsValue?)]) throws {
         let disk = readDisk()
-        var others = take(disk)
+        let others = take(disk)
         defer { if !others.isEmpty { onChange(others) } }
         switch state {
         case let .bad(error): throw error
         case let .newer(version): throw SettingsFileError.newerVersion(version)
         case .good: break
+        }
+        // A version that does not read can be a newer one.
+        guard !contents.problems.contains(where: { $0.path == "version" }) else {
+            throw SettingsFileError.notEditable(path: "version")
         }
         // While the file is gone for a moment, its last text is the user's
         // file, so a write does not lose the rest of it.
@@ -190,16 +202,21 @@ final class SettingsFileStore {
         var new = old
         var newContents = try SettingsFileContents(parsing: new)
         for (key, value) in changes {
-            guard let value = key.checked(value).value else { throw SettingsFileError.wrongValue(path: key.path) }
             let isWritten = newContents.written.contains(key)
-            guard isWritten ? !newContents.says(value, for: key) : value != key.defaultValue else { continue }
-            new = try SettingsFileEditor.setting(value, for: key, in: new)
+            var checked: SettingsValue?
+            if let value {
+                checked = key.checked(value).value
+                guard let checked else { throw SettingsFileError.wrongValue(path: key.path) }
+                guard isWritten ? !newContents.says(checked, for: key) : checked != key.defaultValue else { continue }
+            } else if !isWritten {
+                continue
+            }
+            new = try SettingsFileEditor.setting(checked, for: key, in: new)
             newContents = try SettingsFileContents(parsing: new)
         }
         guard new != old else { return }
         try write(new)
-        gone?.cancel()
-        gone = nil
+        stopWaiting()
         _ = take(new, newContents)
     }
 

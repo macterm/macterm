@@ -19,18 +19,19 @@ struct SettingsFileEditor {
     private let key: SettingsKey
     private let newline: String
 
-    /// `text` with `value` for `key`.
-    static func setting(_ value: SettingsValue, for key: SettingsKey, in text: String) throws -> String {
+    /// `text` with `value` for `key`. No value removes the key.
+    static func setting(_ value: SettingsValue?, for key: SettingsKey, in text: String) throws -> String {
         // libyaml counts no column for a byte order mark.
         let mark = text.unicodeScalars.first == "\u{FEFF}" ? "\u{FEFF}" : ""
         let old = String(text.unicodeScalars.dropFirst(mark.isEmpty ? 0 : 1))
         let root = try SettingsFileContents.compose(old)
         var editor = SettingsFileEditor(old, key: key)
-        try editor.set(value, in: root)
+        if let value { try editor.set(value, in: root) } else { try editor.remove(from: root) }
         let new = String(String.UnicodeScalarView(editor.text))
-        var expected = root.map { Tree(.mapping($0)) } ?? .map([])
-        expected.set(value.tree(for: key), group: key.group, name: key.name)
-        guard let result = try? SettingsFileContents.compose(new), Tree(.mapping(result)) == expected else {
+        let tree = Tree(root)
+        let expected = value.map { $0.trees(for: key).map { tree.setting($0, group: key.group, name: key.name) } }
+            ?? tree.removing(group: key.group, name: key.name)
+        guard let result = try? Tree(SettingsFileContents.compose(new)), expected.contains(result) else {
             throw SettingsFileError.notEditable(path: key.path)
         }
         return mark + new
@@ -39,7 +40,7 @@ struct SettingsFileEditor {
     private init(_ text: String, key: SettingsKey) {
         self.text = Array(text.unicodeScalars)
         self.key = key
-        newline = text.unicodeScalars.contains("\r") && text.contains("\r\n") ? "\r\n" : "\n"
+        newline = text.contains("\r\n") ? "\r\n" : "\n"
         findLines()
     }
 
@@ -73,18 +74,66 @@ struct SettingsFileEditor {
 
     private mutating func replace(_ old: Node, of nameNode: Node, with value: SettingsValue, inFlow: Bool) throws {
         let new = Self.rendered(value, of: key, inFlow: inFlow)
+        var comments: [String] = []
         switch try place(ofValueFor: nameNode, inFlow: inFlow) {
         case let .none(position):
             replaceText(position ..< position, with: " " + new)
         case let .inline(range):
+            comments = try self.comments(in: range)
             replaceText(range, with: new)
         case let .block(position, block):
-            if case let .list(names) = value, !names.isEmpty, case let .sequence(items) = old, try replaceItems(items, in: block, with: names) {
+            if case let .list(names) = value, !names.isEmpty, case let .sequence(items) = old, try replaceItems(
+                items,
+                in: block,
+                with: names
+            ) {
                 return
             }
-            replaceText(lines[block.lowerBound] ..< end(ofLine: block.upperBound), with: "")
+            let range = lines[block.lowerBound] ..< end(ofLine: block.upperBound)
+            comments = try self.comments(in: range)
+            replaceText(range, with: "")
             replaceText(position ..< position, with: " " + new)
         }
+        // The comments that were in the old value go above the key.
+        guard !comments.isEmpty else { return }
+        let start = try lineStart(of: nameNode)
+        let indent = String(repeating: " ", count: (nameNode.mark?.column ?? 1) - 1)
+        replaceText(start ..< start, with: comments.map { indent + $0 + newline }.joined())
+    }
+
+    /// Removes the lines of the key, with the comment beside its value.
+    private mutating func remove(from root: Node.Mapping?) throws {
+        guard let group = root?.first(where: { $0.key.string == key.group })?.value.mapping,
+              let index = Array(group).firstIndex(where: { $0.key.string == key.name }),
+              let mark = Array(group)[index].key.mark
+        else { return }
+        let entries = Array(group)
+        guard isFlow(group) else {
+            let last = try lastLine(ofEntry: entries[index].key, inFlow: false)
+            try replaceText(lineStart(of: entries[index].key) ..< end(ofLine: last), with: "")
+            return
+        }
+        func valueEnd(_ entry: Int) throws -> Int {
+            guard case let .inline(range) = try place(ofValueFor: entries[entry].key, inFlow: true) else { throw failure }
+            return range.upperBound
+        }
+        var range = try position(of: mark) ..< valueEnd(index)
+        if index + 1 < entries.count, let next = entries[index + 1].key.mark {
+            range = range.lowerBound ..< position(of: next)
+        } else if index > 0 {
+            range = try valueEnd(index - 1) ..< range.upperBound
+        }
+        guard try comments(in: range).isEmpty else { throw failure }
+        replaceText(range, with: "")
+    }
+
+    /// The start of the line of `keyNode`, when only spaces are before it.
+    private func lineStart(of keyNode: Node) throws -> Int {
+        guard let mark = keyNode.mark else { throw failure }
+        let start = position(of: mark)
+        let first = lines[line(at: start)]
+        guard text[first ..< start].allSatisfy({ $0 == " " }) else { throw failure }
+        return first
     }
 
     /// Changes a list with one item in each line. A line of an item that
@@ -168,7 +217,8 @@ struct SettingsFileEditor {
     }
 
     private func entry(_ value: SettingsValue, inFlow: Bool) -> String {
-        "\(key.name): \(Self.rendered(value, of: key, inFlow: inFlow))"
+        // The file name of an extension is in the name of its keybind.
+        "\(Self.quoted(key.name, inFlow: inFlow)): \(Self.rendered(value, of: key, inFlow: inFlow))"
     }
 
     // MARK: - Where a value is
@@ -282,7 +332,9 @@ struct SettingsFileEditor {
             break
         default:
             var position = start
-            while position < text.count, !Self.isBreak(text[position]), !isComment(position), !",[]{}".unicodeScalars.contains(text[position]) {
+            while position < text.count, !Self.isBreak(text[position]), !isComment(position),
+                  !",[]{}".unicodeScalars.contains(text[position])
+            {
                 position += 1
             }
             return trimmedEnd(position, from: start)
@@ -313,6 +365,38 @@ struct SettingsFileEditor {
             }
         }
         throw failure
+    }
+
+    /// The comments in the text of a value.
+    private func comments(in range: Range<Int>) throws -> [String] {
+        var comments: [String] = []
+        // The text of a block scalar has no comments, only its first line.
+        let start = skipProperties(range.lowerBound)
+        let isBlockScalar = start < text.count && (text[start] == "|" || text[start] == ">")
+        var position = range.lowerBound
+        var startsValue = true
+        while position < range.upperBound {
+            let scalar = text[position]
+            if isComment(position) {
+                let end = contentEnd(ofLine: line(at: position))
+                comments.append(String(String.UnicodeScalarView(text[position ..< end])))
+                position = max(end, position + 1)
+                continue
+            }
+            if isBlockScalar, Self.isBreak(scalar) { break }
+            if startsValue, scalar == "\"" || scalar == "'" {
+                position = try end(ofQuoted: position)
+                startsValue = false
+                continue
+            }
+            position += 1
+            if "[{,:-".unicodeScalars.contains(scalar) || Self.isBreak(scalar) {
+                startsValue = true
+            } else if scalar != " ", scalar != "\t" {
+                startsValue = false
+            }
+        }
+        return comments
     }
 
     private func plainEnd(_ start: Int) -> Int {
@@ -382,10 +466,14 @@ struct SettingsFileEditor {
         return min(lines[mark.line - 1] + mark.column - 1, text.count)
     }
 
-    private func line(at position: Int) -> Int { lines.lastIndex { $0 <= position } ?? 0 }
+    private func line(at position: Int) -> Int {
+        lines.lastIndex { $0 <= position } ?? 0
+    }
 
     /// After the line break.
-    private func end(ofLine line: Int) -> Int { line + 1 < lines.count ? lines[line + 1] : text.count }
+    private func end(ofLine line: Int) -> Int {
+        line + 1 < lines.count ? lines[line + 1] : text.count
+    }
 
     /// Before the spaces and the line break at the end.
     private func contentEnd(ofLine line: Int, withComment: Bool = false) -> Int {
@@ -442,7 +530,7 @@ extension SettingsFileEditor {
             "[" + names.map { quoted($0, inFlow: true) }.joined(separator: ", ") + "]"
         case let .text(text):
             // A word of Macterm's own (`off`) is not a boolean here.
-            if [.theme, .chord].contains(key.kind) { quoted(text, inFlow: inFlow) } else { text }
+            if [.theme, .font, .chord].contains(key.kind) { quoted(text, inFlow: inFlow) } else { text }
         case .bool,
              .integer,
              .number: value.scalarText
@@ -499,6 +587,10 @@ private indirect enum Tree: Equatable {
         var value: Tree
     }
 
+    init(_ root: Node.Mapping?) {
+        self = root.map { Tree(.mapping($0)) } ?? .map([])
+    }
+
     init(_ node: Node) {
         switch node {
         case let .scalar(scalar): self = .text(scalar.string)
@@ -508,8 +600,8 @@ private indirect enum Tree: Equatable {
         }
     }
 
-    mutating func set(_ value: Tree, group: String, name: String) {
-        guard case var .map(groups) = self else { return }
+    func setting(_ value: Tree, group: String, name: String) -> Tree {
+        guard case var .map(groups) = self else { return self }
         let index = groups.firstIndex { $0.key == .text(group) } ?? groups.endIndex
         if index == groups.endIndex { groups.append(Entry(key: .text(group), value: .map([]))) }
         var keys: [Entry] = []
@@ -520,15 +612,30 @@ private indirect enum Tree: Equatable {
             keys.append(Entry(key: .text(name), value: value))
         }
         groups[index].value = .map(keys)
-        self = .map(groups)
+        return .map(groups)
+    }
+
+    /// The forms that this can have with no such key. A group with no key
+    /// left is `{}` or has no value.
+    func removing(group: String, name: String) -> [Tree] {
+        guard case var .map(groups) = self, let index = groups.firstIndex(where: { $0.key == .text(group) }),
+              case let .map(keys) = groups[index].value
+        else { return [self] }
+        let rest = keys.filter { $0.key != .text(name) }
+        let values: [Tree] = rest.isEmpty ? [.map([]), .text("")] : [.map(rest)]
+        return values.map {
+            groups[index].value = $0
+            return .map(groups)
+        }
     }
 }
 
 private extension SettingsValue {
-    /// The value as `SettingsFileEditor.rendered` writes it.
-    func tree(for key: SettingsKey) -> Tree {
-        guard case let .list(names) = self else { return .text(scalarText) }
+    /// The forms that the value can have in the file. One name is text, or
+    /// the last item of a list with one item in each line.
+    func trees(for key: SettingsKey) -> [Tree] {
+        guard case let .list(names) = self else { return [.text(scalarText)] }
         let texts = names.map { Tree.text($0) }
-        return key.kind == .names && texts.count == 1 ? texts[0] : .list(texts)
+        return key.kind == .names && texts.count == 1 ? [.list(texts), texts[0]] : [.list(texts)]
     }
 }

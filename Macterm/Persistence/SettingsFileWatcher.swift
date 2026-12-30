@@ -35,7 +35,7 @@ final class SettingsFileWatcher {
         let path = ResolvedPath(url)
         let folders = Set(path.folders.map { Self.nearestFolder($0).path })
         sources = folders.compactMap { source(for: $0, [.write, .delete, .rename]) }
-        if let file = source(for: path.target.path, [.write, .extend, .delete, .rename]) { sources.append(file) }
+        if let file = source(for: path.target.path, [.write, .extend, .attrib, .delete, .rename]) { sources.append(file) }
     }
 
     /// `folder`, or the first folder above it that is there.

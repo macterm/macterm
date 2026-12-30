@@ -32,7 +32,8 @@ struct SettingsFileWatcherTests {
         let counter = Counter()
         // Its folder is not there yet.
         let watcher = SettingsFileWatcher(url: file) { counter.count += 1 }
-        #expect(try await sees(counter) { try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true) })
+        let parent = file.deletingLastPathComponent()
+        #expect(try await sees(counter) { try manager.createDirectory(at: parent, withIntermediateDirectories: true) })
         #expect(try await sees(counter) { try Data("1".utf8).write(to: file) })
         // In place.
         #expect(try await sees(counter) {

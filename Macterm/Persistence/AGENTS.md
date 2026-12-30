@@ -27,8 +27,9 @@ This file loads when you work in `Macterm/Persistence/`. The root `AGENTS.md` ha
 - **`~/.config/macterm/settings.yaml` is the settings file** (`SettingsFileStore`, design 022, schema `assets/settings.schema.json`). No part of the app reads its settings from it yet, and nothing makes the store: no file is written on a user's Mac.
   - `SettingsKey.all` is the one list of the keys, with the kind, the limits and the default of each. `SettingsKeyTests` compares it with the schema. A new key goes in both.
   - The file has a key only when its value was not the default at the time of a change. A key that is in the file stays in it.
-  - **A write changes only the lines of its key** (`SettingsFileEditor`). It reads the file again first. Never write the file with Yams: Yams drops the comments. The editor parses its own result and refuses a change that would change anything else (`SettingsFileError.notEditable`).
-  - **Macterm never writes over a file that it cannot read**: not a bad file, and not a file with a newer `version:`. The last good values stay, also at the next launch (`SettingsFileLocation.lastGood`).
+  - **A write changes only the lines of its key** (`SettingsFileEditor`). It reads the file again first. Never write the file with Yams: Yams drops the comments. A comment inside an old value goes above the key. The editor parses its own result and refuses a change that would change anything else (`SettingsFileError.notEditable`).
+  - A write with no value removes the key (`SettingsFileStore.set`), for a setting whose "not set" is not a value: the bold and italic fonts.
+  - **Macterm never writes over a file that it cannot read**: not a bad file, and not a file with a newer `version:` or one that does not read. The last good values stay, also at the next launch (`SettingsFileLocation.lastGood`).
   - A write goes to the target of a symlink (`ResolvedPath`). An atomic write to the path of a link replaces the link.
   - An unknown key, a wrong value and a value out of range are problems (`SettingsFileContents.problems`). They never change the file.
   - The watcher watches folders (`SettingsFileWatcher`), because an editor and `git checkout` replace the file. A file that is gone gives the defaults after one second.

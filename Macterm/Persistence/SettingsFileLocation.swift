@@ -45,8 +45,8 @@ struct SettingsFileLocation: Equatable {
             isTestRun: Preferences.isTestRun,
             isScripted: environment["MACTERM_BENCHMARK"] == "1" || environment["MACTERM_BENCHMARK_DATA_DIR"]?.isEmpty == false,
             home: ProjectPath.currentHome,
-            // The home of the user record. `NSHomeDirectory` ignores `$HOME`.
-            userHome: NSHomeDirectory(),
+            // Of the user record: `NSHomeDirectory` follows `CFFIXED_USER_HOME`.
+            userHome: getpwuid(getuid())?.pointee.pw_dir.map { String(cString: $0) } ?? NSHomeDirectory(),
             dataDirectory: FileStorage.appSupportDirectory()
         )
     }

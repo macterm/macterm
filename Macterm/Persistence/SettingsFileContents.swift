@@ -59,9 +59,12 @@ struct SettingsFileContents: Equatable {
         Set(values.keys).union(other.values.keys).filter { value(for: $0) != other.value(for: $0) }
     }
 
-    /// Whether the text says exactly `value` for `key`, with no problem.
+    /// Whether the text says exactly `value` for `key`. A value out of range
+    /// reads as its limit, but the text does not say the limit.
     func says(_ value: SettingsValue, for key: SettingsKey) -> Bool {
-        values[key] == value && !problems.contains { $0.path == key.path }
+        values[key] == value && !problems.contains {
+            if case .outOfRange = $0.reason { $0.path == key.path } else { false }
+        }
     }
 
     init() {}
@@ -115,7 +118,8 @@ struct SettingsFileContents: Equatable {
     static func compose(_ text: String) throws -> Node.Mapping? {
         let root: Node?
         do {
-            root = try Yams.compose(yaml: text)
+            // Yams counts a byte order mark as a part of the first key.
+            root = try Yams.compose(yaml: text.unicodeScalars.first == "\u{FEFF}" ? String(text.unicodeScalars.dropFirst()) : text)
         } catch let error as YamlError {
             throw SettingsFileError(error)
         }

@@ -64,7 +64,8 @@ struct SettingsKeyTests {
                 #expect(minimum == Double(range.lowerBound) && maximum == Double(range.upperBound), "\(key.path)")
             case let .number(range):
                 #expect(minimum == range.lowerBound && maximum == range.upperBound, "\(key.path)")
-            case .theme: #expect(entry["pattern"] != nil, "\(key.path)")
+            case .theme,
+                 .font: #expect(entry["pattern"] != nil, "\(key.path)")
             case .names: #expect(options.count == 2, "\(key.path)")
             case .list,
                  .bindings: #expect(entry["type"] as? String == "array", "\(key.path)")
@@ -113,8 +114,26 @@ struct SettingsKeyTests {
 
     @Test
     func each_default_is_a_good_value() {
-        for key in SettingsKey.all where key.defaultValue != .list([]) {
+        for key in SettingsKey.all where ![.list([]), .text("")].contains(key.defaultValue) {
             #expect(key.checked(key.defaultValue) == SettingsKey.Reading(value: key.defaultValue), "\(key.path)")
+        }
+    }
+
+    /// These are of one Mac, or a synced file must not weaken them (design
+    /// 022, "Safety").
+    @Test
+    func the_protections_are_not_in_the_file() {
+        #expect(SettingsKey.all.filter { $0.group == "passwords" }.map(\.name) == ["offer-to-save"])
+        for word in ["auth", "touch", "consent", "host", "roaming", "channel", "update", "language", "command", "shell"] {
+            #expect(!SettingsKey.all.contains { $0.path.contains(word) }, "\(word)")
+        }
+    }
+
+    @Test
+    func each_default_keybind_is_a_good_chord() throws {
+        for action in HotkeyAction.allCases {
+            let key = try #require(SettingsKey.named("keys", action.rawValue))
+            #expect(key.checked(.text(action.defaultShortcut)).value != nil, "\(action.rawValue)")
         }
     }
 
@@ -152,6 +171,7 @@ struct SettingsKeyTests {
             ("appearance.blur", "4.5"), ("appearance.blur", "nan"), ("terminal.font-size", "large"), ("terminal.font-size", "~"),
             ("terminal.font-size", ".inf"), ("terminal.padding-x", "\"1,2,3\""), ("terminal.padding-x", "\"1,\""),
             ("terminal.font-family", "[Menlo, [a]]"), ("terminal.font-family", "{a: b}"), ("keys.split_right", "cmd+hyper"),
+            ("keys.split_right", "d"), ("terminal.font-family-bold", "[Menlo]"),
         ] {
             #expect(try read(path, yaml) == .init(value: nil, problems: [.wrongValue]), "\(path): \(yaml)")
         }

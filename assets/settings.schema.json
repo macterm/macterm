@@ -22,7 +22,7 @@
         "auto-tile": {
           "type": "boolean",
           "default": false,
-          "description": "Split New Pane along the longer side of the pane, and give the panes equal sizes."
+          "description": "Give all panes the same size when you split or close a pane."
         },
         "sidebar-tab-icon": {
           "type": "string",
@@ -254,16 +254,19 @@
           "description": "The name of the font, or a list. The names after the first are fallback fonts, in order. With no name, the terminal has its built-in font."
         },
         "font-family-bold": {
-          "$ref": "#/$defs/fonts",
-          "description": "The font of bold text. With no name, it comes from font-family."
+          "$ref": "#/$defs/font",
+          "default": "",
+          "description": "The name of the font of bold text. Without this key, it comes from font-family."
         },
         "font-family-italic": {
-          "$ref": "#/$defs/fonts",
-          "description": "The font of italic text. With no name, it comes from font-family."
+          "$ref": "#/$defs/font",
+          "default": "",
+          "description": "The name of the font of italic text. Without this key, it comes from font-family."
         },
         "font-family-bold-italic": {
-          "$ref": "#/$defs/fonts",
-          "description": "The font of bold italic text. With no name, it comes from font-family."
+          "$ref": "#/$defs/font",
+          "default": "",
+          "description": "The name of the font of bold italic text. Without this key, it comes from font-family."
         },
         "font-size": {
           "type": "number",
@@ -376,7 +379,7 @@
           "minimum": 0,
           "maximum": 1,
           "default": 0.5,
-          "description": "The vertical place. 0 is the bottom edge of the screen and 1 is the top edge."
+          "description": "The vertical place, as in Settings. 0 is the top edge of the screen and 1 is the bottom edge."
         }
       }
     },
@@ -385,7 +388,7 @@
         "object",
         "null"
       ],
-      "description": "The features that use the model of this Mac.",
+      "description": "The features that use the on-device model.",
       "additionalProperties": false,
       "properties": {
         "project-insights": {
@@ -709,7 +712,7 @@
     },
     "chord": {
       "type": "string",
-      "description": "The keys, such as cmd+shift+d. none removes the keybind."
+      "description": "The keys, with at least one modifier, such as cmd+shift+d. none removes the keybind."
     },
     "keybind": {
       "type": "string",

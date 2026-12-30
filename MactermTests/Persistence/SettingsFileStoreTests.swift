@@ -30,7 +30,9 @@ struct SettingsFileStoreTests {
         try Data(text.utf8).write(to: location.file)
     }
 
-    private func text() throws -> String { try String(contentsOf: location.file, encoding: .utf8) }
+    private func text() throws -> String {
+        try String(decoding: Data(contentsOf: location.file), as: UTF8.self)
+    }
 
     private func wait(until condition: () -> Bool) async throws {
         for _ in 0 ..< 200 where !condition() {
@@ -38,7 +40,9 @@ struct SettingsFileStoreTests {
         }
     }
 
-    private func removeFolder() { try? FileManager.default.removeItem(at: folder) }
+    private func removeFolder() {
+        try? FileManager.default.removeItem(at: folder)
+    }
 
     // MARK: - No file
 
@@ -110,6 +114,31 @@ struct SettingsFileStoreTests {
         #expect(try text() == "terminal:\n  font-size: 14\n")
         try store.set(.number(1000), for: fontSize)
         #expect(try text() == "terminal:\n  font-size: 128\n")
+    }
+
+    @Test
+    func no_value_removes_the_key() throws {
+        defer { removeFolder() }
+        try write("terminal:\n  font-size: 14\n  font-family-bold: Menlo # b\n")
+        let store = makeStore()
+        let bold = try #require(SettingsKey.named("terminal", "font-family-bold"))
+        try store.set([(bold, nil), (autoTile, nil), (fontSize, .number(15))])
+        #expect(try text() == "terminal:\n  font-size: 15\n")
+        #expect(store.value(for: bold) == .text(""))
+    }
+
+    /// A name that this build does not know is no reason to write.
+    @Test
+    func the_same_list_with_an_unknown_name_writes_nothing() throws {
+        defer { removeFolder() }
+        let old = "\u{FEFF}keys:\n  global: [\n    split_right, # mine\n    fly # a newer Mac\n  ]\n"
+        try write(old)
+        let store = makeStore()
+        let global = try #require(SettingsKey.named("keys", "global"))
+        try store.set(.list(["split_right", "fly"]), for: global)
+        #expect(try text() == old)
+        try store.set(.bool(true), for: autoTile)
+        #expect(try text() == old + "general:\n  auto-tile: true\n")
     }
 
     // MARK: - The file changes on disk
@@ -229,6 +258,9 @@ struct SettingsFileStoreTests {
         #expect(store.value(for: fontSize) == .number(14))
         #expect(throws: SettingsFileError.newerVersion(2)) { try store.set(.number(15), for: fontSize) }
         #expect(try text() == newer)
+        // A version that does not read can be a newer one.
+        try write("version: two\n")
+        #expect(throws: SettingsFileError.notEditable(path: "version")) { try store.set(.number(15), for: fontSize) }
     }
 
     // MARK: - The file is gone
@@ -249,6 +281,18 @@ struct SettingsFileStoreTests {
         // A bad file at the next launch does not bring the old value back.
         try write("terminal: [")
         #expect(makeStore().value(for: fontSize) == .number(16))
+    }
+
+    @Test
+    func a_file_that_went_before_the_launch_leaves_no_old_values() async throws {
+        defer { removeFolder() }
+        try write("terminal:\n  font-size: 14\n")
+        _ = makeStore()
+        try FileManager.default.removeItem(at: location.file)
+        let store = makeStore(goneTime: .milliseconds(100))
+        try await wait { !FileManager.default.fileExists(atPath: location.lastGood.path) }
+        #expect(!FileManager.default.fileExists(atPath: location.lastGood.path))
+        withExtendedLifetime(store) {}
     }
 
     @Test

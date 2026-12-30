@@ -27,6 +27,8 @@ struct SettingsKey {
         case number(ClosedRange<Double>)
         /// The name of a theme. It is never a path.
         case theme
+        /// The name of one font.
+        case font
         /// A number for both sides, or `"left,right"`.
         case padding(ClosedRange<Int>)
         /// One name or a list. One name is written as text.
@@ -54,9 +56,13 @@ struct SettingsKey {
 }
 
 extension SettingsKey: Hashable {
-    static func == (lhs: SettingsKey, rhs: SettingsKey) -> Bool { lhs.path == rhs.path }
+    static func == (lhs: SettingsKey, rhs: SettingsKey) -> Bool {
+        lhs.path == rhs.path
+    }
 
-    func hash(into hasher: inout Hasher) { hasher.combine(path) }
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(path)
+    }
 }
 
 // MARK: - The keys
@@ -104,10 +110,11 @@ extension SettingsKey {
         // An empty list is libghostty's built-in font. The names after the
         // first are the fallback fonts.
         SettingsKey("terminal", "font-family", .names, .list([])),
-        // An empty list takes the style from `font-family`.
-        SettingsKey("terminal", "font-family-bold", .names, .list([])),
-        SettingsKey("terminal", "font-family-italic", .names, .list([])),
-        SettingsKey("terminal", "font-family-bold-italic", .names, .list([])),
+        // No name takes the style from `font-family`. The file has no value
+        // for that: `SettingsFileStore.set` removes the key.
+        SettingsKey("terminal", "font-family-bold", .font, .text("")),
+        SettingsKey("terminal", "font-family-italic", .font, .text("")),
+        SettingsKey("terminal", "font-family-bold-italic", .font, .text("")),
         SettingsKey("terminal", "font-size", .number(TerminalSettings.fontSizeRange), .number(TerminalSettings.defaults.fontSize)),
         SettingsKey("terminal", "padding-x", .padding(TerminalSettings.paddingRange), .integer(TerminalSettings.defaults.paddingX)),
         SettingsKey("terminal", "padding-y", .padding(TerminalSettings.paddingRange), .integer(TerminalSettings.defaults.paddingY)),
@@ -124,7 +131,9 @@ extension SettingsKey {
         SettingsKey("quick-terminal", "size-mode", .choice(["fixed", "dynamic"]), .text("fixed")),
         SettingsKey("quick-terminal", "position-mode", .choice(["fixed", "dynamic"]), .text("fixed")),
         SettingsKey("quick-terminal", "x", .number(0 ... 1), .number(Stored.quickTerminalFixedX.defaultValue)),
-        SettingsKey("quick-terminal", "y", .number(0 ... 1), .number(Stored.quickTerminalFixedY.defaultValue)),
+        // 0 is the top, as in Settings. `Preferences.quickTerminalFixedY` has
+        // 0 at the bottom, so its value is 1 minus this one.
+        SettingsKey("quick-terminal", "y", .number(0 ... 1), .number(1 - Stored.quickTerminalFixedY.defaultValue)),
 
         SettingsKey("intelligence", "project-insights", .bool, .bool(Stored.projectMemory.defaultValue)),
         SettingsKey("passwords", "offer-to-save", .bool, .bool(Stored.passwordManagerEnabled.defaultValue)),
@@ -175,6 +184,7 @@ extension SettingsKey {
             return Bool.construct(from: scalar).map { Reading(value: .bool($0)) } ?? wrong
         case .choice,
              .theme,
+             .font,
              .chord:
             return checked(.text(text))
         case let .integer(_, word):
@@ -209,7 +219,9 @@ extension SettingsKey {
              let (.padding(range), .integer(number)):
             return Self.clamped(number, to: range) { .integer($0) }
         case let (.padding(range), .pair(first, second)):
-            func near(_ side: Int) -> Int { min(max(side, range.lowerBound), range.upperBound) }
+            func near(_ side: Int) -> Int {
+                min(max(side, range.lowerBound), range.upperBound)
+            }
             let sides = (near(first), near(second))
             let used: SettingsValue = sides.0 == sides.1 ? .integer(sides.0) : .pair(sides.0, sides.1)
             return Reading(value: used, problems: sides == (first, second) ? [] : [.outOfRange(used: used)])
@@ -227,9 +239,13 @@ extension SettingsKey {
             return checked(.number(Double(number)))
         case let (.theme, .text(text)):
             return Self.isName(text) && !text.contains("/") && !text.contains(",") ? Reading(value: value) : wrong
+        case let (.font, .text(text)):
+            return Self.isName(text) ? Reading(value: value) : wrong
         case let (.chord, .text(text)):
             let isUnbound = ["none", "disabled"].contains(text.lowercased())
-            return isUnbound || HotkeyRegistry.parseShortcut(text) != nil ? Reading(value: value) : wrong
+            // A key with no modifier would take that letter from each pane.
+            let isChord = HotkeyRegistry.parseShortcut(text)?.modifiers.isEmpty == false
+            return isUnbound || isChord ? Reading(value: value) : wrong
         case let (.names, .list(names)),
              let (.list, .list(names)):
             return names.allSatisfy(Self.isName) ? Reading(value: value) : wrong

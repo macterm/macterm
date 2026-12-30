@@ -61,7 +61,10 @@ struct SettingsFileContentsTests {
             return
         }
         #expect((line ?? 0) >= 3)
-        #expect(error("general:\n  auto-tile: true\ngeneral:\n  glass: true\n") == .syntax(line: 3, detail: "the key general is there two times"))
+        #expect(error("general:\n  auto-tile: true\ngeneral:\n  glass: true\n") == .syntax(
+            line: 3,
+            detail: "the key general is there two times"
+        ))
         #expect(error("- a\n- b\n") == .syntax(line: 1, detail: "the file has no groups"))
         #expect(error("general: *nothing\n") != nil)
     }
