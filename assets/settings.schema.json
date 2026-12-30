@@ -676,12 +676,6 @@
         "toggle_command_palette": {
           "$ref": "#/$defs/chord"
         },
-        "reload_ghostty_config": {
-          "$ref": "#/$defs/chord"
-        },
-        "open_macterm_config": {
-          "$ref": "#/$defs/chord"
-        },
         "whats_new": {
           "$ref": "#/$defs/chord"
         },
@@ -872,8 +866,6 @@
             "settings",
             "open_settings_file",
             "toggle_command_palette",
-            "reload_ghostty_config",
-            "open_macterm_config",
             "whats_new",
             "toggle_quick_terminal",
             "rename_tab",
