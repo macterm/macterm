@@ -64,7 +64,7 @@ final class SidebarPresentationState {
     static let renameWait: TimeInterval = 2
 
     /// True from a request until its rename ends, for `renameWait` at most:
-    /// a pane that renders does not take the keys (`FocusRestoration`). The
+    /// no pane takes the keys (`FocusRestoration.keepKeysForRename`). The
     /// limit is for a row that goes away while its field is open.
     var holdsKeysForRename: Bool {
         (renameRequest != nil || renameTarget != nil) && Date() < keysHeldUntil

@@ -4196,9 +4196,8 @@ final class AppState {
     /// (the quick terminal has no tab UI to rename). `nsWindow` is the window
     /// of the key.
     func renameTab(containing paneID: UUID, projectID: UUID, in nsWindow: NSWindow? = nil) {
-        guard let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) })
-        else { return }
         guard model.project(projectID)?.isSelectable == true,
+              let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) }),
               let window = nsWindow.flatMap({ windowRegistry.state(for: $0) }) ?? keyOrFirstWindow
         else { return }
         requestTabRename(tab.id, in: window)

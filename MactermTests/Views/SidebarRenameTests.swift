@@ -93,17 +93,48 @@ struct SidebarRenameTests {
         #expect(fixture.sidebar.isRenaming(.tab(fixture.tab.id)))
     }
 
+    /// No row takes the request. A pane that renders in that time does not
+    /// take the keys, and the pane gets them back at the end.
+    @Test
+    func a_pane_gets_the_keys_back_only_when_the_request_goes() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        fixture.windowState.activeProjectID = fixture.project.id
+        let pane = try #require(fixture.tab.focusedPane)
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(fixture.windowState.id))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        surface.content.ensureView()
+        let view = try #require(surface.contentView)
+        fixture.window.contentView?.addSubview(view)
+        FocusRestoration.restoreFocusWhenAttached(surface)
+        try await wait { fixture.window.firstResponder is GhosttyTerminalNSView }
+        try #require(fixture.window.firstResponder is GhosttyTerminalNSView)
+
+        fixture.state.requestTabRename(UUID(), in: fixture.windowState)
+        FocusRestoration.restoreFocusWhenAttached(surface)
+        FocusRestoration.restoreFocus(to: pane.id, in: fixture.tab.splitRoot, window: fixture.window)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(fixture.window.firstResponder === fixture.window)
+
+        try await wait { fixture.window.firstResponder is GhosttyTerminalNSView }
+        #expect(fixture.window.firstResponder is GhosttyTerminalNSView)
+    }
+
     /// The other window shows the same tab, and its sidebar has the row.
     @Test
     func a_rename_opens_the_field_in_its_own_window_only() async throws {
         let fixture = try Fixture(closed: true)
         defer { fixture.window.close() }
         let other = WindowState()
-        other.expandedRows.insert(fixture.project.id)
+        other.expandedRows = [fixture.parent.id, fixture.project.id]
         let otherWindow = fixture.host(other)
         defer { otherWindow.close() }
+        try await wait { other.sidebar.orderedItems.contains { $0.isTab } }
+        try #require(other.sidebar.orderedItems.contains { $0.isTab })
 
-        try await fixture.rename(.tab)
+        let paneID = try #require(fixture.tab.focusedPaneID)
+        fixture.state.renameTab(containing: paneID, projectID: fixture.project.id, in: fixture.window)
+        try await fixture.waitForField()
         #expect(fixture.sidebar.isRenaming(.tab(fixture.tab.id)))
         #expect(other.sidebar.renameTarget == nil)
         #expect(other.sidebar.renameRequest == nil)
@@ -121,8 +152,9 @@ struct SidebarRenameTests {
         #expect(fixture.sidebar.renameRequest == nil)
         #expect(!fixture.sidebar.holdsKeysForRename)
 
-        fixture.windowState.expandedRows.insert(fixture.project.id)
-        try await wait { (fixture.outline?.numberOfRows ?? 0) > 1 }
+        fixture.windowState.expandedRows = [fixture.parent.id, fixture.project.id]
+        try await wait { (fixture.outline?.numberOfRows ?? 0) > 2 }
+        try #require((fixture.outline?.numberOfRows ?? 0) > 2)
         try await Task.sleep(for: .milliseconds(300))
         #expect(fixture.sidebar.renameTarget == nil)
         #expect(!(fixture.window.firstResponder is NSTextView))

@@ -276,6 +276,8 @@ struct SidebarOutline: NSViewRepresentable {
             isSyncing = true
             defer { isSyncing = false }
             scrollToTop(config.scrollPosition)
+            // A rename opened the hidden sidebar: its row wins.
+            DispatchQueue.main.async { [weak self] in self?.revealRenameRow() }
         }
 
         @objc
