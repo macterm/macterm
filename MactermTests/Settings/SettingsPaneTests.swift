@@ -4,7 +4,7 @@ import SwiftUI
 import Testing
 
 /// What the Keymaps pane builds when it opens (issue 1438). The real
-/// `SettingsView` runs in a window that is not shown, because which rows a
+/// `SettingsView` runs in a window off the screen, because which rows a
 /// form builds is a fact of SwiftUI.
 @MainActor
 @Suite(.serialized)

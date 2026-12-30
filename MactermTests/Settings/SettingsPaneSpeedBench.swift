@@ -159,12 +159,16 @@ struct SettingsPaneSpeedBench {
         measure("defaultFileLocations") { _ = GhosttyConfigSource.defaultFileLocations() }
         measure("userGhosttyConfigText") { _ = MactermConfig.userGhosttyConfigText() }
         measure("languages") { _ = AppLanguage.available.map(AppLanguage.nativeName(of:)) }
-        measure("symbols x80") { for action in HotkeyAction.allCases {
-            _ = HotkeyRegistry.conflictKey(for: action.defaultShortcut)
-        } }
-        measure("search fields x80") { for action in HotkeyAction.allCases {
-            _ = action.searchFields(shortcut: action.defaultShortcut)
-        } }
+        measure("symbols x80") {
+            for action in HotkeyAction.allCases {
+                _ = HotkeyRegistry.conflictKey(for: action.defaultShortcut)
+            }
+        }
+        measure("search fields x80") {
+            for action in HotkeyAction.allCases {
+                _ = action.searchFields(shortcut: action.defaultShortcut)
+            }
+        }
         let themes = TerminalThemeCatalog.load(directories: TerminalThemeCatalog.directories)
         let fonts = TerminalFontCatalog.load()
         measure("fill theme menu (\(themes.themes.count))") {
