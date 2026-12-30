@@ -44,6 +44,18 @@ enum GhosttyConfigText {
     /// The whitespace around a line, with the CR of a Windows line end.
     private static let lineTrim = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\r"))
 
+    /// A packed-struct value (`bell-features`) when each of its flags is in
+    /// `known`, with or without `no-`, else nil. libghostty refuses the
+    /// whole line for one unknown flag (`parsePackedStruct`), and the key
+    /// then keeps its value from before the line. A line that Macterm
+    /// writes with the user's value in front must not carry such a value:
+    /// it would refuse Macterm's flags too.
+    static func validFlags(_ value: String, known: [String]) -> String? {
+        let parts = value.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        let valid = parts.allSatisfy { known.contains($0.hasPrefix("no-") ? String($0.dropFirst(3)) : $0) }
+        return valid ? value : nil
+    }
+
     /// The bool literals ghostty's `parseBool` accepts (`src/cli/args.zig`).
     static let trueLiterals: Set<String> = ["1", "t", "T", "true"]
     static let falseLiterals: Set<String> = ["0", "f", "F", "false"]

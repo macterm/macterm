@@ -1,6 +1,6 @@
 import AppKit
 
-/// The Dock-badge half of ghostty's `bell-features = attention`.
+/// The Dock-badge half of ghostty's `bell-features = attention` (Settings → General → Bell → Show in the Dock).
 ///
 /// Ghostty.app badges its Dock tile with the number of WINDOWS holding an
 /// unacknowledged bell; Macterm's unit is the TAB, because tabs live in a
