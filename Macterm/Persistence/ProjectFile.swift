@@ -64,6 +64,7 @@ extension ProjectFile {
     func yaml() throws -> String {
         let encoder = YAMLEncoder()
         encoder.options.sortKeys = false
+        encoder.options.allowUnicode = true
         return try "\(Self.schemaModeline)\n\(encoder.encode(self))"
     }
 }

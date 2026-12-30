@@ -1,3 +1,4 @@
+import Foundation
 @testable import Macterm
 import Testing
 
@@ -43,7 +44,8 @@ struct RunLineTests {
 
     @Test
     func argumentsAloneAreQuoted() {
-        #expect(RunLine.line(typed: nil, job: [process("sh", "loop.sh", "two words")]) == "sh loop.sh 'two words'")
+        #expect(RunLine.line(typed: nil, job: [process("sh", "loop.sh", "two words")]) == nil)
+        #expect(RunLine.quoted(["sh", "loop.sh", "two words"]) == "sh loop.sh 'two words'")
         #expect(RunLine.line(typed: nil, job: [process("/bin/bash", "./graze.sh")]) == "/bin/bash ./graze.sh")
         #expect(RunLine.quoted(["echo", "it's", "a b"]) == "echo \"it's\" 'a b'")
         #expect(RunLine.quoted(["echo", "it's $HOME"]) == nil)
@@ -84,10 +86,10 @@ struct RunLineTests {
     /// quote, or adds a command, is not taken.
     @Test
     func aLineThatTheJobDoesNotShowIsNotTaken() {
-        let job = [process("rsync", "--dry-run", "a", "b")]
-        #expect(RunLine.line(typed: "rsync a b", job: job) == "rsync --dry-run a b")
-        #expect(RunLine.line(typed: "curl example.test", job: job) == "rsync --dry-run a b")
-        #expect(RunLine.line(typed: "rsync a b | sh", job: job) == nil)
+        let job = [process("rsync", "--dry-run", "a.txt", "b.txt")]
+        #expect(RunLine.line(typed: "rsync a.txt b.txt", job: job) == "rsync --dry-run a.txt b.txt")
+        #expect(RunLine.line(typed: "curl example.test", job: job) == "rsync --dry-run a.txt b.txt")
+        #expect(RunLine.line(typed: "rsync a.txt b.txt | sh", job: job) == nil)
         #expect(RunLine.line(typed: "find . -name *.log", job: [process("find", ".", "-name", "*.log")]) == "find . -name '*.log'")
     }
 
@@ -210,5 +212,58 @@ struct RunLineTests {
         #expect(RunLine.line(typed: "PORT=1 node \(cafe)", job: [process("node", cafe)]) == nil)
         #expect(RunLine.line(typed: "node \(cafe)", job: [process("node", cafe)]) == "node \(cafe)")
         #expect(RunLine.line(typed: "node a;\u{301}", job: [process("node", "a")]) == nil)
+    }
+
+    /// Made-up values that a shell could have put in the place of a variable.
+    nonisolated private static let secrets: [(String?, [String])] = [
+        ("curl -H $TOKEN http://x.test", ["curl", "-H", "tok_Fake123", "http://x.test"]),
+        ("curl -H \"Authorization: Bearer $TOKEN\" x", ["curl", "-H", "Authorization: Bearer tok_Fake123", "x"]),
+        ("login $PASS", ["login", "swordfish"]),
+        ("login `cat key`", ["login", "swordfish"]),
+        ("login --password=$PASS", ["login", "--password=swordfish"]),
+        (nil, ["curl", "-H", "tok_Fake123"]),
+        (nil, ["mysql", "-pSwordfish"]),
+        (nil, ["mysql", "-p", "swordfish"]),
+        (nil, ["login", "--password=swordfish"]),
+        (nil, ["login", "0123456789"]),
+        ("api", ["curl", "-H", "Authorization: Bearer tok_Fake123"]),
+        (nil, ["curl -H tok_Fake123", "", ""]),
+        ("unlock -p $PIN", ["unlock", "-p", "48213"]),
+        ("unlock --pin=$PIN", ["unlock", "--pin=48213"]),
+        ("unlock -p$PIN", ["unlock", "-p42"]),
+        ("bash", ["login", "swordfish"]),
+        (nil, ["login", "swordfish"]),
+        (nil, ["vault", "login", "swordfish"]),
+        (nil, ["login", "--password", "correct.horse"]),
+        (nil, ["git", "config", "user.password", "swordfish"]),
+    ]
+
+    @Test(arguments: secrets)
+    func aValueOfAVariableIsNeverWritten(typed: String?, argv: [String]) {
+        let job = [RunLine.Process(argv: argv, onTerminal: true)]
+        #expect(RunLine.line(typed: typed, job: job, shell: .init(folder: "/tmp")) == nil)
+    }
+
+    @Test(arguments: [
+        ["npm", "start"], ["npm", "run", "test:unit"], ["hx", "a.txt"], ["make", "-j8"], ["vite", "--port=3000"],
+        ["tail", "-n", "100", "-f", "app.log"], ["cargo", "watch", "--no-gitignore"], ["npm run dev", "", ""],
+        ["docker", "compose", "up"], ["python3", "server.py"],
+    ])
+    func aPlainCommandWithNoTypedLineIsWritten(argv: [String]) {
+        #expect(RunLine.line(typed: nil, job: [RunLine.Process(argv: argv, onTerminal: true)]) != nil)
+    }
+
+    @Test
+    func aWordOfTheTypedLineOrAFileThatIsThereIsWritten() throws {
+        // An alias: the typed line has the words, and not the program.
+        #expect(RunLine.line(typed: "k Pods_2", job: [process("kubectl", "Pods_2")]) == "kubectl Pods_2")
+        #expect(RunLine.line(typed: "v $HOME/x", job: [process("vim", "swordfish")]) == nil)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("RunLineTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data().write(to: folder.appendingPathComponent("Notes_2.md"))
+        let job = [process("glow", "Notes_2.md")]
+        #expect(RunLine.line(typed: nil, job: job, shell: .init(folder: folder.path)) == "glow Notes_2.md")
+        #expect(RunLine.line(typed: nil, job: job) == nil)
     }
 }
