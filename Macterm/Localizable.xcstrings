@@ -8059,7 +8059,7 @@
       }
     },
     "Not available" : {
-      "comment" : "Disk and Ports cards: the card has nothing to show here (keep it short)",
+      "comment" : "Disk card: the card has nothing to show here (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
