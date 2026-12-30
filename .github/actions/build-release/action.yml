@@ -1,15 +1,13 @@
 name: Build Release
 description: >-
   Build the universal Release app and its DMG with scripts/build.sh: the
-  setup of app-setup, and, for a build that ships, the stable signing
-  certificate and the Sparkle public key.
+  setup of app-setup, the stable signing certificate and the Sparkle public
+  key.
 
-# One recipe for every Release build. release.yml (stable and beta),
-# tip-build.yml (tip) and test.yml ("Release Build", on every pull request)
-# use it, so a pull request builds the app exactly as a release does. The
-# test build has no secrets: it is ad-hoc signed, has the Sparkle placeholder
-# key, and is never published. Each caller keeps its own job, so its
-# concurrency, its gates and its publish steps stay where they are.
+# One recipe for every Release build. release.yml (stable and beta) and
+# tip-build.yml (tip) use it. Each build ships: it requires the certificate
+# and the Sparkle key. Each caller keeps its own job, so its concurrency, its
+# gates and its publish steps stay where they are.
 #
 # The caller checks out the commit first (with tags: the version comes from
 # them), in a job that needs a run of server-build.yml: app-setup downloads
@@ -28,11 +26,6 @@ inputs:
       The comparison version (CFBundleVersion) of a tip build, from
       macterm_tip_version. Empty: build.sh derives it from the version.
     default: ""
-  distribute:
-    description: >-
-      "true" for a build that ships: it requires the certificate and the
-      Sparkle key, and refuses the placeholder key. "false" for a check build.
-    default: "true"
   certificate-p12:
     description: Base64-encoded PKCS#12 container (secrets.MACTERM_SIGNING_CERT_P12).
     default: ""
@@ -63,7 +56,6 @@ runs:
     # The stable certificate keeps users' TCC grants across updates. The
     # rationale and the failure modes live in that action.
     - name: Import Signing Certificate
-      if: inputs.distribute == 'true'
       uses: ./.github/actions/import-signing-cert
       with:
         certificate-p12: ${{ inputs.certificate-p12 }}
@@ -76,18 +68,11 @@ runs:
       env:
         VERSION: ${{ inputs.version }}
         BUILD_NUMBER: ${{ inputs.build-number }}
-        DISTRIBUTE: ${{ inputs.distribute }}
         SPARKLE_ED_PUBLIC_KEY: ${{ inputs.sparkle-public-key }}
       run: |
-        if [[ "$DISTRIBUTE" == "true" ]]; then
-          if [[ -z "$SPARKLE_ED_PUBLIC_KEY" || "$SPARKLE_ED_PUBLIC_KEY" == "SPARKLE_ED_PUBLIC_KEY_PLACEHOLDER" ]]; then
-            echo "error: SPARKLE_ED_PUBLIC_KEY is missing or still set to the local-build placeholder; refusing to build a release without auto-updates" >&2
-            exit 1
-          fi
-        else
-          # build.sh accepts an ad-hoc signature and the placeholder key for a
-          # build that is never distributed.
-          unset SPARKLE_ED_PUBLIC_KEY
+        if [[ -z "$SPARKLE_ED_PUBLIC_KEY" || "$SPARKLE_ED_PUBLIC_KEY" == "SPARKLE_ED_PUBLIC_KEY_PLACEHOLDER" ]]; then
+          echo "error: SPARKLE_ED_PUBLIC_KEY is missing or still set to the local-build placeholder; refusing to build a release without auto-updates" >&2
+          exit 1
         fi
         VERSION="$VERSION" ./scripts/build.sh
 

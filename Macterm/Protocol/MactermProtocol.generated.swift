@@ -4,7 +4,7 @@ import Foundation
 /// Do not edit. Run `mise run protocol` after a change to the Zig schema.
 enum MactermProtocol {
     /// The level that this build speaks. It counts additions to the protocol.
-    static let level: UInt32 = 5
+    static let level: UInt32 = 6
     /// The lowest level that this build accepts from a peer.
     static let minLevel: UInt32 = 1
 
@@ -756,6 +756,14 @@ extension MactermProtocol {
     enum SystemStats: ProtocolMethod {
         static let name = "system.stats"
         static let since: UInt32 = 5
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum SystemPorts: ProtocolMethod {
+        static let name = "system.ports"
+        static let since: UInt32 = 6
         static let senders: [MactermProtocol.Trust] = [.local]
     }
 }
@@ -8819,6 +8827,96 @@ extension MactermProtocol.InterfaceCounters: ProtocolValue {
         packetsIn.encode(to: &writer)
         writer.writeString("packets_out")
         packetsOut.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.SystemPorts {
+    struct Args: Equatable {
+        var sessions: [String]
+    }
+}
+
+extension MactermProtocol.SystemPorts.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var sessions: [String]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "sessions": sessions = try [String](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.sessions = try MessagePackReader.required(sessions, "sessions")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("sessions")
+        sessions.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.SystemPorts {
+    struct Result: Equatable {
+        var ports: [MactermProtocol.ListeningPort] = []
+    }
+}
+
+extension MactermProtocol.SystemPorts.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var ports: [MactermProtocol.ListeningPort]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "ports": ports = try [MactermProtocol.ListeningPort](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.ports = ports ?? []
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("ports")
+        ports.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct ListeningPort: Equatable {
+        var port: UInt16
+        var process: String
+        var loopback: Bool
+    }
+}
+
+extension MactermProtocol.ListeningPort: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var port: UInt16?
+        var process: String?
+        var loopback: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "port": port = try UInt16(from: &reader)
+            case "process": process = try String(from: &reader)
+            case "loopback": loopback = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.port = try MessagePackReader.required(port, "port")
+        self.process = try MessagePackReader.required(process, "process")
+        self.loopback = try MessagePackReader.required(loopback, "loopback")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("port")
+        port.encode(to: &writer)
+        writer.writeString("process")
+        process.encode(to: &writer)
+        writer.writeString("loopback")
+        loopback.encode(to: &writer)
     }
 }
 
