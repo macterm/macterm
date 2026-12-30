@@ -158,8 +158,8 @@ struct KeybindsTests {
     func a_view_that_reads_a_keybind_sees_each_change() {
         defer { removeFolder() }
         let keybinds = launch().keybinds
-        for chord in ["cmd+e", "disabled"] {
-            for read in [{ _ = keybinds.chord("split_right") }, { _ = keybinds.shortcut("split_right") }] {
+        for read in [{ _ = keybinds.chord("split_right") }, { _ = keybinds.shortcut("split_right") }] {
+            for chord in ["cmd+e", "disabled"] {
                 let changed = Changed()
                 withObservationTracking(read) { changed.value = true }
                 keybinds.setChord(chord, for: "split_right")
@@ -202,13 +202,9 @@ struct KeybindsTests {
         keys:
           new_tab: none
           "palette:docker": cmd+shift+g
-          passthrough-programs:
-            - nvim
-            - hx
-          passthrough:
-            - "palette:docker"
-          global:
-            - close_tab
+          passthrough-programs: [nvim, hx]
+          passthrough: ["palette:docker"]
+          global: [close_tab]
 
         """)
         #expect(preferences.passthroughPrograms == "nvim hx,", "the field keeps what the user types")
