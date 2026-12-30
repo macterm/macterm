@@ -88,7 +88,8 @@ final class MarkdownView: NSView {
     private enum Position {
         /// A nil `side` is the left edge of the text column
         /// (`MarkdownTextView.columnEdge`).
-        case character(Int, offset: CGFloat, side: CGFloat? = nil)
+        /// `tables` is the scroll of each table (`MarkdownTextView.tableScrolls`).
+        case character(Int, offset: CGFloat, side: CGFloat? = nil, tables: [String: CGFloat] = [:])
         case anchor(String)
 
         static let top = Position.character(0, offset: 0)
@@ -275,8 +276,10 @@ final class MarkdownView: NSView {
     /// end of the outermost one.
     private func changeGeometry(_ change: () -> Void) {
         geometryDepth += 1
+        textView.isChangingGeometry = true
         change()
         geometryDepth -= 1
+        textView.isChangingGeometry = geometryDepth > 0
         if geometryDepth == 0 { keepPlace() }
     }
 
@@ -383,22 +386,28 @@ final class MarkdownView: NSView {
     /// has a black box there. Each video draws its still in that place, in
     /// the part of the text on screen (issue 1273).
     private func drawVideoStills(in rep: NSBitmapImageRep) {
-        let videos = textView.subviews.compactMap { $0 as? MarkdownPlayerView }
+        let videos = textView.shownVideos
         guard !videos.isEmpty, let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext else { return }
         // The bitmap has the points of the view, with y up, as the view. The
         // text shows between the insets of the clip view: the find bar is its
         // top inset (`placeOutline`).
         let screen = textScreen
-        context.saveGState()
-        context.clip(to: screen)
         for video in videos {
             // A video that plays keeps the still that it has: a new still at
             // each sample would be a new picture of the whole document for
             // each frame. Its stop makes a new still.
             if video.video.still == nil || !video.video.isPlaying { video.video.makeStill() }
+            context.saveGState()
+            context.clip(to: shownPart(of: video, in: screen))
             video.drawStill(in: context, at: convert(video.bounds, from: video))
+            context.restoreGState()
         }
-        context.restoreGState()
+    }
+
+    /// The part of `screen` where a video can show: a wide table clips its own.
+    private func shownPart(of video: NSView, in screen: CGRect) -> CGRect {
+        guard let table = video.enclosingScrollView as? MarkdownTableScroller else { return screen }
+        return screen.intersection(convert(table.contentView.bounds, from: table.contentView))
     }
 
     /// The part of the view where the text shows, between the insets of the
@@ -429,13 +438,14 @@ final class MarkdownView: NSView {
                 height: rect.height / bounds.height
             )
         }
-        return textView.subviews.compactMap { $0 as? MarkdownPlayerView }.compactMap { view in
+        return textView.shownVideos.compactMap { view in
             let box = convert(view.bounds, from: view)
-            guard view.video.playsInCard, !view.isHidden, box.intersects(screen) else { return nil }
+            let shown = shownPart(of: view, in: screen)
+            guard view.video.playsInCard, !view.isHidden, box.intersects(shown) else { return nil }
             return PanePreviewVideo(
                 video: view.video,
                 frame: part(box),
-                clip: part(screen),
+                clip: part(shown),
                 cornerRadius: MarkdownPlayerView.cornerRadius / bounds.width
             )
         }
@@ -444,7 +454,7 @@ final class MarkdownView: NSView {
     /// A new still of each video, also of a video that plays: once, when a
     /// preview starts (`DocumentContent.rendersForPreview`).
     func takeVideoStills() {
-        for video in textView.subviews.compactMap({ $0 as? MarkdownPlayerView }) {
+        for video in textView.shownVideos {
             video.video.makeStill()
         }
     }
@@ -782,6 +792,11 @@ final class MarkdownView: NSView {
         // The place of the old text has no meaning in the new one.
         readingPlace = nil
         let old = textView.string
+        let tableScrolls: [String: CGFloat] = switch position {
+        case nil: textView.tableScrolls
+        case let .character(_, _, _, tables): tables
+        case .anchor: [:]
+        }
         let oldBlocks = codeBlocks
         // A new text of the same file keeps its images and videos.
         let cells = textView.string.isEmpty || builder == nil ? [] : textView.mediaCells
@@ -794,6 +809,8 @@ final class MarkdownView: NSView {
         // which takes minutes at 5 MB.
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
+        textView.measureTables()
+        textView.tableScrolls = tableScrolls
         colorCode(known: oldBlocks)
         // The pan is from the column, whose edge a new text size moves.
         let inset = textView.textContainerInset.width
@@ -809,7 +826,7 @@ final class MarkdownView: NSView {
             textView.scroll(toCharacter: index, offset: place.offset, side: place.side.map { inset + $0 })
             let side = place.side ?? scrollView.contentView.bounds.minX - inset
             target = ReadingPlace(index: index, offset: readOffset(index, place.offset), side: side)
-        case let .character(index, offset, side):
+        case let .character(index, offset, side, _):
             textView.scroll(toCharacter: index, offset: offset, side: side.map { inset + $0 } ?? textView.columnEdge)
             target = ReadingPlace(index: index, offset: readOffset(index, offset), side: side ?? textView.columnEdge - inset)
         case let .anchor(name): scroll(toAnchor: name)
@@ -857,6 +874,7 @@ final class MarkdownView: NSView {
             readingPlace = place
         }
         storage.replaceCharacters(in: range, with: text)
+        textView.measureTables()
         colorCode(known: oldBlocks)
         findHeadings()
     }
@@ -875,14 +893,19 @@ final class MarkdownView: NSView {
     }
 
     private func scroll(toAnchor name: String) {
-        // A heading starts at the left edge of the text column, also in a
-        // zoomed document.
-        guard !name.isEmpty else { return textView.scroll(toCharacter: 0, side: textView.columnEdge) }
+        guard !name.isEmpty else { return scrollToTop(0) }
         for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
             setSection(key, open: true)
         }
         guard let index = index(ofAnchor: name) else { return }
-        textView.scroll(toCharacter: index, side: textView.columnEdge)
+        scrollToTop(index)
+    }
+
+    /// Puts a line at the top of the visible text, under the find bar, and at
+    /// the left edge of the text column, also in a zoomed document.
+    private func scrollToTop(_ index: Int) {
+        let top = index == 0 ? 0 : max(0, textView.top(ofCharacterAt: index) - 12)
+        textView.scroll(toY: top - scrollView.contentView.contentInsets.top, side: textView.columnEdge)
     }
 
     private func index(ofAnchor name: String) -> Int? {
@@ -919,6 +942,7 @@ final class MarkdownView: NSView {
     /// the text that is now under the pointer.
     @objc
     private func textScrolled() {
+        guard !textView.isMovingFindMarks else { return }
         pictureChanged()
         clipScrolled()
         // A zoom changes the bounds of the clip view, with no tile.
@@ -1215,7 +1239,7 @@ final class MarkdownView: NSView {
             ?? (index: textView.firstVisible.index, offset: textView.firstVisible.offset, side: clip.bounds.minX - inset)
         return Visit(
             url: url,
-            position: .character(place.index, offset: place.offset, side: place.side),
+            position: .character(place.index, offset: place.offset, side: place.side, tables: textView.tableScrolls),
             openSections: builder?.openSections ?? [:]
         )
     }
@@ -1251,7 +1275,7 @@ final class MarkdownView: NSView {
         guard outline != nil else { return false }
         let sender = NSMenuItem()
         sender.tag = action.rawValue
-        textView.performTextFinderAction(sender)
+        textView.byUser { textView.performTextFinderAction(sender) }
         return true
     }
 

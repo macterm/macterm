@@ -721,10 +721,13 @@ struct CustomPaletteFileTests {
         _ = try Self.palette(palette, id: "detail-and-state")
     }
 
+    /// These five must be in the docs. A new example in the docs is read also,
+    /// and needs no change here.
     @Test(.enabled(if: WebsiteDocs.canRun, "needs a checkout of macterm/website: set MACTERM_WEBSITE_DIR"))
     func every_palette_file_in_the_docs_reads() throws {
         let examples = try Self.docsExamples()
-        #expect(Set(examples.keys) == ["git", "docker", "ssh", "worktrees", "notes"])
+        let required: Set = ["git", "docker", "ssh", "worktrees", "notes"]
+        #expect(required.subtracting(examples.keys).isEmpty, "an example is not in the docs")
         for (id, yaml) in examples {
             #expect(throws: Never.self, "the docs' \(id).yaml doesn't read") {
                 try Self.palette(yaml, id: id)
