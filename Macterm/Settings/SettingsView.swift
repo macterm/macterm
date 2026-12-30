@@ -673,6 +673,9 @@ private func anchorName(_ value: Double, zero: String, one: String) -> String {
 private struct GeneralSettings: View {
     @Environment(AppState.self)
     private var appState
+    /// The Option key and the bell bind to `Preferences` directly, as the
+    /// terminal settings of Appearance do.
+    @Bindable private var preferences = Preferences.shared
 
     /// Seeded from and written back through `Preferences` (the single
     /// UserDefaults seam that redirects to a wiped side-suite under XCTest).
@@ -809,6 +812,31 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: autoTilingEnabled) { _, v in
                     Preferences.shared.autoTilingEnabled = v
+                }
+            }
+
+            Section("Keyboard") {
+                Picker(selection: $preferences.terminalOptionAsAlt) {
+                    ForEach(OptionAsAlt.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Option as Alt")
+                    Text("An Option key that does not send Alt types special characters.")
+                        .settingsDescription()
+                }
+            }
+
+            Section("Bell") {
+                Toggle(isOn: $preferences.terminalBellAttention) {
+                    Text("Show in the Dock")
+                    Text("Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell.")
+                        .settingsDescription()
+                }
+                Toggle(isOn: $preferences.terminalBellSound) {
+                    Text("Play a sound")
+                    Text("Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too.")
+                        .settingsDescription()
                 }
             }
 
@@ -1488,6 +1516,7 @@ private struct AppearanceSettings: View {
                 )
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
+                Toggle("Dim unfocused splits", isOn: $preferences.terminalDimsUnfocusedSplits)
             }
             .task {
                 // About 900 small files: read off the main thread.
@@ -1496,6 +1525,33 @@ private struct AppearanceSettings: View {
             }
             .task {
                 fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
+            }
+
+            Section("Cursor") {
+                Picker(selection: $preferences.terminalCursorShape) {
+                    ForEach(CursorShape.allCases) { shape in
+                        Text(shape.displayName).tag(shape)
+                    }
+                } label: {
+                    Text("Shape")
+                    Text("""
+                    With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. \
+                    A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again.
+                    """)
+                    .settingsDescription()
+                }
+                Picker(selection: $preferences.terminalCursorBlink) {
+                    ForEach(CursorBlink.allCases) { blink in
+                        Text(blink.displayName).tag(blink)
+                    }
+                } label: {
+                    Text("Blink")
+                    Text("""
+                    With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. \
+                    An open shell keeps its prompt blink until it starts again.
+                    """)
+                    .settingsDescription()
+                }
             }
 
             Section("Window") {

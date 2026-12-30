@@ -124,15 +124,30 @@ struct MactermConfigTests {
     func shim_directory_feeds_ghostty_bin_dir_and_keeps_ssh_features() {
         let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim")
         #expect(body.contains("env = GHOSTTY_BIN_DIR=/tmp/shim"))
-        #expect(body.contains("shell-integration-features = no-path"))
+        #expect(body.contains("shell-integration-features = no-path,cursor\n"))
         #expect(!body.contains("no-ssh-env"))
     }
 
     @Test
     func user_features_survive_the_merge() {
-        let user = "shell-integration-features = no-cursor\n"
+        let user = "shell-integration-features = no-title\n"
         let body = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: user, shimDirectory: "/tmp/shim")
-        #expect(body.contains("shell-integration-features = no-cursor,no-path"))
+        #expect(body.contains("shell-integration-features = no-title,no-path,cursor\n"))
+    }
+
+    /// The cursor shape setting owns the `cursor` flag: the user's
+    /// `no-cursor` does nothing with the default shape, and a chosen shape
+    /// turns the prompt's bar off.
+    @Test
+    func the_cursor_shape_owns_the_cursor_flag() {
+        let user = "shell-integration-features = no-cursor\n"
+        let fallback = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: user, shimDirectory: "/tmp/shim")
+        #expect(fallback.contains("shell-integration-features = no-cursor,no-path,cursor\n"))
+        var behavior = TerminalBehavior.defaults
+        behavior.cursorShape = .underline
+        let chosen = MactermConfig.overridesBody(windowOpacity: 1.0, userConfigText: nil, shimDirectory: "/tmp/shim", behavior: behavior)
+        #expect(chosen.contains("shell-integration-features = no-path,no-cursor\n"))
+        #expect(chosen.contains("cursor-style = \"underline\"\n"))
     }
 
     // MARK: - overridesBody: animations

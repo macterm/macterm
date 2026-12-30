@@ -39,12 +39,14 @@ struct TerminalSettingsTests {
     }
 
     /// The settings are the last layer of the overrides, so they win over
-    /// every file of the user.
+    /// every file of the user: these lines, then the lines of
+    /// `TerminalBehavior`.
     @Test
     func the_overrides_end_with_the_settings() {
         let body = MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: custom)
         let lines = body.split(separator: "\n").map(String.init)
-        #expect(Array(lines.suffix(custom.overrideLines.count)) == custom.overrideLines)
+        let settings = custom.overrideLines + TerminalBehavior.defaults.overrideLines()
+        #expect(Array(lines.suffix(settings.count)) == settings)
     }
 
     /// The defaults layer no longer has them: they are settings, with no

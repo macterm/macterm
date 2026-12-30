@@ -1472,6 +1472,22 @@
         }
       }
     },
+    "An Option key that does not send Alt types special characters." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt를 보내지 않는 Option 키는 특수 문자를 입력합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不发送 Alt 的 Option 键输入特殊字符。"
+          }
+        }
+      }
+    },
     "An extension, such as Git or Docker, adds screens to the command palette. Some also have cards: add them to the project screen with Customize. Install one from the list, or write your own." : {
       "localizations" : {
         "ko" : {
@@ -1876,6 +1892,39 @@
         }
       }
     },
+    "Bar" : {
+      "comment" : "Settings → Terminal → Cursor shape",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "막대"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "竖线"
+          }
+        }
+      }
+    },
+    "Bell" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "벨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "响铃"
+          }
+        }
+      }
+    },
     "Beta" : {
       "comment" : "Update channel",
       "localizations" : {
@@ -1905,6 +1954,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下一版本的测试版和稳定版。"
+          }
+        }
+      }
+    },
+    "Blink" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "깜빡임"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "闪烁"
+          }
+        }
+      }
+    },
+    "Block" : {
+      "comment" : "Settings → Terminal → Cursor shape",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "블록"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "方块"
           }
         }
       }
@@ -1971,6 +2053,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "底部"
+          }
+        }
+      }
+    },
+    "Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 활성 상태가 아닐 때 Dock 아이콘이 튑니다. 아이콘에 벨이 울린 탭의 수가 표시됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 不在前台时，程序坞图标会跳动。图标显示有响铃的标签页数量。"
           }
         }
       }
@@ -3613,6 +3711,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "详细信息…"
+          }
+        }
+      }
+    },
+    "Dim unfocused splits" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포커스 없는 분할 어둡게"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调暗未聚焦的拆分"
           }
         }
       }
@@ -5271,6 +5385,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "快捷键"
+          }
+        }
+      }
+    },
+    "Keyboard" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "키보드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键盘"
           }
         }
       }
@@ -8833,6 +8963,22 @@
         }
       }
     },
+    "Option as Alt" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Option을 Alt로 사용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 Option 用作 Alt"
+          }
+        }
+      }
+    },
     "Orange" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -9271,6 +9417,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "固定的标签页布局文件有问题"
+          }
+        }
+      }
+    },
+    "Play a sound" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "소리 재생"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放声音"
+          }
+        }
+      }
+    },
+    "Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS의 알림 소리를 재생합니다. ghostty의 `bell-features = audio`도 자체 파일을 재생합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放 macOS 的提示音。ghostty 的 `bell-features = audio` 也会播放其自己的文件。"
           }
         }
       }
@@ -11543,6 +11721,22 @@
         }
       }
     },
+    "Shape" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모양"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "形状"
+          }
+        }
+      }
+    },
     "Shortcut" : {
       "localizations" : {
         "ko" : {
@@ -11701,6 +11895,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示标签页并将其窗口移到前面。"
+          }
+        }
+      }
+    },
+    "Show in the Dock" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock에 표시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在程序坞中显示"
           }
         }
       }
@@ -14136,6 +14346,23 @@
         }
       }
     },
+    "Underline" : {
+      "comment" : "Settings → Terminal → Cursor shape",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "밑줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下划线"
+          }
+        }
+      }
+    },
     "Uninstall" : {
       "localizations" : {
         "ko" : {
@@ -14762,6 +14989,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. An open shell keeps its prompt blink until it starts again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값에서는 커서가 깜빡이고, 프로그램이 깜빡임을 멈출 수 있습니다. 켬이나 끔에서는 이를 바꿀 수 있는 프로그램이 줄어듭니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择“默认”时，光标会闪烁，程序可以停止闪烁。选择“开”或“关”时，能更改它的程序更少。已打开的 shell 在重新启动前保留其提示符的闪烁。"
+          }
+        }
+      }
+    },
+    "With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값에서는 zsh, bash, fish, elvish의 프롬프트에 막대가, 프로그램에 블록이 표시됩니다. 셸이나 프로그램은 자체 모양을 설정할 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트 모양을 유지합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择“默认”时，zsh、bash、fish 和 elvish 的提示符显示竖线，程序显示方块。shell 或程序可以设置自己的形状。已打开的 shell 在重新启动前保留其提示符的形状。"
           }
         }
       }
@@ -15719,6 +15978,198 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@%2$@。"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.both" : {
+      "comment" : "Settings → Option as Alt: both Option keys send Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Both"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "양쪽"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "两侧"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.left" : {
+      "comment" : "Settings → Option as Alt: the left Option key sends Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Left"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左侧"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.off" : {
+      "comment" : "Settings → Option as Alt: no Option key sends Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关"
+          }
+        }
+      }
+    },
+    "settings.keyboard.optionAsAlt.right" : {
+      "comment" : "Settings → Option as Alt: the right Option key sends Alt",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Right"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右侧"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorBlink.default" : {
+      "comment" : "Settings → Terminal → Cursor blink: the cursor blinks and a program can stop it",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Default"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorBlink.off" : {
+      "comment" : "Settings → Terminal → Cursor blink: the cursor never blinks",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Off"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorBlink.on" : {
+      "comment" : "Settings → Terminal → Cursor blink: the cursor always blinks",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "켬"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开"
+          }
+        }
+      }
+    },
+    "settings.terminal.cursorShape.default" : {
+      "comment" : "Settings → Terminal → Cursor shape: a bar at the prompt and a block in programs",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Default"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
           }
         }
       }
