@@ -528,7 +528,7 @@ struct MarkdownTableTests {
         let row = "|" + String(repeating: " \(cell) |", count: 6)
         let view = try show(row + "\n|" + String(repeating: " --- |", count: 6) + "\n" + row, width: 300)
         #expect(try lines(of: "33 kg", in: view) == ["33 kg"])
-        #expect(try lines(of: "12 lb of them", in: view).count > 1)
+        #expect(try lines(of: "approximately 12 lb of them", in: view).count > 1)
     }
 
     /// The space of a scroll bar that always shows is in the last row one time,
