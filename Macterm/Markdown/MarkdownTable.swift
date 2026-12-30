@@ -12,8 +12,8 @@ final class MarkdownTable: NSTextTable {
     private var shares: [CGFloat] = []
     /// The smallest width of each column, with its padding (`measure`).
     private(set) var minimums: [CGFloat] = []
-    /// The width of the longest paragraph of each column, with its padding.
-    private var fulls: [CGFloat] = []
+    /// The width up to which each column keeps a part of its share.
+    private var kept: [CGFloat] = []
     /// The smallest room that the whole table fits in (`fittingRoom`).
     private var fitting: CGFloat = 0
     /// The cells of the last row. A cell keeps its table, so they are weak.
@@ -46,7 +46,7 @@ final class MarkdownTable: NSTextTable {
         self.init()
         self.shares = shares
         minimums = shares.map { _ in 0 }
-        fulls = minimums
+        kept = minimums
         numberOfColumns = shares.count
         hidesEmptyCells = false
     }
@@ -86,19 +86,19 @@ final class MarkdownTable: NSTextTable {
     private static let keptShare: CGFloat = 0.75
 
     /// The smallest widths of the columns in `room`: each column also keeps a
-    /// part of its share, up to the width of its longest paragraph.
-    private static func smallest(in room: CGFloat, shares: [CGFloat], minimums: [CGFloat], fulls: [CGFloat]) -> [CGFloat] {
+    /// part of its share, up to its `kept` width.
+    private static func smallest(in room: CGFloat, shares: [CGFloat], minimums: [CGFloat], kept: [CGFloat]) -> [CGFloat] {
         let total = shares.reduce(0, +)
-        return shares.indices.map { max(minimums[$0], min(keptShare * room * shares[$0] / total, fulls[$0])) }
+        return shares.indices.map { max(minimums[$0], min(keptShare * room * shares[$0] / total, kept[$0])) }
     }
 
     /// The smallest room for `smallest`. In less room, the table scrolls.
-    static func fittingRoom(shares: [CGFloat], minimums: [CGFloat], fulls: [CGFloat]) -> CGFloat {
+    static func fittingRoom(shares: [CGFloat], minimums: [CGFloat], kept: [CGFloat]) -> CGFloat {
         var room = minimums.reduce(0, +)
-        // The columns get at most `keptShare` of what the room gets more, so
-        // this ends.
+        // For each point of more room, the columns need at most `keptShare`
+        // of a point more, so this ends.
         while true {
-            let next = smallest(in: room, shares: shares, minimums: minimums, fulls: fulls).reduce(0, +)
+            let next = smallest(in: room, shares: shares, minimums: minimums, kept: kept).reduce(0, +)
             guard next > room + 0.1 else { return next }
             room = next
         }
@@ -109,10 +109,10 @@ final class MarkdownTable: NSTextTable {
     /// not fit, the table scrolls.
     ///
     /// No column gets narrower when the room gets larger, also where the table
-    /// stops to scroll. A row is thus never higher in a wider pane (UI review
-    /// 1466).
-    static func widths(room: CGFloat, shares: [CGFloat], minimums: [CGFloat], fulls: [CGFloat]) -> [CGFloat] {
-        let minimums = smallest(in: room, shares: shares, minimums: minimums, fulls: fulls)
+    /// stops to scroll. A row of text is thus never higher in a wider pane (UI
+    /// review 1466). A picture still grows with its column.
+    static func widths(room: CGFloat, shares: [CGFloat], minimums: [CGFloat], kept: [CGFloat]) -> [CGFloat] {
+        let minimums = smallest(in: room, shares: shares, minimums: minimums, kept: kept)
         if minimums.reduce(0, +) > room + 0.5 { return minimums }
         var widths = minimums
         var open = Array(shares.indices)
@@ -138,7 +138,7 @@ final class MarkdownTable: NSTextTable {
     private func place(of cell: NSTextTableBlock, in rect: NSRect) -> (x: CGFloat, width: CGFloat) {
         let room = rect.width - indent
         if columns?.room != room {
-            let widths = Self.widths(room: room, shares: shares, minimums: minimums, fulls: fulls)
+            let widths = Self.widths(room: room, shares: shares, minimums: minimums, kept: kept)
             // Edges on whole points, so that the lines of the cells meet, also
             // after the table moves.
             var end: CGFloat = 0
@@ -242,18 +242,18 @@ final class MarkdownTable: NSTextTable {
 
         /// Gives the width of a content to the cell around it. With no cell
         /// around it, the content is a table on the page.
-        func add(_ width: CGFloat, full: CGFloat, in blocks: ArraySlice<NSTextBlock>) {
+        func add(_ width: CGFloat, kept: CGFloat, in blocks: ArraySlice<NSTextBlock>) {
             var width = width
-            var full = full
+            var kept = kept
             for (index, block) in zip(blocks.indices, blocks).reversed() {
                 width += block.sidePadding
-                full += block.sidePadding
+                kept += block.sidePadding
                 guard let cell = block as? NSTextTableBlock, let table = cell.table as? MarkdownTable else { continue }
                 if parents[ObjectIdentifier(table)] == nil {
                     tables.append(table)
                     parents[ObjectIdentifier(table)] = blocks[..<index]
                 }
-                cells[ObjectIdentifier(table), default: []].append(Cell(cell: cell, width: width, full: full))
+                cells[ObjectIdentifier(table), default: []].append(Cell(cell: cell, width: width, kept: kept))
                 return
             }
             result.widest = max(result.widest, width)
@@ -295,18 +295,19 @@ final class MarkdownTable: NSTextTable {
             } else {
                 result.tables.append((table, range))
             }
-            string.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, paragraph, _, _ in
-                let (smallest, full) = words.widths(in: paragraph, of: text)
-                let width = max(min(smallest, limit), mediaWidth(in: paragraph, style))
-                add(style.headIndent + width, full: style.headIndent + max(width, full), in: style.textBlocks[...])
+            // A `<br>` starts a line in the same paragraph.
+            string.enumerateSubstrings(in: range, options: [.byLines, .substringNotRequired]) { _, line, _, _ in
+                let (smallest, kept) = words.widths(in: line, of: text)
+                let width = max(min(smallest, limit), mediaWidth(in: line, style))
+                add(style.headIndent + width, kept: style.headIndent + max(width, kept), in: style.textBlocks[...])
             }
         }
         // A table in a cell comes after the table around it, or was found
         // first when it starts the cell. The deepest table goes first.
         for table in tables.sorted(by: { parents[ObjectIdentifier($0)]?.count ?? 0 > parents[ObjectIdentifier($1)]?.count ?? 0 }) {
-            let old = (table.minimums, table.fulls)
+            let old = (table.minimums, table.kept)
             table.setMinimums(cells[ObjectIdentifier(table)] ?? [])
-            if (table.minimums, table.fulls) != old { result.changed = true }
+            if (table.minimums, table.kept) != old { result.changed = true }
             // A video that loads can change the limit of the images in the other
             // rows while the columns stay the same.
             let own = media[ObjectIdentifier(table)] ?? [:]
@@ -314,16 +315,16 @@ final class MarkdownTable: NSTextTable {
                 table.media = own
                 result.changed = true
             }
-            add(table.minimumWidth, full: table.minimumWidth, in: parents[ObjectIdentifier(table)] ?? [])
+            add(table.minimumWidth, kept: table.minimumWidth, in: parents[ObjectIdentifier(table)] ?? [])
         }
         return result
     }
 
-    /// A cell with its smallest width, and the width of its longest paragraph.
+    /// A cell with its smallest width, and the width up to which it keeps its share.
     private struct Cell {
         let cell: NSTextTableBlock
         let width: CGFloat
-        let full: CGFloat
+        let kept: CGFloat
     }
 
     private func setMinimums(_ cells: [Cell]) {
@@ -334,14 +335,14 @@ final class MarkdownTable: NSTextTable {
             lastRow.add(cell)
         }
         barSpace = nil
-        let old = (minimums, fulls)
+        let old = (minimums, kept)
         // A section that opens in other text measures this table again, with
         // the same result. Its columns stay, because it gets no new layout.
-        defer { if (minimums, fulls) != old { columns = nil } }
+        defer { if (minimums, kept) != old { columns = nil } }
         minimums = shares.map { _ in 0 }
-        fulls = minimums
+        kept = minimums
         for own in cells where own.cell.columnSpan == 1 {
-            fulls[own.cell.startingColumn] = max(fulls[own.cell.startingColumn], own.full)
+            kept[own.cell.startingColumn] = max(kept[own.cell.startingColumn], own.kept)
             minimums[own.cell.startingColumn] = max(minimums[own.cell.startingColumn], own.width)
         }
         // A cell over more than one column widens them only when they are too
@@ -354,7 +355,7 @@ final class MarkdownTable: NSTextTable {
                 minimums[index] += missing / CGFloat(span.count)
             }
         }
-        fitting = Self.fittingRoom(shares: shares, minimums: minimums, fulls: fulls)
+        fitting = Self.fittingRoom(shares: shares, minimums: minimums, kept: kept)
     }
 }
 
@@ -376,6 +377,10 @@ struct MarkdownWords {
     /// The width of the longest short value, in text sizes: about 20 Latin
     /// letters.
     private static let shortValue: CGFloat = 10
+    /// A longer text keeps its share of the pane up to this width, in text
+    /// sizes: about 24 Latin letters. With no limit, a table with a picture and
+    /// a long text would scroll in each pane.
+    private static let longText: CGFloat = 12
 
     private let tokenizer: CFStringTokenizer?
 
@@ -411,15 +416,14 @@ struct MarkdownWords {
     }
 
     /// The width of a short paragraph on one line, or of the longest word of a
-    /// longer paragraph, and the width of the whole paragraph on one line.
-    func widths(in range: NSRange, of text: NSAttributedString) -> (smallest: CGFloat, full: CGFloat) {
+    /// longer paragraph, and the width up to which its column keeps its share.
+    func widths(in range: NSRange, of text: NSAttributedString) -> (smallest: CGFloat, kept: CGFloat) {
         guard range.length > 0, let tokenizer else { return (0, 0) }
         let line = CTLineCreateWithAttributedString(text.attributedSubstring(from: range))
         let string = text.string as NSString
         let size = (text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)?.pointSize ?? NSFont.systemFontSize
         let whole = CTLineGetTypographicBounds(line, nil, nil, nil)
-        let full = whole.rounded(.up) + 1
-        guard whole > size * Self.shortValue else { return (full, full) }
+        guard whole > size * Self.shortValue else { return (whole.rounded(.up) + 1, whole.rounded(.up) + 1) }
         // The width of the text before each character. It adds the advances and
         // does not ask for the place of the insertion point: that is in the
         // middle of the space after inline code, and a line with two directions
@@ -460,7 +464,7 @@ struct MarkdownWords {
             longest = max(longest, width(from: start, to: end))
             start = max(next, start + 1)
         }
-        return (longest.rounded(.up) + 1, full)
+        return (longest.rounded(.up) + 1, min(whole, size * Self.longText).rounded(.up) + 1)
     }
 }
 
@@ -486,7 +490,7 @@ final class MarkdownTextContainer: NSTextContainer {
         let column = max(column, Self.smallestRoom)
         // The padding at the two sides of the container is not room for a table.
         let isWide = table > column - 2 * lineFragmentPadding
-        // Each column also keeps a part of its share of the text column.
+        // A cell can start in the column and then needs the width of its table.
         let width = isWide ? column + table : column
         guard column != columnWidth || size.width != width else { return }
         columnWidth = column

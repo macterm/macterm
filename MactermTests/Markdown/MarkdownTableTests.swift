@@ -272,7 +272,7 @@ struct MarkdownTableTests {
         #expect(blocks() == moved)
     }
 
-    /// A path in a table that scrolls keeps the most of its share of the pane.
+    /// A path in a table that scrolls keeps most of its share of the pane.
     /// With only its longest word, it takes 12 lines or more.
     @Test
     func aTableThatScrollsKeepsTheShareOfEachColumn() throws {
@@ -418,7 +418,7 @@ struct MarkdownTableTests {
     @Test
     func onlyANarrowColumnGetsItsSmallestWidth() {
         func widths(_ room: CGFloat, _ shares: [CGFloat], _ minimums: [CGFloat]) -> [CGFloat] {
-            MarkdownTable.widths(room: room, shares: shares, minimums: minimums, fulls: shares.map { _ in 1000 }).map { $0.rounded() }
+            MarkdownTable.widths(room: room, shares: shares, minimums: minimums, kept: shares.map { _ in 1000 }).map { $0.rounded() }
         }
         #expect(widths(400, [1, 3], [50, 50]) == [100, 300])
         #expect(widths(400, [1, 3, 4], [90, 50, 50]) == [90, 133, 177])
@@ -436,13 +436,13 @@ struct MarkdownTableTests {
             let count = Int.random(in: 1 ... 12, using: &generator)
             let shares = (0 ..< count).map { _ in CGFloat.random(in: 1 ... 63, using: &generator) }
             let minimums = (0 ..< count).map { _ in CGFloat.random(in: 20 ... 260, using: &generator) }
-            let fulls = minimums.map { $0 + CGFloat.random(in: 0 ... 400, using: &generator) }
-            let fitting = MarkdownTable.fittingRoom(shares: shares, minimums: minimums, fulls: fulls)
+            let kept = minimums.map { $0 + CGFloat.random(in: -50 ... 400, using: &generator) }
+            let fitting = MarkdownTable.fittingRoom(shares: shares, minimums: minimums, kept: kept)
             #expect(fitting >= minimums.reduce(0, +) - 0.01)
             var last = minimums
             for room in stride(from: 20, through: fitting + 400, by: 7) {
-                let widths = MarkdownTable.widths(room: room, shares: shares, minimums: minimums, fulls: fulls)
-                #expect(zip(widths, last).allSatisfy { $0 >= $1 - 0.51 }, "\(shares) \(minimums) at \(room)")
+                let widths = MarkdownTable.widths(room: room, shares: shares, minimums: minimums, kept: kept)
+                #expect(zip(widths, last).allSatisfy { $0 >= $1 - 0.51 }, "\(shares) \(minimums) \(kept) at \(room)")
                 #expect(widths.reduce(0, +) >= room - 0.51)
                 // Only a table that does not fit is wider than its room.
                 if room >= fitting { #expect(abs(widths.reduce(0, +) - room) < 0.51) }
@@ -464,7 +464,7 @@ struct MarkdownTableTests {
     | South | Basil | /srv/garden/records/2026/summer/south-bed/basil/pruning-and-harvest-notes.csv | Pinch the flowers when they show |
     """
 
-    /// A row is never higher in a wider pane, and a short value is on one line
+    /// A row of text is never higher in a wider pane, and a short value is on one line
     /// in each pane (UI review 1466).
     @Test(arguments: [plants, files, manyColumns], [0.8, 1, 1.5] as [CGFloat])
     func aRowIsNeverHigherInAWiderPane(source: String, scale: CGFloat) throws {
@@ -509,6 +509,26 @@ struct MarkdownTableTests {
         )
         #expect(try lines(of: "the log of the bed", in: other) == ["the log of the bed"])
         #expect(try lines(of: "세션 서버는 창을 닫아도 셸을 계속 실행하고", in: view).count > 1)
+    }
+
+    /// A long text beside a wide column does not make the table scroll in each
+    /// pane.
+    @Test
+    func aLongTextLeavesRoomForAWideColumn() throws {
+        let long = Array(repeating: "a long text about it", count: 8).joined(separator: " ")
+        let view = try show("| Name | Text |\n| --- | --- |\n| \(String(repeating: "x", count: 32)) | \(long) |", width: 560)
+        let table = try #require(view.tables.tables.first?.table)
+        #expect(table.minimums[0] > 220 && table.overflow == 0)
+    }
+
+    /// Each line of a cell can be a short value.
+    @Test
+    func aLineBreakInACellKeepsAShortValue() throws {
+        let cell = "33 kg<br>approximately 12 lb of them"
+        let row = "|" + String(repeating: " \(cell) |", count: 6)
+        let view = try show(row + "\n|" + String(repeating: " --- |", count: 6) + "\n" + row, width: 300)
+        #expect(try lines(of: "33 kg", in: view) == ["33 kg"])
+        #expect(try lines(of: "12 lb of them", in: view).count > 1)
     }
 
     /// The space of a scroll bar that always shows is in the last row one time,
