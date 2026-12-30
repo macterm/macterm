@@ -703,7 +703,10 @@ struct GhosttyMoveTests {
             ),
             terminal: terminal, behavior: preferences.terminalBehavior, confirmCloseSurface: preferences.confirmCloseSurface
         )]
-        let listed = Set(record.items.compactMap(\.key).map { GhosttyMoveKeys.newNames[$0] ?? $0 })
+        var listed = Set(record.items.compactMap(\.key).map { GhosttyMoveKeys.newNames[$0] ?? $0 })
+        // The shell takes the shape of `cursor-style` at the prompt, so its
+        // `cursor` flag changes with a line on the list.
+        if listed.contains("cursor-style") { listed.insert("shell-integration-features") }
         // The defaults that version 2 changed (issue 1024), when the user
         // wrote no line for them.
         let written = Set(GhosttyMoveLine.parse(config, file: "").map(\.currentKey))
