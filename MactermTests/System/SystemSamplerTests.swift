@@ -337,4 +337,13 @@ struct SystemSamplerTests {
         try layout.write(CardArrangement(screen: [], insights: [], seen: []))
         try await waitFor { !samplers.cpu.isRunning }
     }
+
+    /// The samplers of one cadence read on one grid, so that their numbers
+    /// roll in the same frames (issue 1475). Two reads are at least half a
+    /// cadence apart.
+    @Test(arguments: [(0.0, 2.0), (0.4, 1.6), (1.2, 2.8), (1.9, 2.1), (5.0, 1.0), (61.5, 2.5)])
+    func a_read_waits_for_the_next_point_of_the_grid(elapsed: Double, delay: Double) {
+        let got = SystemClock.delayToNextRead(cadence: .seconds(2), since: .seconds(elapsed))
+        #expect(abs((got / .seconds(1)) - delay) < 0.000_001)
+    }
 }

@@ -396,8 +396,7 @@ struct SystemCardNumber: View {
 
     var body: some View {
         let shown = text ?? SystemCardText.noValue
-        Text(verbatim: shown)
-            .rollingNumber(shown, value: value)
+        RollingNumberText(shown, value: value)
             .font(.system(size: Self.size, weight: Self.weight))
             .monospacedDigit()
             .foregroundStyle(text == nil ? .tertiary : .primary)
@@ -747,7 +746,7 @@ struct NetworkCardContent: View {
 
     private func rateText(_ value: Double?) -> some View {
         let text = value.map(SystemCardText.rate) ?? SystemCardText.noValue
-        return Text(verbatim: text).rollingNumber(text, value: value)
+        return RollingNumberText(text, value: value)
     }
 
     private var rates: some View {

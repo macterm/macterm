@@ -44,15 +44,49 @@ enum SystemHost {
 protocol SamplerClock: AnyObject {
     var now: ContinuousClock.Instant { get }
     func sleep(for duration: Duration) async throws
+    /// Sleeps to the next read of a sampler of `cadence`.
+    func sleepToNextRead(cadence: Duration) async throws
+}
+
+extension SamplerClock {
+    func sleepToNextRead(cadence: Duration) async throws {
+        try await sleep(for: cadence)
+    }
 }
 
 final class SystemClock: SamplerClock {
+    /// The start of the grid of the reads: one instant for the whole app.
+    private static let origin = ContinuousClock.now
+
     var now: ContinuousClock.Instant { .now }
     /// With a tolerance, so that the system can put the wakeups of the
     /// samplers together. It is far under a pause of the history
     /// (`SampleHistory.gapFactor`).
     func sleep(for duration: Duration) async throws {
         try await Task.sleep(for: duration, tolerance: duration / 4)
+    }
+
+    /// The samplers of one cadence read at the same times, on one grid
+    /// from `origin` (issue 1475). Their numbers then change, and roll, in
+    /// the same frames, and the app draws one roll in place of three.
+    func sleepToNextRead(cadence: Duration) async throws {
+        try await sleep(for: Self.delayToNextRead(cadence: cadence, since: now - Self.origin))
+    }
+
+    /// The time from `elapsed` (since the origin of the grid) to the next
+    /// point of the grid that is at least half a cadence away, so that two
+    /// reads are never closer than that.
+    static func delayToNextRead(cadence: Duration, since elapsed: Duration) -> Duration {
+        let phase = elapsed.seconds.truncatingRemainder(dividingBy: cadence.seconds)
+        var delay = cadence.seconds - phase
+        if delay < cadence.seconds / 2 { delay += cadence.seconds }
+        return .seconds(delay)
+    }
+}
+
+private extension Duration {
+    var seconds: Double {
+        Double(components.seconds) + Double(components.attoseconds) / 1e18
     }
 }
 
@@ -212,7 +246,7 @@ final class SystemSampler<Reader: SystemReader> {
     /// time when no card showed, and for the first number after a pause or
     /// after a read that gave none (a lost host, a failed read): they are not
     /// a change that the user sees, so the numbers do not roll
-    /// (`View.rollingNumber`).
+    /// (`RollingNumberText`).
     private func catchUp() {
         var transaction = Transaction()
         transaction.disablesAnimations = true
@@ -265,7 +299,7 @@ final class SystemSampler<Reader: SystemReader> {
                 if isFirstValue { catchUp() } else { show() }
             }
             isFirstValue = !(value.map(Reader.hasNumber) ?? false)
-            do { try await timeSource.sleep(for: cadence) } catch { return }
+            do { try await timeSource.sleepToNextRead(cadence: cadence) } catch { return }
         }
     }
 }

@@ -68,6 +68,12 @@ struct RollingNumberTests {
     /// not the last one. A roll gives many, a switch gives none, or one when
     /// a picture comes before the view updates.
     static func picturesBetween(_ content: some View, after change: () -> Void) async throws -> Int {
+        try await frames(content, after: change).between.count
+    }
+
+    /// The picture before `change`, the different pictures during the roll
+    /// that are not the first or the last, and the last picture.
+    static func frames(_ content: some View, after change: () -> Void) async throws -> (before: Data, between: [Data], after: Data) {
         let (window, picture) = host(content, roll: roll)
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(200))
@@ -83,7 +89,30 @@ struct RollingNumberTests {
         try await Task.sleep(for: .milliseconds(400))
         let after = try picture()
         #expect(after != before)
-        return seen.count(where: { $0 != before && $0 != after })
+        return (before, seen.filter { $0 != before && $0 != after }, after)
+    }
+
+    /// The gray levels of a picture, 0 to 255, one for each pixel.
+    private static func grays(_ data: Data) throws -> [UInt8] {
+        let rep = try #require(NSBitmapImageRep(data: data))
+        let gray = try #require(rep.converting(to: .genericGray, renderingIntent: .default))
+        return (0 ..< gray.pixelsHigh).flatMap { y in
+            (0 ..< gray.pixelsWide).map { x in
+                UInt8(clamping: Int((gray.colorAt(x: x, y: y)?.whiteComponent ?? 0) * 255))
+            }
+        }
+    }
+
+    /// The part of the pixels of `frame` that has more ink than both `old`
+    /// and `new`: darker by more than a little, in the light look of the test
+    /// host. A fade mixes the old text, the new text and the background, so
+    /// no pixel gets darker than both texts. A glyph that moves puts ink
+    /// where neither text has it.
+    static func partOutside(_ frame: Data, old: Data, new: Data) throws -> Double {
+        let (f, o, n) = try (grays(frame), grays(old), grays(new))
+        guard f.count == o.count, f.count == n.count, !f.isEmpty else { return 1 }
+        let outside = f.indices.count { i in Int(f[i]) < Int(min(o[i], n[i])) - 24 }
+        return Double(outside) / Double(f.count)
     }
 
     @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), arguments: [(0.12, 0.47), (0.05, 0.09)])
@@ -92,12 +121,26 @@ struct RollingNumberTests {
         #expect(try await Self.picturesBetween(SystemNumber(model: model)) { model.number = new } >= 3)
     }
 
-    /// The sign moves when the count of digits changes, and SwiftUI draws it
-    /// on a digit on its way.
-    @Test(arguments: [(0.09, 0.1), (0.99, 1), (1, 0.06)])
-    func a_value_with_another_count_of_digits_does_not_roll(old: Double, new: Double) async throws {
+    /// The sign moves when the count of digits changes, and a roll draws it
+    /// on a digit on its way. The new text fades in and the old one fades
+    /// out, and no glyph moves (issue 1475).
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), arguments: [(0.09, 0.1), (0.99, 1), (1, 0.06)])
+    func a_value_with_another_count_of_digits_fades(old: Double, new: Double) async throws {
         let model = Model(number: old)
-        #expect(try await Self.picturesBetween(SystemNumber(model: model)) { model.number = new } <= 1)
+        let frames = try await Self.frames(SystemNumber(model: model)) { model.number = new }
+        #expect(frames.between.count >= 3)
+        for frame in frames.between {
+            #expect(try Self.partOutside(frame, old: frames.before, new: frames.after) < 0.002)
+        }
+    }
+
+    /// The check of the fade sees a roll, whose digits move.
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
+    func the_check_of_the_fade_sees_the_glyphs_of_a_roll_move() async throws {
+        let model = Model(number: 0.12)
+        let frames = try await Self.frames(SystemNumber(model: model)) { model.number = 0.47 }
+        let worst = try frames.between.map { try Self.partOutside($0, old: frames.before, new: frames.after) }.max() ?? 0
+        #expect(worst >= 0.002)
     }
 
     /// SwiftUI ignores the duration of an animation here and rolls for
@@ -121,9 +164,10 @@ struct RollingNumberTests {
         #expect(try picture() == atEnd)
     }
 
-    /// A card rolls at the system's own speed (issue 1475), and the roll
-    /// ends before the next value of the CPU and Network cards, 2 s later.
-    @Test
+    /// A card rolls at the system's own speed (issue 1475): the number is
+    /// still on its way 0.45 s after the roll starts, and the roll ends
+    /// before the next value of the CPU and Network cards, 2 s later.
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
     func the_default_roll_has_the_system_speed_and_ends_before_the_next_value() async throws {
         #expect(EnvironmentValues().numberRollDuration == NumberRoll.naturalDuration)
         let model = Model(number: 0.12)
@@ -132,12 +176,18 @@ struct RollingNumberTests {
         try await Task.sleep(for: .milliseconds(200))
         let before = try picture()
         model.number = 0.47
-        let changed = ContinuousClock.now
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(try picture() != before)
-        try await Task.sleep(until: changed + .milliseconds(1500))
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try picture() == before, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let started = ContinuousClock.now
+        try await Task.sleep(until: started + .milliseconds(450))
+        let middle = try picture()
+        try await Task.sleep(until: started + .milliseconds(1400))
         let atEnd = try picture()
-        try await Task.sleep(until: changed + .milliseconds(1900))
+        try await Task.sleep(until: started + .milliseconds(1900))
+        #expect(atEnd != before)
+        #expect(middle != atEnd)
         #expect(try picture() == atEnd)
     }
 
@@ -321,11 +371,6 @@ struct RollingNumberTests {
         // A text with no number only switches.
         ([("Build", "passed")], [("Build", "failed")]),
         ([("Build", "none")], [("Build", "31")]),
-        // Another sign, unit or count of digits.
-        ([("Traffic", "0 kB/s")], [("Traffic", "148 kB/s")]),
-        ([("Traffic", "9 kB/s")], [("Traffic", "1 MB/s")]),
-        ([("Done", "99 %")], [("Done", "100 %")]),
-        ([("Stars", "999")], [("Stars", "1,000")]),
     ])
     func a_stat_does_not_roll_into_another(old: [(String, String)], new: [(String, String)]) async throws {
         let model = Model(rows: old.map { Self.row($0.0, $0.1) })
@@ -333,6 +378,20 @@ struct RollingNumberTests {
             model.rows = new.map { Self.row($0.0, $0.1) }
         }
         #expect(between <= 1)
+    }
+
+    /// A stat with another sign, unit or count of digits fades to its new
+    /// text, and no glyph moves (issue 1475).
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), arguments: [
+        ("0 kB/s", "148 kB/s"), ("9 kB/s", "1 MB/s"), ("99 %", "100 %"), ("999", "1,000"),
+    ])
+    func a_stat_of_another_shape_fades(old: String, new: String) async throws {
+        let model = Model(rows: [Self.row("Traffic", old)])
+        let frames = try await Self.frames(Stats(model: model)) { model.rows = [Self.row("Traffic", new)] }
+        #expect(frames.between.count >= 3)
+        for frame in frames.between {
+            #expect(try Self.partOutside(frame, old: frames.before, new: frames.after) < 0.002)
+        }
     }
 
     @Test(arguments: [

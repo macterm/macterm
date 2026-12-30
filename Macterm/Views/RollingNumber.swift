@@ -6,41 +6,54 @@ import SwiftUI
 ///
 /// It rolls only to a text of the same shape (`StatNumber.shape`), because
 /// SwiftUI draws a sign or a unit on the digits while it moves to its new
-/// place (UI review 1413). A first value, a text with no number and a view
-/// that shows for the first time only switch. `SystemSampler` and
+/// place (UI review 1413). A text of another shape (9 % to 10 %, kB/s to
+/// MB/s) is a new view, which fades in while the old one fades out, in the
+/// time of a roll: a switch next to numbers that roll looked like a glitch
+/// (issue 1475). A fade moves no glyph. A first value, a text with no number
+/// and a view that shows for the first time only switch. `SystemSampler` and
 /// `ExtensionCardRuns` turn the animation off for the first values after a
 /// time when the card did not show, and `SystemSampler` also for the first
-/// number after a read that gave none, such as from a lost host.
-private struct RollingNumber: ViewModifier {
+/// number after a read that gave none, such as from a lost host. Give the
+/// text monospaced digits, so that it keeps its place.
+struct RollingNumberText: View {
     let text: String
     /// The value of `text`, which gives the direction. Nil for a text with
     /// no number.
     let value: Double?
 
+    init(_ text: String, value: Double?) {
+        self.text = text
+        self.value = value
+    }
+
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
     @Environment(\.numberRollDuration)
     private var duration
+    /// Whether the text that shows has a number: only a number fades to a
+    /// number of another shape.
+    @State private var hadNumber = false
 
-    func body(content: Content) -> some View {
-        content
-            .contentTransition(.numericText(value: value ?? 0))
-            .animation(
-                value == nil || reduceMotion ? nil : .easeOut(duration: NumberRoll.naturalDuration)
-                    .speed(NumberRoll.naturalDuration / duration),
-                value: text
-            )
-            // A text of another shape is a new view, so it has no old value
-            // to roll from.
-            .id(StatNumber.shape(of: text))
-    }
-}
-
-extension View {
-    /// Rolls this text, which draws `text`, when its number changes. Give
-    /// the text monospaced digits, so that it keeps its place.
-    func rollingNumber(_ text: String, value: Double?) -> some View {
-        modifier(RollingNumber(text: text, value: value))
+    var body: some View {
+        let motion = reduceMotion ? nil : Animation.easeOut(duration: NumberRoll.naturalDuration)
+            .speed(NumberRoll.naturalDuration / duration)
+        let shape = StatNumber.shape(of: text)
+        // One place for the old and the new text while they fade, so that a
+        // stack around it does not put them one after the other.
+        ZStack(alignment: .leading) {
+            // The text is made here, not by the caller: a view that fades out
+            // then keeps its own old text, and does not roll to the new one.
+            Text(verbatim: text)
+                .contentTransition(.numericText(value: value ?? 0))
+                .animation(value == nil ? nil : motion, value: text)
+                // A text of another shape is a new view, so it has no old
+                // value to roll from.
+                .id(shape)
+                .transition(.opacity)
+        }
+        .animation(value != nil && hadNumber ? motion : nil, value: shape)
+        .onAppear { hadNumber = value != nil }
+        .onChange(of: value != nil) { _, hasNumber in hadNumber = hasNumber }
     }
 }
 
@@ -52,11 +65,10 @@ enum NumberRoll {
 }
 
 extension EnvironmentValues {
-    /// The time that a number takes to roll: the system's own time, as macOS
-    /// rolls a number elsewhere (Ethan, issue 1475: the roll of 0.3 s was so
-    /// fast that it looked like a glitch). It ends before the next value of
-    /// the CPU and Network cards, which comes each 2 s. A test sets its own
-    /// time.
+    /// The time that a number takes to roll: the system's own time (Ethan,
+    /// issue 1475: the roll of 0.3 s was so fast that it looked like a
+    /// glitch). It ends before the next value of the CPU and Network cards,
+    /// which comes each 2 s. A test sets its own time.
     @Entry var numberRollDuration: Double = NumberRoll.naturalDuration
 }
 
