@@ -30,10 +30,12 @@ enum SettingsPaneTimer {
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
-    /// When the click or the key of the choice came from the system.
+    /// When the click or the key of the choice came from the system. An old
+    /// event is not the choice: VoiceOver selects a row with no event.
     private static var clickTime: ContinuousClock.Instant? {
         guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp, .keyDown].contains(event.type) else { return nil }
         let age = ProcessInfo.processInfo.systemUptime - event.timestamp
-        return ContinuousClock.now - .seconds(max(0, age))
+        guard (0 ..< 5).contains(age) else { return nil }
+        return ContinuousClock.now - .seconds(age)
     }
 }

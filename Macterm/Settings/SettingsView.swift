@@ -687,10 +687,10 @@ private struct GeneralSettings: View {
     @State private var confirmCloseSurface: ConfirmCloseSurface = Preferences.shared.confirmCloseSurface
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
-    /// app is another app. Read again on activation, because Finder's Get Info
-    /// changes a default while this app is inactive.
+    /// app is another app (nil: not known yet). Read again on activation,
+    /// because Finder's Get Info changes a default while this app is inactive.
     private static let textFileTypes = TextFileDefaults.contentTypes()
-    @State private var textFileTypesNotOpenedHere: [UTType] = Self.firstTextFileAnswer()
+    @State private var textFileTypesNotOpenedHere: [UTType]? = Self.firstTextFileAnswer()
     @State private var textFileCheck: Task<Void, Never>?
     @State private var isConfirmingTextFileDefaults = false
     @State private var isSettingTextFileDefaults = false
@@ -865,17 +865,21 @@ private struct GeneralSettings: View {
                     Text(textFileDefaultsCaption)
                         .settingsSecondaryText()
                     Spacer()
-                    if !textFileTypesNotOpenedHere.isEmpty {
+                    if textFileTypesNotOpenedHere?.isEmpty != true {
                         Button("Set Macterm as Default App…") {
                             // The alert gives the count, so the check must be complete.
                             Task {
-                                await textFileCheck?.value
-                                isConfirmingTextFileDefaults = true
+                                await finishTextFileCheck()
+                                isConfirmingTextFileDefaults = textFileTypesNotOpenedHere?.isEmpty == false
                             }
                         }
                         .disabled(isSettingTextFileDefaults)
                     }
                 }
+                // Until the answer is known, the row keeps its place and says nothing.
+                .opacity(textFileTypesNotOpenedHere == nil ? 0 : 1)
+                .disabled(textFileTypesNotOpenedHere == nil)
+                .accessibilityHidden(textFileTypesNotOpenedHere == nil)
             } header: {
                 DocsSectionHeader("Opening Text Files", docs: .textFiles)
             }
@@ -955,14 +959,14 @@ private struct GeneralSettings: View {
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text("""
-            Finder opens \(textFileTypesNotOpenedHere.count) more text file types with Macterm. \
+            Finder opens \(textFileTypesNotOpenedHere?.count ?? 0) more text file types with Macterm. \
             To change a type back, select a file in Finder, choose File → Get Info, and change Open with.
             """)
         }
     }
 
     private var textFileDefaultsCaption: String {
-        if textFileTypesNotOpenedHere.isEmpty {
+        if textFileTypesNotOpenedHere?.isEmpty == true {
             return String(localized: """
             Finder opens text files with Macterm. Macterm opens them in the editor that \
             $VISUAL or $EDITOR names in your shell.
@@ -979,10 +983,13 @@ private struct GeneralSettings: View {
     private static var lastTextFileAnswer: [UTType]?
 
     /// What the pane shows until the check of all types is complete: the last
-    /// answer, or the answer for one type. One type that another app opens
-    /// is enough for the button to show.
-    private static func firstTextFileAnswer() -> [UTType] {
-        lastTextFileAnswer ?? TextFileDefaults.typesNotOpenedHere(Array(textFileTypes.prefix(1)))
+    /// answer, or the first type when another app opens it, which is enough
+    /// for the button to show. When Macterm opens the first type, the answer
+    /// is not known.
+    private static func firstTextFileAnswer() -> [UTType]? {
+        if let lastTextFileAnswer { return lastTextFileAnswer }
+        let first = TextFileDefaults.typesNotOpenedHere(Array(textFileTypes.prefix(1)))
+        return first.isEmpty ? nil : first
     }
 
     private func refreshTextFileDefaults() {
@@ -996,13 +1003,21 @@ private struct GeneralSettings: View {
         }
     }
 
+    /// Waits for the last check: an activation can start a new one meanwhile.
+    private func finishTextFileCheck() async {
+        while let check = textFileCheck {
+            await check.value
+            if check == textFileCheck { return }
+        }
+    }
+
     private func makeTextFileDefaults() {
-        let types = textFileTypesNotOpenedHere
+        guard let types = textFileTypesNotOpenedHere else { return }
         isSettingTextFileDefaults = true
         Task {
             _ = await TextFileDefaults.makeDefault(types)
             refreshTextFileDefaults()
-            await textFileCheck?.value
+            await finishTextFileCheck()
             isSettingTextFileDefaults = false
         }
     }
@@ -2646,7 +2661,7 @@ struct ClearBadgeButton: NSViewRepresentable {
 /// and jumped right the moment an option went on. A blank `offStateImage`
 /// on every item keeps the column, and SwiftUI has no way to set one
 /// (`showsStateColumn` is already true and does not help).
-struct KeymapRowMenu: NSViewRepresentable {
+private struct KeymapRowMenu: NSViewRepresentable {
     var global: Binding<Bool>
     var globalLocked: Bool
     var passthrough: Binding<Bool>

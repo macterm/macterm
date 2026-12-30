@@ -62,6 +62,12 @@ struct HotkeyCaptureView: NSViewRepresentable {
             nil
         }
 
+        /// A lazy stack can keep the view of a row that scrolled away.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { endRecording() }
+        }
+
         fileprivate func endRecording() {
             if isRecording { parent?.state.recording = nil }
         }
