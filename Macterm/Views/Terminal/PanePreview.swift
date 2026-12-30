@@ -136,6 +136,9 @@ enum PanePreviewCapture {
         longEdge: CGFloat? = thumbnailLongEdge,
         fillsBackground: Bool = true
     ) -> PanePreview {
+        if let view = surface.terminal?.nsView {
+            AdaptiveTerminalChrome.shared.previewWillCapture(view)
+        }
         var preview = surface.content.preview(
             reusing: previous, background: background(of: surface), longEdge: longEdge, fillsBackground: fillsBackground
         )

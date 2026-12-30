@@ -158,6 +158,22 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(delay: 0.12, retries: 3)
     }
 
+    /// A preview (the sidebar's hover card, the tab switcher) asks for a
+    /// picture of `view`. The chrome samples only the panes that the front
+    /// window shows, so a pane of a tab behind keeps a color from before a
+    /// change of the color space, and its preview draws that old color
+    /// around the new picture (`PanePreviewCapture.background(of:)`, UI
+    /// review 1459). The renderer draws for the preview, so the preview's
+    /// frames confirm the new color, with the usual two observations, and
+    /// the pane presents it. Only such a pane is sampled here.
+    func previewWillCapture(_ view: GhosttyTerminalNSView) {
+        let id = view.paneID
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, restyledPanes[id] != nil else { return }
+        _ = sample(view)
+        guard restyledPanes[id] == nil else { return }
+        view.presentAdaptivePaneBackground(currentCandidate(for: view).flatMap(Self.paneFill))
+    }
+
     private func scheduleSample(delay: TimeInterval) {
         if let sampleTimer {
             // A tab switch asking for an immediate sample must not wait out a
