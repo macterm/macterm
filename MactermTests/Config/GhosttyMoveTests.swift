@@ -474,6 +474,7 @@ struct GhosttyMoveTests {
         #expect(home.launch().file.cameFromElsewhere)
         let record = try move("font-size = 20\nfont-family = Menlo", in: home)
         #expect(record.outcome == .settingsFromElsewhere)
+        #expect(record.hasNews)
         #expect(home.settings == text)
     }
 

@@ -23,6 +23,8 @@ struct GhosttyMoveRecord: Codable, Equatable {
     /// The paths of the settings that the move wrote.
     var copied: [String] = []
     var items: [GhosttyMoveItem] = []
+    /// The Ghostty config had at least one line.
+    var foundConfig = false
     /// The user saw the list.
     var isSeen = false
 
@@ -30,7 +32,14 @@ struct GhosttyMoveRecord: Codable, Equatable {
 
     /// The user has something to know: a setting was copied, or a line did
     /// not come over.
-    var hasNews: Bool { outcome == .gaveUp || !copied.isEmpty || !items.isEmpty }
+    var hasNews: Bool {
+        switch outcome {
+        case .started: false
+        case .done: !copied.isEmpty || !items.isEmpty
+        case .settingsFromElsewhere,
+             .gaveUp: foundConfig
+        }
+    }
 
     static func url(in directory: URL = FileStorage.appSupportDirectory()) -> URL {
         directory.appendingPathComponent("ghostty-move.json")
@@ -84,6 +93,10 @@ struct GhosttyMoveRun {
         // The next launch tries again: the settings file does not take a
         // write now, and that is no fault of the config.
         guard preferences.file.isWritable else { return state }
+        let files = source.files()
+        state.foundConfig = files.contains { file in
+            file.text.map { !GhosttyMoveLine.parse($0, file: file.path).isEmpty } ?? file.isExpected
+        }
         guard state.attempts < Self.mostAttempts else {
             state.outcome = .gaveUp
             save(state)
@@ -93,7 +106,6 @@ struct GhosttyMoveRun {
         state.attempts += 1
         guard save(state) else { return state }
 
-        let files = source.files()
         if preferences.file.cameFromElsewhere {
             state.outcome = .settingsFromElsewhere
             save(state)
