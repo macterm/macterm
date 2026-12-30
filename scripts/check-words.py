@@ -50,6 +50,8 @@ FILE_TOKENS = {
     "scripts/record-demos/remote/Containerfile": ["COPY workspace", "/workspace"],
     # The flag of AeroSpace that names its focused desktop space.
     "scripts/record-demos/desktop/lib.sh": ["--workspace focused"],
+    # The commands of AeroSpace for its desktop spaces.
+    "scripts/record-demos/desktop/08-project-cards.sh": ["list-workspaces", "aerospace workspace"],
     # The key of version 1 of model.json, in prose.
     "server/src/model/model.zig": ["`workspaces`"],
 }
