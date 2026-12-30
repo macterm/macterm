@@ -157,9 +157,9 @@ enum GhosttyMoveText {
             String(localized: "Macterm did not find this theme. It shows its default theme.")
         case .notAColor:
             String(localized: "A theme gives only colors in Macterm.")
-        case let .themeToChoose(name):
+        case let .newTheme(name):
             String(localized: """
-            Your colors are in the new theme “\(name)”. To use it, select it in Settings → Appearance.
+            Your colors showed over your theme. They are in the new theme “\(name)” now, and Macterm uses it.
             """)
         }
     }
