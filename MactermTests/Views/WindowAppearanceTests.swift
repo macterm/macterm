@@ -8,7 +8,7 @@ struct WindowAppearanceTests {
     private let light = NSColor(srgbRed: 0.98, green: 0.98, blue: 0.97, alpha: 1)
 
     /// A window that waits for its sidebar stays hidden for
-    /// `sidebarHoldLimit` at most, and then shows with the alpha that it
+    /// `restoreHoldLimit` at most, and then shows with the alpha that it
     /// had (issue 1325). Its plan never comes here, as a server that does
     /// not answer.
     @Test
@@ -23,10 +23,10 @@ struct WindowAppearanceTests {
             WindowAppearance.forgetSidebarWidthRestore(for: window)
             window.close()
         }
-        WindowAppearance.holdUntilSidebarRestored(window)
+        WindowAppearance.holdUntilRestored(window)
         WindowAppearance.armSidebarWidthRestore(for: window) { nil }
         #expect(window.alphaValue == 0)
-        let deadline = Date().addingTimeInterval(WindowAppearance.sidebarHoldLimit + 2)
+        let deadline = Date().addingTimeInterval(WindowAppearance.restoreHoldLimit + 2)
         while window.alphaValue == 0, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
@@ -60,7 +60,7 @@ struct WindowAppearanceTests {
             window.close()
         }
         let content = try #require(window.contentView)
-        WindowAppearance.holdUntilSidebarRestored(window)
+        WindowAppearance.holdUntilRestored(window)
         switch holder {
         case .terminal: pane = Pane(projectPath: "/tmp", projectID: UUID())
         case .document: pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/README.md")
