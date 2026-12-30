@@ -48,6 +48,14 @@ enum ProjectColor: String, CaseIterable, Codable {
 
     var color: Color { Color(nsColor: nsColor) }
 
+    /// The color of an icon in a sidebar row. On the accent-colored selection
+    /// of a focused list (`backgroundProminence` is `.increased`) it is the
+    /// white of the row's text, because the tag can be the same color as the
+    /// selection (ui-review 1471).
+    func iconColor(onProminentSelection: Bool) -> Color {
+        onProminentSelection ? Color(nsColor: .alternateSelectedControlTextColor) : color
+    }
+
     /// The accent color of macOS with this name, in light and in dark, and
     /// the system color for `cyan`, which is not an accent color.
     ///

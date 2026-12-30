@@ -366,7 +366,8 @@ What's New is a Markdown file of the app in a pane (`WhatsNew`, `AppState+WhatsN
 - **No stripes. No indicator in the titlebar**. We tried each alternative and rejected it. A tab row with no glyph (Tab icon: None) shows the tag only through the project row.
 - The colors are fixed, one value for light and one for dark (`ProjectColor.nsColor`). They are the accent colors of macOS, not the brighter system colors (`systemPurple`). Only cyan is a system color. They are deliberately not derived from the ghostty palette.
 - **The choices are the accent colors of macOS, in its order and with its names** (`ProjectColor.choices`, Ethan, issue 1442). Cyan is not one of them. A project that has it keeps it, and only the menu of that project shows it.
-- `Preferences.defaultProjectColor` (Settings → Appearance → Sidebar) colors the folder of a project with no color of its own, never its tabs. The default is System, the accent color. On a selected row the folder has the row's color. In an inactive window a fixed color stays, and the accent color becomes gray.
+- `Preferences.defaultProjectColor` (Settings → Appearance → Sidebar) colors the folder of a project with no color of its own, never its tabs. The default is System, the accent color. In an inactive window a fixed color stays, and the accent color becomes gray.
+- **On a selected row of the focused sidebar, a tagged icon is white** (`ProjectColor.iconColor(onProminentSelection:)`), the folder and the tab icons, because the selection can have the same color as the tag. A fixed default color does the same.
 - The picker is AppKit's own palette menu (`SidebarOutlineMenu.colorItem`).
 - Macterm stores the color as a String, so that an unknown value becomes untagged.
 - `iconStyle` wraps both arms in `AnyShapeStyle`. Without it, `tagColor ?? .secondary` coerces to `Color.secondary` in silence and restyles every untagged row.

@@ -27,6 +27,12 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
     /// The fixed color, or nil for `system` and `random`.
     var color: ProjectColor? { ProjectColor(rawValue: rawValue) }
 
+    /// The color of a project's folder icon: the project's own color, else
+    /// the fixed default color. Nil for the accent color of the system.
+    func folderColor(own: ProjectColor?, onProminentSelection: Bool) -> Color? {
+        (own ?? color)?.iconColor(onProminentSelection: onProminentSelection)
+    }
+
     var displayName: String {
         switch self {
         case .system: String(
@@ -38,10 +44,12 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
         }
     }
 
-    static let swatchSize: CGFloat = 14
+    static let swatchSize: CGFloat = 16
 
     /// The circle of the choice in Settings. `random` has a sector of each
-    /// color, as Multicolor has in System Settings.
+    /// color, as Multicolor has in System Settings. The white ring keeps the
+    /// swatch visible on the highlight of the menu, which has the accent color
+    /// (ui-review 1471).
     @MainActor
     var swatch: NSImage {
         let colors: [NSColor] = switch self {
@@ -49,7 +57,8 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
         case .random: ProjectColor.choices.filter { $0 != .graphite }.map(\.nsColor)
         default: color.map { [$0.nsColor] } ?? []
         }
-        return NSImage(size: NSSize(width: Self.swatchSize, height: Self.swatchSize), flipped: false) { rect in
+        return NSImage(size: NSSize(width: Self.swatchSize, height: Self.swatchSize), flipped: false) { bounds in
+            let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
             let center = NSPoint(x: rect.midX, y: rect.midY)
             let angle = 360 / CGFloat(colors.count)
             for (index, color) in colors.enumerated() {
@@ -69,6 +78,10 @@ enum DefaultProjectColor: String, CaseIterable, Identifiable, PreferenceValue {
                 sector.close()
                 sector.fill()
             }
+            NSColor.white.setStroke()
+            let ring = NSBezierPath(ovalIn: rect)
+            ring.lineWidth = 1
+            ring.stroke()
             return true
         }
     }
