@@ -181,16 +181,25 @@ struct AppStateSaveLayoutTests {
     }
 
     @Test
-    func a_host_that_does_not_answer_leaves_what_the_link_said() async throws {
+    func a_host_that_stops_answering_is_not_read_from_what_the_link_said() async throws {
         let f = try fixture(path: "devbox:~/dev/api")
         try f.writeFileWithRun()
+        let before = try #require(f.fileText())
         let pane = try #require(f.state.panes(inProject: f.project.id).first)
-        pane.applyForeground(SessionForeground(comm: "npm", isIdle: false, isShell: false, command: "npm run dev"))
+        pane.applyForeground(SessionForeground(comm: "sleep", isIdle: false, isShell: false, command: "sleep 888"))
         f.state.sessionClient.inspectSession = { _ in nil }
 
-        #expect(await f.state.saveLayout(project: f.project) == nil)
+        let error = await f.state.saveLayout(project: f.project)
 
-        #expect(try f.saved().run == "npm run dev")
+        guard case .unreadPanes(host: "devbox")? = error as? LayoutFileError else {
+            Issue.record("expected unreadPanes, got \(String(describing: error))")
+            return
+        }
+        #expect(f.fileText() == before)
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+        #expect(f.state.isLayoutApplyPending)
+        #expect(f.state.layoutApplyUnread == .host("devbox"))
     }
 
     @Test
@@ -217,7 +226,7 @@ struct AppStateSaveLayoutTests {
             LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "deploy.sh"]), reported: nil)
                 == LayoutPaneReading(command: "sh deploy.sh")
         )
-        // The link's command line is not cut, so it wins.
+        // The link's command line wins over the arguments.
         #expect(
             LayoutPaneReading.remote(terminal(busy: true, argv: ["npm"]), reported: "npm run dev")
                 == LayoutPaneReading(command: "npm run dev")
@@ -226,6 +235,7 @@ struct AppStateSaveLayoutTests {
         let cut = terminal(busy: true, argv: ["java", String(repeating: "x", count: 1018)])
         #expect(LayoutPaneReading.remote(cut, reported: nil) == nil)
         #expect(LayoutPaneReading.remote(nil, reported: nil) == nil)
+        #expect(LayoutPaneReading.remote(nil, reported: "npm run dev") == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: nil), reported: nil) == nil)
         #expect(LayoutPaneReading.remote(terminal(busy: true), reported: nil) == nil)
     }

@@ -56,16 +56,18 @@ struct LayoutPaneReading: Equatable {
     /// server's `foreground.zig`), less the bytes of one character.
     private static let argumentsCut = 1020
 
-    /// A remote pane. `reported` is the command line that the pane's link
-    /// last gave, and `state` the host's answer to `session.inspect`, nil
-    /// when it did not answer. A pane with no link takes the host's
-    /// arguments, where one word that names a shell is a shell at its prompt.
-    /// Arguments that the host cut are not a command. nil when nothing says
-    /// what runs.
+    /// A remote pane. `state` is the host's answer to `session.inspect`, and
+    /// `reported` the command line that the pane's link last gave. With no
+    /// answer (`state` nil) the pane does not read: a lost host can run
+    /// something else than it last reported. A pane with no link takes the
+    /// host's arguments, where one word that names a shell is a shell at its
+    /// prompt. Arguments that the host cut are not a command. nil when
+    /// nothing says what runs.
     static func remote(_ state: MactermProtocol.TerminalState?, reported: String?) -> LayoutPaneReading? {
-        if let state, state.exited || state.busy == false { return LayoutPaneReading() }
+        guard let state else { return nil }
+        if state.exited || state.busy == false { return LayoutPaneReading() }
         if let reported { return LayoutPaneReading(command: reported) }
-        guard let state, state.busy == true,
+        guard state.busy == true,
               let words = state.foregroundArgv?.map({ String(decoding: $0.bytes, as: UTF8.self) }),
               let first = words.first
         else { return nil }
