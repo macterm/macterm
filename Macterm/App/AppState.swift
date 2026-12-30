@@ -1409,6 +1409,16 @@ final class AppState {
     @ObservationIgnored
     var sessionClient: SessionClient = .live
 
+    /// What a pane runs, from the shell of its session, for Save Layout. A
+    /// test reads no process table.
+    @ObservationIgnored
+    var readLocalShell: (pid_t) -> LayoutPaneReading? = { LayoutPaneReading.local(shell: $0) }
+
+    /// Whether the panes of a host are plain ssh shells (`RemoteHost.isPlain`),
+    /// which have no session to ask. A seam for a test.
+    @ObservationIgnored
+    var isPlainHost: (_ destination: String) -> Bool = { RemoteHosts.shared.hosts[$0]?.isPlain == true }
+
     /// The quick terminal's split state once this AppState has adopted it
     /// (`adoptQuickTerminal`) — the one whose tab the snapshot carries and
     /// whose sessions the reaper spares. Resolved lazily to the panel's
@@ -3978,11 +3988,22 @@ final class AppState {
     /// callers pass it; the default empty list keeps the shared-path check
     /// inert for callers that don't have it (and for tests that don't care).
     @discardableResult
-    func saveLayout(project: Project, siblingProjects: [Project] = []) -> Error? {
+    func saveLayout(project: Project, siblingProjects: [Project] = []) async -> Error? {
         logger.info("saveLayout: project=\(project.name, privacy: .public)")
-        let tabs = model.tabs(of: project.id)
         do {
-            let layout = LayoutSerializer.layout(tabs: tabs, projectName: project.name, projectRoot: project.path)
+            let readings = await layoutReadings(of: panes(inProject: project.id))
+            // The project can go while the server is asked.
+            guard model.project(project.id) != nil else { return nil }
+            try refuseLossySave(of: project, readings: readings)
+            let tabs = model.tabs(of: project.id)
+            let layout = LayoutSerializer.layout(
+                tabs: tabs,
+                projectName: project.name,
+                projectRoot: project.path,
+                liveCommand: { readings[$0.id]?.command },
+                liveShell: { readings[$0.id]?.shell },
+                liveFolder: { readings[$0.id]?.folder }
+            )
             let saved = try layoutFiles.save(layout, for: project, siblingProjects: siblingProjects)
             logger.info("saveLayout succeeded: tabs=\(tabs.count, privacy: .public)")
             if let conflict = saved.conflict {
@@ -4038,8 +4059,8 @@ final class AppState {
     func saveLayoutPresentingError(
         _ project: Project,
         siblingProjects: [Project] = []
-    ) {
-        if let error = saveLayout(project: project, siblingProjects: siblingProjects) {
+    ) async {
+        if let error = await saveLayout(project: project, siblingProjects: siblingProjects) {
             presentLayoutError(verb: .save, message: error.localizedDescription)
         }
     }

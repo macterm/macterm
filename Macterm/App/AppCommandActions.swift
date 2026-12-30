@@ -382,7 +382,7 @@ extension AppCommand {
         case .saveLayout:
             // A layout file matches a project by its folder.
             guard let current, current.hasFolder else { return nil }
-            return { ctx.appState.saveLayoutPresentingError(current, siblingProjects: ctx.projectStore.projects) }
+            return { Task { await ctx.appState.saveLayoutPresentingError(current, siblingProjects: ctx.projectStore.projects) } }
         case .nextProject:
             return { ctx.appState.selectNextProject(projects: ctx.projectStore.projects) }
         case .previousProject:

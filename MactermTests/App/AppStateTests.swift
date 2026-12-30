@@ -2000,12 +2000,12 @@ struct AppStateTests {
     // MARK: - Action toasts
 
     @Test
-    func save_layout_toasts_with_the_full_path_it_wrote() throws {
+    func save_layout_toasts_with_the_full_path_it_wrote() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (project, _) = seedProjectWithDir(state) // name "proj" → proj.yaml
 
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
 
         #expect(state.pendingDialog == nil)
         #expect(state.activeToast?.title == "Layout saved")
@@ -2032,7 +2032,7 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_conflict_raises_a_dialog_instead_of_a_toast() {
+    func save_layout_conflict_raises_a_dialog_instead_of_a_toast() async {
         // A stray file declaring the same path makes the save a *notice*, not a
         // clean success. Toasting "Layout saved" alongside would undercut the
         // dialog that explains what's wrong.
@@ -2046,7 +2046,7 @@ struct AppStateTests {
         writeProjectFile("path: \(root)", in: files, filename: "aaa.yaml")
         writeProjectFile("path: \(root)", in: files, filename: "zzz.yaml")
 
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
 
         #expect(state.pendingDialog?.kind == .layoutError(verb: .save))
         #expect(state.activeToast == nil)
@@ -2145,7 +2145,7 @@ struct AppStateTests {
     // MARK: - saveLayout duplicate conflicts
 
     @Test
-    func save_layout_does_not_flag_a_sibling_projects_file() {
+    func save_layout_does_not_flag_a_sibling_projects_file() async {
         // A distinct-name sibling on the same directory owns its own file.
         // Saving this project must neither report that file as a stray nor
         // realign-delete it.
@@ -2155,7 +2155,7 @@ struct AppStateTests {
         let sibling = Project(name: "other", path: root, sortOrder: 1)
         writeProjectFile("name: other\npath: \(root)", in: files, filename: "other.yaml")
 
-        state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
+        await state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
 
         #expect(state.pendingDialog == nil)
         #expect(files.find(forProjectPath: root, preferredSlug: "other")?.url.lastPathComponent == "other.yaml")
@@ -2163,7 +2163,7 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_lists_ignored_duplicates_when_the_save_wins() throws {
+    func save_layout_lists_ignored_duplicates_when_the_save_wins() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (project, root) = seedProjectWithDir(state)
@@ -2171,7 +2171,7 @@ struct AppStateTests {
         writeProjectFile("path: \(root)", in: files, filename: "aaa.yaml")
         writeProjectFile("path: \(root)", in: files, filename: "zzz.yaml")
 
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
 
         let notice = try #require(state.pendingDialog)
         #expect(notice.title == "Layout saved with a conflict")
@@ -2180,15 +2180,15 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_stays_silent_without_duplicates() {
+    func save_layout_stays_silent_without_duplicates() async {
         let state = makeAppState()
         let (project, _) = seedProjectWithDir(state)
-        state.saveLayoutPresentingError(project)
+        await state.saveLayoutPresentingError(project)
         #expect(state.pendingDialog == nil)
     }
 
     @Test
-    func save_layout_warns_when_a_same_named_project_shares_the_directory() throws {
+    func save_layout_warns_when_a_same_named_project_shares_the_directory() async throws {
         // Two projects for one directory with the same name → same filename
         // slug → the same layout file. The save silently overwrote the other's
         // layout, so it must warn.
@@ -2196,7 +2196,7 @@ struct AppStateTests {
         let (project, root) = seedProjectWithDir(state) // name "proj"
         let sibling = Project(name: "proj", path: root, sortOrder: 1)
 
-        state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
+        await state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
 
         let notice = try #require(state.pendingDialog)
         #expect(notice.title == "Layout file shared with another project")
@@ -2204,20 +2204,20 @@ struct AppStateTests {
     }
 
     @Test
-    func save_layout_stays_silent_when_same_dir_projects_have_distinct_names() {
+    func save_layout_stays_silent_when_same_dir_projects_have_distinct_names() async {
         // Same directory but different names → distinct slug files
         // (`proj.yaml` / `other.yaml`), so there's no shared-file overwrite.
         let state = makeAppState()
         let (project, root) = seedProjectWithDir(state) // name "proj"
         let sibling = Project(name: "other", path: root, sortOrder: 1)
 
-        state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
+        await state.saveLayoutPresentingError(project, siblingProjects: [project, sibling])
 
         #expect(state.pendingDialog == nil)
     }
 
     @Test
-    func each_same_directory_project_saves_and_loads_its_own_layout() throws {
+    func each_same_directory_project_saves_and_loads_its_own_layout() async throws {
         // The core guarantee of per-project layout identity: two distinct-name
         // projects on one directory each save to and load from their own file —
         // saving one never clobbers the other's, and neither resolves the
@@ -2233,8 +2233,8 @@ struct AppStateTests {
         let bravo = seedProject(state, name: "bravo", path: dir.path)
         let siblings = [alpha, bravo]
 
-        state.saveLayoutPresentingError(alpha, siblingProjects: siblings)
-        state.saveLayoutPresentingError(bravo, siblingProjects: siblings)
+        await state.saveLayoutPresentingError(alpha, siblingProjects: siblings)
+        await state.saveLayoutPresentingError(bravo, siblingProjects: siblings)
 
         #expect(state.pendingDialog == nil)
         // Both files coexist — saving bravo didn't realign-delete alpha's.
@@ -2442,14 +2442,14 @@ struct AppStateTests {
     }
 
     @Test
-    func a_saved_markdown_pane_comes_back_from_its_layout_with_no_question() throws {
+    func a_saved_markdown_pane_comes_back_from_its_layout_with_no_question() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (p, root) = seedProjectWithDir(state)
         let shell = try #require(state.liveTabs[p.id]?.activeTab?.focusedPane)
         let document = try #require(state.openMarkdown(root + "/plan.md", projectID: p.id, beside: shell.id))
 
-        #expect(state.saveLayout(project: p) == nil)
+        #expect(await state.saveLayout(project: p) == nil)
         let saved = try #require(try files.loadFull(forProjectPath: root)?.layoutFile)
         #expect(saved.tabs.first?.layout.markdownFiles == ["./plan.md"])
 
@@ -2490,12 +2490,12 @@ struct AppStateTests {
     }
 
     @Test
-    func saveLayout_creates_central_file_declaring_the_project_path() throws {
+    func saveLayout_creates_central_file_declaring_the_project_path() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let (p, root) = seedProjectWithDir(state)
 
-        let error = state.saveLayout(project: p)
+        let error = await state.saveLayout(project: p)
 
         #expect(error == nil)
         let saved = try #require(try files.loadFull(forProjectPath: root))
@@ -2533,7 +2533,7 @@ struct AppStateTests {
     }
 
     @Test
-    func a_project_with_no_folder_has_no_layout_file() throws {
+    func a_project_with_no_folder_has_no_layout_file() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let store = makeProjectStore(state)
@@ -2543,7 +2543,8 @@ struct AppStateTests {
         func isNoFolder(_ error: Error?) -> Bool {
             if case .noFolder? = error as? LayoutFileError { true } else { false }
         }
-        #expect(isNoFolder(state.saveLayout(project: p)))
+        let saved = await state.saveLayout(project: p)
+        #expect(isNoFolder(saved))
         #expect(isNoFolder(state.applyLayout(project: p)))
         #expect(files.scan().isEmpty)
         let ctx = AppCommandContext(appState: state, projectStore: store)
