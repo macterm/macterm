@@ -47,6 +47,9 @@ struct TerminalBehaviorTests {
         #expect(bell("bell-features = audio\nbell-features =\n") == "bell-features = attention,no-system")
         #expect(bell("bell-features = true\n") == "bell-features = system,audio,attention,title,border,attention,no-system")
         #expect(bell("bell-features = false\n") == "bell-features = no-system,no-audio,no-attention,no-title,no-border,attention,no-system")
+        // libghostty refuses a line with an unknown flag, so the user's line
+        // set nothing, and it must not refuse the line of the settings.
+        #expect(bell("bell-features = audio,bell\n") == "bell-features = attention,no-system")
     }
 
     /// The overrides are the last layer, so the user's lines for these keys
@@ -159,7 +162,27 @@ struct TerminalBehaviorTests {
         unfocused-split-opacity = dim
 
         """
-        #expect(TerminalBehavior.copied(userConfigText: text) == .defaults)
+        #expect(TerminalBehavior.copied(userConfigText: text, layoutID: "com.apple.keylayout.US") == .defaults)
+    }
+
+    /// Only a value that ghostty's enum takes is copied. An empty value
+    /// reset Macterm's defaults line, so the keyboard layout decided.
+    @Test
+    func option_as_alt_copies_what_ghostty_took() {
+        func option(_ value: String, layout: String? = nil) -> OptionAsAlt {
+            TerminalBehavior.copied(userConfigText: "macos-option-as-alt = \(value)\n", layoutID: layout).optionAsAlt
+        }
+        #expect(option("left") == .left)
+        #expect(option("false") == .off)
+        #expect(option("0") == .both)
+        #expect(option("", layout: "com.apple.keylayout.German") == .off)
+        #expect(option("", layout: "com.apple.keylayout.US") == .both)
+    }
+
+    /// A bell line with a flag that libghostty refuses set nothing.
+    @Test
+    func a_refused_bell_line_copies_nothing() {
+        #expect(TerminalBehavior.copied(userConfigText: "bell-features = system,bell\n") == .defaults)
     }
 
     /// A bell line keeps ghostty's default of each flag that it does not name.

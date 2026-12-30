@@ -183,6 +183,17 @@ struct ShellIntegrationFeaturesTests {
         }
     }
 
+    /// libghostty refuses a line with an unknown flag, so the user's line
+    /// set nothing, and it must not refuse the forced flags.
+    @Test
+    func a_refused_user_line_is_left_out() {
+        let value = ShellIntegrationFeatures.overrideValue(
+            userConfigText: "shell-integration-features = no-sudo,jump\n",
+            forced: ["no-path", "cursor"]
+        )
+        #expect(value == "no-path,cursor")
+    }
+
     @Test
     func last_user_line_is_the_one_merged() {
         let text = "shell-integration-features = no-title\nshell-integration-features = no-cursor\n"

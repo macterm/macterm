@@ -1472,6 +1472,22 @@
         }
       }
     },
+    "An Option key that does not send Alt types special characters." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alt를 보내지 않는 Option 키는 특수 문자를 입력합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不发送 Alt 的 Option 键输入特殊字符。"
+          }
+        }
+      }
+    },
     "An extension, such as Git or Docker, adds screens to the command palette. Some also have cards: add them to the project screen with Customize. Install one from the list, or write your own." : {
       "localizations" : {
         "ko" : {
@@ -3727,22 +3743,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "调暗未聚焦的拆分"
-          }
-        }
-      }
-    },
-    "Dims each pane of a split that does not have the focus." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "포커스가 없는 분할의 각 페인을 어둡게 합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "调暗拆分中没有焦点的每个窗格。"
           }
         }
       }
@@ -9453,18 +9453,18 @@
         }
       }
     },
-    "Plays the alert sound of macOS." : {
+    "Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS의 알림 소리를 재생합니다."
+            "value" : "macOS의 알림 소리를 재생합니다. ghostty의 `bell-features = audio`도 자체 파일을 재생합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放 macOS 的提示音。"
+            "value" : "播放 macOS 的提示音。ghostty 的 `bell-features = audio` 也会播放其自己的文件。"
           }
         }
       }
@@ -12705,22 +12705,6 @@
         }
       }
     },
-    "The Option keys that send Alt to the program in a pane. The other Option keys type special characters." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "페인의 프로그램에 Alt를 보내는 Option 키입니다. 다른 Option 키는 특수 문자를 입력합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "向窗格中的程序发送 Alt 的 Option 键。其他 Option 键输入特殊字符。"
-          }
-        }
-      }
-    },
     "The answer is incorrect." : {
       "localizations" : {
         "ko" : {
@@ -15041,34 +15025,34 @@
         }
       }
     },
-    "With Default, the cursor blinks and a program can change it. With On or Off, DEC mode 12 cannot change it. An open shell keeps its prompt blink until it starts again." : {
+    "With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. An open shell keeps its prompt blink until it starts again." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "기본값에서는 커서가 깜빡이고 프로그램이 바꿀 수 있습니다. 켬이나 끔에서는 DEC 모드 12로 바꿀 수 없습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
+            "value" : "기본값에서는 커서가 깜빡이고, 프로그램이 깜빡임을 멈출 수 있습니다. 켬이나 끔에서는 이를 바꿀 수 있는 프로그램이 줄어듭니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择“默认”时，光标会闪烁，程序可以更改它。选择“开”或“关”时，DEC 模式 12 无法更改它。已打开的 shell 在重新启动前保留其提示符的闪烁。"
+            "value" : "选择“默认”时，光标会闪烁，程序可以停止闪烁。选择“开”或“关”时，能更改它的程序更少。已打开的 shell 在重新启动前保留其提示符的闪烁。"
           }
         }
       }
     },
-    "With Default, the prompt shows a bar and a program shows a block. A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again." : {
+    "With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "기본값에서는 프롬프트에 막대, 프로그램에 블록이 표시됩니다. 셸이나 프로그램은 자체 모양을 설정할 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트 모양을 유지합니다."
+            "value" : "기본값에서는 zsh, bash, fish, elvish의 프롬프트에 막대가, 프로그램에 블록이 표시됩니다. 셸이나 프로그램은 자체 모양을 설정할 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트 모양을 유지합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选择“默认”时，提示符显示竖线，程序显示方块。shell 或程序可以设置自己的形状。已打开的 shell 在重新启动前保留其提示符的形状。"
+            "value" : "选择“默认”时，zsh、bash、fish 和 elvish 的提示符显示竖线，程序显示方块。shell 或程序可以设置自己的形状。已打开的 shell 在重新启动前保留其提示符的形状。"
           }
         }
       }

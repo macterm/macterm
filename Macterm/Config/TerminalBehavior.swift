@@ -60,7 +60,7 @@ struct TerminalBehavior: Equatable {
     }
 
     /// The user's last `bell-features` value as flags, or nil when it is
-    /// not set or is a reset. A bool literal sets every flag, so it becomes
+    /// not set, is a reset, or has a flag that libghostty refuses. A bool literal sets every flag, so it becomes
     /// the whole list, with which the flags of the settings can follow.
     static func userBellValue(in text: String?) -> String? {
         guard let text, let value = GhosttyConfigText.lastValue(of: "bell-features", inConfigText: text),
@@ -68,7 +68,7 @@ struct TerminalBehavior: Equatable {
         else { return nil }
         if GhosttyConfigText.trueLiterals.contains(value) { return bellFlags.joined(separator: ",") }
         if GhosttyConfigText.falseLiterals.contains(value) { return bellFlags.map { "no-\($0)" }.joined(separator: ",") }
-        return value
+        return GhosttyConfigText.validFlags(value, known: bellFlags)
     }
 
     /// The flags of `bell-features` at the fork's pin.
@@ -129,9 +129,12 @@ struct TerminalBehavior: Equatable {
     ///   underline then also shows at the prompt, where it was a bar.
     ///   `block_hollow` has no setting: Block with the flag off, else the
     ///   default.
-    /// - Unknown values keep the default.
+    /// - Unknown values keep the default. An empty `macos-option-as-alt`
+    ///   is the keyboard layout's value (`MacosOptionAsAlt.resolve`).
+    /// - A `bell-features` line with a flag that libghostty refuses set
+    ///   nothing, so it copies nothing.
     /// - Any opacity under 1 is on, at 0.7.
-    static func copied(userConfigText: String?) -> TerminalBehavior {
+    static func copied(userConfigText: String?, layoutID: String? = MacosOptionAsAlt.currentLayoutID()) -> TerminalBehavior {
         var behavior = TerminalBehavior.defaults
         guard let text = userConfigText else { return behavior }
         let style = GhosttyConfigText.lastValue(of: "cursor-style", inConfigText: text).flatMap(CursorShape.init(configValue:))
@@ -144,10 +147,13 @@ struct TerminalBehavior: Equatable {
             if GhosttyConfigText.trueLiterals.contains(blink) { behavior.cursorBlink = .on }
             if GhosttyConfigText.falseLiterals.contains(blink) { behavior.cursorBlink = .off }
         }
-        if let option = GhosttyConfigText.lastValue(of: "macos-option-as-alt", inConfigText: text) {
-            behavior.optionAsAlt = OptionAsAlt(configValue: option) ?? behavior.optionAsAlt
+        if let option = GhosttyConfigText.values(of: "macos-option-as-alt", inConfigText: text).last {
+            // An empty value reset the defaults line of Macterm, so the
+            // keyboard layout decided, as in ghostty.
+            let value = option.isEmpty ? MacosOptionAsAlt.resolve(configValue: nil, layoutID: layoutID).rawValue : option
+            behavior.optionAsAlt = OptionAsAlt(rawValue: value) ?? behavior.optionAsAlt
         }
-        if let bell = GhosttyConfigText.lastValue(of: "bell-features", inConfigText: text) {
+        if let bell = userBellValue(in: text) {
             behavior.bellAttention = flag("attention", in: bell, default: true)
             behavior.bellSound = flag("system", in: bell, default: false)
         }
@@ -173,7 +179,7 @@ struct TerminalBehavior: Equatable {
     }
 }
 
-/// The shape of the cursor (Settings → Appearance → Terminal). A program
+/// The shape of the cursor (Settings → Appearance → Cursor). A program
 /// can still set its own shape (`DECSCUSR`, `CSI q`), and a shell can set
 /// one at its prompt (nushell's `cursor_shape`, a vi mode).
 enum CursorShape: String, CaseIterable, Identifiable {
@@ -266,17 +272,6 @@ enum OptionAsAlt: String, CaseIterable, Identifiable {
     case off = "false"
 
     var id: String { rawValue }
-
-    /// A value of the user's config. A bool literal is `true` or `false`.
-    init?(configValue: String) {
-        if GhosttyConfigText.trueLiterals.contains(configValue) {
-            self = .both
-        } else if GhosttyConfigText.falseLiterals.contains(configValue) {
-            self = .off
-        } else {
-            self.init(rawValue: configValue)
-        }
-    }
 
     var displayName: String {
         switch self {

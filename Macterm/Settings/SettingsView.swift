@@ -811,7 +811,7 @@ private struct GeneralSettings: View {
                     }
                 } label: {
                     Text("Option as Alt")
-                    Text("The Option keys that send Alt to the program in a pane. The other Option keys type special characters.")
+                    Text("An Option key that does not send Alt types special characters.")
                         .settingsDescription()
                 }
             }
@@ -824,7 +824,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $preferences.terminalBellSound) {
                     Text("Play a sound")
-                    Text("Plays the alert sound of macOS.")
+                    Text("Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too.")
                         .settingsDescription()
                 }
             }
@@ -1465,11 +1465,7 @@ private struct AppearanceSettings: View {
                 )
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
-                Toggle(isOn: $preferences.terminalDimsUnfocusedSplits) {
-                    Text("Dim unfocused splits")
-                    Text("Dims each pane of a split that does not have the focus.")
-                        .settingsDescription()
-                }
+                Toggle("Dim unfocused splits", isOn: $preferences.terminalDimsUnfocusedSplits)
             }
             .task {
                 // About 900 small files: read off the main thread.
@@ -1488,7 +1484,7 @@ private struct AppearanceSettings: View {
                 } label: {
                     Text("Shape")
                     Text("""
-                    With Default, the prompt shows a bar and a program shows a block. \
+                    With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. \
                     A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again.
                     """)
                     .settingsDescription()
@@ -1500,7 +1496,7 @@ private struct AppearanceSettings: View {
                 } label: {
                     Text("Blink")
                     Text("""
-                    With Default, the cursor blinks and a program can change it. With On or Off, DEC mode 12 cannot change it. \
+                    With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. \
                     An open shell keeps its prompt blink until it starts again.
                     """)
                     .settingsDescription()

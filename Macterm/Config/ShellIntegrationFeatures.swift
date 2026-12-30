@@ -90,6 +90,7 @@ enum ShellIntegrationFeatures {
         if falseLiterals.contains(user) {
             return (allFeatures.map { "no-\($0)" } + forced).joined(separator: ",")
         }
-        return "\(user),\(ours)"
+        guard let known = GhosttyConfigText.validFlags(user, known: allFeatures) else { return ours }
+        return "\(known),\(ours)"
     }
 }
