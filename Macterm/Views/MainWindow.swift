@@ -680,7 +680,7 @@ struct MainWindow: View {
         // At a launch with the pointer at the edge, a peek opened the column
         // before the restore collapsed it. SwiftUI then kept 140 pt as its
         // width, and the next open stopped there (UI review 1461).
-        guard let attachedWindow, !WindowAppearance.isRestoringSidebarWidth(for: attachedWindow) else {
+        guard WindowAppearance.allowsSidebarPeek(in: attachedWindow) else {
             waitForLaunchCollapse()
             return
         }

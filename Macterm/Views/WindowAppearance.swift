@@ -644,6 +644,13 @@ enum WindowAppearance {
         isAwaitingSidebarWidthRestore(for: window) && sidebarRecords.object(forKey: window)?.gaveUp != true
     }
 
+    /// Whether a hover peek can start in `window`: only when it is attached
+    /// and does not wait for the restore of its sidebar
+    /// (`MainWindow.beginPeek`).
+    static func allowsSidebarPeek(in window: NSWindow?) -> Bool {
+        window.map { !isRestoringSidebarWidth(for: $0) } ?? false
+    }
+
     static func forgetSidebarWidthRestore(for window: NSWindow) {
         if let record = sidebarRecords.object(forKey: window) { release(window, record: record) }
         sidebarRecords.removeObject(forKey: window)
