@@ -1,11 +1,11 @@
 import Foundation
 
-/// The user's ghostty `mouse-scroll-multiplier`, read from their raw config
-/// text.
+/// The two numbers of ghostty's `mouse-scroll-multiplier`: the scroll speed
+/// settings (`TerminalBehavior`), and the parse of a user's value for the
+/// copy of the settings.
 ///
-/// Raw text rather than `ghostty_config_get` for the reason
-/// `GhosttyColorSpace` gives: the key is a Zig struct with no C shape in
-/// `ghostty.h`, so the getter has nothing to write into.
+/// Macterm keeps the numbers itself: the key is a Zig struct with no C
+/// shape in `ghostty.h`, so `ghostty_config_get` has nothing to write into.
 ///
 /// Macterm needs the number only to speak libghostty's own scroll language
 /// back to it: a scroller drag is translated into the precision-scroll

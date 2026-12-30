@@ -274,8 +274,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     /// The color space the renderer paints this surface in. See
-    /// `GhosttyColorSpace` for why it is read from the user's config text and
-    /// not from the layer.
+    /// `GhosttyApp.surfaceColorSpace` for why it is read from the setting
+    /// and not from the layer.
     var surfaceColorSpace: NSColorSpace {
         GhosttyApp.shared.surfaceColorSpace
     }

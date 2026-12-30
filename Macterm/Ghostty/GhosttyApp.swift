@@ -486,7 +486,7 @@ final class GhosttyApp {
         }
         Preferences.shared.copyTerminalBehaviorOnce {
             let behavior = TerminalBehavior.copied(userConfigText: MactermConfig.userGhosttyConfigText())
-            logger.info("copied the cursor, the Option key, the bell and the split dim: \(behavior.overrideLines(), privacy: .public)")
+            logger.info("copied the terminal behavior: \(behavior.overrideLines(), privacy: .public)")
             return behavior
         }
     }
@@ -564,21 +564,23 @@ final class GhosttyApp {
         return read(Keys.background) ?? Self.fallbackBackground
     }
 
-    /// The color space the renderer paints in (the user's
-    /// `window-colorspace`). Sampled pixels and OSC 11 colors have to be
-    /// interpreted in it — see `GhosttyColorSpace`.
+    /// The color space the renderer paints in (`window-colorspace`, the
+    /// P3 colors setting, which the overrides write). Sampled pixels and
+    /// OSC 11 colors are numbers in this space. Read as sRGB while ghostty
+    /// paints Display P3, the chrome tint lands about (-2, +0.5, -2) off
+    /// the pane that it must match, a seam where the pane meets the
+    /// padding. libghostty gives no value for this enum, so Macterm reads
+    /// its own setting.
     var surfaceColorSpace: NSColorSpace {
-        GhosttyColorSpace.resolve(userConfigText: MactermConfig.userGhosttyConfigText())
+        Preferences.shared.terminalBehavior.colorSpace
     }
 
-    /// The user's `mouse-scroll-multiplier`. Only the scroller-drag path
-    /// reads it, to speak the core's own scroll units back to it — a wheel
-    /// event is forwarded untouched and multiplied inside ghostty (#393).
-    /// See `MouseScrollMultiplier`.
-    ///
-    /// Cached rather than resolved on demand like `surfaceColorSpace`:
-    /// resolving reads the user's config off disk, and this one is read on
-    /// the scroll path, once per event.
+    /// `mouse-scroll-multiplier`, the scroll speed settings, which the
+    /// overrides write. Only the scroller-drag path reads it, to speak the
+    /// core's own scroll units back to it — a wheel event is forwarded
+    /// untouched and multiplied inside ghostty (#393). See
+    /// `MouseScrollMultiplier`. Set at each load, with the config that it
+    /// belongs to.
     private(set) var mouseScrollMultiplier: MouseScrollMultiplier = .default
 
     var effectiveBackgroundColor: NSColor {
@@ -721,15 +723,15 @@ final class GhosttyApp {
 
     /// `tab-inherit-working-directory`: a new tab starts in the focused pane's
     /// cwd (true) or at the project directory (false — Macterm's reading of
-    /// ghostty's "default working directory"). Ghostty defaults it to true;
-    /// `macterm-defaults.conf` pins it to false, which is also the fallback
-    /// here for the moment before any config has loaded.
+    /// ghostty's "default working directory"). The New tab folder setting
+    /// writes it in the overrides (`TerminalBehavior`). False is also the
+    /// fallback here for the moment before any config has loaded.
     var tabInheritsWorkingDirectory: Bool {
         read(Keys.tabInheritWorkingDirectory) ?? false
     }
 
-    /// `split-inherit-working-directory`: the same choice for a new split.
-    /// Ghostty's default (true) is Macterm's too, so nothing pins it.
+    /// `split-inherit-working-directory`: the same choice for a new split
+    /// (the New split folder setting).
     var splitInheritsWorkingDirectory: Bool {
         read(Keys.splitInheritWorkingDirectory) ?? true
     }
@@ -802,10 +804,9 @@ final class GhosttyApp {
             result.diagnostics.append(s)
         }
 
-        // Raw-text values the C API can't answer, re-read with the config
-        // they belong to.
-        let userConfigText = MactermConfig.userGhosttyConfigText()
-        mouseScrollMultiplier = MouseScrollMultiplier.resolve(userConfigText: userConfigText)
+        // A value that the C API cannot answer, with the config that it
+        // belongs to.
+        mouseScrollMultiplier = Preferences.shared.terminalBehavior.mouseScrollMultiplier
 
         return Loaded(config: cfg, disabledCursor: disabledCursor, result: result)
     }
