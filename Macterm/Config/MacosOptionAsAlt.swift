@@ -1,7 +1,7 @@
 import Carbon
 import Foundation
 
-/// The user's ghostty `macos-option-as-alt`, as the server's `session.key`
+/// The loaded `macos-option-as-alt` (the Option as Alt setting, `TerminalBehavior`), as the server's `session.key`
 /// needs it (`pane.surface`). `pane key` encodes its chord in the session,
 /// not in a surface, so the app tells the session which Option keys are Alt.
 ///
