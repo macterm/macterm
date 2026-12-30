@@ -22,6 +22,9 @@ struct LayoutPaneReading: Equatable {
     /// (`RunLine`), as a message names it (`label`). A save leaves its `run:`
     /// out, and `command` is only what an apply matches.
     var unwritten: String?
+    /// The line that the shell ran, with a command that is left out. Pinned
+    /// tabs and widgets keep a `run:` that is this line.
+    var typedLine: String?
 
     /// A local pane from the shell of its session: what a pane reads that no
     /// window drew since the launch, so it has no view and no link. nil when
@@ -56,7 +59,10 @@ struct LayoutPaneReading: Equatable {
         let line = RunLine.line(typed: typed(current), job: job, shell: shell)
         // An apply compares this with the file, also when a save leaves it out.
         reading.command = line ?? alone(job) ?? args.joined(separator: " ")
-        if line == nil { reading.unwritten = label(typed: typed(current), argv: args, shell: shell) }
+        if line == nil {
+            reading.unwritten = label(typed: typed(current), argv: args, shell: shell)
+            reading.typedLine = typed(current)
+        }
         return reading
     }
 
@@ -148,7 +154,7 @@ struct LayoutPaneReading: Equatable {
         guard let command = alone(job) ?? reported ?? arguments else { return nil }
         let argv = words.isEmpty ? command.split(separator: " ").map(String.init) : words
         let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
-        return LayoutPaneReading(command: command, unwritten: label)
+        return LayoutPaneReading(command: command, unwritten: label, typedLine: typed(state))
     }
 }
 

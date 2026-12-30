@@ -874,6 +874,53 @@ struct PinnedTabsTests {
         #expect(text.contains("renamed"))
     }
 
+    // MARK: - Capture (issue 1479)
+
+    /// The record of a pinned pane that declares `old`, after a capture that
+    /// reads `reading`.
+    private func captured(old: String, reading: LayoutPaneReading, isSure: Bool = true) throws -> String? {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let previous = LayoutTab(layout: .pane(LayoutPane(cwd: "/tmp", run: old)))
+        let declaration = fx.state.capturedDeclaration(for: tab, previous: previous) { _ in (reading, isSure) }
+        return declaration.layout.leaves.first?.run
+    }
+
+    @Test
+    func a_command_with_a_line_takes_the_place_of_the_old_run() throws {
+        #expect(try captured(old: "npm start", reading: LayoutPaneReading(command: "tail -f a.log | grep x"))
+            == "tail -f a.log | grep x")
+    }
+
+    @Test
+    func a_command_with_no_line_takes_the_old_run_out() throws {
+        let reading = LayoutPaneReading(command: "curl -H tok_Fake123", unwritten: "curl -H …", typedLine: "curl -H $TOKEN")
+        #expect(try captured(old: "npm start", reading: reading) == nil)
+        #expect(try captured(old: "npm start", reading: LayoutPaneReading(hidden: "sudo")) == nil)
+    }
+
+    @Test
+    func a_run_that_is_the_typed_line_stays() throws {
+        let reading = LayoutPaneReading(command: "curl -H tok_Fake123", unwritten: "curl -H …", typedLine: "curl -H $TOKEN")
+        #expect(try captured(old: "curl -H $TOKEN", reading: reading) == "curl -H $TOKEN")
+    }
+
+    @Test
+    func a_reading_with_no_typed_line_keeps_the_old_run() throws {
+        let reading = LayoutPaneReading(command: "tail -f a.log", unwritten: "tail -f a.log")
+        #expect(try captured(old: "tail -f a.log | grep x", reading: reading, isSure: false) == "tail -f a.log | grep x")
+    }
+
+    @Test
+    func only_the_leaf_with_no_line_loses_its_run() {
+        let leaf = { LayoutNode.pane(LayoutPane(run: $0)) }
+        let branch = { LayoutNode.split(LayoutBranch(direction: .horizontal, ratio: 0.5, first: $0, second: $1)) }
+        let tree = branch(branch(leaf("a"), leaf("b")), leaf("c"))
+        #expect(tree.removingRuns(at: [1]).leaves.map(\.run) == ["a", nil, "c"])
+        #expect(tree.removingRuns(at: [2]).leaves.map(\.run) == ["a", "b", nil])
+    }
+
     // MARK: - Audit regressions
 
     @Test

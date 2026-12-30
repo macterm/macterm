@@ -102,7 +102,7 @@ extension AppState {
               let pinned = ensurePinnedProject()
         else { return }
         logger.info("pinTab: \(tabID, privacy: .public) from=\(sourceProjectID, privacy: .public)")
-        let declaration = LayoutSerializer.pinnedDeclaration(for: tab)
+        let declaration = capturedDeclaration(for: tab, previous: nil)
         let recordIndex = min(max(toRecordIndex ?? pinnedRecords.count, 0), pinnedRecords.count)
         guard writer.tabMove(tabID, to: pinned, index: liveIndex(forRecordIndex: recordIndex)) else { return }
         let record = PinnedTabRecord(id: tabID, declaration: declaration, originProjectID: sourceProjectID)
@@ -515,7 +515,7 @@ extension AppState {
         let tabs = pinnedTabs
         let known = Set(pinnedRecords.map(\.id))
         for tab in tabs where !known.contains(tab.id) {
-            let declaration = LayoutSerializer.pinnedDeclaration(for: tab)
+            let declaration = capturedDeclaration(for: tab, previous: nil)
             let record = PinnedTabRecord(id: tab.id, declaration: declaration, originProjectID: nil)
             pinnedRecords.insert(record, at: recordIndex(forLiveTab: tab.id, in: tabs))
         }
@@ -558,7 +558,7 @@ extension AppState {
     /// was scheduled (for tests).
     @discardableResult
     func notePinnedForegroundChangesIfNeeded() -> Bool {
-        let tabs = pinnedTabs
+        let tabs = pinnedTabs + desktopWidgets.compactMap(\.tab)
         guard !tabs.isEmpty else {
             pinnedForegroundStamp = [:]
             return false
@@ -579,7 +579,11 @@ extension AppState {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.pinnedDeclarationPersistWork = nil
-                self.persistRefreshedPinnedDeclarations()
+                Task { @MainActor in
+                    await self.refreshCaptureReadings()
+                    self.persistRefreshedPinnedDeclarations()
+                    if !self.desktopWidgets.isEmpty { self.saveDesktopWidgetsIfRestored() }
+                }
             }
         }
         pinnedDeclarationPersistWork = work
@@ -605,11 +609,9 @@ extension AppState {
         let tabs = pinnedTabs
         for index in pinnedRecords.indices {
             guard let live = tabs.first(where: { $0.id == pinnedRecords[index].id }) else { continue }
-            var fresh = LayoutSerializer.pinnedDeclaration(for: live)
-            // Never let an idle capture ERASE the respawn recipe — see
+            // An idle capture never erases the respawn recipe — see
             // `LayoutNode.preservingRuns(from:)` for the moments this guards.
-            fresh.layout = fresh.layout.preservingRuns(from: pinnedRecords[index].declaration.layout)
-            pinnedRecords[index].declaration = fresh
+            pinnedRecords[index].declaration = capturedDeclaration(for: live, previous: pinnedRecords[index].declaration)
         }
     }
 

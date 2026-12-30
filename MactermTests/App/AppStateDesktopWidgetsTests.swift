@@ -947,12 +947,12 @@ extension AppStateDesktopWidgetsTests {
         _ = SurfaceRegistry.shared.ensureView(of: pane)
 
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .end))
-        state.refreshDesktopWidgetRecipes(liveCommand: { _ in "/opt/homebrew/bin/starship prompt --status=0" })
+        state.refreshDesktopWidgetRecipes { _ in (LayoutPaneReading(command: "starship prompt --status=0"), true) }
         #expect(widget.command == "htop")
 
         // The shell starts a command (OSC 133;C); what runs then is it.
         pane.receiveSessionMark(MactermProtocol.Mark(kind: .output))
-        state.refreshDesktopWidgetRecipes(liveCommand: { _ in "tail -f dev.log" })
+        state.refreshDesktopWidgetRecipes { _ in (LayoutPaneReading(command: "tail -f dev.log"), true) }
         #expect(widget.command == "tail -f dev.log")
     }
 
