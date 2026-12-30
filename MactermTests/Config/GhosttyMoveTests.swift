@@ -456,14 +456,13 @@ struct GhosttyMoveTests {
         defer { home.remove() }
         try home.write("a file, not a folder", to: "macterm/themes")
         return try #require(try move(config, in: home).plan)
-        // The files of the user have other paths in this home.
     }
 
     private func stop(_ record: GhosttyMoveRecord, _ home: Home, plan: GhosttyMoveRecord.Plan) throws {
         var state = GhosttyMoveRecord()
         state.attempts = 1
         state.foundConfig = true
-        // The entries of this home, when it moved already.
+        // The entries have the paths of this home.
         state.plan = .init(themes: plan.themes, settings: plan.settings, items: record.items)
         try state.write(to: home.record)
     }
@@ -532,6 +531,20 @@ struct GhosttyMoveTests {
         #expect(record.outcome == .settingsFromElsewhere)
         #expect(record.hasNews)
         #expect(home.settings == text)
+    }
+
+    /// The first copy stopped after it wrote the file, and before the
+    /// record of the copied keys.
+    @Test
+    func a_first_copy_that_stopped_does_not_make_the_file_a_file_from_elsewhere() throws {
+        let home = try Home()
+        defer { home.remove() }
+        home.defaults.set(0.5, forKey: "macterm.window.opacity")
+        _ = home.launch()
+        #expect(!home.settings.isEmpty)
+        try FileManager.default.removeItem(at: home.location.copied)
+        #expect(!home.launch().file.cameFromElsewhere)
+        #expect(try move("font-size = 20", in: home).outcome == .done)
     }
 
     /// A build of version 2 before the move made the file, with no mark.
@@ -608,7 +621,9 @@ struct GhosttyMoveTests {
             let home = try Home()
             defer { home.remove() }
             home.defaults.set(TerminalBehavior.fields.map(\.name), forKey: "macterm.terminal.copiedGhosttyConfigFields")
-            home.launch().terminalDimsUnfocusedSplits = dims
+            let preferences = home.launch()
+            preferences.terminalDimsUnfocusedSplits = dims
+            preferences.file.flush()
             let record = try move("unfocused-split-opacity = 0.5", in: home)
             #expect(record.items.map(\.key) == (dims ? ["unfocused-split-opacity"] : []))
         }
