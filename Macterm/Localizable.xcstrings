@@ -12384,7 +12384,7 @@
       }
     },
     "System" : {
-      "comment" : "A choice in Settings that follows macOS: its language (Language) or its accent color (Default project color)",
+      "comment" : "A choice in Settings that follows macOS: its language or its accent color",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

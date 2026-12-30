@@ -947,7 +947,7 @@ private struct GeneralSettings: View {
                 Picker("Language", selection: $appLanguage) {
                     Text(
                         "System",
-                        comment: "A choice in Settings that follows macOS: its language (Language) or its accent color (Default project color)"
+                        comment: "A choice in Settings that follows macOS: its language or its accent color"
                     )
                     .tag(String?.none)
                     // Each language in its own name, so a user who cannot
