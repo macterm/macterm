@@ -789,7 +789,7 @@ private struct GeneralSettings: View {
                 }
             }
 
-            Section("Layout") {
+            Section("Panes") {
                 Toggle(isOn: $autoTilingEnabled) {
                     Text("Auto-tile panes")
                     Text("Gives all panes the same size when you split or close a pane.")

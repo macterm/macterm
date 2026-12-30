@@ -5463,22 +5463,6 @@
         }
       }
     },
-    "Layout" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "레이아웃"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "布局"
-          }
-        }
-      }
-    },
     "Layout applied" : {
       "localizations" : {
         "ko" : {
