@@ -68,13 +68,20 @@ HOME_POINTER=$(pointer)
 HOME_SPACE=$(aerospace list-workspaces --focused 2>/dev/null || true)
 
 desk_begin 08-project-cards
+# Gives back the workspace and the pointer, one time. A pointer that someone
+# else moved stays where it is.
+restore() {
+  [ -z "$HOME_SPACE" ] || aerospace workspace "$HOME_SPACE" >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086 # two words: x and y
+  [ -n "${TAKEN:-}" ] || osascript -l JavaScript "$DESK_LIB_DIR/../mouse.js" move $HOME_POINTER 0.3 >/dev/null || true
+  RESTORED=1
+}
+RESTORED=""
 leave() {
   set +e
   desk_end
   rm -rf "$FIXTURE"
-  [ -z "$HOME_SPACE" ] || aerospace workspace "$HOME_SPACE" >/dev/null 2>&1
-  # shellcheck disable=SC2086 # two words: x and y
-  [ -n "${TAKEN:-}" ] || osascript -l JavaScript "$DESK_LIB_DIR/../mouse.js" move $HOME_POINTER 0.3 >/dev/null
+  [ -n "$RESTORED" ] || restore
 }
 trap leave EXIT
 # An empty space of AeroSpace.
@@ -108,6 +115,8 @@ desk_activate
 sleep 1
 desk_preflight
 LEFT=""
+# The setup sends no input, so input since the start is someone at the desk.
+[ "$(idle_seconds)" -ge "${IDLE:-20}" ] || { TAKEN=1; take_die "someone is at the desk: no take"; }
 press "$ROW_X" "$ROW_Y" # the project screen of acme
 step                    # 1
 # The charts need their history.
@@ -130,7 +139,7 @@ press "$SHEET_DONE_X" "$SHEET_DONE_Y"
 sleep 0.7
 step # 5
 # Close on the grid, with room for the menu under the last card.
-focus $((FX + 318)) $((FY + 250)) 704 440
+focus $((FX + 290)) $((FY + 250)) 704 440
 go "$FROM_X" "$FROM_Y"
 sleep 0.6
 mouse drag "$FROM_X" "$FROM_Y" "$TO_X" "$TO_Y" 1.4
@@ -154,4 +163,5 @@ step # 9
 END=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "${TAKE_REC_MARK:-0}")
 desk_rec_stop
 desk_end
+restore # not after the encode: someone can be back by then
 desk_encode "${START:-0.3}" "$END"

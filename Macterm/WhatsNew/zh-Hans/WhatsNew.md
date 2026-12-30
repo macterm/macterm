@@ -34,7 +34,7 @@ Markdown 文件会在终端旁边打开。
 
 ## 项目卡片
 
-项目屏幕显示由你添加和排列的卡片。
+可以在项目屏幕中添加和排列卡片。
 
 <video src="../clips/08-project-cards.mp4" autoplay loop></video>
 
