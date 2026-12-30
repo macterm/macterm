@@ -187,6 +187,42 @@ wait_dump() {
   [[ "$output" == *'"session" : "cli1"'* ]]
 }
 
+# The job of a pane as one line for each process: its arguments, and whether
+# its standard input and output are the terminal. A layout save reads it.
+job_of() {
+  "$ZMX" api call session.inspect --args "{\"id\":\"$1\"}" | python3 -c '
+import json, sys
+state = json.load(sys.stdin)["terminal"]
+for p in state.get("job") or []:
+    print("|".join(p["argv"]), p["on_terminal"])
+print("command", state.get("command"))'
+}
+
+@test "session.inspect gives the processes of the job and the shell's command line" {
+  "$ZMX" _internal create-session job1 -- /bin/sh
+  "$ZMX" pane run --session job1 -- 'sleep 30 | cat'
+  for i in $(seq 100); do
+    out=$(job_of job1)
+    [[ "$out" == *"cat False"* && "$out" == *"sleep|30 False"* ]] && break
+    sleep 0.1
+  done
+  [[ "$out" == *"sleep|30 False"* ]]
+  [[ "$out" == *"cat False"* ]]
+  # This shell sends no mark.
+  [[ "$out" == *"command None"* ]]
+  "$ZMX" pane key ctrl+c --session job1
+
+  # The mark gives the line that the shell says it ran.
+  "$ZMX" pane run --session job1 -- "printf '\033]133;C;cmdline_url=sleep%%2031\a'; sleep 31"
+  for i in $(seq 100); do
+    out=$(job_of job1)
+    [[ "$out" == *"sleep|31 True"* ]] && break
+    sleep 0.1
+  done
+  [[ "$out" == *"sleep|31 True"* ]]
+  [[ "$out" == *"command sleep 31"* ]]
+}
+
 @test "session list, info and kill" {
   "$ZMX" _internal create-session cli2 -- /bin/sh
   run "$ZMX" session list

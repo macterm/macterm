@@ -21,6 +21,7 @@ const runtime = @import("runtime.zig");
 const terminal = @import("terminal.zig");
 const events = @import("events.zig");
 const foreground = @import("foreground.zig");
+const job = @import("job.zig");
 const chord = @import("chord.zig");
 const protocol = @import("protocol/protocol.zig");
 const ghostty_vt = terminal.ghostty_vt;
@@ -1260,18 +1261,47 @@ const Session = struct {
         out.foreground_pid = pgrp;
         out.busy = !s.isShellGroup(pgrp);
         if (!foreground.supported) return out;
+        out.foreground_argv = s.argumentsOf(arena, pgrp);
+        if (out.busy == true) {
+            if (s.watch.command) |command| {
+                if (command.len <= command_max) {
+                    if (arena.dupe(u8, command)) |copy| out.command = .{ .bytes = copy } else |_| {}
+                }
+            }
+            out.job = s.jobOf(arena, pgrp);
+        }
+        return out;
+    }
+
+    /// The longest command line that `session.inspect` gives.
+    const command_max = 4096;
+
+    /// The arguments of `pid`, null when the session cannot read them.
+    fn argumentsOf(s: *Session, arena: std.mem.Allocator, pid: lib_posix.pid_t) ?[]const msgpack.Bin {
         var comm_buf: [std.fs.max_path_bytes]u8 = undefined;
         var args_buf: [foreground.args_max]u8 = undefined;
         var scratch: [8192]u8 = undefined;
-        const process = foreground.readProcess(s.gpa, pgrp, &comm_buf, &args_buf, &scratch, 0) orelse return out;
+        const process = foreground.readProcess(s.gpa, pid, &comm_buf, &args_buf, &scratch, 0) orelse return null;
+        if (process.args.len == 0) return null;
         var argv: std.ArrayList(msgpack.Bin) = .empty;
         var words = std.mem.splitScalar(u8, process.args, 0);
         while (words.next()) |word| {
-            const copy = arena.dupe(u8, word) catch return out;
-            argv.append(arena, .{ .bytes = copy }) catch return out;
+            const copy = arena.dupe(u8, word) catch return null;
+            argv.append(arena, .{ .bytes = copy }) catch return null;
         }
-        if (process.args.len > 0) out.foreground_argv = argv.items;
-        return out;
+        return argv.items;
+    }
+
+    /// The processes of the job of `pgrp`, null when one of them does not read.
+    fn jobOf(s: *Session, arena: std.mem.Allocator, pgrp: lib_posix.pid_t) ?[]const m.JobProcess {
+        var found: [job.processes_max]i32 = undefined;
+        const pids = job.pids(pgrp, &found) orelse return null;
+        const processes = arena.alloc(m.JobProcess, pids.len) catch return null;
+        for (pids, processes) |pid, *process| {
+            const argv = s.argumentsOf(arena, pid) orelse return null;
+            process.* = .{ .argv = argv, .on_terminal = job.onTerminal(pid) };
+        }
+        return processes;
     }
 
     /// Reads the pty's foreground process group and, when it changed, sends
