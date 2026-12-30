@@ -81,6 +81,9 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
   - A card plays a video that the pane plays, over its still (`MarkdownView.previewVideos`, issue 1309). A paused player shows the frame where it stopped, the same frame as the pane, so a pause, an end and Reduce Motion need no rule there.
 - A video that does not play in the text (WebM, or one that does not load) is a `MarkdownVideoBox`: its label and Open in Browser. The label is cut in the middle and stays in the box. A box under `MarkdownVideoBox.rowWidth` puts the button under the label, so the label always shows.
 - **A video with no controls takes every click itself** (`MarkdownPlayerView.hitTest`). After the first click, AVPlayerView puts views of its own over the video, and they take the next clicks. `MarkdownPaneTests` clicks it through the real pane.
+- **Each video takes the wheel itself**, so the document scrolls. The views of AVKit's controls keep a wheel event (issue 1292).
+- A press on a video or on a `MarkdownVideoBox` ends there, so a drag from it selects nothing.
+- Two faults of the controls are AVKit's own, and a plain `AVPlayerView` has them too (issue 1417). AVKit hides the controls while a video plays. At the end of the video, a click with no move of the pointer goes to the picture and starts nothing. Under about 260 points, the time can touch the buttons. Do not make controls of our own for them.
 - A new text of the same file (a reload, a new text size) takes the cells of the text before (`MarkdownBuilder` `reusing:`). A video then plays on, and a web image does not load again. A local image is read again, because the reload can come from a new image.
 
 ## A file on a host
@@ -127,6 +130,7 @@ A pane with a `host` shows a file of that host (design 019 §5). A ⌘-click on 
 - **The view draws no background.** The host's shows through. The light or dark look is the appearance of the host.
 - **The keys of the view are in `MarkdownView.Key`.** ⌘← and ⌘→ are Back and Forward, and go on when there is nothing to go to. AppKit asks every view of a window for a key equivalent, so the view answers only while it has the keys. They are fixed and are not `AppCommand`s. In a terminal window, `KeyRouter` sees each key first. ⌘[ (Previous Project) and ⌘R (Rename Tab) are not keys of the view.
 - Escape closes the find bar. With none, it goes to the host.
+- **A pill gives the keys to the document before its action** (`MarkdownPane.act`). A click on a SwiftUI button over the document takes the keys from it, and ⌘F then does nothing (issue 1292).
 - **The find bar gives the keys back to its own text** (`MarkdownTextView.firstResponderWhenDeactivated`). Without it, AppKit gives them to the next key view, which can be another pane, and a focus on another pane ends the zoom.
 - **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same view, and any other local file shows in Finder. Another file on a host does nothing. All other schemes do nothing.
 - A local file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownView.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.
