@@ -179,7 +179,7 @@ struct GhosttyCallbacksTests {
             view.destroySurface()
             window.close()
         }
-        try #require(view.makeManualSurfaceForTesting())
+        try #require(view.makeManualSurfaceForTesting(callbacks: true))
         var asked = false
         view.onPromptTitle = { asked = true }
         view.sendBindingAction("prompt_surface_title")
