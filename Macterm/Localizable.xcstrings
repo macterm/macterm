@@ -4804,22 +4804,6 @@
         }
       }
     },
-    "Ghostty config" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 설정"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ghostty 配置"
-          }
-        }
-      }
-    },
     "Git" : {
       "localizations" : {
         "ko" : {
@@ -6317,6 +6301,22 @@
         }
       }
     },
+    "Macterm copied your settings from it to the Macterm settings file. Macterm could not copy these lines as they were. Macterm did not change your Ghostty files." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 Ghostty 설정에서 Macterm 설정 파일로 설정을 복사했습니다. 다음 줄은 그대로 복사하지 못했습니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 已将你的设置从中拷贝到 Macterm 设置文件。以下各行未能原样拷贝。Macterm 没有更改你的 Ghostty 文件。"
+          }
+        }
+      }
+    },
     "Macterm copied your settings from it to the Macterm settings file. Macterm did not change your Ghostty files." : {
       "localizations" : {
         "ko" : {
@@ -6329,22 +6329,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 已将你的设置从中拷贝到 Macterm 设置文件。Macterm 没有更改你的 Ghostty 文件。"
-          }
-        }
-      }
-    },
-    "Macterm copied your settings from it to the Macterm settings file. These lines did not come over as they were. Macterm did not change your Ghostty files." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm이 Ghostty 설정에서 Macterm 설정 파일로 설정을 복사했습니다. 다음 줄은 그대로 가져오지 못했습니다. Macterm은 Ghostty 파일을 변경하지 않았습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 已将你的设置从中拷贝到 Macterm 设置文件。以下各行未能原样带过来。Macterm 没有更改你的 Ghostty 文件。"
           }
         }
       }
@@ -15880,18 +15864,18 @@
         }
       }
     },
-    "What Macterm copied from your Ghostty config, and what could not come over." : {
+    "What Macterm copied from your Ghostty config, and what it could not copy." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm이 Ghostty 설정에서 복사한 내용과 가져올 수 없었던 내용입니다."
+            "value" : "Macterm이 Ghostty 설정에서 복사한 내용과 복사할 수 없었던 내용입니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 从你的 Ghostty 配置中拷贝的内容，以及无法带过来的内容。"
+            "value" : "Macterm 从你的 Ghostty 配置中拷贝的内容，以及无法拷贝的内容。"
           }
         }
       }

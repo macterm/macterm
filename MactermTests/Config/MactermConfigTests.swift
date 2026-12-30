@@ -81,41 +81,30 @@ struct MactermConfigTests {
         }
     }
 
-    /// The folders of Ghostty are made up, in a temporary folder. The theme
-    /// file has the name of a bundled theme, and libghostty would take it for
-    /// that name: the last check shows it.
-    @Test
-    func a_ghostty_config_and_a_theme_file_of_ghostty_change_nothing() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("no-way-in-\(UUID().uuidString)")
+    /// libghostty looks for a theme name in the folder of Ghostty first, and a
+    /// theme file there can set any key. It opens an absolute path as it
+    /// is. A test cannot make that folder: libghostty keeps the environment of
+    /// its start.
+    @Test(arguments: ["Dracula", "Not Here", ".hidden", "", "../Dracula", "/not/here"])
+    func libghostty_gets_a_path_for_each_theme(name: String) throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("theme-paths-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
-        let ghostty = root.appendingPathComponent("ghostty", isDirectory: true)
-        try FileManager.default.createDirectory(at: ghostty.appendingPathComponent("themes"), withIntermediateDirectories: true)
-        try Data("background = #aa0000\n".utf8).write(to: ghostty.appendingPathComponent("config"))
-        try Data("background = #bb0000\n".utf8).write(to: ghostty.appendingPathComponent("themes/Dracula"))
-
+        let copies = root.appendingPathComponent("copies")
+        // A file has the place of the folder in the second one, so no copy
+        // can be written.
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let noFolder = root.appendingPathComponent("file")
+        try Data().write(to: noFolder)
         var settings = TerminalSettings.defaults
-        settings.lightTheme = "Dracula"
-        settings.darkTheme = "Dracula"
-        func background(_ terminal: TerminalSettings) throws -> [UInt8] {
-            let file = root.appendingPathComponent("layer")
-            let body = MactermConfig.defaultsBody + MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x", terminal: terminal)
-            try Data(body.utf8).write(to: file)
-            let config = try #require(ghostty_config_new())
-            defer { ghostty_config_free(config) }
-            ghostty_config_load_file(config, file.path)
-            ghostty_config_finalize(config)
-            var color = ghostty_config_color_s()
-            #expect(ghostty_config_get(config, &color, "background", 10))
-            return [color.r, color.g, color.b]
+        settings.lightTheme = name
+        settings.darkTheme = name
+        for folder in [copies, noFolder] {
+            let files = TerminalThemeFiles(directories: TerminalThemeCatalog.directories, copies: folder)
+            let shown = settings.onThisMac().withThemeFiles(files)
+            for path in [shown.lightTheme, shown.darkTheme] {
+                #expect(path.hasPrefix("/") && FileManager.default.fileExists(atPath: path), "\(path)")
+            }
         }
-        let files = TerminalThemeFiles(directories: TerminalThemeCatalog.directories, copies: root.appendingPathComponent("copies"))
-        let before = try background(settings.withThemeFiles(files))
-
-        let prior = getenv("XDG_CONFIG_HOME").map { String(cString: $0) }
-        setenv("XDG_CONFIG_HOME", root.path, 1)
-        defer { if let prior { setenv("XDG_CONFIG_HOME", prior, 1) } else { unsetenv("XDG_CONFIG_HOME") } }
-        #expect(try background(settings.withThemeFiles(files)) == before)
-        #expect(try background(settings) == [0xBB, 0, 0])
     }
 
     private static let repository = URL(fileURLWithPath: #filePath)
