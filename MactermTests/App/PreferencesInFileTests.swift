@@ -68,6 +68,7 @@ struct PreferencesInFileTests {
         ]),
         ("a key of an old version", [
             "macterm.memory.panelVisible",
+            "macterm.projects.autoAssignColors",
             "macterm.window.adaptiveIcon",
             "macterm.ghostty.userConfigPath",
         ]),
@@ -363,6 +364,35 @@ struct PreferencesInFileTests {
         #expect(preferences.file.flush())
         #expect(keys.terminalDarkTheme.readStored(defaults) == "Dracula")
         #expect(launch().terminalDarkTheme == "Nord")
+    }
+
+    /// The names are of the two builds before: one with the toggle, and one
+    /// with the choice of a color.
+    @Test
+    func the_default_project_color_goes_in_the_file_and_stays_for_an_older_macterm() throws {
+        defer { removeFolder() }
+        defaults.set(true, forKey: "macterm.projects.autoAssignColors")
+        let preferences = launch()
+        #expect(preferences.defaultProjectColor == .random)
+        #expect(text().contains("default-project-color: random"))
+        #expect(defaults.bool(forKey: "macterm.projects.autoAssignColors"))
+        #expect(defaults.string(forKey: "macterm.projects.defaultColor") == "random")
+
+        // The toggle that stays does not come back over a later choice.
+        preferences.defaultProjectColor = .system
+        #expect(preferences.file.flush())
+        #expect(launch().defaultProjectColor == .system)
+        try write("general:\n  default-project-color: green\n")
+        #expect(launch().defaultProjectColor == .green)
+    }
+
+    @Test
+    func a_chosen_project_color_goes_in_the_file() {
+        defer { removeFolder() }
+        defaults.set("purple", forKey: "macterm.projects.defaultColor")
+        #expect(launch().defaultProjectColor == .purple)
+        #expect(text().contains("default-project-color: purple"))
+        #expect(defaults.string(forKey: "macterm.projects.defaultColor") == "purple")
     }
 
     // MARK: - Settings writes the file

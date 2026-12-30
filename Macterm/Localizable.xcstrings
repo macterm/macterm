@@ -1820,22 +1820,6 @@
         }
       }
     },
-    "Auto-assign project colors" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 색상 자동 지정"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动分配项目颜色"
-          }
-        }
-      }
-    },
     "Auto-tile panes" : {
       "localizations" : {
         "ko" : {
@@ -3722,6 +3706,22 @@
         }
       }
     },
+    "Default project color" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본 프로젝트 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认项目颜色"
+          }
+        }
+      }
+    },
     "Deny" : {
       "comment" : "Button of a permission alert",
       "localizations" : {
@@ -5085,6 +5085,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在此窗格中前往位于 %@ 的工作树"
+          }
+        }
+      }
+    },
+    "Graphite" : {
+      "comment" : "Project color tag. Use the name that macOS has for this accent color.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "흑색"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "石墨色"
           }
         }
       }
@@ -10539,6 +10556,23 @@
         }
       }
     },
+    "Random" : {
+      "comment" : "Default project color: each new project gets a different color",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "무작위"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随机"
+          }
+        }
+      }
+    },
     "Read the ID, session, directory, process, or size of a pane." : {
       "localizations" : {
         "ko" : {
@@ -13123,7 +13157,7 @@
       }
     },
     "System" : {
-      "comment" : "Settings → General → Language: follow the language of macOS",
+      "comment" : "A choice in Settings that follows macOS: its language or its accent color",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -13314,22 +13348,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "那不是磁盘上的文件夹。"
-          }
-        }
-      }
-    },
-    "The disk is full." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "디스크가 가득 찼습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "磁盘已满。"
           }
         }
       }
@@ -13554,6 +13572,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "默认为文件夹的名称。"
+          }
+        }
+      }
+    },
+    "The disk is full." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디스크가 가득 찼습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "磁盘已满。"
           }
         }
       }

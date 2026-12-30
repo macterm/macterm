@@ -90,7 +90,11 @@ extension SettingsKey {
         SettingsKey("general", "confirm-close", .choice(["never", "when-running", "always"]), .text("never")),
         SettingsKey("general", "open-text-files", .choice(["split", "tab"]), .text("split")),
         SettingsKey("general", "preview-markdown", .bool, .bool(Stored.previewMarkdownFiles.defaultValue)),
-        SettingsKey("general", "auto-project-colors", .bool, .bool(Stored.autoAssignProjectColors.defaultValue)),
+        SettingsKey(
+            "general", "default-project-color",
+            .choice(DefaultProjectColor.allCases.map(\.rawValue)),
+            .text(Stored.defaultProjectColor.defaultValue.rawValue)
+        ),
         SettingsKey("general", "reconnect-remote-panes", .bool, .bool(Stored.reconnectRemotePanes.defaultValue)),
         SettingsKey("general", "copy-mode-keys", .choice(["vim", "helix"]), .text("vim")),
 
