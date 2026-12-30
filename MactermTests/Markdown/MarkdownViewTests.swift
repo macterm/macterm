@@ -2564,6 +2564,17 @@ struct MarkdownViewTests {
         )
     }()
 
+    /// The same for one view. It gets a class of its own, so no other view of
+    /// AppKit changes.
+    private func takeTheFirstPress(_ view: NSView) throws {
+        let name = "MactermTests_\(UUID().uuidString)"
+        let own: AnyClass = try #require(objc_allocateClassPair(object_getClass(view), name, 0))
+        let answer: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+        class_addMethod(own, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@")
+        objc_registerClassPair(own)
+        object_setClass(view, own)
+    }
+
     private func selected(_ text: MarkdownTextView) -> String {
         (text.string as NSString).substring(with: text.selectedRange())
     }
@@ -2692,6 +2703,107 @@ struct MarkdownViewTests {
         // A drag from the text goes over the video.
         try drag(text, from: NSPoint(x: first.minX + 1, y: first.midY), to: NSPoint(x: last.maxX - 1, y: last.midY))
         #expect(selected(text).hasPrefix("First line.\n") && selected(text).hasSuffix("Last line."))
+    }
+
+    /// The box of a video that does not play in the pane keeps a press, and
+    /// gives the keys to the text (issue 1292).
+    @Test
+    func aDragFromTheBoxOfAVideoSelectsNothing() async throws {
+        let view = try await view("First line.\n\n<video src=\"clip.webm\" controls></video>\n\nLast line.")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let cell = try #require(text.mediaCells.first)
+        await wait {
+            text.placeMedia()
+            return cell.view?.superview === text
+        }
+        let box = try #require(cell.view as? MarkdownVideoBox)
+        // The edge, the icon and the name.
+        for x in [5, 20, 60] as [CGFloat] {
+            let start = NSPoint(x: box.frame.minX + x, y: box.frame.midY)
+            let pressed = try #require(text.hitTest(text.convert(start, to: #require(text.superview))))
+            #expect(pressed.isDescendant(of: box))
+            try takeTheFirstPress(pressed)
+            for word in ["First line.", "Last line."] {
+                #expect(window.makeFirstResponder(neighbor))
+                try drag(text, from: start, to: center(rect(of: word, in: text)))
+                #expect(text.selectedRange().length == 0, "a drag from \(x) to \(word)")
+                #expect(window.firstResponder === text)
+            }
+        }
+    }
+
+    /// The views of the player's controls keep a wheel event, so the video
+    /// takes it before them (issue 1292).
+    @Test(arguments: [false, true])
+    func aWheelOverAVideoWithControlsScrollsTheDocument(inWideTable: Bool) async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180))
+        let video = "<video src=\"clip.mp4\" controls></video>"
+        let columns = (0 ..< 9).map { "Longcolumnname\($0)" }.joined(separator: " | ")
+        let table = "| Video | \(columns) |\n|\(String(repeating: "--|", count: 10))\n| \(video) |\(String(repeating: " x |", count: 9))"
+        let view = try await view((inWideTable ? table : video) + "\n\n" + long)
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let clip = try #require(text.enclosingScrollView?.contentView)
+        let cell = try #require(text.mediaCells.first)
+        await wait {
+            text.placeMedia()
+            return cell.view is MarkdownPlayerView && cell.view?.superview != nil
+        }
+        let player = try #require(cell.view as? MarkdownPlayerView)
+        #expect((player.enclosingScrollView is MarkdownTableScroller) == inWideTable)
+        // The picture, and the controls at the bottom.
+        for height in [player.bounds.midY, 24] {
+            text.scroll(toY: 0)
+            #expect(clip.bounds.minY == 0)
+            let place = player.convert(NSPoint(x: 40, y: player.isFlipped ? player.bounds.maxY - height : height), to: nil)
+            // For a moment after a scroll, AppKit can take an event for a part
+            // of it.
+            for _ in 0 ..< 60 where clip.bounds.minY == 0 {
+                try sendWheel(at: place, dy: -40)
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(clip.bounds.minY > 0, "a wheel \(height) points above the bottom")
+        }
+        text.scroll(toY: 0)
+        if inWideTable {
+            let table = try #require(text.tableScrollers.first).table
+            let place = player.convert(NSPoint(x: 40, y: player.bounds.midY), to: nil)
+            for _ in 0 ..< 60 where table.offset == 0 {
+                try sendWheel(at: place, dx: -40)
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            #expect(table.offset > 0)
+        }
+        // A press still goes to the controls.
+        let press = try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        NSApp.postEvent(press, atStart: true)
+        _ = NSApp.nextEvent(matching: .leftMouseDown, until: nil, inMode: .default, dequeue: true)
+        let center = NSPoint(x: player.frame.midX, y: player.frame.midY)
+        #expect(player.hitTest(center) != nil && player.hitTest(center) !== player)
+    }
+
+    /// A wheel event at a place of the window, through the queue of the app and
+    /// the hit test of the window.
+    private func sendWheel(at place: NSPoint, dx: Int32 = 0, dy: Int32 = 0) throws {
+        let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
+        // With no window, the event gives its place on the screen, with y up,
+        // as its place in the window.
+        event.location = try CGPoint(x: place.x, y: #require(NSScreen.screens.first).frame.maxY - place.y)
+        try NSApp.postEvent(#require(NSEvent(cgEvent: event)), atStart: true)
+        let sent = try #require(NSApp.nextEvent(
+            matching: .scrollWheel,
+            until: Date(timeIntervalSinceNow: 1),
+            inMode: .default,
+            dequeue: true
+        ))
+        window.sendEvent(sent)
     }
 
     /// A press and a cursor need a window that shows. This one is off the
