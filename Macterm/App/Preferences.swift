@@ -1084,6 +1084,9 @@ final class Preferences {
     /// values are in the settings file, so a file that does not read for now
     /// loses none. A settings file that was there first wins: nothing is
     /// copied (design 022, "The move").
+    ///
+    /// The copied values also go to UserDefaults. An older Macterm reads
+    /// them there, and it does not copy again: the flag is set.
     private func copyFromGhosttyConfig(_ copy: () -> Bool, whenSaved: () -> Void) -> Bool {
         if file.wasThereFirst {
             if file.isWritable { whenSaved() }
@@ -1091,8 +1094,14 @@ final class Preferences {
         }
         isCopyingTerminalSettings = true
         defer { isCopyingTerminalSettings = false }
+        let writers = InFile.all.map { $0.noteForOldBuild(self) }
         let didCopy = copy()
-        if file.flush() { whenSaved() }
+        if file.flush() {
+            for write in writers {
+                write(defaults)
+            }
+            whenSaved()
+        }
         return didCopy
     }
 
