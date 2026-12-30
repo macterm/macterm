@@ -107,8 +107,9 @@ runs:
           fi
         fi
         codesign --verify --deep --strict "$APP"
-        # Apple silicon only: an Intel part is dead weight. The appcast item
-        # has the same limit (scripts/publish-appcast.sh).
+        # The two programs that we compile are for Apple silicon only. The
+        # appcast item has the same limit (scripts/publish-appcast.sh). The
+        # server, the v1 session client and Sparkle stay universal.
         for binary in MacOS/Macterm Helpers/macterm-icon-renderer; do
           ARCHS=$(lipo -archs "$APP/Contents/$binary")
           if [[ "$ARCHS" != "arm64" ]]; then

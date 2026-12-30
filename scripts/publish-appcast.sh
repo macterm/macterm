@@ -174,8 +174,8 @@ if [[ -n "$CHANNEL" ]]; then
   TITLE_SUFFIX=" (${CHANNEL})"
 fi
 
-# hardwareRequirements: the app has no Intel code, and an Intel Mac must never
-# get an update that does not open. Sparkle 2.9.0 and later skips the item
+# hardwareRequirements: the main program of the app is arm64 only, and an Intel
+# Mac must never get an update that does not open. Sparkle 2.9.0 and later skips the item
 # there and offers the newest item that the Mac can run (the last v1). Every
 # Macterm in this feed has Sparkle 2.9.0 or later. Never remove the line while
 # the app is arm64 only.

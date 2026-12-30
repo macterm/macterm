@@ -148,7 +148,8 @@ struct UpdaterChannelTests {
         #expect(tipWorkflow.contains("ROLLING: \"true\""))
     }
 
-    /// The app has no Intel code, so an Intel Mac must never get the update.
+    /// The main program of the app is arm64 only, so an Intel Mac must never
+    /// get the update.
     /// Sparkle on an Intel Mac skips an item that has this limit (issue 1437).
     /// While the project builds for arm64 only, every item needs it: the one
     /// template serves stable, beta and tip.
@@ -164,7 +165,8 @@ struct UpdaterChannelTests {
         let items = script.components(separatedBy: "    <item>\n").dropFirst()
         #expect(items.count == 1)
         for item in items {
-            #expect(item.contains("\n      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>\n"))
+            let end = try #require(item.range(of: "    </item>\n"))
+            #expect(item[..<end.lowerBound].contains("\n      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>\n"))
         }
     }
 
