@@ -12,13 +12,12 @@ import Testing
 struct MactermConfigTests {
     // MARK: - defaultsBody: Macterm's defaults for the ghostty keys it applies
 
-    /// Ghostty starts a new tab in the focused surface's cwd; Macterm starts it
-    /// at the project root. That is a defaults-layer line, not a `Preferences`
-    /// fallback, so the user's config overrides it the ordinary way.
+    /// The folders of a new tab and a new split are settings now
+    /// (`TerminalBehavior`), lines of the overrides, so the defaults layer
+    /// and the template do not have them.
     @Test
-    func new_tabs_start_at_the_project_root_by_default() {
-        #expect(MactermConfig.defaultsBody.contains("tab-inherit-working-directory = false\n"))
-        // Splits keep ghostty's default (inherit), so nothing is written.
+    func the_folder_keys_are_not_defaults() {
+        #expect(!MactermConfig.defaultsBody.contains("tab-inherit-working-directory"))
         #expect(!MactermConfig.defaultsBody.contains("split-inherit-working-directory"))
     }
 

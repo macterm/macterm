@@ -568,24 +568,28 @@ private struct SettingsSlider: View {
     }
 }
 
-/// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
-/// in points). The value beside the track follows the drag. The setting
-/// changes when the drag ends. Each change reloads the whole ghostty config
-/// for every surface on the main thread: about 8 ms with 1 pane and 52 ms
-/// with 16 panes. A change that is not a drag applies at once. The reload
-/// gives open panes the new padding too (`GhosttyApp.reloadConfig`).
-private struct TerminalPaddingSlider: View {
+/// A slider of a terminal setting. The value beside the track follows the
+/// drag. The setting changes when the drag ends. Each change reloads the
+/// whole ghostty config for every surface on the main thread: about 8 ms
+/// with 1 pane and 52 ms with 16 panes. A change that is not a drag applies
+/// at once. The reload gives open panes the new value too
+/// (`GhosttyApp.reloadConfig`).
+private struct TerminalSettingSlider: View {
     let label: LocalizedStringKey
-    @Binding var value: Int
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    /// The value that a drag moves to, for example a whole point.
+    let round: (Double) -> Double
+    let display: (Double) -> String
 
     @State private var draft: Double?
     @State private var isDragging = false
 
     private var shown: Binding<Double> {
         Binding(
-            get: { draft ?? Double(value) },
+            get: { draft ?? value },
             set: { newValue in
-                draft = newValue.rounded()
+                draft = round(newValue)
                 if !isDragging { commit() }
             }
         )
@@ -595,11 +599,11 @@ private struct TerminalPaddingSlider: View {
         SettingsSlider(
             label: label,
             value: shown,
-            range: Double(TerminalSettings.paddingRange.lowerBound) ... Double(TerminalSettings.paddingRange.upperBound),
-            // No step: a stepped slider draws a tick mark for each point.
-            // The binding rounds to a whole point.
+            range: range,
+            // No step: a stepped slider draws a tick mark for each step.
+            // The binding rounds.
             step: nil,
-            display: { String(Int($0.rounded())) },
+            display: display,
             onEditingChanged: { editing in
                 isDragging = editing
                 // After the tracking loop of the slider, as `SettingsSlider` does.
@@ -615,8 +619,29 @@ private struct TerminalPaddingSlider: View {
     private func commit() {
         guard let draft else { return }
         self.draft = nil
-        let rounded = Int(draft.rounded())
-        if rounded != value { value = rounded }
+        if draft != value { value = draft }
+    }
+}
+
+/// An `Int` setting on a `TerminalSettingSlider` that moves by whole steps.
+private func wholeNumber(_ binding: Binding<Int>) -> Binding<Double> {
+    Binding(get: { Double(binding.wrappedValue) }, set: { binding.wrappedValue = Int($0.rounded()) })
+}
+
+/// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
+/// in points).
+private struct TerminalPaddingSlider: View {
+    let label: LocalizedStringKey
+    @Binding var value: Int
+
+    var body: some View {
+        TerminalSettingSlider(
+            label: label,
+            value: wholeNumber($value),
+            range: Double(TerminalSettings.paddingRange.lowerBound) ... Double(TerminalSettings.paddingRange.upperBound),
+            round: { $0.rounded() },
+            display: { String(Int($0.rounded())) }
+        )
     }
 }
 
@@ -665,6 +690,11 @@ private func anchorName(_ value: Double, zero: String, one: String) -> String {
 }
 
 // MARK: - General
+
+/// A scroll speed on its slider: a multiple of libghostty's own speed.
+private func scrollSpeed(_ value: Double) -> String {
+    String(localized: "\(value, format: .number.precision(.fractionLength(0 ... 1)))×", comment: "Settings → a scroll speed")
+}
 
 private struct GeneralSettings: View {
     @Environment(AppState.self)
@@ -809,6 +839,50 @@ private struct GeneralSettings: View {
                 .onChange(of: autoTilingEnabled) { _, v in
                     Preferences.shared.autoTilingEnabled = v
                 }
+            }
+
+            Section("New Tabs and Splits") {
+                Picker(selection: $preferences.terminalNewTabFolder) {
+                    ForEach(WorkingFolder.allCases) { folder in
+                        Text(folder.displayName).tag(folder)
+                    }
+                } label: {
+                    Text("New tab folder")
+                }
+                Picker(selection: $preferences.terminalNewSplitFolder) {
+                    ForEach(WorkingFolder.allCases) { folder in
+                        Text(folder.displayName).tag(folder)
+                    }
+                } label: {
+                    Text("New split folder")
+                }
+            }
+
+            Section("Mouse and Trackpad") {
+                Toggle(isOn: $preferences.terminalCopiesOnSelect) {
+                    Text("Copy on select")
+                    Text("Copies selected text to the clipboard.")
+                        .settingsDescription()
+                }
+                Toggle(isOn: $preferences.terminalFocusFollowsMouse) {
+                    Text("Focus follows mouse")
+                    Text("Focuses the pane under the pointer in the active window.")
+                        .settingsDescription()
+                }
+                TerminalSettingSlider(
+                    label: "Trackpad speed",
+                    value: $preferences.terminalTrackpadScrollSpeed,
+                    range: TerminalBehavior.trackpadScrollRange,
+                    round: { ($0 * 10).rounded() / 10 },
+                    display: scrollSpeed
+                )
+                TerminalSettingSlider(
+                    label: "Mouse wheel speed",
+                    value: $preferences.terminalWheelScrollSpeed,
+                    range: TerminalBehavior.wheelScrollRange,
+                    round: { $0.rounded() },
+                    display: scrollSpeed
+                )
             }
 
             Section("Keyboard") {
@@ -1513,9 +1587,24 @@ private struct AppearanceSettings: View {
                     range: TerminalSettings.fontSizeRange,
                     format: .number.precision(.fractionLength(0 ... 1))
                 )
+                TerminalSettingSlider(
+                    label: "Line height",
+                    value: wholeNumber($preferences.terminalLineHeight),
+                    range: Double(TerminalBehavior.lineHeightRange.lowerBound) ... Double(TerminalBehavior.lineHeightRange.upperBound),
+                    round: { ($0 / 5).rounded() * 5 },
+                    display: {
+                        String(localized: "\(Int($0.rounded()))%", comment: "Settings → Line height, in percent of the font's height")
+                    }
+                )
+                Toggle("Font ligatures", isOn: $preferences.terminalFontLigatures)
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
                 Toggle("Dim unfocused splits", isOn: $preferences.terminalDimsUnfocusedSplits)
+                Toggle(isOn: $preferences.terminalDisplayP3Colors) {
+                    Text("Display P3 colors")
+                    Text("Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display.")
+                        .settingsDescription()
+                }
             }
             .task {
                 // About 900 small files: read off the main thread.
@@ -1546,7 +1635,8 @@ private struct AppearanceSettings: View {
                 } label: {
                     Text("Blink")
                     Text("""
-                    With Default, the cursor blinks, and a program can stop the blink. With On or Off, fewer programs can change it. \
+                    With Default, the cursor blinks, and a program can stop the blink. \
+                    With On or Off, a program can change it only when it sets the cursor shape. \
                     An open shell keeps its prompt blink until it starts again.
                     """)
                     .settingsDescription()

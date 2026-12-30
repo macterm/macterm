@@ -10,12 +10,15 @@ enum LayoutSerializer {
     /// pane's current foreground command (saved as its `run`); `liveShell`
     /// returns the pane's foreground shell when it's sitting in one (saved as
     /// `shell:`). Both default to `ProcessInspector`, injected by tests.
+    /// `liveFolder` returns a local pane's folder now, nil for the folder
+    /// where the pane was made.
     static func layout(
         tabs: [TerminalTab],
         projectName: String,
         projectRoot: String,
         liveCommand: (Pane) -> String? = { ProcessInspector.runningCommand(forPane: $0) },
-        liveShell: (Pane) -> String? = { ProcessInspector.runningShell(forPane: $0) }
+        liveShell: (Pane) -> String? = { ProcessInspector.runningShell(forPane: $0) },
+        liveFolder: (Pane) -> String? = { SurfaceRegistry.shared.view(of: $0)?.currentPwd }
     ) -> LayoutFile {
         LayoutFile(
             name: projectName,
@@ -26,7 +29,8 @@ enum LayoutSerializer {
                         tab.splitRoot,
                         cwdStyle: .projectRelative(root: projectRoot),
                         liveCommand: liveCommand,
-                        liveShell: liveShell
+                        liveShell: liveShell,
+                        liveFolder: liveFolder
                     )
                 )
             }
@@ -46,7 +50,13 @@ enum LayoutSerializer {
     ) -> LayoutTab {
         LayoutTab(
             name: tab.customTitle,
-            layout: node(tab.splitRoot, cwdStyle: .selfContained, liveCommand: liveCommand, liveShell: liveShell)
+            layout: node(
+                tab.splitRoot,
+                cwdStyle: .selfContained,
+                liveCommand: liveCommand,
+                liveShell: liveShell,
+                liveFolder: { SurfaceRegistry.shared.view(of: $0)?.currentPwd }
+            )
         )
     }
 
@@ -68,7 +78,8 @@ enum LayoutSerializer {
         _ node: SplitNode,
         cwdStyle: CwdStyle,
         liveCommand: (Pane) -> String?,
-        liveShell: (Pane) -> String?
+        liveShell: (Pane) -> String?,
+        liveFolder: (Pane) -> String?
     ) -> LayoutNode {
         switch node {
         case let .pane(p):
@@ -83,7 +94,7 @@ enum LayoutSerializer {
             // is disabled for remote panes by design. Their `run:` IS captured:
             // `liveCommand` answers from the remote foreground probe's cached
             // command line (`ProcessInspector.runningCommand`'s remote branch).
-            let livePath = p.isRemote ? p.projectPath : (SurfaceRegistry.shared.view(of: p)?.currentPwd ?? p.projectPath)
+            let livePath = p.isRemote ? p.projectPath : (liveFolder(p) ?? p.projectPath)
             let cwd: String? = switch cwdStyle {
             case let .projectRelative(root):
                 relativePath(livePath, to: root)
@@ -108,8 +119,8 @@ enum LayoutSerializer {
             return .split(LayoutBranch(
                 direction: b.direction,
                 ratio: Double(b.ratio),
-                first: self.node(b.first, cwdStyle: cwdStyle, liveCommand: liveCommand, liveShell: liveShell),
-                second: self.node(b.second, cwdStyle: cwdStyle, liveCommand: liveCommand, liveShell: liveShell)
+                first: self.node(b.first, cwdStyle: cwdStyle, liveCommand: liveCommand, liveShell: liveShell, liveFolder: liveFolder),
+                second: self.node(b.second, cwdStyle: cwdStyle, liveCommand: liveCommand, liveShell: liveShell, liveFolder: liveFolder)
             ))
         }
     }

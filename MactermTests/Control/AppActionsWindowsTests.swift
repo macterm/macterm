@@ -128,7 +128,7 @@ struct AppActionsWindowsTests {
     // MARK: - Layout files
 
     @Test
-    func layout_save_then_apply_round_trips() throws {
+    func layout_save_then_apply_round_trips() async throws {
         let (actions, appState) = makeActions()
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-layout-\(UUID().uuidString)", isDirectory: true)
@@ -139,7 +139,7 @@ struct AppActionsWindowsTests {
         // No file yet: apply says so.
         #expect(failure { try actions.layoutApply(.init()) }?.code == "not_found")
 
-        try actions.layoutSave(.init())
+        try await actions.layoutSave(.init())
         #expect(appState.projectFiles.find(forProjectPath: dir.path) != nil)
 
         // The project against its own save closes nothing: it applies with
@@ -149,10 +149,40 @@ struct AppActionsWindowsTests {
     }
 
     @Test
-    func a_layout_of_a_project_with_no_folder_is_refused() throws {
+    func layout_save_refuses_to_drop_a_run_line() async throws {
+        let (actions, appState) = makeActions()
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let project = try #require(actions.projectStore.add(Project(name: "lossy", path: dir.path)))
+        appState.selectProject(project)
+        let files = appState.projectFiles.directoryURL
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        try "path: \(dir.path)\ntabs:\n  - { run: sleep 888 }\n"
+            .write(to: files.appendingPathComponent("lossy.yaml"), atomically: true, encoding: .utf8)
+        appState.sessionClient.listSessions = { nil }
+
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutSave(.init())
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+
+        #expect(refused?.code == "unavailable")
+        #expect(refused?.message.contains("did not change the layout file") == true)
+    }
+
+    @Test
+    func a_layout_of_a_project_with_no_folder_is_refused() async throws {
         let (actions, appState) = makeActions()
         _ = try #require(appState.ensurePinnedProject())
-        let refused = failure { try actions.layoutSave(.init(project: "pinned")) }
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutSave(.init(project: "pinned"))
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
         #expect(refused?.code == "invalid_args")
         #expect(refused?.message.contains("no folder and no layout file") == true)
     }
