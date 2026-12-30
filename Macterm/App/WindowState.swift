@@ -121,6 +121,13 @@ final class WindowState: Identifiable {
     @ObservationIgnored
     var frame: String?
 
+    /// The saved frame that the window got before it showed
+    /// (`WindowAppearance.setFirstFrame`). The restore does not set it again:
+    /// AppKit can fit the same frame to another place when the window shows,
+    /// and its record of the window stays at the first one (issue 1428).
+    @ObservationIgnored
+    var openingFrame: String?
+
     var isCommandPaletteVisible = false {
         didSet { if !isCommandPaletteVisible { paletteTarget = nil } }
     }

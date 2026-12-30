@@ -516,9 +516,10 @@ final class AppState {
     /// Put a restored window at the frame it was saved with. A no-op until
     /// the window has attached (and so always under tests); both callers run
     /// again once it has — `registerWindow` is called at attachment, and
-    /// `restoreWindows` for a window that attached first.
+    /// `restoreWindows` for a window that attached first. Also a no-op for a
+    /// window that opened at this frame (`WindowState.openingFrame`).
     private func applyRestoredFrame(of window: WindowState) {
-        guard let frame = window.frame, let nsWindow = nsWindow(for: window) else { return }
+        guard let frame = window.frame, frame != window.openingFrame, let nsWindow = nsWindow(for: window) else { return }
         WindowAppearance.restoreFrame(frame, window: nsWindow)
     }
 

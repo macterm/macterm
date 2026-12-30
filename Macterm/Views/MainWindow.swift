@@ -44,7 +44,7 @@ struct MainWindow: View {
             state.sidebarVisible = savedSidebar.visible
             if let width = savedSidebar.width { state.sidebarWidth = width }
         }
-        state.frame = savedFrame
+        state.openingFrame = savedFrame
         _windowState = State(initialValue: state)
         _columnVisibility = State(initialValue: Self.column(sidebarVisible: state.sidebarVisible))
         _openingColumnWidth = State(initialValue: CGFloat(state.sidebarWidth))
@@ -272,7 +272,7 @@ struct MainWindow: View {
         .toolbar(chromeHidden ? .hidden : .visible, for: .windowToolbar)
         .background(WindowStyler(
             hideTitle: chromeHidden,
-            savedFrame: windowState.frame,
+            savedFrame: windowState.openingFrame,
             initialSidebarVisible: $initialNativeSidebarVisible,
             onWindowAttached: { window in
                 // Register HERE, not in `onAppear`. SwiftUI instantiates a

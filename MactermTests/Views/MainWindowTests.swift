@@ -146,6 +146,30 @@ struct MainWindowTests {
         try await waitUntil { !state.windows.isEmpty }
     }
 
+    /// A window that opened at its saved frame does not get it again when it
+    /// registers: AppKit keeps its record of the first frame (issue 1428).
+    @Test
+    func a_window_that_opened_at_its_saved_frame_is_not_moved_again() throws {
+        let visible = try #require(NSScreen.main).visibleFrame
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.keepOffTiling()
+        window.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 640, height: 420), display: false)
+        let descriptor = window.frameDescriptor
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: descriptor)]))
+        defer {
+            state.forgetWindowState(for: window)
+            window.close()
+        }
+        let fitted = window.frame.offsetBy(dx: 25, dy: 15)
+        window.setFrame(fitted, display: false)
+        let proposed = WindowState()
+        proposed.openingFrame = descriptor
+        let model = state.canonicalWindowState(for: window, proposed: proposed)
+        #expect(model.frame == descriptor)
+        #expect(window.frame == fitted)
+    }
+
     /// The window stays hidden while its sidebar is in place and its project
     /// is not known yet (issue 1447). The restore shows it.
     @Test
