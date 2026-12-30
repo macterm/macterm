@@ -80,14 +80,14 @@ struct GhosttyMove {
     /// The line that gives `key` its value, or nil when there is none or the
     /// last one is a reset.
     private func last(_ key: String) -> GhosttyMoveLine? {
-        guard let line = lines.last(where: { $0.currentKey == key }), line.value != "" else { return nil }
+        guard let line = lines.last(where: { $0.currentKey == key }), line.value?.isEmpty != true else { return nil }
         return line
     }
 
     /// The lines of a key that adds each line to a list. A reset clears it.
     private func list(_ key: String) -> [GhosttyMoveLine] {
         let all = lines.filter { $0.currentKey == key }
-        let start = all.lastIndex { $0.value == "" }.map { $0 + 1 } ?? 0
+        let start = all.lastIndex { $0.value?.isEmpty == true }.map { $0 + 1 } ?? 0
         return Array(all[start...])
     }
 
@@ -249,26 +249,78 @@ struct GhosttyMove {
         set("general.confirm-close", .text(word), from: line)
     }
 
+    /// One field of `TerminalBehavior`, with its key in the file, its value
+    /// (nil is "not set") and its key of ghostty.
+    private struct BehaviorRow {
+        let field: String
+        let path: String
+        let value: SettingsValue?
+        let key: String
+    }
+
     private mutating func moveBehavior(layoutID: String?) {
         let copied = TerminalBehavior.copied(userConfigText: text, layoutID: layoutID)
         let bell = (copied.bellAttention ? ["attention"] : []) + (copied.bellSound ? ["sound"] : [])
-        // The name of the field, the key of the file, its value (nil is "not
-        // set"), and the key of ghostty.
-        let rows: [(field: String, path: String, value: SettingsValue?, key: String)] = [
-            ("cursorShape", "cursor-shape", copied.cursorShape.settingsWord.map { .text($0) }, "cursor-style"),
-            ("cursorBlink", "cursor-blink", copied.cursorBlink == .default ? nil : .bool(copied.cursorBlink == .on), "cursor-style-blink"),
-            ("optionAsAlt", "option-as-alt", copied.optionAsAlt.settingsWord.map { .text($0) }, "macos-option-as-alt"),
-            ("bellAttention", "bell", .list(bell), "bell-features"),
-            ("dimsUnfocusedSplits", "dim-unfocused-splits", .bool(copied.dimsUnfocusedSplits), "unfocused-split-opacity"),
-            ("newTabFolder", "new-tab-folder", .text(copied.newTabFolder.rawValue), "tab-inherit-working-directory"),
-            ("newSplitFolder", "new-split-folder", .text(copied.newSplitFolder.rawValue), "split-inherit-working-directory"),
-            ("copiesOnSelect", "copy-on-select", .bool(copied.copiesOnSelect), "copy-on-select"),
-            ("trackpadScrollSpeed", "trackpad-speed", .number(copied.trackpadScrollSpeed), "mouse-scroll-multiplier"),
-            ("wheelScrollSpeed", "mouse-wheel-speed", .number(copied.wheelScrollSpeed), "mouse-scroll-multiplier"),
-            ("lineHeight", "line-height", .integer(copied.lineHeight), "adjust-cell-height"),
-            ("fontLigatures", "font-ligatures", .bool(copied.fontLigatures), "font-feature"),
-            ("focusFollowsMouse", "focus-follows-mouse", .bool(copied.focusFollowsMouse), "focus-follows-mouse"),
-            ("displayP3Colors", "display-p3-colors", .bool(copied.displayP3Colors), "window-colorspace"),
+        let rows: [BehaviorRow] = [
+            .init(
+                field: "cursorShape",
+                path: "cursor-shape",
+                value: copied.cursorShape.settingsWord.map { .text($0) },
+                key: "cursor-style"
+            ),
+            .init(
+                field: "cursorBlink",
+                path: "cursor-blink",
+                value: copied.cursorBlink == .default ? nil : .bool(copied.cursorBlink == .on),
+                key: "cursor-style-blink"
+            ),
+            .init(
+                field: "optionAsAlt",
+                path: "option-as-alt",
+                value: copied.optionAsAlt.settingsWord.map { .text($0) },
+                key: "macos-option-as-alt"
+            ),
+            .init(field: "bellAttention", path: "bell", value: .list(bell), key: "bell-features"),
+            .init(
+                field: "dimsUnfocusedSplits",
+                path: "dim-unfocused-splits",
+                value: .bool(copied.dimsUnfocusedSplits),
+                key: "unfocused-split-opacity"
+            ),
+            .init(
+                field: "newTabFolder",
+                path: "new-tab-folder",
+                value: .text(copied.newTabFolder.rawValue),
+                key: "tab-inherit-working-directory"
+            ),
+            .init(
+                field: "newSplitFolder",
+                path: "new-split-folder",
+                value: .text(copied.newSplitFolder.rawValue),
+                key: "split-inherit-working-directory"
+            ),
+            .init(field: "copiesOnSelect", path: "copy-on-select", value: .bool(copied.copiesOnSelect), key: "copy-on-select"),
+            .init(
+                field: "trackpadScrollSpeed",
+                path: "trackpad-speed",
+                value: .number(copied.trackpadScrollSpeed),
+                key: "mouse-scroll-multiplier"
+            ),
+            .init(
+                field: "wheelScrollSpeed",
+                path: "mouse-wheel-speed",
+                value: .number(copied.wheelScrollSpeed),
+                key: "mouse-scroll-multiplier"
+            ),
+            .init(field: "lineHeight", path: "line-height", value: .integer(copied.lineHeight), key: "adjust-cell-height"),
+            .init(field: "fontLigatures", path: "font-ligatures", value: .bool(copied.fontLigatures), key: "font-feature"),
+            .init(
+                field: "focusFollowsMouse",
+                path: "focus-follows-mouse",
+                value: .bool(copied.focusFollowsMouse),
+                key: "focus-follows-mouse"
+            ),
+            .init(field: "displayP3Colors", path: "display-p3-colors", value: .bool(copied.displayP3Colors), key: "window-colorspace"),
         ]
         for row in rows where !before.copiedBehavior.contains(row.field) {
             // A key with no line has nothing to copy, but a shell feature
@@ -317,7 +369,7 @@ struct GhosttyMove {
             if !isPlain { add(line, .onlyPart) }
         }
         if let line = last("shell-integration-features") {
-            let on = { ShellIntegrationFeatures.isEnabled($0, inConfigText: text) }
+            let on = { [text] in ShellIntegrationFeatures.isEnabled($0, inConfigText: text) }
             if on("sudo") || on("ssh-env") || on("ssh-terminfo") || !on("title") { add(line, .onlyPart) }
         }
     }

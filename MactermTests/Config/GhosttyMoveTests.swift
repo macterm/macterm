@@ -143,7 +143,7 @@ struct GhosttyMoveTests {
         cursor-trail
         """, in: home)
         #expect(record.outcome == .done)
-        #expect(record.items.map(Entry.init) == [])
+        #expect(record.items.isEmpty)
         #expect(settingLines(home) == [
             "confirm-close: always", "light-theme: Day", "dark-theme: Night", "font-family: [Menlo, Apple SD Gothic Neo]",
             "font-family-bold: Monaco", "font-size: 14.5", "padding-x: \"4,8\"", "padding-y: 6", "cursor-shape: bar",
@@ -339,7 +339,7 @@ struct GhosttyMoveTests {
         let messages = (0 ..< ghostty_config_diagnostics_count(config)).map {
             String(cString: ghostty_config_get_diagnostic(config, $0).message)
         }
-        #expect(messages.filter { $0.contains("unknown field") } == [])
+        #expect(!messages.contains { $0.contains("unknown field") })
     }
 
     // MARK: - Colors
