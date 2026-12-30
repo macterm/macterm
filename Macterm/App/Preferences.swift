@@ -706,14 +706,14 @@ final class Preferences {
     }
 
     /// Sentinel for "no icon" — tab rows skip the leading glyph when set.
-    static let noIcon = "none"
+    nonisolated static let noIcon = "none"
     /// Sentinels for "show 1-based top-down position" — sidebar rows render a number glyph.
     /// Each variant picks a different SF Symbols container (or plain text) around the digit.
-    static let numberIconCircleFill = "number.circle.fill"
-    static let numberIconCircle = "number.circle"
-    static let numberIconSquareFill = "number.square.fill"
-    static let numberIconSquare = "number.square"
-    static let numberIconPlain = "number.plain"
+    nonisolated static let numberIconCircleFill = "number.circle.fill"
+    nonisolated static let numberIconCircle = "number.circle"
+    nonisolated static let numberIconSquareFill = "number.square.fill"
+    nonisolated static let numberIconSquare = "number.square"
+    nonisolated static let numberIconPlain = "number.plain"
 
     static let numberIconChoices: Set<String> = [
         numberIconCircleFill,
@@ -724,7 +724,7 @@ final class Preferences {
     ]
 
     /// Curated SF Symbols offered in Settings — keeps users from typing invalid names.
-    static let tabIconChoices: [String] = [
+    nonisolated static let tabIconChoices: [String] = [
         noIcon,
         numberIconCircleFill,
         numberIconCircle,
