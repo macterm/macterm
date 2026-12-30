@@ -701,7 +701,9 @@ remote_down() {
 # than the masters and given a poster frame. Written straight into assets/demo/
 # of the macterm/website checkout (MACTERM_WEBSITE_DIR, default: ../website
 # next to this repository), whose build copies it to public/assets, so they
-# are served at /assets/demo/… with no build step.
+# are served at /assets/demo/… with no build step. The list has no demo 2 or 5:
+# the page shows the What's New clips of those features (assets/demo/whats-new/
+# of the website, copies that its README tells how to make).
 WEBSITE_DIR="${MACTERM_WEBSITE_DIR:-$REPO/../website}"
 WEB_DIR="$WEBSITE_DIR/assets/demo"
 WEB_WIDTH=1400
@@ -713,10 +715,8 @@ web_assets() {
   local pair name src out
   for pair in \
     "01-splits:01-splits-and-navigation" \
-    "02-sidebar:02-sidebar-and-tabs" \
     "03-palette:03-command-palette-and-layouts" \
     "04-quick-terminal:04-quick-terminal" \
-    "05-remote:05-remote-project" \
     "06-tab-switcher:06-tab-switcher" \
     "07-animations:07-animations" \
     "08-open-folder:08-open-folder" \
