@@ -199,12 +199,16 @@ extension AppActions {
         }
     }
 
-    func layoutSave(_ args: MactermProtocol.LayoutSave.Args) async throws {
+    @discardableResult
+    func layoutSave(_ args: MactermProtocol.LayoutSave.Args) async throws -> MactermProtocol.LayoutSave.Result {
         let project = try resolveProject(args.project)
         try requireFolder(project, verb: "layout save")
-        if let error = await appState.saveLayout(project: project, siblingProjects: projectStore.projects) {
+        var left: [LeftOutCommand] = []
+        let error = await appState.saveLayout(project: project, siblingProjects: projectStore.projects) { left = $0 }
+        if let error {
             throw Failure(code: "unavailable", message: EnglishErrorText.describe(error))
         }
+        return .init(unwritten: left.isEmpty ? nil : left.map { String(english: $0.resource) })
     }
 
     /// A project with no folder (pinned, scratch) has no layout file. A save

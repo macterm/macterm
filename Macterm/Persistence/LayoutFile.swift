@@ -248,13 +248,16 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
     case unreadPanes(host: String?)
     /// As `unreadPanes`, for a command of this Mac whose arguments do not read.
     case unreadCommand(String)
+    /// As `unreadPanes`, for commands that no `run:` line writes so that it
+    /// runs the same again (`RunLine`).
+    case unwritableCommands([LeftOutCommand])
     /// As `unreadPanes`, for a host whose panes are plain ssh shells, which
     /// Macterm cannot read at all.
     case plainHost(String)
 
     /// Each message, one time. `detail` is the text of the underlying error,
     /// in the language that the message resolves to.
-    private func message(detail: String) -> LocalizedStringResource {
+    private func message(detail: String, list: String = "") -> LocalizedStringResource {
         switch self {
         case .parse: "The layout file is invalid and was not applied.\n\n\(detail)"
         case let .noProjectFile(projectPath): "No layout file declares \(projectPath). Use “Save Layout” to create one."
@@ -277,6 +280,11 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
             Macterm cannot read what \(command) runs, so it did not change the layout file. \
             Quit \(command), then save again.
             """
+        case .unwritableCommands:
+            """
+            Macterm did not change the layout file, because it cannot write these commands so that they \
+            run the same again: \(list). Quit each one, then save again, or edit the file.
+            """
         case let .plainHost(host):
             """
             \(host) runs plain shells, so Macterm cannot read what runs in its panes and did not \
@@ -292,12 +300,20 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
 
     /// The message of the alert in the GUI, in the user's language.
     var errorDescription: String? {
-        String(localized: message(detail: underlying?.localizedDescription ?? ""))
+        var list = ""
+        if case let .unwritableCommands(left) = self {
+            list = left.map { String(localized: $0.resource) }.formatted(.list(type: .and))
+        }
+        return String(localized: message(detail: underlying?.localizedDescription ?? "", list: list))
     }
 
     /// The message in English, which `layout apply` and `layout save` return
     /// to the CLI.
     var englishDescription: String {
-        String(english: message(detail: underlying.map(EnglishErrorText.describe) ?? ""))
+        var list = ""
+        if case let .unwritableCommands(left) = self {
+            list = left.map { String(english: $0.resource) }.joined(separator: ", ")
+        }
+        return String(english: message(detail: underlying.map(EnglishErrorText.describe) ?? "", list: list))
     }
 }

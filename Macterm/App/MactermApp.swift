@@ -190,12 +190,6 @@ struct MactermApp: App {
                 )
                 Divider()
                 AppCommandMenuItem(
-                    command: .openSettingsFile,
-                    appState: appState,
-                    projectStore: projectStore,
-                    titleOverride: "Open Settings File"
-                )
-                AppCommandMenuItem(
                     command: .reloadGhosttyConfig,
                     appState: appState,
                     projectStore: projectStore,
@@ -333,6 +327,7 @@ struct PendingDialogAlert: ViewModifier {
         } message: { dialog in
             Text(dialog.message)
         }
+        .returnClosesNotice(dialog != nil && dialog?.confirmTitle == nil)
     }
 }
 
@@ -477,7 +472,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // config (`macos-hidden`), so the config has to be loaded before the
         // policy can be decided. This line used to sit two below.
         _ = GhosttyApp.shared
-        Preferences.shared.file.store.watch()
         applyActivationPolicy(activating: true)
         // Password prompts: detection, the autofill/save bubbles, and the
         // secure-input shield under zmx (libghostty's own check can't see the
@@ -967,8 +961,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A master that logged in stays for the next launch.
         SSHConnections.shared.endLogins()
         onTerminate?()
-        // The same for a change of a setting.
-        Preferences.shared.file.flush()
         // A command recorded in the last half second is still waiting for
         // its debounced write.
         if ProjectMemory.isSupported { ProjectMemory.shared.store.flush() }
