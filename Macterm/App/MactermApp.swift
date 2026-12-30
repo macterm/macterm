@@ -360,6 +360,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activateObserver: Any?
     /// Set by `activateForKeyHandoff`, consumed by the activation it causes.
     private var skipReopenForKeyHandoff = false
+    /// The settings file of the app. A test gives its own.
+    var settingsFile: () -> PreferenceFile = { Preferences.shared.file }
     private var appFocusObservers: [Any] = []
     private var reconnectObservers: [Any] = []
     /// Reports network changes for the remote reconnect (0057).
@@ -430,6 +432,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // xctest early-return below): an uncaught ObjC exception otherwise
         // kills the app with its reason redacted and no crash report.
         ExceptionReporting.install()
+        // Follows the edits of `settings.yaml`. Before the return for tests,
+        // so that `AppDelegateTests` sees it go.
+        settingsFile().store.watch()
         // Skip the heavy launch path when the app is hosting unit tests.
         // Without this, libghostty boots, the key router installs, etc. —
         // which times out the xctest runner that just wants to load our
@@ -462,7 +467,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationHandler.shared.requestAuthorization()
         }
         _ = GhosttyApp.shared
-        Preferences.shared.file.store.watch()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         // Password prompts: detection, the autofill/save bubbles, and the
@@ -897,8 +901,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A master that logged in stays for the next launch.
         SSHConnections.shared.endLogins()
         onTerminate?()
-        // The same for a change of a setting.
-        Preferences.shared.file.flush()
+        // A change of a setting waits a moment for its write.
+        settingsFile().flush()
         // A command recorded in the last half second is still waiting for
         // its debounced write.
         if ProjectMemory.isSupported { ProjectMemory.shared.store.flush() }

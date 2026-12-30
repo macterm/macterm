@@ -40,6 +40,8 @@ ALLOWED_TOKENS = [
 FILE_TOKENS = {
     # The window manager AeroSpace calls a desktop space a workspace.
     "Macterm/Views/WindowAppearance.swift": ["hidden workspace"],
+    # The field of v1's file.
+    "MactermTests/Views/MainWindowTests.swift": ["workspaces: []"],
     "scripts/record-demos/record-demos.sh": [
         "Macterm a workspace",
         # The container path and the name of a demo project.
