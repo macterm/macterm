@@ -48,6 +48,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - The color profile and the size of the screen.
   - The time zone.
   - The dark look of macOS where the app reads it past AppKit (`GhosttyApp`, `AppleInterfaceStyle`), when the app sets its own look.
+- **A test window with a title bar that can resize calls `keepOffTiling()`** (issue 1415). A tiling window manager (AeroSpace) gives such a window the size of a tile, also off the screen and with no alpha.
 - A wait that polls for a condition must sleep. Do not use `Task.yield()` in a loop with a fixed count.
 - An `AppState` of a test does not poll (`AppState.pollsPanes`, set in `TestModel.appState` and `TestModel.relaunch`). A test calls the poll's steps itself (`settleAllPanes`, `notePinnedForegroundChangesIfNeeded`).
 - **The CLI contract** is in `server/src/cli/golden/` (`CLIContractTests` writes and checks it; `server/src/cli/contract.zig` reads it for the Zig CLI). `MACTERM_UPDATE_GOLDEN=1 mise run test` writes it again after a change on purpose. A change there changes the server build key.

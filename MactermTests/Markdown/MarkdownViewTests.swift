@@ -1375,7 +1375,8 @@ struct MarkdownViewTests {
     /// the animation is complete, and the window's layout gave the text view
     /// the width of the clip view (issue 1415). In a full suite, other tests
     /// hold the main thread: after a fixed wait of 450 ms the pane was 1137
-    /// of 1200 points wide.
+    /// of 1200 points wide. The last 200 ms let a late scroll of AppKit
+    /// show.
     private func toggle(_ sidebar: NSSplitViewItem, collapsed: Bool, _ view: MarkdownView) async throws {
         await withCheckedContinuation { done in
             NSAnimationContext.runAnimationGroup { context in
@@ -1387,6 +1388,7 @@ struct MarkdownViewTests {
         }
         let clip = try #require(view.textView.enclosingScrollView?.contentView)
         await wait { view.textView.frame.width == clip.frame.width }
+        try? await Task.sleep(for: .milliseconds(200))
     }
 
     /// A wheel event over the scroll view, in points: a negative `dy`
