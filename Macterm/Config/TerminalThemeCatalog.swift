@@ -184,8 +184,11 @@ struct TerminalThemeCatalog: Equatable {
     }
 
     /// The folders where libghostty looks for a theme name, user first.
-    @MainActor
+    /// The bundle's folder comes from the variable that libghostty reads too
+    /// (`GhosttyApp.resolveResources`): the first config load, in the init of
+    /// `GhosttyApp.shared`, asks for the folders.
     static var directories: [String] {
-        [GhosttyConfigSource.userThemesDirectory] + (GhosttyApp.shared.themesDirectory.map { [$0] } ?? [])
+        let bundled = getenv("GHOSTTY_RESOURCES_DIR").map { (String(cString: $0) as NSString).appendingPathComponent("themes") }
+        return [GhosttyConfigSource.userThemesDirectory] + (bundled.map { [$0] } ?? [])
     }
 }

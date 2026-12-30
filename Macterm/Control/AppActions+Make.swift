@@ -57,6 +57,8 @@ extension AppActions {
                 throw Failure(code: "not_found", message: "\(canonical) is not a directory")
             case .unreachable:
                 throw Failure(code: "unavailable", message: "cannot connect to \(destination)")
+            case let .installFailed(failure):
+                throw Failure(code: "unavailable", message: "cannot install the Macterm server on \(destination): \(failure.reason)")
             }
         }
         // The parent can go while the host check waits.

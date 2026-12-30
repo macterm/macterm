@@ -87,6 +87,8 @@ struct DocsSectionHeader<Accessory: View>: View {
         }
         .overlay(alignment: .trailing) {
             DocsLink(docs)
+                // The docs stay open to a section that is off (`inSettingsFile`).
+                .environment(\.isEnabled, true)
         }
     }
 }

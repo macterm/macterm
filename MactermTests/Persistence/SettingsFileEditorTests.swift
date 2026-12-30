@@ -255,6 +255,8 @@ struct SettingsFileEditorTests {
         let new: [String: SettingsValue] = [
             "terminal.font-family": .list(["B", "Z", "A"]),
             "keys.global": .list(["new_tab", "palette:docker", "split_right"]),
+            "terminal.cursor-shape": .text("bar"),
+            "terminal.cursor-blink": .bool(true),
         ]
         for text in forms {
             for key in try SettingsKey.all + [#require(SettingsKey.named("keys", "split_right"))] {

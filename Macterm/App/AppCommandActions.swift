@@ -426,6 +426,8 @@ extension AppCommand {
             return { ctx.appState.isCommandPaletteVisible.toggle() }
         case .settings:
             return { ctx.appState.requestSettings() }
+        case .openSettingsFile:
+            return { ctx.appState.openSettingsFile() }
         case .reloadGhosttyConfig:
             return {
                 guard GhosttyApp.shared.reloadAndReport() else { return }

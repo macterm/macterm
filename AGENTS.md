@@ -106,7 +106,7 @@ The `Pane` is the record: its identity, its session, and the state that the sess
 - **`TerminalTab`** is a `SplitNode` tree plus the IDs of the focused pane and the zoomed pane. **`SplitNode`** is `.pane(Pane)` or `.split(SplitBranch)`. Its helpers only read the tree (`allPanes`, `paneFrames`, `nearestPane`, `nearestBranch`).
 - **The v1 import** (design/010 §8, `AppState.importV1Files`, `ModelConversion`) runs once, at the first launch whose model has no `imported_v1`: it converts `projects.json` and `workspaces_v3.json` and sends `model.import`. The v1 files are never written.
 - **`WindowState`** (`Macterm/App/WindowState.swift`) exists once for each window. It holds the project that the window shows, its tab for each project (`activeTabIDs`), and whether it shows the project screen in place of a tab (`showsProjectScreen`). It also holds the width and visibility of the sidebar, and the flags of the palette and sheets. Macterm saves it as `WindowSnapshot`.
-- **`Preferences`** is an observable wrapper for UserDefaults. Never touch `UserDefaults.standard` in app code. Under tests, `Preferences.defaults` resolves to a side suite that Macterm wipes.
+- **`Preferences`** is the one observable for the settings. What the user chose is in `~/.config/macterm/settings.yaml` (`Preferences.InFile`), and the rest is in UserDefaults. Never touch `UserDefaults.standard` in app code. Under tests, `Preferences.defaults` resolves to a side suite that Macterm wipes.
 
 ## Layout
 
@@ -219,7 +219,7 @@ A feature that changes what a user reads in the docs also gets a docs PR in `mac
 
 Macterm-side settings go through `Preferences`. Settings that have the shape of ghostty belong in the ghostty config of the user, with no UI. The exceptions are `TerminalSettings` (the theme of each side, the font family, the font size and the window padding) and `TerminalBehavior` (the cursor, Option as Alt, the bell, the split dim, the folders of new tabs and splits, copy on select, the scroll speeds, the line height, the ligatures, focus follows mouse and P3 colors). Settings sets them, and they win over the ghostty config (`Macterm/Config/AGENTS.md`).
 
-1. Add a `Preferences` property with a `didSet` that writes UserDefaults.
+1. Add a `Preferences` property. A setting that the user chooses and that means the same on each Mac goes in `settings.yaml`: a `SettingsKey`, the same key in `assets/settings.schema.json`, a `Preferences.InFile` entry, and a `didSet` that calls `save`. State, a size of one Mac, and a trust answer stay in UserDefaults, with a reason in `PreferencesInFileTests`, which fails for a setting in neither place.
 2. Only if libghostty must be forced: add `notifyConfigChanged()` in `didSet` and a line in `MactermConfig.regenerate()`.
 3. Add UI to the matching pane in `Macterm/Settings/`. A new pane also needs a `SettingsPane` case and a line in `SettingsView.detail`.
 ## Known Limitations

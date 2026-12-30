@@ -38,6 +38,7 @@ struct TerminalThemePopUp: NSViewRepresentable {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
         coordinator.parent = self
+        button.isEnabled = context.environment.isEnabled
         if changed { coordinator.fill(button) }
     }
 

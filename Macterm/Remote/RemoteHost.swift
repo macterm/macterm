@@ -163,11 +163,26 @@ final class RemoteHost {
     private(set) var isQuiet = false
     private(set) var sessions: [String: SessionState] = [:]
 
-    /// Why the last connect failed, when it had started to install the
-    /// server.
-    @ObservationIgnored private(set) var installFailure: Error?
+    /// A launch starts the panes one after another. A pane that starts and
+    /// installs again in this time after a notice, with no question, shows
+    /// none. A key in a lost pane and each Connect always get their notice.
+    static let installNoticePause: Duration = .seconds(10)
+    @ObservationIgnored private var installNoticeAt: ContinuousClock.Instant?
+
+    /// The install that the user asked for, while it runs (`installServer`).
+    @ObservationIgnored private(set) var userInstall: Task<Void, Error>?
+    /// How many of them started.
+    @ObservationIgnored private(set) var userInstalls = 0
+
     /// The connect that runs has started to install the server.
     @ObservationIgnored private var installStarted = false
+    /// Why the last connect failed, when it had started the install.
+    @ObservationIgnored private(set) var installFailure: Error?
+    /// The caller of `connectAsking` shows the reason of a failed install
+    /// itself, so the connect that runs shows no notice.
+    @ObservationIgnored private var callerShowsFailure = false
+    /// The connect that runs asked the user for the install.
+    @ObservationIgnored private var askedConsent = false
     @ObservationIgnored private unowned let owner: RemoteHosts
     /// The connect that runs. The token tells it from a later one.
     /// `prompts`: the login may ask the user.
@@ -509,6 +524,7 @@ final class RemoteHost {
     /// (`LostHost.connect`): connect at once, and the login may ask.
     /// Every view of the pane tries.
     func retry(_ session: String) {
+        installNoticeAt = nil
         if sessions[session]?.lost == true, sessions[session]?.reconnecting == false {
             sessions[session]?.reconnecting = true
         }
@@ -595,8 +611,10 @@ final class RemoteHost {
     private func open(prompts: Bool) {
         let token = UUID()
         opening = (token, prompts)
-        installFailure = nil
         installStarted = false
+        askedConsent = false
+        installFailure = nil
+        callerShowsFailure = false
         state = .loggingIn
         let destination = destination
         let step: @MainActor (Step) -> Void = { [weak self] step in
@@ -648,6 +666,7 @@ final class RemoteHost {
     private func show(_ step: Step, of token: UUID) {
         guard opening?.token == token else { return }
         if case .installing = step { installStarted = true }
+        if case .awaitingConsent = step { askedConsent = true }
         state = step.state
     }
 
@@ -712,7 +731,11 @@ final class RemoteHost {
         case let .failure(error):
             let reason = String(describing: error)
             failure = reason
-            if installStarted { installFailure = error }
+            // Every pane that waits shares this connect and its notice.
+            if installStarted {
+                installFailure = error
+                if !callerShowsFailure { reportConnectInstallFailure(error) }
+            }
             backoff.tryFailed(now: Date())
             if let link = passedLink, link.connection.isOpen {
                 passedLink = nil
@@ -729,8 +752,11 @@ final class RemoteHost {
     }
 
     /// Waits for a connect that may ask the user (a new project's folder
-    /// check). The state after it says what came of it.
-    func connectAsking() async {
+    /// check). The state after it says what came of it. `showsFailure`: the
+    /// caller shows `installFailure` itself. When its task is cancelled, the
+    /// notice shows.
+    func connectAsking(showsFailure: Bool = false) async {
+        installNoticeAt = nil
         switch state {
         case .idle,
              .unreachable:
@@ -746,8 +772,14 @@ final class RemoteHost {
         }
         // Another step (an install from Settings) can replace this connect:
         // wait for the one that is current.
+        if showsFailure { callerShowsFailure = true }
         while opening != nil {
-            do { _ = try await opened.wait() } catch { return }
+            do {
+                _ = try await opened.wait()
+            } catch {
+                if showsFailure { callerShowsFailure = false }
+                return
+            }
         }
     }
 
@@ -761,11 +793,22 @@ final class RemoteHost {
     ///
     /// When the login works and the install fails, a host that was plain
     /// stays plain: its panes still say that they need the server.
+    ///
+    /// Two requests at the same time are one question.
     func installServer() async throws {
+        if let userInstall { return try await userInstall.value }
+        userInstalls += 1
+        let task = Task { try await self.runInstall() }
+        userInstall = task
+        defer { userInstall = nil }
+        try await task.value
+    }
+
+    private func runInstall() async throws {
         while opening != nil {
             _ = try await opened.wait()
         }
-        let wasDeclined = owner.declined.contains(destination)
+        let wasDeclined = isDeclined
         let wasPlain = isPlain || wasDeclined
         // The user's install drops the connection, which did not end.
         let ended = connectionEnded
@@ -813,6 +856,16 @@ final class RemoteHost {
             )
             throw failure
         }
+    }
+
+    /// The user declined the server for this name.
+    var isDeclined: Bool { owner.declined.contains(destination) }
+
+    private func reportConnectInstallFailure(_ error: Error) {
+        let now = ContinuousClock.now
+        if !askedConsent, let installNoticeAt, now - installNoticeAt < Self.installNoticePause { return }
+        installNoticeAt = now
+        reportInstallFailure(error)
     }
 
     func reportInstallFailure(_ error: Error) {
