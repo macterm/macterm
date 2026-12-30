@@ -168,6 +168,13 @@ extension AppActions {
     func layoutApply(_ args: MactermProtocol.LayoutApply.Args) async throws {
         let project = try resolveProject(args.project)
         try requireFolder(project, verb: "layout apply")
+        guard !appState.isApplyingLayout(project.id) else {
+            throw Failure(
+                code: "busy",
+                message: "another apply of this layout still reads the panes",
+                hint: "run the command again"
+            )
+        }
         if let error = await appState.applyLayout(project: project) {
             throw Failure(code: "not_found", message: EnglishErrorText.describe(error))
         }
@@ -177,9 +184,11 @@ extension AppActions {
                 appState.confirmPendingDialog()
             } else {
                 appState.dismissPendingDialog()
+                var message = "applying would close panes and end their processes"
+                if let why = appState.layoutApplyUnread { message += ". " + String(english: why.sentence) }
                 throw Failure(
                     code: "busy",
-                    message: "applying would close panes and end their processes",
+                    message: message,
                     hint: "re-run with --force to apply anyway"
                 )
             }

@@ -1650,18 +1650,18 @@
         }
       }
     },
-    "Apply layout?" : {
+    "Apply layout to %@?" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "레이아웃을 적용하시겠습니까?"
+            "value" : "%@에 레이아웃을 적용하시겠습니까?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要应用布局吗？"
+            "value" : "要将布局应用到 %@ 吗？"
           }
         }
       }
@@ -5925,13 +5925,29 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm이 %1$@에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@을(를) 종료한 다음 다시 저장하십시오."
+            "value" : "Macterm이 %1$@에서 실행 중인 항목을 읽을 수 없어 레이아웃 파일을 변경하지 않았습니다. %2$@ 명령을 종료한 다음 다시 저장하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法读取 %1$@ 正在运行的内容，因此未更改布局文件。请退出 %2$@，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what %@ runs." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@ 명령이 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 正在运行的内容。"
           }
         }
       }
@@ -5970,6 +5986,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法读取部分窗格中正在运行的内容，因此未更改布局文件。请在窗口中显示该项目，然后重新存储。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs in some panes." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 일부 페인에서 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取部分窗格中正在运行的内容。"
+          }
+        }
+      }
+    },
+    "Macterm cannot read what runs on %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@에서 실행 중인 항목을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法读取 %@ 上正在运行的内容。"
           }
         }
       }

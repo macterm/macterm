@@ -359,4 +359,59 @@ struct AppStateSaveLayoutTests {
 
         #expect(f.state.isLayoutApplyPending)
     }
+
+    @Test
+    func the_question_names_the_project_and_what_it_could_not_read() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.inspectSession = { _ in nil }
+
+        #expect(await f.state.applyLayout(project: f.project) == nil)
+
+        #expect(f.state.layoutApplyUnread == .host("devbox"))
+        #expect(f.state.pendingDialog?.title == "Apply layout to proj?")
+        #expect(f.state.pendingDialog?.message.hasSuffix("Macterm cannot read what runs on devbox.") == true)
+    }
+
+    @Test
+    func a_second_cli_apply_fails_while_the_first_reads() async throws {
+        let f = try fixture()
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.listSessions = {
+            try? await Task.sleep(for: .milliseconds(200))
+            return []
+        }
+        let actions = AppActions(appState: f.state, projectStore: TestModel.projectStore(f.state))
+        let first = Task { try await actions.layoutApply(.init(project: "proj")) }
+        while !f.state.isApplyingLayout(f.project.id) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutApply(.init(project: "proj"))
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+
+        #expect(refused?.code == "busy")
+        try await first.value
+    }
+
+    @Test
+    func the_cli_says_why_it_refuses_an_apply() async throws {
+        let f = try fixture(path: "devbox:~/dev/api")
+        try f.writeFileWithRun(tab: "{}")
+        f.state.sessionClient.inspectSession = { _ in nil }
+        let actions = AppActions(appState: f.state, projectStore: TestModel.projectStore(f.state))
+
+        var refused: AppActions.Failure?
+        do {
+            try await actions.layoutApply(.init(project: "proj"))
+        } catch let failure as AppActions.Failure {
+            refused = failure
+        }
+
+        #expect(refused?.message.hasSuffix("Macterm cannot read what runs on devbox.") == true)
+    }
 }

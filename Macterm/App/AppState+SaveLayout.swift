@@ -75,6 +75,35 @@ struct LayoutPaneReading: Equatable {
     }
 }
 
+/// Why Apply Layout asks also when the layout can match: what it could not
+/// read in a pane that it closes.
+enum UnreadPanes: Equatable {
+    case command(String)
+    case host(String)
+    case panes
+
+    /// nil for no pane.
+    @MainActor
+    init?(of panes: [Pane], readings: [UUID: LayoutPaneReading]) {
+        guard !panes.isEmpty else { return nil }
+        if let command = panes.compactMap({ readings[$0.id]?.hidden }).first {
+            self = .command(command)
+        } else if case let .remote(_, host, _)? = panes.compactMap(\.remoteSpec).first {
+            self = .host(host)
+        } else {
+            self = .panes
+        }
+    }
+
+    var sentence: LocalizedStringResource {
+        switch self {
+        case let .command(command): "Macterm cannot read what \(command) runs."
+        case let .host(host): "Macterm cannot read what runs on \(host)."
+        case .panes: "Macterm cannot read what runs in some panes."
+        }
+    }
+}
+
 extension AppState {
     /// What each terminal pane of `panes` runs. A pane that is not in the
     /// result could not be read: its server or host did not answer, or its
