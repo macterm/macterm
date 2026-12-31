@@ -305,6 +305,10 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.isSubshell(state))
         let reading = LayoutPaneReading.remote(state, reported: nil)
         #expect(reading?.unwritten?.hasPrefix("while true; do date;") == true)
+        // The first process of another pipeline is no shell.
+        var pipe = state
+        pipe.job?[0].argv = [ProtocolBin(Data("tail".utf8))]
+        #expect(!LayoutPaneReading.isSubshell(pipe))
         // A shell at its prompt has the terminal.
         #expect(!LayoutPaneReading.isSubshell(terminal(busy: true, argv: ["zsh"])))
         #expect(!LayoutPaneReading.isSubshell(terminal(busy: false, argv: ["zsh"])))

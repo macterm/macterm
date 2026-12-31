@@ -49,8 +49,11 @@ struct LayoutPaneReading: Equatable {
         // The session knows its own shell, whatever its name is.
         // The job of another group is of another moment.
         let current = state?.foregroundPid == Int64(pid) ? state : nil
+        let isShell = ProcessInspector.isIdleShellInvocation(args)
+        // A job with a process of root has no list, so its leader is read here.
         let isSubshell = isSubshell(current)
-        guard state?.busy != false, isSubshell || !ProcessInspector.isIdleShellInvocation(args) else { return reading }
+            || isShell && state?.busy == true && current?.job == nil && !ProcessInspector.isOnTerminal(pid: pid)
+        guard state?.busy != false, isSubshell || !isShell else { return reading }
         // A subshell is a part of a command, and no `shell:`.
         if isSubshell { reading.shell = nil }
         let job = current?.job.flatMap(processes)
@@ -59,7 +62,11 @@ struct LayoutPaneReading: Equatable {
         let line = RunLine.line(typed: typed(current), job: job, shell: shell)
         // An apply compares this with the file, also when a save leaves it out.
         reading.command = line ?? alone(job) ?? args.joined(separator: " ")
-        if line == nil { reading.unwritten = label(typed: typed(current), argv: loopName(current) ?? args, shell: shell) }
+        if line == nil { reading.unwritten = label(
+            typed: typed(current),
+            argv: loopName(current, isSubshell: isSubshell) ?? args,
+            shell: shell
+        ) }
         return reading
     }
 
@@ -67,14 +74,14 @@ struct LayoutPaneReading: Equatable {
     /// such as the loop of `while …; done | tee log`. Its output or input is
     /// not the terminal, so it is at no prompt.
     static func isSubshell(_ state: MactermProtocol.TerminalState?) -> Bool {
-        guard state?.busy == true, let leader = state?.job?.first else { return false }
-        return !leader.onTerminal
+        guard state?.busy == true, let leader = state?.job?.first, !leader.onTerminal else { return false }
+        return ProcessInspector.isIdleShellInvocation(leader.argv.map { String(decoding: $0.bytes, as: UTF8.self) })
     }
 
     /// The first word of the typed line of a subshell, so that a message names
     /// the loop and not the shell.
-    private static func loopName(_ state: MactermProtocol.TerminalState?) -> [String]? {
-        isSubshell(state) ? typed(state)?.split(separator: " ").first.map { [String($0)] } : nil
+    private static func loopName(_ state: MactermProtocol.TerminalState?, isSubshell: Bool) -> [String]? {
+        isSubshell ? typed(state)?.split(separator: " ").first.map { [String($0)] } : nil
     }
 
     private static func shell(_ state: MactermProtocol.TerminalState?, folder: String?) -> RunLine.Shell {
@@ -163,7 +170,8 @@ struct LayoutPaneReading: Equatable {
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
         guard let command = alone(job) ?? reported ?? arguments else { return nil }
-        let argv = loopName(state) ?? (words.isEmpty ? command.split(separator: " ").map(String.init) : words)
+        let argv = loopName(state, isSubshell: isSubshell(state)) ??
+            (words.isEmpty ? command.split(separator: " ").map(String.init) : words)
         let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
         return LayoutPaneReading(command: command, unwritten: label)
     }
