@@ -59,9 +59,15 @@ final class PaneSurface: Identifiable {
     var contentView: NSView? { content.view }
 
     /// Temporary full-pane fill used when a TUI owns this leaf's background in
-    /// a split. Presentation only, never persisted, and a CGColor so the model
+    /// a split. It has the window opacity when the program only reported its
+    /// color (`AdaptiveTerminalChrome.presentation`). Presentation only, never persisted, and a CGColor so the model
     /// stays independent of AppKit and SwiftUI.
     var adaptiveBackgroundColor: CGColor?
+    /// The background of the program in the pane, with no transparency. Unlike
+    /// `adaptiveBackgroundColor`, it is there also when the program paints at
+    /// the window opacity and the pane gets no fill. The dim of an unfocused
+    /// split fades toward it. Nil with adaptive background off.
+    var programBackgroundColor: CGColor?
     /// What the session's last `lead` message said about this surface's
     /// client: true when its size is the pty's. Nil until the session says,
     /// and again after the channel ended. The session decides leadership
@@ -122,12 +128,18 @@ final class PaneSurface: Identifiable {
     /// merely moved to another tab.
     @ObservationIgnored
     private(set) var closingSnapshot: PanePreview?
+    /// The translucent fill that the pane had behind `closingSnapshot`: the
+    /// color of a program that painted no cell with it. The picture has no
+    /// fill, so without this one the closing pane loses that color.
+    @ObservationIgnored
+    private(set) var closingFill: CGColor?
 
     /// Take `closingSnapshot` now, for a pane that leaves the tree whose
     /// surface is torn down later. `destroy` calls it too.
     func captureClosingSnapshot() {
         if Preferences.shared.animatedSplits, closingSnapshot == nil, contentView != nil {
             closingSnapshot = PanePreviewCapture.capture(self, longEdge: nil, fillsBackground: false)
+            closingFill = adaptiveBackgroundColor.flatMap { $0.alpha < 0.999 ? $0 : nil }
         }
     }
 

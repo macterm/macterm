@@ -219,6 +219,8 @@ struct AnimatedSplitView: View {
         let collapsed: CGRect
         let placement: SplitLayout.Placement?
         let snapshot: PanePreview
+        /// `PaneSurface.closingFill`.
+        let fill: CGColor?
         var leaving = false
     }
 
@@ -426,6 +428,7 @@ struct AnimatedSplitView: View {
             }
         }
         .frame(width: window.width, height: window.height, alignment: .topLeading)
+        .background { ghost.fill.map { Color(cgColor: $0) } }
         .clipped()
         .position(x: window.midX, y: window.midY)
         .zIndex(2)
@@ -465,19 +468,22 @@ struct AnimatedSplitView: View {
     /// guessed from the tree that is gone. Each starts its own animation
     /// from its `onAppear`.
     private func reconcile(from old: Snapshot, to new: Snapshot) {
+        AdaptiveTerminalChrome.shared.splitLayoutDidChange()
         let before = old.leafRects
         let after = new.leafRects
 
         let remaining = Set(new.leaves.map(\.id))
         let closing = old.leaves.filter { !remaining.contains($0.id) && !$0.hidden }
             .compactMap { leaf in
-                SurfaceRegistry.shared.existingSurface(for: leaf.pane, in: host)?.closingSnapshot.map { snapshot in
+                let surface = SurfaceRegistry.shared.existingSurface(for: leaf.pane, in: host)
+                return surface?.closingSnapshot.map { snapshot in
                     ClosingGhost(
                         id: leaf.id,
                         rect: leaf.rect,
                         collapsed: collapsedRect(for: leaf, before: before, after: after),
                         placement: leaf.placement,
-                        snapshot: snapshot
+                        snapshot: snapshot,
+                        fill: surface?.closingFill
                     )
                 }
             }

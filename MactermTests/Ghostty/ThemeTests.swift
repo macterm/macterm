@@ -104,7 +104,7 @@ struct ThemeTests {
         for (override, side) in [(WindowTheme.Override.dark, ThemeResolver.Scheme.dark), (.light, .light), (.dark, .dark)] {
             let flag = ObservationFlag()
             withObservationTracking {
-                _ = MactermTheme.dimOverlay
+                _ = MactermTheme.dimOverlay()
             } onChange: {
                 MainActor.assumeIsolated { flag.wasInvalidated = true }
             }
@@ -159,6 +159,9 @@ struct ThemeTests {
             #expect(app.unfocusedSplitFill.isVisuallyEqual(to: color))
             try app.adoptResolvedColors(#require(app.splitThemeColors(side)))
             #expect(app.unfocusedSplitFill.isVisuallyEqual(to: color))
+            // The fill of the theme comes before a program's own background.
+            let set = side == .light ? light : dark
+            #expect(app.unfocusedSplitFill(over: .magenta).isVisuallyEqual(to: set == nil ? .magenta : color))
         }
     }
 }
