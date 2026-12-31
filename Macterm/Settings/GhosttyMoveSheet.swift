@@ -141,9 +141,11 @@ enum GhosttyMoveText {
         case let (nil, dark?):
             String(localized: "Your colors are in a new theme: “\(dark)” for dark mode.")
         case let (light?, dark?):
-            light == dark
-                ? String(localized: "Your colors are in a new theme: “\(light)”.")
-                : String(localized: "Your colors are in two new themes: “\(light)” for light mode and “\(dark)” for dark mode.")
+            if light == dark {
+                String(localized: "Your colors are in a new theme: “\(light)”.")
+            } else {
+                String(localized: "Your colors are in two new themes: “\(light)” for light mode and “\(dark)” for dark mode.")
+            }
         }
     }
 
@@ -161,9 +163,11 @@ enum GhosttyMoveText {
     static func reason(of item: GhosttyMoveItem) -> String {
         switch item.reason {
         case .noSetting:
-            isShortcut(item)
-                ? String(localized: "This shortcut does not work now.")
-                : String(localized: "Macterm has no setting for this.")
+            if isShortcut(item) {
+                String(localized: "This shortcut does not work now.")
+            } else {
+                String(localized: "Macterm has no setting for this.")
+            }
         case .shortcutsAsk:
             String(localized: "Macterm has no setting for this. It asks you when Shortcuts first controls it after each start.")
         case .noEffect:
