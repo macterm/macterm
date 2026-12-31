@@ -142,17 +142,14 @@ struct WindowAppearanceTests {
     @Test
     func a_window_that_opens_behind_stays_hidden_after_the_limit() async throws {
         final class Place { var opensBehind = true }
-        let limit = WindowAppearance.restoreHoldLimit
-        WindowAppearance.restoreHoldLimit = 0.05
         let place = Place()
         let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer {
-            WindowAppearance.restoreHoldLimit = limit
             WindowAppearance.forgetSidebarWidthRestore(for: window)
             window.close()
         }
-        WindowAppearance.holdUntilRestored(window) { _ in place.opensBehind }
+        WindowAppearance.holdUntilRestored(window, limit: 0.05) { _ in place.opensBehind }
         try await Task.sleep(for: .milliseconds(200))
         #expect(window.alphaValue == 0)
         #expect(window.ignoresMouseEvents)

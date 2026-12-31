@@ -589,7 +589,11 @@ enum WindowAppearance {
     /// While `opensBehind` is true, the limit does not show the window, which
     /// is still in front of the user's window (issue 1493). The restore gives
     /// up on a window after `AppState.windowRestoreTimeout`.
-    static func holdUntilRestored(_ window: NSWindow, opensBehind: @escaping (NSWindow) -> Bool = { _ in false }) {
+    static func holdUntilRestored(
+        _ window: NSWindow,
+        limit: TimeInterval = restoreHoldLimit,
+        opensBehind: @escaping (NSWindow) -> Bool = { _ in false }
+    ) {
         let record = sidebarRecord(for: window)
         guard !record.restored, record.heldAlpha == nil else { return }
         record.heldAlpha = window.alphaValue
@@ -597,7 +601,7 @@ enum WindowAppearance {
         // A window with no alpha still takes a click, which the user made on
         // the window that shows under it.
         if opensBehind(window) { window.ignoresMouseEvents = true }
-        showAtLimit(window, after: restoreHoldLimit, opensBehind: opensBehind)
+        showAtLimit(window, after: limit, opensBehind: opensBehind)
     }
 
     private static func showAtLimit(_ window: NSWindow, after delay: TimeInterval, opensBehind: @escaping (NSWindow) -> Bool) {

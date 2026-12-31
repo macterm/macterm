@@ -18,7 +18,8 @@ import AppKit
 /// AppKit can give a chord to the window that its event names, which is the
 /// one that opened. The text after a chord is dropped until the focus moved,
 /// because the chord can change the pane (Command-T, Command-P) some frames
-/// later, and the text must not run in the old one. Only the text after Command-backtick goes on, to the window that it
+/// later, and the text must not run in the old one. The next chord waits for
+/// that too, because Command-V can paste a command. Only the text after Command-backtick goes on, to the window that it
 /// chose. AppKit changes the key window some milliseconds after it got the
 /// chord, and the pane of that window takes the focus later still. The text
 /// waits for both.
@@ -146,7 +147,7 @@ final class RestoredWindowKeys: KeyResponder {
                 guard Self.isWindowCycle(event) else {
                     dropsText = true
                     return giveKeys(
-                        after: { $0.focusMoved(from: view, in: before) || $0.givingKeys.contains(where: Self.isChord) },
+                        after: { $0.focusMoved(from: view, in: before) },
                         limit: Self.focusLimit,
                         then: {
                             $0.target = $0.keyWindow() ?? $0.target
@@ -184,8 +185,9 @@ final class RestoredWindowKeys: KeyResponder {
         finishedAt.map { cycleDelay - $0.duration(to: .now) } ?? .zero
     }
 
+    /// Up to the next chord. The text after that one follows its own rule.
     private func dropText() {
-        givingKeys.removeAll { !Self.isChord($0) }
+        givingKeys.removeFirst(givingKeys.firstIndex(where: Self.isChord) ?? givingKeys.count)
         dropsText = false
     }
 
@@ -255,8 +257,10 @@ final class RestoredWindowKeys: KeyResponder {
         ) ?? event
     }
 
-    /// Command-backtick, or with Shift for the other direction.
+    /// Command-backtick, or with Shift for the other direction. The key types
+    /// another character in some layouts (₩ in a Korean one).
     private static func isWindowCycle(_ event: NSEvent) -> Bool {
-        isChord(event) && ["`", "~"].contains(event.charactersIgnoringModifiers)
+        isChord(event)
+            && ["`", "~"].contains(HotkeyRegistry.commandKeyCharacter(for: event) ?? event.charactersIgnoringModifiers)
     }
 }

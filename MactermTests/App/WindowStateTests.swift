@@ -688,6 +688,8 @@ struct WindowStateTests {
         }
         #expect(!state.restoredWindowKeys.isOpening(second))
         #expect(state.canShow(second))
+        #expect(second.placedBelow == 1)
+        #expect(launchWindow.placedBelow == 0)
         state.windowBecameKey(second, restored)
         #expect(state.keyWindowID == restored.id)
 
@@ -698,7 +700,7 @@ struct WindowStateTests {
     }
 
     /// A window that the user opens during the restore does not take the
-    /// entry of a restored one, and its keys do not go to another window.
+    /// entry of a restored one.
     @Test
     func a_new_window_waits_for_the_end_of_the_restore() async throws {
         let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory

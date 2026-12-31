@@ -18,6 +18,12 @@ final class FakeKeyWindow: NSWindow {
 
     override var isVisible: Bool { shows }
     override var isKeyWindow: Bool { hasKeys }
+    override var isOnActiveSpace: Bool { shows }
+    private(set) var placedBelow = 0
+    override func order(_ place: NSWindow.OrderingMode, relativeTo _: Int) {
+        if place == .below { placedBelow += 1 }
+    }
+
     override func makeKeyAndOrderFront(_: Any?) {
         fronted += 1
         onFront()
@@ -167,11 +173,15 @@ struct RestoredWindowKeysTests {
         #expect(chord.modifierFlags.contains(.command))
         #expect(launch.typed == "a")
         #expect(try press("c\r"))
-        launch.focusedPane = nil
+        try await Task.sleep(for: .milliseconds(50))
+        // The focus did not move yet.
         #expect(try press("d\r"))
+        launch.focusedPane = nil
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(try press("e\r"))
         launch.focusedPane = NSView()
         // What the user types from now on is live.
-        try await waitUntil { try !press("e") }
+        try await waitUntil { try !press("f") }
         #expect(launch.typed == "a")
         #expect(opening.typed.isEmpty)
     }
@@ -185,10 +195,32 @@ struct RestoredWindowKeysTests {
         #expect(try press("q", .command))
         #expect(!keys.finish(opening))
         keys.giveKeys()
+        // Command-V waits for the palette of Command-P.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(desk.chords.count == 1)
+        launch.focusedPane = NSView()
         try await waitUntil { desk.chords.count == 2 }
         #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["w", "q"])
         // The chord moved no focus (Command-C).
         try await waitUntil { try !press("c") }
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func the_text_after_command_backtick_goes_on_after_an_earlier_chord() async throws {
+        let next = FakeKeyWindow()
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("c", .command))
+        #expect(try press("x"))
+        #expect(try press("`", .command))
+        #expect(try press("ls"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        try await waitUntil { desk.chords.count == 2 }
+        desk.key = next
+        try await waitUntil { !next.typed.isEmpty }
+        #expect(next.typed == "ls")
         #expect(launch.typed.isEmpty)
     }
 
