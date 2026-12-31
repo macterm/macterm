@@ -1239,6 +1239,28 @@ enum WindowAppearance {
         return window.contentView?.superview?.layer?.cornerRadius
     }
 
+    /// Make AppKit's title bar transparent in full screen only (issue 1428).
+    ///
+    /// While `titlebarAppearsTransparent` is on, `NSWindow.mouseDown` calls
+    /// `performDrag` for each press in the title bar, also when the window
+    /// server moves the window already. AppKit then writes the first step of
+    /// the move, or nothing, into its record of the window's frame. It puts
+    /// the window back at that record when a full screen starts or ends, so a
+    /// window that the user moved went back to its old place.
+    ///
+    /// On macOS 26 and later, a title bar over a `.fullSizeContentView`
+    /// draws no background of its own (compared by pixel, opaque and
+    /// translucent), so a window looks the same without the flag. The bar of a
+    /// full screen does draw one, and AppKit starts no such drag there. An
+    /// older macOS draws the background in a window too, so it keeps the flag.
+    static func setTitleBarTransparency(window: NSWindow, fullScreen: Bool) {
+        if #available(macOS 26.0, *) {
+            window.titlebarAppearsTransparent = fullScreen
+        } else {
+            window.titlebarAppearsTransparent = true
+        }
+    }
+
     /// Apply the Hide Title Bar option (#226) to the window: hide the titlebar
     /// container, and disable click-dragging while the option is on.
     ///
