@@ -132,4 +132,90 @@ struct SplitTreeViewTests {
         surface.captureClosingSnapshot()
         #expect(surface.closingFill == (alpha < 1 ? fill : nil))
     }
+
+    /// The tree of a tab, which the swap test changes.
+    @Observable
+    final class Tree {
+        var node: SplitNode
+        init(_ node: SplitNode) {
+            self.node = node
+        }
+    }
+
+    struct TreeView: View {
+        let tree: Tree
+        let projectID: UUID
+
+        var body: some View {
+            SplitTreeView(
+                node: tree.node,
+                focusedPaneID: nil,
+                isActiveProject: true,
+                projectID: projectID,
+                onFocusPane: { _ in },
+                onSplit: { _, _, _ in },
+                onClosePane: { _ in }
+            )
+        }
+    }
+
+    /// A swap of two panes of the same size resizes no view. The hole in the
+    /// window tint goes with its pane, with no new sample.
+    @Test(arguments: [SplitDirection.horizontal, .vertical])
+    func the_hole_of_a_pane_moves_with_it_in_a_swap(direction: SplitDirection) async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state, name: "p", path: "/tmp")
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let green = try #require(tab.splitRoot.allPanes().first)
+        let plain = Pane(projectPath: "/tmp", projectID: project.id)
+        _ = state.writer.paneSplit(tab: tab.id, target: green.id, new: plain, direction: direction)
+        let tree = Tree(tab.splitRoot)
+        let host = SurfaceHost.window(UUID())
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        defer {
+            window.contentView = nil
+            window.close()
+            SurfaceRegistry.shared.destroySurfaces(of: green)
+            SurfaceRegistry.shared.destroySurfaces(of: plain)
+        }
+        let content = NSHostingView(
+            rootView: TreeView(tree: tree, projectID: project.id).environment(state).environment(\.paneHost, host)
+        )
+        window.contentView = content
+        let backdrop = MactermTintBackdropView(topOffset: 0)
+        let frameView = try #require(content.superview)
+        frameView.addSubview(backdrop, positioned: .below, relativeTo: content)
+        NSLayoutConstraint.activate([
+            backdrop.topAnchor.constraint(equalTo: frameView.topAnchor),
+            backdrop.leadingAnchor.constraint(equalTo: frameView.leadingAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: frameView.bottomAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: frameView.trailingAnchor),
+        ])
+        window.orderFrontRegardless()
+        window.layoutIfNeeded()
+
+        let views = try [green, plain].map { try #require(SurfaceRegistry.shared.surface(for: $0, in: host).terminal?.nsView) }
+        views[0].sampledDominantBackgroundColor = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
+        AdaptiveTerminalChrome.shared.refreshPresentation(for: views)
+        func paneFrame() -> CGRect {
+            views[0].convert(views[0].bounds, to: nil)
+        }
+        let before = paneFrame()
+        #expect(backdrop.cutout.regions.map(\.frame) == [before])
+
+        _ = state.writer.paneSwap(green.id, with: plain.id)
+        tree.node = tab.splitRoot
+        for _ in 0 ..< 100 where paneFrame() == before {
+            try await Task.sleep(for: .milliseconds(10))
+            window.layoutIfNeeded()
+        }
+        #expect(paneFrame() != before)
+        #expect(paneFrame().size == before.size)
+        #expect(backdrop.cutout.regions.map(\.frame) == [paneFrame()])
+    }
 }

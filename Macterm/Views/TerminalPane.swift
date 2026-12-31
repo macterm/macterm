@@ -487,6 +487,23 @@ private struct TerminalSurface: NSViewRepresentable {
             scroll.reattachHost = self
             scroll.adopt(into: self)
         }
+
+        /// SwiftUI moves a pane through the frame of the superview. A swap of
+        /// two panes of the same size changes only its origin, and no view
+        /// inside hears of it.
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)
+            guard let superview else { return }
+            superview.postsFrameChangedNotifications = true
+            center.addObserver(self, selector: #selector(placeDidChange), name: NSView.frameDidChangeNotification, object: superview)
+        }
+
+        @objc
+        private func placeDidChange() {
+            AdaptiveTerminalChrome.shared.panesDidMove(in: window)
+        }
     }
 
     func makeNSView(context: Context) -> ScrollHostView {

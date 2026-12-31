@@ -314,7 +314,7 @@ final class AdaptiveTerminalChrome {
         return stabilizer.hasPendingObservation
     }
 
-    private func refreshPresentation(for views: [GhosttyTerminalNSView]) {
+    func refreshPresentation(for views: [GhosttyTerminalNSView]) {
         let candidates = views.map(currentCandidate)
         let window = views.first?.window
         // The quick terminal is a transient overlay in front of the window
@@ -371,9 +371,9 @@ final class AdaptiveTerminalChrome {
         )
     }
 
-    /// A pane of `window` changed its size or left. The claims on the tint
-    /// follow the panes in each step of a zoom, a split, a close or a drag of
-    /// a divider, and do not wait for the next sample. At an unzoom, the hole
+    /// A pane of `window` changed its size or its place, or left. The claims on
+    /// the tint follow the panes in each step of a zoom, a split, a swap, a
+    /// close or a drag of a divider, and do not wait for the next sample. At an unzoom, the hole
     /// kept the size of the zoomed pane, and the panes that came back showed
     /// the bare material.
     func panesDidMove(in window: NSWindow?) {
@@ -410,8 +410,8 @@ final class AdaptiveTerminalChrome {
         WindowAppearance.updateTerminalPaintRegions(in: window, regions: regions)
     }
 
-    /// The split layout has other panes or places. A swap moves panes of the
-    /// same size, which no resize reports.
+    /// The split layout has other panes or places. The sample after the
+    /// animation finds the new paint of the cells.
     func splitLayoutDidChange() {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         requestSamplingBurst(delay: SplitAnimation.duration, retries: 1)

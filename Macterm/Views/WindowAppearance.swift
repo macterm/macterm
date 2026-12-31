@@ -165,7 +165,7 @@ struct TerminalPaintRegion: Equatable {
 /// for the same double-layer reason the tint is.
 struct TintCutout {
     private let mask = CAShapeLayer()
-    private var regions: [TerminalPaintRegion] = []
+    private(set) var regions: [TerminalPaintRegion] = []
 
     /// Returns true when the regions actually changed — this runs on every
     /// sample, and rebuilding identical layers is wasted render work.
@@ -223,7 +223,7 @@ final class MactermTintBackdropView: NSView {
     /// The pane-colored refills of `TintCutout`, above the (masked) tint.
     private let refillView = NSView()
     private var topConstraint: NSLayoutConstraint!
-    private var cutout = TintCutout()
+    private(set) var cutout = TintCutout()
     private var tintAlpha: CGFloat = 1
 
     init(topOffset: CGFloat) {
