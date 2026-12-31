@@ -113,7 +113,7 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # `ghostty_surface_search_rows` gives the rows of the matches. New C API only.
 # The app does not call it (issue 1237). The bundled resources are
 # byte-identical.
-GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-26-9a09a13}"
+GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-31-4d6c22d}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the
 # same silent-staleness trap that makes symlinking these artifacts a bad idea.
