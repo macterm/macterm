@@ -2620,7 +2620,10 @@ final class AppState {
 
     /// Whether another window of Macterm leads `pane`'s session while this
     /// window's surface does not: the pane is in use there, at its size. A
-    /// client outside Macterm does not count.
+    /// client outside Macterm does not count. A window that shows another tab
+    /// now does not count either: it can keep the pane's last surface
+    /// (`settleWindowSelections`), as the launch window does when the project
+    /// that was active is not its own (issue 1518).
     /// A pane that this window never drew has no surface here, and a check
     /// for the notice must not make one.
     func isLedFromAnotherWindow(_ pane: Pane, window windowID: UUID) -> Bool {
@@ -2628,8 +2631,12 @@ final class AppState {
             return false
         }
         guard let session = pane.sessionName else { return false }
-        return clients(of: session).contains {
-            $0.windowID != nil && $0.windowID != windowID && $0.isLeader
+        return clients(of: session).contains { client in
+            guard client.isLeader, client.windowID != windowID,
+                  let other = renderingWindows.first(where: { $0.id == client.windowID }),
+                  let tab = other.activeProjectID.flatMap({ selectedTab(for: $0, in: other) })
+            else { return false }
+            return tab.splitRoot.allPanes().contains { $0.id == client.pane.id }
         }
     }
 
