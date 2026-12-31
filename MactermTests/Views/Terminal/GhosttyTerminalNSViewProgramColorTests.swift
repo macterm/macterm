@@ -471,8 +471,13 @@ struct GhosttyTerminalNSViewProgramColorTests {
             $0 + "\u{1B}[\($1)H" + (!$1.isMultiple(of: 10) ? "\u{1B}[42m\u{1B}[K\u{1B}[0m" : $1.isMultiple(of: 20) ? "+++ HMWB#@ ---" : "")
         }
         let part = rows + (1 ... Int(size.rows)).reduce("") { $0 + "\u{1B}[\($1);\(Int(size.columns) * 7 / 10)H\u{1B}[K" }
+        // The parts of the cells that have paint: of the rows, and of a row.
+        let count = Int(size.rows)
+        try #require(count >= 10)
+        let painted = Double(count - count / 10) / Double(count)
+        let width = Double(Int(size.columns) * 7 / 10 - 1) / Double(size.columns)
         try await withAdaptiveBackground([probe]) {
-            for (text, expected) in [(full, 0.9 ... 1.0), (rows, 0.75 ... 0.95), (part, 0.4 ... 0.8), (clear, 0 ... 0), (full, 0.9 ... 1)] {
+            for (text, expected) in [(full, 1), (rows, painted), (part, painted * width), (clear, 0), (full, 1)] {
                 probe.feed(text)
                 try await probe.waitForChrome {
                     // Another test turned the setting off, which clears the color.
@@ -480,10 +485,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
                         probe.view.sampledDominantBackgroundColor = color
                         AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
                     }
-                    return (try? Self.hole(of: backdrop, in: probe)).flatMap(\.self).map { expected.contains($0.share) } == true
+                    return (try? Self.hole(of: backdrop, in: probe)).flatMap(\.self).map { abs($0.share - expected) < 0.02 } == true
                 }
                 let hole = try #require(try Self.hole(of: backdrop, in: probe))
-                #expect(expected.contains(hole.share), "the hole is \(hole.share) of the pane")
+                #expect(abs(hole.share - expected) < 0.02, "the hole is \(hole.share) of the cells, not \(expected)")
                 #expect(hole.bare == 0, "\(hole.bare) points show the desktop")
                 #expect(hole.double == 0, "\(hole.double) points have two layers")
             }
@@ -491,6 +496,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
     }
 
     /// Compares the hole in the tint with the pixels of the frame that shows.
+    /// `share` is the hole as a part of the cells, without the padding.
     /// `bare` counts the points in the hole that the frame does not paint, and
     /// `double` those outside it that have the color of a cell background.
     private static func hole(
@@ -515,7 +521,9 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 if !isHole, pixel[3] > 0, Int(pixel[1]) > Int(pixel[2]) + 20 { double += 1 }
             }
         }
-        return (Double(inHole) / Double(points), bare, double)
+        let size = ghostty_surface_size(probe.surface)
+        let cells = Int(size.columns) * Int(size.cell_width_px) * Int(size.rows) * Int(size.cell_height_px)
+        return (Double(inHole) / Double(points) * Double(frame.width * frame.height) / Double(cells), bare, double)
     }
 
     /// The tint of a widget is its margin and its round corners, so it takes
