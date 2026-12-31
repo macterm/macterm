@@ -4007,6 +4007,7 @@ final class AppState {
             projectID: project.id,
             liveCommand: { readings[$0.id]?.command },
             liveShellName: { readings[$0.id]?.process },
+            liveOtherLines: { readings[$0.id]?.otherLines ?? [] },
             liveCwd: { pane in
                 // A remote pane's identity is its `projectPath`, which the
                 // save records.
