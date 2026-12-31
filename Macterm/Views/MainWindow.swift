@@ -944,7 +944,7 @@ struct MainWindow: View {
     }
 }
 
-/// What a window with no project shows. In a narrow pane area it gets
+/// What a window with no project shows. In a small pane area it gets
 /// tighter, then it drops the hints.
 struct WelcomeView: View {
     private func shortcutLabel(for action: HotkeyAction) -> String {

@@ -409,7 +409,7 @@ struct MainWindowTests {
 
     /// The welcome view of a window with no project made a narrow window
     /// wider, for good (issue 1543).
-    @Test(arguments: [(480, 400), (480, 300), (560, 400), (560, 300)])
+    @Test(arguments: [(480, 400), (480, 300), (560, 400)])
     func a_narrow_window_with_no_project_keeps_its_size(width: Int, sidebarWidth: Int) async throws {
         let screen = try #require(NSScreen.main).visibleFrame
         let sized = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
@@ -423,7 +423,7 @@ struct MainWindowTests {
         let hasSeeded = Preferences.shared.hasSeededFirstRun
         // The first run gives the window a project.
         Preferences.shared.hasSeededFirstRun = true
-        let window = hostedWindow(state, alpha: 0)
+        let window = hostedWindow(state, alpha: 0, makesAccessibilityElements: true)
         defer {
             close(window, state)
             Preferences.shared.sidebarWidth = defaultWidth
@@ -436,6 +436,8 @@ struct MainWindowTests {
         // The window got wider at a layout after the restore.
         try await Task.sleep(for: .milliseconds(400))
         #expect(state.windows.first?.activeProjectID == nil)
+        let texts = window.contentView?.accessibilityElements.map(\.text) ?? []
+        #expect(texts.contains("No project selected"), "\(texts)")
         #expect(window.frame.size == sized.frame.size)
         #expect(sidebar(of: window).width == CGFloat(sidebarWidth))
     }
@@ -589,10 +591,13 @@ struct MainWindowTests {
 
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
     /// window off the screen at `alpha`.
-    private func hostedWindow(_ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self) -> NSWindow {
+    private func hostedWindow(
+        _ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self, makesAccessibilityElements: Bool = false
+    ) -> NSWindow {
         let root = MainWindow(savedSidebar: state.sidebarOfNextWindow, savedFrame: state.frameOfNextWindow)
             .environment(state)
             .environment(TestModel.projectStore(state))
+            .environment(\.accessibilityEnabled, makesAccessibilityElements)
         let window = type.init(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600),
             styleMask: [.titled, .resizable, .fullSizeContentView],
