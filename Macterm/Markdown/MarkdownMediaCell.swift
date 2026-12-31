@@ -377,7 +377,7 @@ final class MarkdownPlayerView: AVPlayerView {
         return !isHiddenOrHasHiddenAncestor && frame.contains(point) ? self : nil
     }
 
-    /// A press on the picture of a video with controls comes here after the
+    /// A drag on the picture of a video with controls comes here after the
     /// controls had it. It must end here: AVPlayerView gives it to the text
     /// view, and a drag then selects the video and the text (issue 1288).
     override func mouseDown(with _: NSEvent) {

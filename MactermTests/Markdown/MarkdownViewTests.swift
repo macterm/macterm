@@ -2722,7 +2722,6 @@ struct MarkdownViewTests {
         }
         let video = try #require(cell.view as? MarkdownPlayerView)
         #expect(video.video.showsControls == (attributes == "controls"))
-        #expect(window.makeFirstResponder(neighbor))
         var focused = 0
         view.onFocus = { focused += 1 }
         let picture = video.convert(NSPoint(x: video.bounds.midX, y: video.bounds.midY), to: nil)
@@ -2731,17 +2730,21 @@ struct MarkdownViewTests {
         await wait { window.contentView?.hitTest(picture) !== video || !video.video.showsControls }
         let pressed = try #require(window.contentView?.hitTest(picture))
         #expect((pressed === video) == !video.video.showsControls)
+        // For the whole class: a view of AVKit crashes with a class of its own.
         Self.takeFirstPresses(type(of: pressed))
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            try window.sendEvent(#require(NSEvent.mouseEvent(
-                with: type, location: picture, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-            )))
+        for click in 1 ... 2 {
+            #expect(window.makeFirstResponder(neighbor))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                try window.sendEvent(#require(NSEvent.mouseEvent(
+                    with: type, location: picture, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                )))
+            }
+            await wait { focused == click }
+            #expect(focused == click)
+            #expect(window.firstResponder === text)
+            #expect(text.selectedRange().length == 0)
         }
-        await wait { focused > 0 }
-        #expect(focused == 1)
-        #expect(window.firstResponder === text)
-        #expect(text.selectedRange().length == 0)
     }
 
     /// The box of a video that does not play in the pane keeps a press, and
