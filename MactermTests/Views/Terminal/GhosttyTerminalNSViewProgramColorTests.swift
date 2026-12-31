@@ -416,19 +416,21 @@ struct GhosttyTerminalNSViewProgramColorTests {
         let bounds = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
         let color = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
         try await withAdaptiveBackground([probe]) {
+            @MainActor
+            func paintInFrame() -> Double? {
+                guard let frame = probe.view.layer?.contents as? IOSurface else { return nil }
+                return AdaptiveTerminalBackgroundDetector.paintedShare(of: frame, in: bounds, minimumAlpha: 1)
+            }
             /// Another test turned the setting off, which clears the color.
             @MainActor
             func keepColor() {
                 guard probe.view.sampledDominantBackgroundColor == nil else { return }
                 probe.view.sampledDominantBackgroundColor = color
                 probe.view.sampledPaintedUnitBounds = bounds
+                // The view takes the share of the frame on its layer.
+                #expect(probe.view.sampledPaintedShare == paintInFrame() ?? 0)
                 probe.view.sampledPaintedShare = 1
                 AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
-            }
-            @MainActor
-            func paintInFrame() -> Double? {
-                guard let frame = probe.view.layer?.contents as? IOSurface else { return nil }
-                return AdaptiveTerminalBackgroundDetector.paintedShare(of: frame, in: bounds, minimumAlpha: 1)
             }
             var seeded = 0
             let paint = "\u{1B}[48;2;32;96;64m\u{1B}[2J"
@@ -463,6 +465,12 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 #expect(region.painted.isEmpty == !painted)
                 #expect(region.frame == probe.view.convert(probe.view.bounds, to: nil))
                 #expect(probe.view.sampledDominantBackgroundColor == color)
+                guard !painted else { continue }
+                // A sample of this frame makes it the new measure.
+                probe.view.sampledPaintedUnitBounds = bounds
+                AdaptiveTerminalChrome.shared.frameDidShow(in: probe.view)
+                #expect(!probe.view.paintIsGone)
+                probe.view.sampledPaintedShare = 1
             }
         }
     }

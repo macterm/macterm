@@ -309,8 +309,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// paints. A program can leave some cells without paint.
     var sampledPaintedShare = 0.0
 
-    /// The frame on the layer has no paint any more where the sample found it:
-    /// the program ended, and the next samples did not confirm that yet
+    /// The frame on the layer lost paint that the sample found. Most often the
+    /// program ended, and the next samples did not confirm that yet
     /// (`AdaptiveTerminalChrome.frameDidShow`).
     var paintIsGone = false
 

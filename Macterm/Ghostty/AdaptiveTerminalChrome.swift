@@ -462,8 +462,10 @@ final class AdaptiveTerminalChrome {
         case nil:
             // A confirmed color that has not changed still moves with the pane:
             // a resize or a redraw shifts where the paint sits even when its
-            // color is identical.
-            if view.sampledDominantBackgroundColor != nil, paintedBounds != nil {
+            // color is identical. The paint of another color, which is not
+            // confirmed, does not move it: it would open a hole for that paint
+            // while the pane still has the old color.
+            if view.sampledDominantBackgroundColor != nil, paintedBounds != nil, !stabilizer.hasPendingObservation {
                 view.sampledPaintedUnitBounds = paintedBounds
             }
         }
