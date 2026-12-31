@@ -28,6 +28,23 @@ struct WindowAppearanceTests {
         #expect(window.frame == moved)
     }
 
+    /// AppKit moves a window that reaches under the Dock up when it shows for
+    /// the first time. The end of the hold puts it back at its saved frame.
+    @Test
+    func the_end_of_the_hold_sets_the_first_frame_again() throws {
+        let (window, saved) = try unshownWindow()
+        defer { window.close() }
+        WindowAppearance.holdUntilRestored(window)
+        WindowAppearance.setFirstFrame(saved.descriptor, window: window)
+        window.setFrame(saved.frame.offsetBy(dx: 0, dy: 40), display: false)
+        // The cascade guard still acts in this turn, so change the size too.
+        window.setContentSize(NSSize(width: 500, height: 300))
+        #expect(window.frame != saved.frame)
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(window.frame == saved.frame)
+        #expect(window.alphaValue == 1)
+    }
+
     /// With a transparent title bar, AppKit does not record where the user
     /// moves the window (issue 1428). So the bar is not transparent while
     /// AppKit handles a press in it, and it is again after that.

@@ -525,6 +525,8 @@ enum WindowAppearance {
         /// The alpha of the window while the restore holds it hidden
         /// (`holdUntilRestored`). Nil when it holds nothing.
         var heldAlpha: CGFloat?
+        /// The saved frame that the window opened at (`setFirstFrame`).
+        var firstFrame: String?
     }
 
     /// The longest time that a window waits hidden for its restore
@@ -610,6 +612,10 @@ enum WindowAppearance {
     private static func release(_ window: NSWindow, record: SidebarRecord) {
         guard let alpha = record.heldAlpha else { return }
         record.heldAlpha = nil
+        // AppKit moves a window that did not show yet out from under the Dock.
+        // A window that shows keeps the frame that it gets (issue 1428).
+        if let frame = record.firstFrame { restoreFrame(frame, window: window) }
+        record.firstFrame = nil
         keepKeysForPane(in: window)
         window.alphaValue = alpha
     }
@@ -944,9 +950,12 @@ enum WindowAppearance {
     /// attach is too late, because AppKit shows the window first.
     ///
     /// SwiftUI cascades a new window after its view is in it and before it
-    /// shows, in the same turn, so each move in this turn is undone.
+    /// shows, in the same turn, so each move in this turn is undone. The end
+    /// of the hold sets the frame again, for a window that reaches under the
+    /// Dock (`release`).
     static func setFirstFrame(_ descriptor: String, window: NSWindow) {
         guard !window.isVisible else { return }
+        sidebarRecord(for: window).firstFrame = descriptor
         restoreFrame(descriptor, window: window)
         let frame = window.frame
         let token = NotificationCenter.default.addObserver(
