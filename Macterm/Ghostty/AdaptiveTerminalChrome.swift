@@ -189,9 +189,8 @@ final class AdaptiveTerminalChrome {
     /// TUI's exit clears the way any other exit does.
     func terminalBackgroundDidChange(_: NSColor, in view: GhosttyTerminalNSView) {
         presentReport(of: view)
-        // The repaint that comes with the report moves the paint too, and the
-        // hole under a translucently reported color is cut from the sampled
-        // geometry.
+        // The program can paint its cells with the color too. A sample tells,
+        // and then the fill goes (`presentation`).
         requestSamplingBurst(after: view, delay: 0.12)
     }
 
@@ -531,7 +530,7 @@ final class AdaptiveTerminalChrome {
     }
 
     /// The split layout has other panes or places. The sample after the
-    /// animation finds the new paint of the cells.
+    /// animation reads their colors at the new sizes.
     func splitLayoutDidChange() {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         for window in shownWindows() {
@@ -668,12 +667,13 @@ final class AdaptiveTerminalChrome {
     /// The pane's claim on the window tint (in the pane's coordinates): its
     /// whole frame cut out and refilled in its color, except under its paint.
     /// Nil when it claims none: no detected color, an opaque one (the pane
-    /// fill stands in for the tint there), no sampled paint yet — or a pane
-    /// the layout is holding invisible behind a zoomed sibling.
+    /// fill stands in for the tint there), no sampled color (`paint` is
+    /// nil: no cell carries it) — or a pane the layout is holding invisible
+    /// behind a zoomed sibling.
     ///
     /// That last case is why this is a rule and not two guards inline. A
     /// zoomed-away pane stays mounted at opacity 0 with its frame, its
-    /// remembered color and its sampled paint intact, so unzoom can slide it
+    /// remembered color and its last frame intact, so unzoom can slide it
     /// back without re-detecting. Every one of those is right to keep; the
     /// hole is not. A hole is only correct while the terminal's own paint is
     /// on top of it, and with the pane invisible the cut showed the bare

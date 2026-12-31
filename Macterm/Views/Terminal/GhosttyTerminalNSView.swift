@@ -319,12 +319,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     private var lastFramePaint: FramePaint?
 
     private func rect(ofFramePixels pixels: CGRect) -> CGRect {
-        let scale = max(layer?.contentsScale ?? 1, 1)
-        return CGRect(
-            x: bounds.minX + pixels.minX / scale,
-            y: bounds.maxY - pixels.maxY / scale,
-            width: pixels.width / scale,
-            height: pixels.height / scale
+        TerminalFramePaint.rect(
+            ofPixels: pixels, in: bounds, scale: max(layer?.contentsScale ?? 1, 1), map: pictureZoom.layerMap
         )
     }
 

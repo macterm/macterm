@@ -80,6 +80,29 @@ struct TerminalFramePaintTests {
         #expect(rects == [CGRect(x: 0, y: 0, width: 101, height: 67)])
     }
 
+    /// A pane that changes its size shows its last frame at its top left corner
+    /// until the next one comes.
+    @Test
+    func a_frame_stays_at_the_top_left_corner_of_its_pane() {
+        let pixels = CGRect(x: 8, y: 20, width: 600, height: 400)
+        for size in [CGSize(width: 320, height: 220), CGSize(width: 420, height: 270), CGSize(width: 160, height: 120)] {
+            let rect = TerminalFramePaint.rect(ofPixels: pixels, in: CGRect(origin: .zero, size: size), scale: 2)
+            #expect(rect == CGRect(x: 4, y: size.height - 210, width: 300, height: 200))
+        }
+    }
+
+    /// A pinch moves the frame on the layer, and the paint goes with it.
+    @Test
+    func the_paint_goes_with_the_zoom_of_the_layer() {
+        let map = PaneZoom.View(scaleX: 2, scaleY: 3, offsetX: -10, offsetY: -20)
+        let rect = TerminalFramePaint.rect(
+            ofPixels: CGRect(x: 8, y: 20, width: 100, height: 40), in: CGRect(x: 0, y: 0, width: 320, height: 220),
+            scale: 2, map: map
+        )
+        // From the top: 20 / 2 * 3 - 20 = 10, and 40 / 2 * 3 = 60 high.
+        #expect(rect == CGRect(x: -2, y: 150, width: 100, height: 60))
+    }
+
     /// The paint is told by its alpha: a cell at the opacity of the window has
     /// paint, and a cell at alpha 0 has none.
     @Test

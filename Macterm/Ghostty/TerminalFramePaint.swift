@@ -36,6 +36,22 @@ enum TerminalFramePaint {
         }
     }
 
+    /// Where a rect of a frame shows in a view with `bounds` (y goes up). The
+    /// frame starts at the top left corner of the view, also when it has another
+    /// size: libghostty draws the new size later. `map` is the zoom that the
+    /// layer adds to the frame (`PaneZoomController.layerMap`).
+    static func rect(ofPixels pixels: CGRect, in bounds: CGRect, scale: CGFloat, map: PaneZoom.View = .identity) -> CGRect {
+        let x = pixels.minX / scale * map.scaleX + map.offsetX
+        let y = pixels.minY / scale * map.scaleY + map.offsetY
+        let height = pixels.height / scale * map.scaleY
+        return CGRect(
+            x: bounds.minX + x,
+            y: bounds.maxY - y - height,
+            width: pixels.width / scale * map.scaleX,
+            height: height
+        )
+    }
+
     /// The points in each direction that a cell has at least. The paint must
     /// cover a square of them.
     private static let pointsPerCell = 4

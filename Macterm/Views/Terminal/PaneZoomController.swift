@@ -52,7 +52,10 @@ final class PaneZoomController {
     private weak var observedLayer: CALayer?
     private var contentScale: CGFloat = 0
     /// The layer has a transform that is not the identity.
-    private var transformIsOn = false
+    private var transformIsOn: Bool { layerMap != .identity }
+    /// The map from the frame on the layer to where the layer shows it, in
+    /// points from the top left of the view.
+    private(set) var layerMap = PaneZoom.View.identity
 
     init(view: GhosttyTerminalNSView) {
         self.view = view
@@ -322,7 +325,10 @@ final class PaneZoomController {
         // A scaled layer is larger than the pane. The pane's scroll view
         // clips it while the transform is on, so it does not draw over the
         // panes next to it.
-        transformIsOn = map != .identity
+        let moved = layerMap != map
+        layerMap = map
+        // The hole in the tint goes with the picture.
+        defer { if moved { AdaptiveTerminalChrome.shared.layoutPaintRegions(in: view.window) } }
         view.enclosingScrollView?.clipsToBounds = transformIsOn
         guard !CATransform3DEqualToTransform(layer.transform, transform) else { return }
         CATransaction.begin()
