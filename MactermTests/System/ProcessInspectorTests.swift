@@ -387,9 +387,11 @@ struct ProcessInspectorTests {
                 == PasswordEntryID(command: path, prompt: prompt))
         }
 
-        // With no file, nobody can say what it is.
-        try FileManager.default.removeItem(at: fake)
-        #expect(ProcessInspector.passwordAsker(pid: pid) == .unknown)
+        // The shell of the session can be a file that is not in the list of
+        // shells but has the name of one, as an update leaves the old
+        // version. `the_shell_of_the_session_survives_an_update_of_its_file`
+        // checks the case with no file: to remove the file here is not safe
+        // (see `copySigned`).
         #expect(ProcessInspector.passwordAsker(pid: pid, sessionShell: pid) == .shell)
     }
 
@@ -415,6 +417,13 @@ struct ProcessInspectorTests {
 
     /// Copies a program of the system. The kernel kills a copy of a platform
     /// binary at launch, so the copy gets an ad-hoc signature.
+    ///
+    /// syspolicyd checks a program outside the system volume after it starts.
+    /// When the file is gone before the check ends, syspolicyd kills the
+    /// process ("Terminating process due to Gatekeeper rejection"). Under
+    /// load, the check can end after the test removes the file, and nothing
+    /// tells a test when the check ends. So a test that removes the file of a
+    /// process that it started can find the process dead (issue 1443).
     private func copySigned(_ program: String, to copy: URL) throws {
         try FileManager.default.copyItem(at: URL(fileURLWithPath: program), to: copy)
         let sign = Process()
@@ -538,6 +547,9 @@ struct ProcessInspectorTests {
         try process.run()
         defer { if process.isRunning { process.terminate() } }
         #expect(!ProcessInspector.executableIsDeleted(pid: process.processIdentifier))
+        // syspolicyd can kill the process after the removal (see
+        // `copySigned`). The next line reads it at once, so the window is
+        // small, but it is not zero.
         try FileManager.default.removeItem(at: copy)
         #expect(ProcessInspector.executableIsDeleted(pid: process.processIdentifier))
 

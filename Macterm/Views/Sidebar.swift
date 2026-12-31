@@ -273,6 +273,8 @@ struct SidebarContent: View {
                     case let .tab(_, tabID): requestTabRename(tabID)
                     }
                 },
+                renameRequest: isInteractive ? presentation.renameRequest : nil,
+                renameTarget: isInteractive ? presentation.renameTarget : nil,
                 scrollPosition: presentation.scrollPosition,
                 onScroll: { top in
                     guard isInteractive else { return }
@@ -930,6 +932,39 @@ private struct SidebarProjectHeader: View {
     }
 }
 
+/// The field of one inline rename. Its row gives it the identity of the
+/// rename (`SidebarPresentationState.renameID`), so each rename makes a new
+/// field.
+private struct SidebarRenameField: View {
+    let placeholder: String
+    @Bindable
+    var presentation: SidebarPresentationState
+    let onSubmit: () -> Void
+    let onCancel: () -> Void
+    let onFocusLost: () -> Void
+    @FocusState
+    private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $presentation.renameText)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit(onSubmit)
+            .onExitCommand(perform: onCancel)
+            .onChange(of: focused) { _, focused in
+                if focused {
+                    presentation.renameFieldTookFocus()
+                } else {
+                    onFocusLost()
+                }
+            }
+            .onAppear {
+                presentation.renameFieldAppeared()
+                focused = true
+            }
+    }
+}
+
 private struct SidebarProjectRow: View {
     let project: Project
     @Bindable
@@ -938,8 +973,6 @@ private struct SidebarProjectRow: View {
     let onRename: (String) -> Void
     @Environment(AppState.self)
     private var appState
-    @FocusState
-    private var focused: Bool
     /// `.increased` on a selected row of a focused list (`remoteMark`).
     @Environment(\.backgroundProminence)
     private var backgroundProminence
@@ -965,6 +998,8 @@ private struct SidebarProjectRow: View {
     }
 
     private var renameTarget: SidebarRenameTarget { .project(project.id) }
+    /// Only the copy of the sidebar that the user can use takes a request.
+    private var isRenameRequested: Bool { isInteractive && presentation.renameRequest == renameTarget }
 
     /// The host of a remote project whose panes are plain ssh shells: the
     /// user declined the server, or the host has no build. The row shows it,
@@ -1021,15 +1056,14 @@ private struct SidebarProjectRow: View {
     @ViewBuilder
     private var titleContent: some View {
         if isInteractive, presentation.isRenaming(renameTarget) {
-            TextField(String(), text: $presentation.renameText)
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .onSubmit { commit() }
-                .onExitCommand { cancelRename() }
-                .onChange(of: focused) { _, focused in
-                    if !focused, isInteractive { commit(restoresFocus: false) }
-                }
-                .onAppear { focused = true }
+            SidebarRenameField(
+                placeholder: "",
+                presentation: presentation,
+                onSubmit: { commit() },
+                onCancel: cancelRename,
+                onFocusLost: { commit(restoresFocus: false) }
+            )
+            .id(presentation.renameID)
         } else {
             HStack(spacing: 4) {
                 FadingText(project.name)
@@ -1065,8 +1099,8 @@ private struct SidebarProjectRow: View {
                 TabRowIcon(symbol: "folder", index: 1)
             }
         }
-        .task(id: appState.renamingProjectID) {
-            if appState.renamingProjectID == project.id { beginRename() }
+        .task(id: isRenameRequested) {
+            if isRenameRequested { beginRename() }
         }
     }
 
@@ -1078,7 +1112,6 @@ private struct SidebarProjectRow: View {
             originalCustomTitle: project.name,
             commit: { commit(restoresFocus: false) }
         )
-        appState.renamingProjectID = nil
     }
 
     /// Return, or a focus that goes to another place, ends the rename with
@@ -1118,23 +1151,22 @@ private struct SidebarTabRow: View {
     @Environment(AppState.self)
     private var appState
     private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
-    @FocusState
-    private var focused: Bool
 
     private var renameTarget: SidebarRenameTarget { .tab(tab.id) }
+    /// Only the copy of the sidebar that the user can use takes a request.
+    private var isRenameRequested: Bool { isInteractive && presentation.renameRequest == renameTarget }
 
     @ViewBuilder
     private var titleContent: some View {
         if isInteractive, presentation.isRenaming(renameTarget) {
-            TextField(tab.autoTitle, text: $presentation.renameText)
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .onSubmit { commit() }
-                .onExitCommand { cancelRename() }
-                .onChange(of: focused) { _, focused in
-                    if !focused, isInteractive { commit(restoresFocus: false) }
-                }
-                .onAppear { focused = true }
+            SidebarRenameField(
+                placeholder: tab.autoTitle,
+                presentation: presentation,
+                onSubmit: { commit() },
+                onCancel: cancelRename,
+                onFocusLost: { commit(restoresFocus: false) }
+            )
+            .id(presentation.renameID)
         } else {
             TabRowTitle(tab: tab)
         }
@@ -1198,8 +1230,8 @@ private struct SidebarTabRow: View {
         .appKitHelp(verbatim: tab.focusedPane?.remoteMarkdownFile?.displayPath ?? "")
         // Not `onChange`: the request can come before the row is there (a
         // rename with the sidebar hidden).
-        .task(id: appState.renamingTabID) {
-            if appState.renamingTabID == tab.id { beginRename() }
+        .task(id: isRenameRequested) {
+            if isRenameRequested { beginRename() }
         }
     }
 
@@ -1211,7 +1243,6 @@ private struct SidebarTabRow: View {
             originalCustomTitle: tab.customTitle,
             commit: { commit(restoresFocus: false) }
         )
-        appState.renamingTabID = nil
     }
 
     /// Return, or a focus that goes to another place, ends the rename with

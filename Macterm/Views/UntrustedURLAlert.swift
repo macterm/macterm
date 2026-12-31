@@ -67,7 +67,7 @@ enum UntrustedURLAlert {
     /// A sheet on the window of the pane whose link was clicked, else a modal.
     /// A modal in an inactive app never comes forward, so the app is
     /// activated for it first — forced, since cooperative activation is
-    /// refused silently (see `MacosHidden.activateForWindowRequest`).
+    /// refused silently.
     private static func present(
         _ keys: AlertKeys,
         in window: NSWindow?,

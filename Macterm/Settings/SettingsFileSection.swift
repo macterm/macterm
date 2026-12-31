@@ -10,6 +10,11 @@ struct SettingsFileSection: View {
     /// The keys whose theme or font this Mac does not have.
     @State private var missing: [SettingsKey] = []
 
+    /// The record of the move of the Ghostty config, when it has something
+    /// to show.
+    @State private var move: GhosttyMoveRecord?
+    @State private var showsMove = false
+
     /// More problems than this give one line with their number.
     private static let mostProblems = 10
 
@@ -27,7 +32,19 @@ struct SettingsFileSection: View {
                 Spacer(minLength: 8)
                 Button("Open") { appState.openSettingsFile() }
             }
+            .onAppear { move = GhosttyMoveRecord.read(from: GhosttyMoveRecord.url()).flatMap { $0.hasNews ? $0 : nil } }
             .task(id: contents.values) { missing = await Self.missing(in: contents) }
+
+            if let move, !move.items.isEmpty {
+                HStack {
+                    Text("Ghostty settings that Macterm did not copy, or only in part")
+                    Spacer(minLength: 8)
+                    Button("Show List") { showsMove = true }
+                }
+                .sheet(isPresented: $showsMove) {
+                    GhosttyMoveSheet(record: move) { appState.openSettingsFile() }
+                }
+            }
 
             if let error = file.writeError, file.isWritable {
                 SettingsFileProblemRow(title: Text("Macterm did not save your last change."), reason: SettingsFileText.reason(of: error))

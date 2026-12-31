@@ -393,11 +393,6 @@ final class AppState {
         if let nsWindow = nsWindow(for: window) {
             nsWindow.makeKeyAndOrderFront(nil)
         }
-        // An accessory app (`macos-hidden`) has neither a Dock tile nor a
-        // ⌘-Tab entry, so ordering the window front is only half the request:
-        // without activation nothing can be typed into it and there is no way
-        // for the user to finish the job by hand.
-        MacosHidden.activateForWindowRequest()
         noteKeyWindow(window)
     }
 
@@ -430,8 +425,6 @@ final class AppState {
         }
         if keyWindowID != showing.id, let nsWindow = nsWindow(for: showing) {
             nsWindow.makeKeyAndOrderFront(nil)
-            // See `focusWindow`: an accessory app can't be reached any other way.
-            MacosHidden.activateForWindowRequest()
         }
         // Becoming key mirrors the project; do it directly as well, for the
         // common caller that runs while the app is inactive and whose key
@@ -1086,6 +1079,10 @@ final class AppState {
     /// ran at pin time.
     @ObservationIgnored
     var pinnedForegroundStamp: [UUID: String?] = [:]
+    /// What the panes of pinned tabs and widgets ran at the last read
+    /// (`AppState+Capture`), by pane.
+    @ObservationIgnored
+    var captureReadings: [UUID: CapturedReading] = [:]
 
     /// The debounced declaration-refresh write (see
     /// `notePinnedForegroundChangesIfNeeded`).
@@ -1110,8 +1107,6 @@ final class AppState {
     /// `PendingDialogAlert` per scene.
     var pendingDialog: PendingDialog?
     var postPaletteAction: (() -> Void)?
-    var renamingTabID: UUID?
-    var renamingProjectID: UUID?
     private(set) var hasRestoredSelection = false
     /// Whether this launch started the pinned tabs. They start one time: a
     /// second start trusts a session list that does not have the sessions
@@ -1197,6 +1192,10 @@ final class AppState {
 
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
+
+    /// Keeps the keys of a window while the field of a rename opens.
+    @ObservationIgnored
+    let renameKeys = RenameKeyHold()
 
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
@@ -1348,16 +1347,15 @@ final class AppState {
 
     /// The two seams of the Dock badge (`AppState+BellBadge.swift`), injectable
     /// so tests can drive the feature set and read the label without the
-    /// developer's real ghostty config or the hosting app's Dock tile. The
+    /// loaded config or the hosting app's Dock tile. The
     /// default writer is the ONE AppKit write, `BellBadge.apply`.
     @ObservationIgnored
     var bellFeatures: () -> GhosttyApp.BellFeatures = { GhosttyApp.shared.bellFeatures }
 
     /// Whether a new tab / split starts in the focused pane's cwd rather than
-    /// the project directory — the user's `tab-inherit-working-directory` and
-    /// `split-inherit-working-directory`, read live so a config reload takes
-    /// effect on the next tab. Injectable so tests drive both answers without
-    /// a loaded ghostty config.
+    /// the project directory (`Preferences.terminalNewTabFolder` and
+    /// `terminalNewSplitFolder`), read from the loaded config. Injectable so tests drive both answers without
+    /// a loaded config.
     @ObservationIgnored
     var newTabInheritsWorkingDirectory: () -> Bool = { GhosttyApp.shared.tabInheritsWorkingDirectory }
     @ObservationIgnored
@@ -3378,7 +3376,7 @@ final class AppState {
             if move.to == pinned, pinnedRecord(move.tab) == nil, let tab = model.tab(move.tab) {
                 let record = PinnedTabRecord(
                     id: move.tab,
-                    declaration: LayoutSerializer.pinnedDeclaration(for: tab),
+                    declaration: capturedDeclaration(for: tab, previous: nil),
                     originProjectID: move.from
                 )
                 pinnedRecords.insert(record, at: recordIndex(forLiveTab: move.tab, in: pinnedTabs))
@@ -3416,7 +3414,7 @@ final class AppState {
     /// rows inside `projectID` show. Returns false, and opens nothing, for
     /// no window or a project that is not in the tree.
     @discardableResult
-    private func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
+    func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
         guard let window, model.project(projectID)?.isTreeProject == true else { return false }
         var open = [projectID]
         var next = model.project(projectID)?.parent
@@ -4001,6 +3999,7 @@ final class AppState {
             projectID: project.id,
             liveCommand: { readings[$0.id]?.command },
             liveShellName: { readings[$0.id]?.process },
+            liveOtherLines: { readings[$0.id]?.otherLines ?? [] },
             liveCwd: { pane in
                 // A remote pane's identity is its `projectPath`, which the
                 // save records.
@@ -4236,15 +4235,20 @@ final class AppState {
     /// Begin the sidebar rename flow for the tab containing `paneID` — the
     /// ghostty `prompt_surface_title` keybind's Macterm mapping (titles live
     /// on tabs here, not surfaces). No-op for panes outside any project
-    /// (the quick terminal has no tab UI to rename).
-    func renameTab(containing paneID: UUID, projectID: UUID) {
-        guard let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) })
+    /// (the quick terminal has no tab UI to rename). `nsWindow` is the window
+    /// of the key.
+    func renameTab(containing paneID: UUID, projectID: UUID, in nsWindow: NSWindow? = nil) {
+        guard model.project(projectID)?.isSelectable == true,
+              let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) }),
+              let window = nsWindow.flatMap({ windowRegistry.state(for: $0) }) ?? keyOrFirstWindow
         else { return }
-        sidebarVisible = true
-        let tabID = tab.id
-        // Defer a tick so the sidebar row's TextField exists before it's asked
-        // to begin editing.
-        DispatchQueue.main.async { self.renamingTabID = tabID }
+        // libghostty still handles the key that asked, so the focus of its
+        // surface must not change yet. The keys that follow are kept from now
+        // on, because they can come before the next turn.
+        if let nsWindow = self.nsWindow(for: window) {
+            renameKeys.begin(.tab(tab.id), of: window.sidebar, in: nsWindow)
+        }
+        DispatchQueue.main.async { [weak self] in self?.requestTabRename(tab.id, in: window) }
     }
 
     /// Set (or, with nil, clear) the custom title of the tab containing

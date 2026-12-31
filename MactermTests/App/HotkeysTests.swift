@@ -26,16 +26,16 @@ struct HotkeysTests {
         #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
     }
 
-    // MARK: - Open Ghostty Config
+    // MARK: - Open Settings File
 
-    /// The rename keeps the old id, so a binding and a Shortcuts action
-    /// saved under it still work, and a search for the old title finds it.
+    /// The commands for the Ghostty config are gone. A search for them finds
+    /// the file that has the settings now.
     @Test
-    func open_ghostty_config_keeps_the_stored_name_and_the_old_title() {
-        #expect(HotkeyAction(rawValue: "open_macterm_config") == .openGhosttyConfig)
-        #expect(MactermKeybind(rawValue: "open_macterm_config")?.hotkeyAction == .openGhosttyConfig)
-        #expect(AppCommand.openGhosttyConfig.englishTitle == "Open Ghostty Config")
-        #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
+    func a_search_for_the_ghostty_config_finds_the_settings_file() {
+        #expect(HotkeyAction(rawValue: "open_macterm_config") == nil)
+        #expect(HotkeyAction(rawValue: "reload_ghostty_config") == nil)
+        #expect(AppCommand.openSettingsFile.searchAliases.contains("Open Ghostty Config"))
+        #expect(AppCommand.openSettingsFile.searchAliases.contains("Open Macterm Config"))
     }
 
     // MARK: - parseShortcut

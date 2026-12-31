@@ -452,11 +452,6 @@ struct GhosttyTerminalNSViewTests {
     func commandQ_onACyrillicKey_isGhosttysQuitOnceItCarriesItsText() throws {
         #expect(try defaultKeybindsClaimCommand(keyCode: 12, unshifted: "\u{0439}", text: "q"))
     }
-}
-
-/// Counts the posts of a notification in a test.
-private final class PostCounter: @unchecked Sendable {
-    var posted = 0
 
     /// After a change of the Display P3 colors setting, the renderer reads a
     /// reported color's numbers in the new space, so Macterm does too.
@@ -473,4 +468,9 @@ private final class PostCounter: @unchecked Sendable {
         #expect(abs(color.greenComponent - 0.6) < 0.0001)
         #expect(abs(color.blueComponent - 0.2) < 0.0001)
     }
+}
+
+/// Counts the posts of a notification in a test.
+private final class PostCounter: @unchecked Sendable {
+    var posted = 0
 }

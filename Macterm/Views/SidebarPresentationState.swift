@@ -14,6 +14,14 @@ enum SidebarItem: Hashable {
 enum SidebarRenameTarget: Equatable {
     case project(UUID)
     case tab(UUID)
+
+    func isRow(_ item: SidebarItem) -> Bool {
+        switch (self, item) {
+        case let (.project(id), .project(row)): id == row
+        case let (.tab(id), .tab(_, row)): id == row
+        default: false
+        }
+    }
 }
 
 /// Transient UI state shared by every presentation of `SidebarContent`.
@@ -38,11 +46,57 @@ final class SidebarPresentationState {
     /// (`AppState.requestRemove`). Empty until the first publish.
     var orderedItems: [SidebarItem] = []
 
+    /// The row that a rename waits for (`AppState.requestTabRename`). The row
+    /// takes it when it is in the sidebar, and opens its field.
+    private(set) var renameRequest: SidebarRenameTarget?
     private(set) var renameTarget: SidebarRenameTarget?
+    /// The number of the last rename that began. Each rename makes a new
+    /// field, also in the same row: an older field reports the loss of its
+    /// focus late, and that must not end the new rename (issue 1495).
+    private(set) var renameID = 0
+    /// SwiftUI knows that the open field has the focus. Before that, the
+    /// field can be the first responder already, but SwiftUI does not write
+    /// what the user types to `renameText` (issue 1495).
+    @ObservationIgnored
+    private(set) var renameFieldHasFocus = false
     private(set) var originalCustomTitle: String?
     /// Ends the open rename with its text. The row of the rename sets it.
     @ObservationIgnored
     private var commitOpenRename: (() -> Void)?
+    @ObservationIgnored
+    private var requestTimeout: Task<Void, Never>?
+    @ObservationIgnored
+    private var keysHeldUntil = Date.distantPast
+
+    /// How long a request waits for its row and its field. The sidebar can
+    /// have to open first.
+    static let renameWait: TimeInterval = 2
+
+    /// True from a request until its rename ends, for `renameWait` at most:
+    /// no pane takes the keys (`FocusRestoration.keepKeysForRename`). The
+    /// limit is for a row that goes away while its field is open.
+    var holdsKeysForRename: Bool {
+        (renameRequest != nil || renameTarget != nil) && Date() < keysHeldUntil
+    }
+
+    /// Asks the row of `target` to open its field. A request that no row
+    /// takes in `wait` seconds goes, so that no field opens late (issue
+    /// 1472), and `onDrop` runs.
+    func requestRename(
+        _ target: SidebarRenameTarget,
+        wait: TimeInterval = renameWait,
+        onDrop: @escaping () -> Void = {}
+    ) {
+        renameRequest = target
+        keysHeldUntil = Date().addingTimeInterval(wait)
+        requestTimeout?.cancel()
+        requestTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self, renameRequest != nil else { return }
+            renameRequest = nil
+            onDrop()
+        }
+    }
 
     func beginRename(
         _ target: SidebarRenameTarget,
@@ -53,6 +107,10 @@ final class SidebarPresentationState {
         // A second rename keeps the text of the first, as a click away does.
         commitOpenRename?()
         commitOpenRename = commit
+        renameRequest = nil
+        requestTimeout?.cancel()
+        renameID += 1
+        renameFieldHasFocus = false
         renameTarget = target
         renameText = text
         self.originalCustomTitle = originalCustomTitle
@@ -60,6 +118,16 @@ final class SidebarPresentationState {
         // it, and the pane that becomes focused asks for first responder on a
         // retry loop that can outlive this gesture. See the flag's own notes.
         FocusRestoration.isEditingInlineName = true
+    }
+
+    /// A new field, also one that a rebuild of the rows makes for the same
+    /// rename.
+    func renameFieldAppeared() {
+        renameFieldHasFocus = false
+    }
+
+    func renameFieldTookFocus() {
+        renameFieldHasFocus = true
     }
 
     func isRenaming(_ target: SidebarRenameTarget) -> Bool {

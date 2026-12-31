@@ -153,7 +153,7 @@ struct PinnedLayoutStore {
     nonisolated static let filename = "pinned.yaml"
 
     /// `~/.config/macterm` (user config, shared across debug/release like
-    /// the ghostty config — the pinned SET is user-level; only the live
+    /// `settings.yaml` — the pinned SET is user-level; only the live
     /// sessions are per-flavor). `ProjectFileStore.configDirectoryURL`, so
     /// tests isolate it automatically.
     let directoryURL: URL

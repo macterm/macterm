@@ -55,6 +55,26 @@ struct SettingsFileContentsTests {
     }
 
     @Test
+    func a_keybind_for_a_removed_action_gives_no_problem() throws {
+        let contents = try SettingsFileContents(parsing: """
+        keys:
+          reload_ghostty_config: cmd+shift+r
+          open_macterm_config: none
+          fly_away: cmd+f
+          passthrough: [open_macterm_config, new_tab]
+          global: [reload_ghostty_config, fly_away]
+        terminal:
+          reload_ghostty_config: true
+        """)
+        #expect(contents.problems == [
+            SettingsProblem(path: "keys.fly_away", line: 4, reason: .unknownKey),
+            SettingsProblem(path: "keys.global", line: 6, reason: .unknownName("fly_away")),
+            SettingsProblem(path: "terminal.reload_ghostty_config", line: 8, reason: .unknownKey),
+        ])
+        #expect(SettingsKey.removedActions.allSatisfy { HotkeyAction(rawValue: $0) == nil })
+    }
+
+    @Test
     func a_file_that_is_not_valid_gives_its_line() {
         let start = "version: 1\nkeys:\n  new_tab: cmd+t\n"
         for (rest, line) in [

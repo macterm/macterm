@@ -249,7 +249,7 @@ struct AppStateSaveLayoutTests {
         // The shell's line keeps what the arguments do not show.
         #expect(
             LayoutPaneReading.remote(terminal(busy: true, argv: ["make"], command: "nice make"), reported: nil)
-                == LayoutPaneReading(command: "nice make")
+                == LayoutPaneReading(command: "nice make", argumentsLine: "make")
         )
         // A session of an older build does not show a pipe, so its command is
         // not written.
@@ -292,6 +292,28 @@ struct AppStateSaveLayoutTests {
         }
     }
 
+    /// `while true; do date; done | tee log`: the leader is a shell whose output
+    /// goes into the pipe.
+    @Test
+    func a_loop_of_a_pipeline_is_a_command_and_not_a_prompt() {
+        let line = "while true; do date; sleep 1; done | tee log"
+        var state = terminal(busy: true, argv: ["zsh"], command: line)
+        state.job = [
+            MactermProtocol.JobProcess(argv: [ProtocolBin(Data("zsh".utf8))], onTerminal: false),
+            MactermProtocol.JobProcess(argv: [ProtocolBin(Data("tee".utf8)), ProtocolBin(Data("log".utf8))], onTerminal: false),
+        ]
+        #expect(LayoutPaneReading.isSubshell(state))
+        let reading = LayoutPaneReading.remote(state, reported: nil)
+        #expect(reading?.unwritten?.hasPrefix("while true; do date;") == true)
+        // The first process of another pipeline is no shell.
+        var pipe = state
+        pipe.job?[0].argv = [ProtocolBin(Data("tail".utf8))]
+        #expect(!LayoutPaneReading.isSubshell(pipe))
+        // A shell at its prompt has the terminal.
+        #expect(!LayoutPaneReading.isSubshell(terminal(busy: true, argv: ["zsh"])))
+        #expect(!LayoutPaneReading.isSubshell(terminal(busy: false, argv: ["zsh"])))
+    }
+
     @Test
     func a_message_names_the_typed_line_or_the_script() {
         let sh = ["sh", "a.sh", "x"]
@@ -299,7 +321,25 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.label(typed: nil, argv: ["/bin/sh", "a.sh"]) == "sh a.sh")
         // The line of the outer shell does not name the job of a shell in it.
         #expect(LayoutPaneReading.label(typed: "/bin/bash", argv: ["tail", "-f", "a.log"]) == "tail -f a.log")
-        #expect(LayoutPaneReading.label(typed: nil, argv: ["tail", String(repeating: "x", count: 60)]).count == 40)
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["tail"] + Array(repeating: "a.log", count: 20)).count == 40)
+    }
+
+    @Test
+    func an_apply_compares_the_quoted_form_of_a_command_that_a_save_leaves_out() {
+        let reading = LayoutPaneReading.remote(terminal(busy: true, argv: ["sh", "a.sh", "two words"]), reported: nil)
+        #expect(reading?.command == "sh a.sh 'two words'")
+        #expect(reading?.unwritten != nil)
+    }
+
+    @Test
+    func a_message_never_has_the_value_of_a_variable() {
+        let argv = ["curl", "-s", "-H", "Authorization: Bearer tok_Fake123", "tok_Fake123"]
+        #expect(LayoutPaneReading.label(typed: nil, argv: argv) == "curl -s -H …")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["curl tok_Fake123", "", ""]) == "curl …")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["curl tok_Fake123", ""]) == "curl …")
+        #expect(LayoutPaneReading.label(typed: nil, argv: ["node /srv/api tok_Fake123", "", "", ""]) == "node …")
+        // The line of another program does not show the arguments either.
+        #expect(LayoutPaneReading.label(typed: "api $TOKEN", argv: argv) == "curl -s -H …")
     }
 
     @Test

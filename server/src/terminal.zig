@@ -105,6 +105,31 @@ fn writeColorOverrides(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal)
     writeDynamicColor(writer, .foreground, colors.foreground);
     writeDynamicColor(writer, .background, colors.background);
     writeDynamicColor(writer, .cursor, colors.cursor);
+    writePalette(writer, term);
+}
+
+/// The palette entries that a program changed (OSC 4), one OSC for each, so
+/// each one is far under the 2048 bytes of a client's OSC buffer. All 256
+/// entries take about 5.5 KB. The rest of the palette is the client's own
+/// theme, so the formatter's `palette` extra, which writes all 256, stays
+/// off. An OSC 104 goes first: a client that connects again can have an
+/// entry that the program reset while the client was away. In a terminal
+/// that `connect` runs in, the OSC 104 also resets that terminal's own
+/// entries until `connect` exits.
+fn writePalette(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal) void {
+    const palette = &term.colors.palette;
+    writer.writeAll("\x1b]104\x1b\\") catch |err| {
+        std.log.warn("failed to format palette reset err={s}", .{@errorName(err)});
+        return;
+    };
+    var it = palette.mask.iterator(.{});
+    while (it.next()) |i| {
+        const c = palette.current[i];
+        writer.print("\x1b]4;{d};rgb:{x:0>2}/{x:0>2}/{x:0>2}\x1b\\", .{ i, c.r, c.g, c.b }) catch |err| {
+            std.log.warn("failed to format palette color err={s}", .{@errorName(err)});
+            return;
+        };
+    }
 }
 
 /// The VT formatter does not emit the cursor shape (DECSCUSR).
@@ -435,6 +460,95 @@ test "serializeTerminalState replays the title" {
     defer alloc.free(output);
 
     try testing.expect(std.mem.indexOf(u8, output, "\x1b]2;my title\x07") != null);
+}
+
+test "serializeTerminalState replays only the palette entries that a program changed" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    var term = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer term.deinit(alloc);
+    var stream = term.vtStream();
+    defer stream.deinit();
+
+    stream.nextSlice("\x1b]4;1;rgb:12/34/56;200;rgb:ab/cd/ef\x1b\\hello");
+
+    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(output);
+
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]104\x1b\\") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]4;1;rgb:12/34/56\x1b\\") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]4;200;rgb:ab/cd/ef\x1b\\") != null);
+    try testing.expectEqual(@as(usize, 2), std.mem.count(u8, output, "\x1b]4;"));
+}
+
+test "serializeTerminalState does not replay a palette entry that the program reset" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    var term = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer term.deinit(alloc);
+    var stream = term.vtStream();
+    defer stream.deinit();
+
+    stream.nextSlice("\x1b]4;1;rgb:12/34/56;2;rgb:65/43/21\x1b\\");
+    stream.nextSlice("\x1b]104;1\x1b\\");
+
+    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(output);
+
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]4;1;") == null);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]4;2;rgb:65/43/21\x1b\\") != null);
+
+    // A reset of the whole palette leaves no entry to replay.
+    stream.nextSlice("\x1b]104\x1b\\");
+    const after = serializeScreenState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(after);
+    try testing.expectEqual(@as(usize, 0), std.mem.count(u8, after, "\x1b]4;"));
+    try testing.expect(std.mem.indexOf(u8, after, "\x1b]104\x1b\\") != null);
+}
+
+test "serializeTerminalState gives a client every changed palette entry, and clears its old ones" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    var term = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer term.deinit(alloc);
+    var stream = term.vtStream();
+    defer stream.deinit();
+
+    var i: usize = 0;
+    while (i < 256) : (i += 1) {
+        var buf: [64]u8 = undefined;
+        const seq = try std.fmt.bufPrint(&buf, "\x1b]4;{d};rgb:{x:0>2}/{x:0>2}/ff\x1b\\", .{ i, i, 255 - i });
+        stream.nextSlice(seq);
+    }
+
+    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(output);
+    // The size of the colors with all 256 entries changed.
+    const end = std.mem.lastIndexOf(u8, output, "\x1b]4;255;") orelse return error.TestUnexpectedNull;
+    try testing.expect(end < 6 * 1024);
+
+    // A client with an entry of its own that the program does not have.
+    var client = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer client.deinit(alloc);
+    var client_stream = client.vtStream();
+    defer client_stream.deinit();
+    client_stream.nextSlice("\x1b]4;7;rgb:01/02/03\x1b\\");
+    stream.nextSlice("\x1b]104;7\x1b\\");
+
+    const again = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(again);
+    client_stream.nextSlice(again);
+
+    try testing.expectEqual(term.colors.palette.mask.count(), client.colors.palette.mask.count());
+    try testing.expect(!client.colors.palette.mask.isSet(7));
+    try testing.expectEqual(client.colors.palette.original[7], client.colors.palette.current[7]);
+    i = 0;
+    while (i < 256) : (i += 1) {
+        try testing.expectEqual(term.colors.palette.current[i], client.colors.palette.current[i]);
+    }
 }
 
 test "serializeTerminalState omits the title when none is set" {

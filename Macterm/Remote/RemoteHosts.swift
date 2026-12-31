@@ -80,8 +80,8 @@ final class RemoteHosts {
         /// How long a session that the app told a client to make counts as
         /// made (`RemoteHost.SessionState.created`).
         var creationGrace: TimeInterval = 30
-        /// A host's link to its server is up: its background work starts
-        /// over it (the terminfo install).
+        /// A host's link to its server is up: tests
+        /// follow it.
         var linkReady: @MainActor (String, RemoteServers.Link) -> Void = { _, _ in }
         /// Whether to open a roaming link (design/009) after a connect. Off
         /// by default, so that a test never opens a UDP port.
@@ -98,7 +98,6 @@ final class RemoteHosts {
             Configuration(
                 key: ServerBuilds.bundledKey,
                 declines: .preferences,
-                linkReady: { RemoteTerminfoInstaller.shared.ensureInstalled(destination: $0, over: $1) },
                 roamingEnabled: { Preferences.shared.remoteRoamingLink }
             )
         }

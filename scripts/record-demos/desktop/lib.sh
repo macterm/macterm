@@ -160,7 +160,7 @@ desk_app() {
   [ ${#DESK_PREFS[@]} -eq 0 ] || desk_settings_write "$DESK_DIR/home/.config/macterm/settings.yaml"
   before=" $(desk_pids_of "$DESK_BIN" | tr '\n' ' ') "
   # Not MACTERM_BENCHMARK: its Darwin notifications reach every bench app of
-  # the user, and it turns off the user layer of the ghostty config.
+  # the user, and it turns off the move of the ghostty config.
   open -n --env "HOME=$DESK_DIR/home" --env "MACTERM_BENCHMARK_DATA_DIR=$DESK_DIR/data" \
     --env "MACTERM_RUNTIME_DIR=$DESK_DIR/run" --env "ZMX_DIR=$DESK_DIR/zmx" \
     --env "XDG_CONFIG_HOME=$DESK_DIR/home/.config" ${DESK_ENV[@]+"${DESK_ENV[@]}"} "$DESK_APP"
