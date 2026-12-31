@@ -171,11 +171,6 @@ struct PaneLinkTests {
     }
 
     private static func cleanUp(_ server: LocalServer) async {
-        guard let connection = try? ServerConnection.connect(path: server.socketPath) else { return }
-        for session in await (try? connection.call(MactermProtocol.SessionList.self, .init()).sessions) ?? [] {
-            _ = try? await connection.call(MactermProtocol.SessionKill.self, .init(id: session.id))
-        }
-        _ = try? await connection.call(MactermProtocol.ServerExit.self, .init())
-        connection.close()
+        await server.endSessionsAndServer()
     }
 }

@@ -7,7 +7,8 @@ import Testing
 /// line; and the probe `requires:` uses to name a missing program.
 struct CustomPaletteRunnerTests {
     /// The trampoline run by `loginShell` as the runner would run it, minus
-    /// `-l` (a test's rc files are nobody's business).
+    /// `-l` (a test's rc files are nobody's business). stdin is `/dev/null`,
+    /// as in the runner: a test never reads the terminal that started it.
     private static func run(
         _ command: String,
         loginShell: String,
@@ -21,6 +22,7 @@ struct CustomPaletteRunnerTests {
             .merging(environment) { _, new in new }
             .merging(invocation.environment) { _, new in new }
         let output = Pipe()
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         try process.run()
         let stdout = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -72,18 +74,41 @@ struct CustomPaletteRunnerTests {
             """
             #!/bin/zsh
             print -r -- "zsh $ZSH_VERSION[1] \(marker) ${MACTERM_PALETTE_COMMAND:-unset}"
+            print -r -- "$0"
             exit 4
             """,
             loginShell: "/bin/bash"
         )
         #expect(result.status == 4, "the script's status is the command's")
-        #expect(result.stdout == "zsh 5 \(marker) unset\n", "zsh ran it, and the command isn't passed on")
-        let leftovers = try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { name in
-            guard name.hasPrefix("macterm-palette.") else { return false }
-            let path = (NSTemporaryDirectory() as NSString).appendingPathComponent(name)
-            return (try? String(contentsOfFile: path, encoding: .utf8))?.contains(marker) == true
-        }
-        #expect(leftovers.isEmpty)
+        let lines = result.stdout.split(separator: "\n").map(String.init)
+        #expect(lines.first == "zsh 5 \(marker) unset", "zsh ran it, and the command isn't passed on")
+        // The file of the script: `mktemp -t` on macOS ignores `TMPDIR`, so
+        // the test asks the script for its path and does not list a folder.
+        let file = try #require(lines.dropFirst().first)
+        #expect(file.contains("macterm-palette."))
+        #expect(!FileManager.default.fileExists(atPath: file), "the file is removed")
+    }
+
+    /// The trampoline runs the interpreter on the file and does not exec the
+    /// file (issue 1506). The kernel splits the arguments of the line at
+    /// spaces and tabs, with no glob, and so does the trampoline.
+    @Test
+    func a_shebang_gives_its_interpreter_the_arguments_of_its_line_and_then_the_file() throws {
+        let result = try Self.run("#!  /bin/echo a\tb  *\n", loginShell: "/bin/zsh")
+        #expect(result.status == 0)
+        let words = result.stdout.split(separator: " ")
+        #expect(words.prefix(3) == ["a", "b", "*"])
+        #expect(words.count == 4 && words[3].contains("macterm-palette."))
+    }
+
+    /// The kernel ends the `#!` line at a `#`, and so does the trampoline.
+    @Test
+    func a_hash_ends_the_shebang_line() throws {
+        let result = try Self.run("#!/bin/echo a # b\n", loginShell: "/bin/zsh")
+        #expect(result.status == 0)
+        let words = result.stdout.split(separator: " ")
+        #expect(words.first == "a")
+        #expect(words.count == 2 && words[1].contains("macterm-palette."))
     }
 
     @Test
