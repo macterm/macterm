@@ -683,7 +683,7 @@ pub fn spawnDone(s: *Server, sp: *Spawn) void {
     const text = if (ready) errorText("") else errorText(sp.answer.items);
     std.log.warn("server: session {s} did not start: {s}", .{ sp.id, text });
     for (sp.waiters.items) |w| peers.replyError(s, w.peer, w.re, .start_failed, text);
-    expireSession(s, sp.id, .ended);
+    expireSession(s, sp.id, .{ .failed = text });
 }
 
 pub fn create(s: *Server, p: *Peer, re: u64, args: m.SessionCreate.Args) void {
@@ -908,7 +908,8 @@ pub fn expireEarlyInput(s: *Server, now: i64) void {
 }
 
 pub fn expireSession(s: *Server, id: []const u8, why: EarlyEnd) void {
-    const text = why.text();
+    var buf: [512]u8 = undefined;
+    const text = why.text(&buf);
     var i: usize = 0;
     while (i < s.early_input.items.len and !std.mem.eql(u8, s.early_input.items[i].id, id)) i += 1;
     if (i == s.early_input.items.len) return;
@@ -928,23 +929,33 @@ pub fn expireSession(s: *Server, id: []const u8, why: EarlyEnd) void {
     }
 }
 
-/// Why early input ends with an error, and the error of each case.
-pub const EarlyEnd = enum {
+/// Why early input ends with an error, and the error of each case. The
+/// app shows no error for a start that fails, so the text carries the
+/// server's reason.
+pub const EarlyEnd = union(enum) {
     /// The session did not start in `start_wait_ms`: no window shows the
     /// pane's tab, so the app did not make its session.
     timeout,
     /// The app quit, so nothing makes the session.
     app_gone,
-    /// The start failed, or the session ended before it was ready.
+    /// The start failed, with the server's reason.
+    failed: []const u8,
+    /// The session ended before it was ready.
     ended,
 
     pub const Text = struct { code: m.ErrorCode, message: []const u8, hint: []const u8 };
 
-    pub fn text(why: EarlyEnd) Text {
+    /// The text of the error. `buf` holds the message of `failed`.
+    pub fn text(why: EarlyEnd, buf: []u8) Text {
         return switch (why) {
             .timeout => .{ .code = .starting, .message = "The session of the pane did not start.", .hint = "Show the tab of the pane in Macterm, then try again." },
             .app_gone => .{ .code = .no_app, .message = "Macterm quit before the session of the pane started.", .hint = "Start Macterm, then try again." },
-            .ended => .{ .code = .start_failed, .message = "The session of the pane stopped before it was ready.", .hint = "Show the tab of the pane in Macterm to see the error." },
+            .failed => |reason| .{
+                .code = .start_failed,
+                .message = std.fmt.bufPrint(buf, "The session of the pane did not start: {s}", .{reason}) catch "The session of the pane did not start.",
+                .hint = "Correct the cause, then open a new pane.",
+            },
+            .ended => .{ .code = .start_failed, .message = "The session of the pane stopped before it was ready.", .hint = "Open a new pane, then try again." },
         };
     }
 };

@@ -212,8 +212,8 @@ macterm project create devbox:~/dev/api --name api-devbox
 
 Every pane of that project runs a session of Macterm's server on the host over ssh. You sign in
 interactively in the pane. At the first connection, Macterm installs its server on the host after
-you agree. A host where you do not agree gets plain ssh shells that end with the connection. Remote
-sessions keep running when you
+you agree. A host where you do not agree, or that Macterm does not support, gets plain ssh shells
+that end with the connection. Sessions of Macterm's server keep running when you
 quit Macterm, when the connection drops and when you restart the Mac. Commands that you type into a
 remote pane run on the host. The sentinel files that they create are on the host too.
 

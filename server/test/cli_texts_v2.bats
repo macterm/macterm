@@ -50,6 +50,10 @@ view = Client("many")
 view.attach()
 view.wait_msg("state")
 app.views["many"] = view
+# 300 answers take 6 s: the last clients wait longer than the 5 s of a
+# handshake, in the backlog of the server. 64 answers in a row stay under
+# the 2 s in which the app must answer the server.
+app.delay = 0.02
 # Each client waits while the server asks the app, so more clients than
 # the server takes at once are connected.
 procs = [subprocess.Popen([os.environ["ZMX"], "pane", "run", "--session", "many", "--", "echo %d" % i],
@@ -63,6 +67,8 @@ PY
 @test "cli texts: a socket that no server holds fails at once" {
   mkdir -p "$MACTERM_RUNTIME_DIR"
   python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' "$MACTERM_RUNTIME_DIR/.server"
+  # A server that stopped leaves its lock file, with no holder.
+  touch "$MACTERM_RUNTIME_DIR/.server.lock"
   local start=$SECONDS
   run "$ZMX" status
   [ "$status" -eq 2 ]

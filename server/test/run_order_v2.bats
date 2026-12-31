@@ -117,7 +117,7 @@ app.pump(lambda: proc.poll() is not None, what="pane run")
 code, _, err = finished(proc)
 assert code == 1, (code, err)
 assert time.monotonic() - start < 2, time.monotonic() - start
-assert "The session of the pane stopped before it was ready." in err, err
-assert "Show the tab of the pane in Macterm to see the error." in err, err
+assert "The session of the pane did not start: cannot enter directory /nonexistent/folder" in err, err
+assert "Correct the cause, then open a new pane." in err, err
 PY
 }

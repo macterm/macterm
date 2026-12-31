@@ -1987,8 +1987,14 @@ pub fn connect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
                 return .{ .exit = 2 };
             }
             try w.writeAll("could not reach the Macterm server:");
-            for (attempts) |a| try w.print("\n  {s}: {s}", .{ a.path, a.reason });
-            if (pin == null or pin.?.len == 0)
+            var busy = false;
+            for (attempts) |a| {
+                try w.print("\n  {s}: {s}", .{ a.path, a.reason });
+                busy = busy or a.reason.ptr == client.busy_reason.ptr;
+            }
+            if (busy)
+                try w.writeAll("\nWait until fewer commands run at the same time, then try again.")
+            else if (pin == null or pin.?.len == 0)
                 try w.writeAll("\nIs Macterm running? Start it, or use --socket for a different location.");
             try output.writeError(ctx.err, text.written(), null);
             return .{ .exit = 2 };

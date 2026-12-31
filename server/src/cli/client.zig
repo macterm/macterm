@@ -111,6 +111,10 @@ pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Ro
                 lib_posix.close(fd);
                 try attempts.append(arena, .{ .path = path, .reason = "no answer to the handshake" });
             },
+            .busy => {
+                lib_posix.close(fd);
+                try attempts.append(arena, .{ .path = path, .reason = busy_reason });
+            },
             .failed => |message| {
                 lib_posix.close(fd);
                 return .{ .failed = message };
@@ -122,6 +126,14 @@ pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Ro
 
 /// How long the CLI tries again while the server's backlog is full.
 const full_wait_ms = handshake_timeout_ms;
+
+/// How long the CLI waits for the server's hello while the server runs. A
+/// client waits in the backlog while the server has the most clients that
+/// it takes (`peers.hasRoom`), until one of them leaves.
+const busy_wait_ms = 30_000;
+
+/// The reason of an attempt whose server runs but did not take the client.
+pub const busy_reason = "the server runs, but too many other commands use it now";
 
 /// `open`, again while a server runs and refuses: its backlog is full,
 /// because many clients connect at the same time (issue 1554). A refused
@@ -195,17 +207,24 @@ pub const Connection = struct {
     consumed: usize = 0,
     next_id: u64 = 1,
 
-    const Handshake = union(enum) { ok, no_answer, failed: []const u8 };
+    const Handshake = union(enum) { ok, no_answer, busy, failed: []const u8 };
 
     fn handshake(c: *Connection) error{OutOfMemory}!Handshake {
         const mine = helloMessage(c.role);
         c.sendControl(mine) catch return .no_answer;
+        var waited: u32 = 0;
         while (true) {
             const body = (c.nextMessage(handshake_timeout_ms) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Protocol => return .{ .failed = try notProtocol(c.arena, c.path) },
                 error.NoReply => return .no_answer,
-            }) orelse return .no_answer;
+            }) orelse {
+                // The client waits in the backlog of a server that runs.
+                if (!serverRuns(c.path)) return .no_answer;
+                waited += handshake_timeout_ms;
+                if (waited >= busy_wait_ms) return .busy;
+                continue;
+            };
             switch (m.decodeControl(c.arena, body) catch return .{ .failed = try notProtocol(c.arena, c.path) }) {
                 .hello => |theirs| {
                     // Its strings point into `in`, which the next read reuses.
