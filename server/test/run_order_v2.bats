@@ -48,6 +48,7 @@ code, _, err = finished(proc)
 assert code == 1, (code, err)
 assert time.monotonic() - start >= 4.5, time.monotonic() - start
 assert "The session of the pane did not start." in err, err
+assert "Show the tab of the pane in Macterm, then try again." in err, err
 assert "zmx" not in err, err
 PY
 }
@@ -88,13 +89,35 @@ app.pump_for(0.3)
 start = time.monotonic()
 app.app.close()
 code, _, err = finished(proc)
-assert code == 1, (code, err)
+assert code == 2, (code, err)
 assert time.monotonic() - start < 2, time.monotonic() - start
-assert "The session of the pane did not start." in err, err
+assert "Macterm quit before the session of the pane started." in err, err
+assert "Start Macterm, then try again." in err, err
 # A session of that name that starts later gets no input.
 c = ServerClient(level=3)
 c.call("session.create", id="order-gone", command=[b"/bin/sh"])
 time.sleep(0.5)
 assert b"LATE_B" not in c.call("session.history", id="order-gone")["text"]
+PY
+}
+
+@test "run order: when the session's start fails, the waiting input fails at once with its own text" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import time
+from run_order import App, pane_run, finished
+app = App()
+app.pane("order-bad")
+proc = pane_run("order-bad", "echo B")
+app.pump_for(0.3)
+start = time.monotonic()
+res = app.app.request("session.create", id="order-bad", command=[b"/bin/sh"], cwd=b"/nonexistent/folder")
+assert res["err"]["code"] == "start_failed", res
+app.pump(lambda: proc.poll() is not None, what="pane run")
+code, _, err = finished(proc)
+assert code == 1, (code, err)
+assert time.monotonic() - start < 2, time.monotonic() - start
+assert "The session of the pane stopped before it was ready." in err, err
+assert "Show the tab of the pane in Macterm to see the error." in err, err
 PY
 }

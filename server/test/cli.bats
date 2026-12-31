@@ -133,7 +133,8 @@ time.sleep(30)
 @test "version names the build" {
   run "$ZMX" version
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == zmx* ]]
+  [[ "${lines[0]}" == macterm$'\t\t'*+thdxg.* ]]
+  [[ "$output" != *zmx* ]]
 }
 
 # Polls `macterm pane dump` until a line of its text is $2.

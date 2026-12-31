@@ -288,6 +288,6 @@ const spec_max = 1024 * 1024;
 fn printVersion(io: std.Io) !void {
     var buf: [256]u8 = undefined;
     var w = std.Io.File.stdout().writer(io, &buf);
-    try w.interface.print("zmx\t\t{s}\nghostty_vt\t{s}\n", .{ version, ghostty_version });
+    try w.interface.print("macterm\t\t{s}\nghostty_vt\t{s}\n", .{ version, ghostty_version });
     try w.interface.flush();
 }

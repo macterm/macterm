@@ -6,7 +6,7 @@ description: Run other coding agents (Claude Code, Codex, Gemini CLI, OpenCode a
 # Sub-agents in Macterm panes
 
 An agent CLI that starts in its own tab or pane works where the user can watch it. It keeps running if
-Macterm quits, because its zmx session keeps running. You can drive it fully with the `macterm` CLI:
+Macterm quits, because its session keeps running. You can drive it fully with the `macterm` CLI:
 `pane run` and `pane key` to type, `pane dump` to read the screen, `pane list` to follow its state.
 
 ## Ground rules

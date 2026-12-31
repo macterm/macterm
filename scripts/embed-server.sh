@@ -68,7 +68,7 @@ fi
 # the manifest (the file names below and `session-key`), not from the binary.
 # A binary that someone copied in by hand would give the app the keys of
 # another build, and the app would then mark the wrong sessions as older.
-binary_version="$("${destination}" version 2>/dev/null | awk '$1 == "zmx" { print $2 }')"
+binary_version="$("${destination}" version 2>/dev/null | awk '$1 == "macterm" { print $2 }')"
 if [[ "${binary_version}" != *"+thdxg.${key}" ]]; then
   echo "error: ${server_source} is not the build of ${manifest} (key ${key}, binary ${binary_version:-unknown})." >&2
   echo "       Run 'mise run setup' to install the server and its manifest together." >&2

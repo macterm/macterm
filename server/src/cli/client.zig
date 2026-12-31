@@ -89,7 +89,7 @@ pub fn connect(arena: std.mem.Allocator, paths: []const []const u8) error{OutOfM
 pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Role) error{OutOfMemory}!Connect {
     var attempts: std.ArrayList(Attempt) = .empty;
     for (paths) |path| {
-        const fd = open(path) catch |err| {
+        const fd = openWhileFull(path) catch |err| {
             try attempts.append(arena, .{ .path = path, .reason = switch (err) {
                 error.NoFile => "no socket file",
                 error.NotASocket => "not a socket",
@@ -118,6 +118,39 @@ pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Ro
         }
     }
     return .{ .no_server = attempts.items };
+}
+
+/// How long the CLI tries again while the server's backlog is full.
+const full_wait_ms = handshake_timeout_ms;
+
+/// `open`, again while a server runs and refuses: its backlog is full,
+/// because many clients connect at the same time (issue 1554). A refused
+/// socket with no server that holds its lock is a socket that a server left,
+/// and it fails at once, so `until macterm status` still waits as before.
+fn openWhileFull(path: []const u8) error{ NoFile, NotASocket, Unreadable, Refused, Failed }!i32 {
+    var waited: u32 = 0;
+    var step: u32 = 5;
+    while (true) {
+        if (open(path)) |fd| return fd else |err| {
+            if (err != error.Refused or waited >= full_wait_ms or !serverRuns(path)) return err;
+        }
+        _ = std.c.poll(undefined, 0, @intCast(step));
+        waited += step;
+        step = @min(step * 2, 100);
+    }
+}
+
+/// A server holds the lock next to the socket `path` (`server.lock_name`).
+fn serverRuns(path: []const u8) bool {
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = std.fs.path.dirname(path) orelse ".";
+    const lock = std.fmt.bufPrintSentinel(&buf, "{s}/{s}", .{ dir, server.lock_name }, 0) catch return false;
+    const fd = std.c.open(lock.ptr, .{ .ACCMODE = .RDONLY, .CLOEXEC = true, .NOFOLLOW = true });
+    if (fd < 0) return false;
+    defer _ = std.c.close(fd);
+    if (std.c.flock(fd, std.c.LOCK.SH | std.c.LOCK.NB) != 0) return true;
+    _ = std.c.flock(fd, std.c.LOCK.UN);
+    return false;
 }
 
 fn open(path: []const u8) error{ NoFile, NotASocket, Unreadable, Refused, Failed }!i32 {
