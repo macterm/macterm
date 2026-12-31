@@ -5,8 +5,8 @@ import IOSurface
 @testable import Macterm
 import Testing
 
-/// The colors that a program set (OSC 4, 10 and 11) over a reload of the
-/// config (issue 1463), on a manual surface
+/// The colors that a program set or reset (OSC 4, 10, 11, 21 and their
+/// resets) over a reload of the config, on a manual surface
 /// (`makeManualSurfaceForTesting`) with no pty and no session. The tests are
 /// `async`, because the callbacks give a report to the main queue. A reload
 /// gives the app's config again to the probe's surface only, as
@@ -21,9 +21,20 @@ struct GhosttyTerminalNSViewProgramColorTests {
         let view: GhosttyTerminalNSView
 
         /// libghostty sends `GHOSTTY_ACTION_CONFIG_CHANGE` for this update.
-        func reload() {
-            guard let surface = view.surface, let config = GhosttyApp.shared.config else { return }
+        func reload(_ config: ghostty_config_t? = GhosttyApp.shared.config) {
+            guard let surface = view.surface, let config else { return }
             ghostty_surface_update_config(surface, config)
+        }
+
+        /// Gives the surface's callback a background report, as libghostty
+        /// gives it.
+        func report(_ color: (r: UInt8, g: UInt8, b: UInt8), reset: Bool) {
+            let target = ghostty_target_s(tag: GHOSTTY_TARGET_SURFACE, target: ghostty_target_u(surface: surface))
+            let change = ghostty_action_color_change_s(
+                kind: GHOSTTY_ACTION_COLOR_KIND_BACKGROUND, r: color.r, g: color.g, b: color.b, reset: reset
+            )
+            let action = ghostty_action_s(tag: GHOSTTY_ACTION_COLOR_CHANGE, action: ghostty_action_u(color_change: change))
+            _ = GhosttyApp.sharedCallbacks.action(target: target, action: action)
         }
 
         let window: NSWindow
@@ -90,6 +101,28 @@ struct GhosttyTerminalNSViewProgramColorTests {
         return Probe(view: view, window: window, surface: surface)
     }
 
+    /// A finalized config with `background`, which the probe's surface can
+    /// take as a change of the theme. The caller frees it.
+    private func config(background: String) throws -> ghostty_config_t {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-program-color-\(UUID().uuidString).conf")
+        try "background = \(background)\n".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let config = try #require(ghostty_config_new())
+        ghostty_config_load_file(config, file.path)
+        ghostty_config_finalize(config)
+        return config
+    }
+
+    /// The 8-bit numbers of `color` in sRGB.
+    private static func numbers(_ color: NSColor) throws -> (r: UInt8, g: UInt8, b: UInt8) {
+        let srgb = try #require(color.usingColorSpace(.sRGB))
+        func byte(_ value: CGFloat) -> UInt8 {
+            UInt8((value * 255).rounded())
+        }
+        return (byte(srgb.redComponent), byte(srgb.greenComponent), byte(srgb.blueComponent))
+    }
+
     /// Five rows of full blocks after `prefix`, with the cursor hidden.
     private static func blocks(_ prefix: String) -> String {
         let row = String(repeating: "█", count: 60)
@@ -114,7 +147,6 @@ struct GhosttyTerminalNSViewProgramColorTests {
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
         try await probe.settle()
         let reported = try #require(probe.view.reportedBackgroundColor)
-        #expect(!probe.view.reportFollowsConfig)
         let before = try #require(probe.pixel())
         #expect(before.g > before.r + 40 && before.g > before.b + 40)
 
@@ -125,38 +157,102 @@ struct GhosttyTerminalNSViewProgramColorTests {
         #expect(Self.near(probe.pixel(), before))
     }
 
-    /// A program resets the background (OSC 111). libghostty reports the
-    /// config's color, and that report goes when the config has another
-    /// background.
+    /// A program resets the background (OSC 111): the pane has no report.
     @Test
-    func a_reset_report_follows_the_config() async throws {
+    func a_reset_drops_the_report() async throws {
         let probe = try probe()
         defer { probe.close() }
         probe.feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
         probe.feed("\u{1B}]111\u{1B}\\")
-        try await probe.wait { probe.view.reportFollowsConfig }
-        #expect(probe.view.reportFollowsConfig)
-        let reset = try #require(probe.view.reportedBackgroundColor)
-        #expect(GhosttyTerminalNSView.sameNumbers(reset, GhosttyApp.shared.backgroundColor))
-
-        probe.view.surfaceConfigDidChange(backgroundColor: reset)
-        #expect(probe.view.reportedBackgroundColor == reset)
-        probe.view.surfaceConfigDidChange(backgroundColor: NSColor(srgbRed: 0.5, green: 0.1, blue: 0.6, alpha: 1))
+        try await probe.wait { probe.view.reportedBackgroundColor == nil }
         #expect(probe.view.reportedBackgroundColor == nil)
     }
 
-    /// A color that a program set stays when a surface of a changed config
-    /// reports another background.
+    /// A program sets exactly the color of the theme, and the theme changes.
+    /// The terminal still draws the program's color, so the pane keeps it.
     @Test
-    func a_set_report_stays_when_the_config_background_changes() async throws {
+    func a_program_that_sets_the_theme_color_keeps_it_over_a_theme_change() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        let theme = try Self.numbers(GhosttyApp.shared.backgroundColor)
+        let hex = String(format: "%02x/%02x/%02x", theme.r, theme.g, theme.b)
+        probe.feed("\u{1B}]11;rgb:\(hex)\u{1B}\\")
+        try await probe.wait { probe.view.reportedBackgroundColor != nil }
+        let reported = try #require(probe.view.reportedBackgroundColor)
+
+        let other = try config(background: "#5a1a99")
+        defer { ghostty_config_free(other) }
+        probe.reload(other)
+        try await probe.settle(1)
+
+        #expect(probe.view.reportedBackgroundColor == reported)
+    }
+
+    /// A reset and a change of the theme cross on the main queue: the reset
+    /// still drops the report, whatever the config is when it arrives.
+    @Test
+    func a_reset_that_crosses_a_reload_drops_the_report() async throws {
         let probe = try probe()
         defer { probe.close() }
         probe.feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
-        let reported = try #require(probe.view.reportedBackgroundColor)
-        probe.view.surfaceConfigDidChange(backgroundColor: NSColor(srgbRed: 0.5, green: 0.1, blue: 0.6, alpha: 1))
-        #expect(probe.view.reportedBackgroundColor == reported)
+
+        let other = try config(background: "#5a1a99")
+        defer { ghostty_config_free(other) }
+        probe.feed("\u{1B}]111\u{1B}\\")
+        probe.reload(other)
+        try await probe.settle(1)
+
+        #expect(probe.view.reportedBackgroundColor == nil)
+    }
+
+    /// A program sets and resets the background with the kitty color
+    /// protocol (OSC 21), as with OSC 11 and 111.
+    @Test
+    func a_kitty_color_set_and_reset_reach_the_report() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        probe.feed("\u{1B}]21;background=rgb:20/a0/40\u{1B}\\")
+        try await probe.wait { probe.view.reportedBackgroundColor != nil }
+        let reported = try Self.numbers(#require(probe.view.reportedBackgroundColor))
+        #expect(reported.r == 0x20 && reported.g == 0xA0 && reported.b == 0x40)
+
+        probe.feed("\u{1B}]21;background=\u{1B}\\")
+        try await probe.wait { probe.view.reportedBackgroundColor == nil }
+        #expect(probe.view.reportedBackgroundColor == nil)
+    }
+
+    /// A reset report has the numbers of the config's color, read before
+    /// as a guess of a reset. They are wrong for the guess in two cases:
+    /// a saturated theme color read in Display P3 (Ocean, #224fbc, is 0.11
+    /// from its sRGB self), and the light side of a split theme that a new
+    /// surface has while the window is dark. The chrome keeps the color that
+    /// it sampled from a program that paints its own background.
+    @Test(arguments: [
+        (r: UInt8(0x22), g: UInt8(0x4F), b: UInt8(0xBC)),
+        (r: UInt8(0xFF), g: UInt8(0xFF), b: UInt8(0xFF)),
+    ])
+    func a_reset_report_keeps_the_sampled_color(numbers: (r: UInt8, g: UInt8, b: UInt8)) async throws {
+        let enabled = Preferences.shared.adaptiveTerminalChromeEnabled
+        Preferences.shared.adaptiveTerminalChromeEnabled = true
+        defer { Preferences.shared.adaptiveTerminalChromeEnabled = enabled }
+        let probe = try probe()
+        defer { probe.close() }
+        let sampled = NSColor(srgbRed: 0.1, green: 0.6, blue: 0.2, alpha: 1)
+        probe.view.sampledDominantBackgroundColor = sampled
+
+        // The same numbers as a set are a report: the path reaches the view.
+        probe.report(numbers, reset: false)
+        try await probe.wait { probe.view.reportedBackgroundColor != nil }
+        #expect(probe.view.reportedBackgroundColor != nil)
+
+        probe.report(numbers, reset: true)
+        try await probe.wait { probe.view.reportedBackgroundColor == nil }
+        #expect(probe.view.reportedBackgroundColor == nil)
+        let shown = try #require(AdaptiveTerminalChrome.shared.programBackground(of: probe.view)?.usingColorSpace(.sRGB))
+        #expect(abs(shown.redComponent - 0.1) < 0.001)
+        #expect(abs(shown.greenComponent - 0.6) < 0.001)
     }
 
     /// libghostty keeps a palette color (OSC 4) and the foreground (OSC 10)
