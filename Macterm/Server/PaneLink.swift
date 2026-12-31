@@ -191,6 +191,15 @@ final class PaneLink {
         return view.route
     }
 
+    /// Sends the input of each view that waits for the shell
+    /// (`PaneSession.flushHeldInput`).
+    func flushHeldInput() async {
+        for view in views {
+            await view.session?.flushHeldInput()
+            await view.remote?.flushHeldInput()
+        }
+    }
+
     /// The remote driver runs a plain ssh shell now.
     var runsPlainShell: Bool {
         driver?.runsPlainShell ?? false

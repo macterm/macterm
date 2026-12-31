@@ -1003,13 +1003,14 @@ final class GhosttyApp {
         // Mirror for the window-agnostic consumers — a drag proxy, the split
         // lines. Not a pane preview: each pane has its own background there
         // (`PanePreviewCapture.background(of:)`). The key window's tint when
-        // there is one, else the last tint that a window took.
-        adaptiveBackgroundColor = effectiveKeyWindowTint() ?? adaptiveBackgrounds.last?.color
+        // there is one, else the last tint that a terminal window took. A
+        // widget gives its color only to itself.
+        adaptiveBackgroundColor = effectiveKeyWindowTint() ?? adaptiveBackgrounds.last { !($0.window is NSPanel) }?.color
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
     }
 
     private func effectiveKeyWindowTint() -> NSColor? {
-        guard let key = NSApp.keyWindow else { return nil }
+        guard let key = NSApp.keyWindow, !(key is NSPanel) else { return nil }
         return adaptiveBackgrounds.first { $0.window === key }?.color
     }
 

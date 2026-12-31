@@ -296,12 +296,30 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Where the sampled color sits in this view, as fractions of the frame
     /// with a top-left origin (the renderer's own orientation). Only the cell
     /// grid is painted, so this stops short of the window padding.
-    var sampledPaintedUnitBounds: CGRect?
+    var sampledPaintedUnitBounds: CGRect? {
+        didSet {
+            paintIsGone = false
+            sampledPaintedShare = sampledPaintedUnitBounds.flatMap {
+                AdaptiveTerminalChrome.paintedShare(of: self, in: $0)
+            } ?? 0
+        }
+    }
+
+    /// The share of `sampledPaintedUnitBounds` that the frame of the sample
+    /// paints. A program can leave some cells without paint.
+    var sampledPaintedShare = 0.0
+
+    /// The frame on the layer lost paint that the sample found. Most often the
+    /// program ended, and the next samples did not confirm that yet
+    /// (`AdaptiveTerminalChrome.frameDidShow`).
+    var paintIsGone = false
 
     /// The sampled paint's frame in this view's coordinates, flipped out of the
-    /// renderer's top-left origin into AppKit's bottom-left one.
+    /// renderer's top-left origin into AppKit's bottom-left one. Empty while
+    /// the paint is gone.
     var sampledPaintedRect: CGRect? {
         guard let unit = sampledPaintedUnitBounds, !bounds.isEmpty else { return nil }
+        guard !paintIsGone else { return CGRect(origin: bounds.origin, size: .zero) }
         return CGRect(
             x: bounds.minX + unit.minX * bounds.width,
             y: bounds.maxY - unit.maxY * bounds.height,
@@ -1010,6 +1028,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         Self.lastFrameStamp += 1
         shownFrame = Self.lastFrameStamp
         frameIsWhole = reportsVisible
+        if sampledPaintedUnitBounds != nil { AdaptiveTerminalChrome.shared.frameDidShow(in: self) }
     }
 
     func destroySurface() {
@@ -1468,6 +1487,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `characters(byApplyingModifiers:)` with those flags, so Option+b
         // yields "b" instead of "∫" when routed through interpretKeyEvents.
         let translationEvent = translatedEvent(for: event)
+        inputContext?.takeOver()
         interpretKeyEvents([translationEvent])
         currentKeyEvent = nil
 

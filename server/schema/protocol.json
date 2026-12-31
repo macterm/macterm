@@ -5185,6 +5185,13 @@
           "optional": false,
           "since": 3,
           "doc": "The id of the session."
+        },
+        {
+          "name": "input",
+          "type": "bool",
+          "optional": true,
+          "since": 7,
+          "doc": "The server types into the session after the answer. The app first sends the input that it holds for a new shell."
         }
       ],
       "cases": [],
