@@ -66,9 +66,8 @@ final class GhosttyApp {
     /// tint belongs to the window it was sampled from, which is the same rule
     /// `MactermTheme.nsConfiguredBg` already encodes for the quick terminal.
     ///
-    /// A window keeps its last sampled colour while it is in the background
-    /// (sampling only ever follows the key window), so losing focus does not
-    /// strip a window's tint.
+    /// Each window has its own samples (`AdaptiveTerminalChrome`), so a window
+    /// at the back keeps its tint and follows its program.
     private var adaptiveBackgrounds: [WindowTint] = []
 
     private struct WindowTint {
@@ -1004,8 +1003,7 @@ final class GhosttyApp {
         // Mirror for the window-agnostic consumers — a drag proxy, the split
         // lines. Not a pane preview: each pane has its own background there
         // (`PanePreviewCapture.background(of:)`). The key window's tint when
-        // there is one, else the most recently sampled, since that is the
-        // window the sampler was following.
+        // there is one, else the last tint that a window took.
         adaptiveBackgroundColor = effectiveKeyWindowTint() ?? adaptiveBackgrounds.last?.color
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
     }

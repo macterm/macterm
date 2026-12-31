@@ -20,11 +20,20 @@ struct AdaptiveTerminalSamplingBurst {
     }
 }
 
-/// Samples every visible pane in the active terminal window and publishes its
-/// temporary terminal-app background. A single pane may tint the whole window;
-/// split panes are always isolated to their own bounds. Sampling is event-driven
-/// by output, render, and focus changes, with bounded retries for frames that
-/// arrive shortly after those events; there is no idle polling.
+/// Publishes the temporary terminal-app background of the panes in each window.
+/// A single pane may tint the whole window; split panes are always isolated to
+/// their own bounds.
+///
+/// The color has two sources. A color that a program reports needs no frame, so
+/// each pane presents it at once, also one that no one sees: in a covered or
+/// minimized window, or in a tab behind. An inferred color comes from a drawn
+/// frame, and the renderer of a covered window sleeps. So the chrome samples
+/// each window that is on the screen, the front one or not, and samples a
+/// window again when it comes back to the screen (`windowDidShow`).
+///
+/// Sampling is event-driven by output, render, and focus changes, with bounded
+/// retries for frames that arrive shortly after those events, and each window
+/// has its own (`WindowSampler`); there is no idle polling.
 @MainActor
 final class AdaptiveTerminalChrome {
     static let shared = AdaptiveTerminalChrome()
@@ -33,16 +42,34 @@ final class AdaptiveTerminalChrome {
     /// When each pane last emitted a pty output heartbeat, which is what makes
     /// a frame attributable to the program rather than to a viewer repaint.
     private var lastOutputAt: [UUID: Date] = [:]
-    /// The panes whose sampled color is from before a change of the color
-    /// space, with the stamp of the last frame that they showed before it
-    /// (`colorSpaceDidChange`). A pane leaves when it confirms a new state.
-    private var restyledPanes: [UUID: Int] = [:]
-    private var sampleTimer: Timer?
-    private var retryTimer: Timer?
-    private var samplingBurst = AdaptiveTerminalSamplingBurst()
-    /// The window the paint regions were last published to, so a window that
-    /// stops carrying painted panes gets its tint back.
-    private weak var lastPaintRegionWindow: NSWindow?
+    /// The panes whose sampled color can be old, with the stamp of the last
+    /// frame that they showed before that: the color space changed
+    /// (`colorSpaceDidChange`), or the program wrote while no one saw the pane
+    /// (`terminalDidOutput`). A pane leaves when it confirms a new state.
+    private var stalePanes: [UUID: Int] = [:]
+
+    /// The samples that one window waits for.
+    @MainActor
+    private final class WindowSampler {
+        var sampleTimer: Timer?
+        var retryTimer: Timer?
+        var burst = AdaptiveTerminalSamplingBurst()
+
+        func cancel() {
+            sampleTimer?.invalidate()
+            sampleTimer = nil
+            retryTimer?.invalidate()
+            retryTimer = nil
+            burst.cancel()
+        }
+    }
+
+    /// The samplers of the windows, by the identity of the window. A pane can
+    /// leave its window while that window is freed (a removed widget), and a new
+    /// weak reference to the window then ends the app. So `paneDidLeave` and all
+    /// that it calls make no reference that outlives the call. A timer finds its
+    /// window again (`samplePanes(ofWindow:)`).
+    private var samplers: [ObjectIdentifier: WindowSampler] = [:]
     /// What the last sample decided for a window.
     private final class TintState {
         /// The claims on the tint, by pane, in the coordinates of the window.
@@ -64,7 +91,9 @@ final class AdaptiveTerminalChrome {
     private init() {}
 
     func preferenceDidEnable() {
-        requestSamplingBurst(delay: 0, retries: 3)
+        for window in shownWindows() {
+            requestSamplingBurst(in: window, delay: 0, retries: 3)
+        }
     }
 
     /// Property observers do not run while `Preferences` initializes, so a
@@ -76,10 +105,10 @@ final class AdaptiveTerminalChrome {
     }
 
     func preferenceDidDisable() {
-        cancelTimers()
+        cancelSamples()
         stabilizers.removeAll()
         lastOutputAt.removeAll()
-        restyledPanes.removeAll()
+        stalePanes.removeAll()
         tintStates.removeAllObjects()
         let windows = Set(GhosttyTerminalNSView.allLiveViews().compactMap(\.window))
         for view in GhosttyTerminalNSView.allLiveViews() {
@@ -92,29 +121,48 @@ final class AdaptiveTerminalChrome {
     }
 
     /// Focus changes accompany tab switches, where the view may not be
-    /// attached to its window yet mid-transition — so this cannot demand
-    /// visibility the way render events do. `sampleVisiblePanes` re-derives
-    /// the eligible set when the timer fires, one run-loop turn later.
-    func focusDidChange(to _: GhosttyTerminalNSView) {
+    /// attached to its window yet mid-transition. Then `paneDidEnter` asks for
+    /// the sample.
+    func focusDidChange(to view: GhosttyTerminalNSView) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, let window = view.window else { return }
+        requestSamplingBurst(in: window, delay: 0, retries: 2)
+    }
+
+    /// `window` came back to the screen: nothing covers all of it any more, or
+    /// it is no longer minimized. Its renderers slept, so its sampled colors can
+    /// be old.
+    func windowDidShow(_ window: NSWindow) {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
-        requestSamplingBurst(delay: 0, retries: 2)
+        requestSamplingBurst(in: window, delay: 0, retries: 3)
     }
 
     func terminalDidRender(_ view: GhosttyTerminalNSView) {
-        guard shouldHandleEvent(from: view) else { return }
-        requestSamplingBurst(delay: 0.12, retries: 2)
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, isOnScreen(view), let window = view.window else { return }
+        requestSamplingBurst(in: window, delay: 0.12, retries: 2)
     }
 
     /// The renderer action is not emitted by every GhosttyKit build, but the
     /// PTY output heartbeat reliably covers TUI startup and redraws. A short
     /// burst lets Metal publish the finished frame before the final sample.
     func terminalDidOutput(_ view: GhosttyTerminalNSView) {
-        // Recorded before the eligibility guard: output is output whether or
-        // not the pane is on screen right now, and a pane that outputs just
-        // before it becomes visible should still count as freshly written to.
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         lastOutputAt[view.paneID] = Date()
-        guard shouldHandleEvent(from: view) else { return }
-        requestSamplingBurst(delay: 0.12, retries: 2)
+        guard isOnScreen(view), let window = view.window else {
+            // The program can paint another color now, and no frame shows it.
+            // When the pane shows again, the output is too old to prove that a
+            // new color is the program's (`AdaptiveTerminalInferenceGate`), so
+            // the pane then takes the color of its new frames.
+            if view.sampledDominantBackgroundColor != nil { markStale(view) }
+            return
+        }
+        requestSamplingBurst(in: window, delay: 0.12, retries: 2)
+    }
+
+    /// The pane keeps its sampled color until frames after this one confirm a
+    /// color or a clear, with the usual two observations.
+    private func markStale(_ view: GhosttyTerminalNSView) {
+        stalePanes[view.paneID] = view.shownFrame
+        stabilizers[view.paneID]?.forget()
     }
 
     /// OSC 11 is explicit terminal-native evidence and takes effect
@@ -126,22 +174,58 @@ final class AdaptiveTerminalChrome {
     /// (`terminalBackgroundDidReset`) lands on a current color, and the
     /// TUI's exit clears the way any other exit does.
     func terminalBackgroundDidChange(_: NSColor, in view: GhosttyTerminalNSView) {
-        guard shouldHandleEvent(from: view) else { return }
-        refreshPresentation(for: monitoredViews())
+        presentReport(of: view)
         // The repaint that comes with the report moves the paint too, and the
         // hole under a translucently reported color is cut from the sampled
         // geometry.
-        requestSamplingBurst(delay: 0.12, retries: 2)
+        requestSamplingBurst(after: view, delay: 0.12)
     }
 
     /// A program reset the background, so the pane has no report
     /// (`GhosttyTerminalNSView.surfaceDidResetBackgroundColor`). The
     /// presentation falls back to the inferred color, which is current — see
     /// `terminalBackgroundDidChange` — and the samples that follow confirm it.
-    func terminalBackgroundDidReset(in view: GhosttyTerminalNSView) {
-        guard shouldHandleEvent(from: view) else { return }
-        refreshPresentation(for: monitoredViews())
-        requestSamplingBurst(delay: 0, retries: 2)
+    ///
+    /// No sample follows in a pane that no one sees. A program that reports its
+    /// color also paints with it, so there a sampled color that matches the
+    /// report `withdrawn`, or that can be old, goes with the report. If the
+    /// program still paints, the frames that show later give the color back.
+    func terminalBackgroundDidReset(withdrawn: NSColor?, in view: GhosttyTerminalNSView) {
+        if !isOnScreen(view), let withdrawn, let sampled = view.sampledDominantBackgroundColor,
+           stalePanes[view.paneID] != nil || sampled.distance(to: withdrawn) < Self.sameColorDistance
+        {
+            view.sampledDominantBackgroundColor = nil
+            view.sampledPaintedUnitBounds = nil
+            // The last frame of a pane behind a zoomed one still has the paint.
+            markStale(view)
+        }
+        presentReport(of: view)
+        requestSamplingBurst(after: view, delay: 0)
+    }
+
+    /// Presents the reported color of `view`, or its absence, in each host, also
+    /// one that no one sees. It needs no frame.
+    private func presentReport(of view: GhosttyTerminalNSView) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        if let window = view.window, isShown(view) {
+            refreshPresentation(for: shownViews(in: window))
+        } else {
+            presentAlone(view)
+        }
+    }
+
+    private func requestSamplingBurst(after view: GhosttyTerminalNSView, delay: TimeInterval) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, isOnScreen(view), let window = view.window else { return }
+        requestSamplingBurst(in: window, delay: delay, retries: 2)
+    }
+
+    /// Presents the color of one pane, for its previews: a pane that no window
+    /// shows (a tab behind), or one that a preview sampled. The window that shows
+    /// it later decides about the fill of a translucent color and about the tint
+    /// (`paneDidEnter`).
+    private func presentAlone(_ view: GhosttyTerminalNSView) {
+        let color = currentCandidate(for: view)
+        view.presentProgramBackground(color, fill: color.flatMap(Self.paneFill))
     }
 
     /// The color space of the theme and of programs changed (Settings →
@@ -160,89 +244,123 @@ final class AdaptiveTerminalChrome {
         }
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         for view in views where view.sampledDominantBackgroundColor != nil {
-            restyledPanes[view.paneID] = view.shownFrame
-            stabilizers[view.paneID]?.forget()
+            markStale(view)
         }
-        refreshPresentation(for: monitoredViews())
-        requestSamplingBurst(delay: 0.12, retries: 3)
+        for window in shownWindows() {
+            refreshPresentation(for: shownViews(in: window))
+            requestSamplingBurst(in: window, delay: 0.12, retries: 3)
+        }
+        for view in views where !isShown(view) {
+            presentAlone(view)
+        }
     }
 
     /// A preview (the sidebar's hover card, the tab switcher) asks for a
-    /// picture of `view`. The chrome samples only the panes that the front
-    /// window shows, so a pane of a tab behind keeps a color from before a
-    /// change of the color space, and its preview draws that old color
+    /// picture of `view`. The chrome samples only the panes that a window on
+    /// the screen shows, so a pane of a tab behind keeps a color that can be
+    /// old (`stalePanes`), and its preview draws that old color
     /// around the new picture (`PanePreviewCapture.background(of:)`, UI
     /// review 1459). The renderer draws for the preview, so the preview's
     /// frames confirm the new color, with the usual two observations, and
     /// the pane presents it. Only such a pane is sampled here.
     func previewWillCapture(_ view: GhosttyTerminalNSView) {
         let id = view.paneID
-        guard Preferences.shared.adaptiveTerminalChromeEnabled, restyledPanes[id] != nil else { return }
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, stalePanes[id] != nil else { return }
         _ = sample(view)
-        guard restyledPanes[id] == nil else { return }
-        let color = currentCandidate(for: view)
-        view.presentProgramBackground(color, fill: color.flatMap(Self.paneFill))
+        guard stalePanes[id] == nil else { return }
+        presentAlone(view)
     }
 
-    private func scheduleSample(delay: TimeInterval) {
-        if let sampleTimer {
+    private func scheduleSample(of window: NSWindow, delay: TimeInterval) {
+        let sampler = sampler(of: window)
+        if let pending = sampler.sampleTimer {
             // A tab switch asking for an immediate sample must not wait out a
             // longer render-debounce timer that is already pending.
-            guard sampleTimer.fireDate > Date().addingTimeInterval(delay) else { return }
-            sampleTimer.invalidate()
-            self.sampleTimer = nil
+            guard pending.fireDate > Date().addingTimeInterval(delay) else { return }
+            pending.invalidate()
         }
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+        let id = ObjectIdentifier(window)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self, weak sampler] _ in
             MainActor.assumeIsolated {
-                self?.sampleTimer = nil
-                self?.sampleVisiblePanes()
+                sampler?.sampleTimer = nil
+                self?.samplePanes(ofWindow: id)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
-        sampleTimer = timer
+        sampler.sampleTimer = timer
     }
 
-    private func requestSamplingBurst(delay: TimeInterval, retries: Int) {
-        samplingBurst.request(retries: retries)
-        scheduleSample(delay: delay)
+    private func sampler(of window: NSWindow) -> WindowSampler {
+        if let sampler = samplers[ObjectIdentifier(window)] { return sampler }
+        let sampler = WindowSampler()
+        samplers[ObjectIdentifier(window)] = sampler
+        return sampler
     }
 
-    private func sampleVisiblePanes() {
-        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
-        let views = monitoredViews()
-        pruneState(keeping: views)
-        let shouldContinueBurst = samplingBurst.consumeRetry()
-        guard !views.isEmpty else {
-            // Clear the window we were last painting. Other windows keep the
-            // tint they were sampled with — sampling follows the key window,
-            // so a background window having nothing monitorable right now says
-            // nothing about what it is showing.
-            if let last = lastPaintRegionWindow {
-                GhosttyApp.shared.adoptAdaptiveBackgroundColor(nil, for: last)
-            }
-            updateRetryTimer(isNeeded: shouldContinueBurst)
+    private func requestSamplingBurst(in window: NSWindow, delay: TimeInterval, retries: Int) {
+        guard !(window is SurfaceIncubatorWindow) else { return }
+        sampler(of: window).burst.request(retries: retries)
+        scheduleSample(of: window, delay: delay)
+    }
+
+    /// Samples the window of a timer, or forgets it when it is closed.
+    private func samplePanes(ofWindow id: ObjectIdentifier) {
+        guard let window = NSApp.windows.first(where: { ObjectIdentifier($0) == id }) else {
+            samplers.removeValue(forKey: id)?.cancel()
             return
         }
-        defer { lastPaintRegionWindow = views.first?.window }
+        samplePanes(of: window)
+    }
+
+    private func samplePanes(of window: NSWindow) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        let views = shownViews(in: window)
+        guard !views.isEmpty else {
+            // The window shows no terminal any more, so no pane has a color for
+            // its tint or a hole in it. A pane that comes asks again
+            // (`paneDidEnter`).
+            samplers.removeValue(forKey: ObjectIdentifier(window))?.cancel()
+            tintStates.removeObject(forKey: window)
+            WindowAppearance.updateTerminalPaintRegions(in: window, regions: [])
+            GhosttyApp.shared.adoptAdaptiveBackgroundColor(nil, for: window)
+            return
+        }
+        // No frame comes while the window is covered. `windowDidShow` asks
+        // again.
+        guard window.occlusionState.contains(.visible) else {
+            samplers[ObjectIdentifier(window)]?.cancel()
+            // The window was covered before a sample saw the last output.
+            for view in views where view.sampledDominantBackgroundColor != nil {
+                guard let output = lastOutputAt[view.paneID],
+                      Date().timeIntervalSince(output) <= AdaptiveTerminalInferenceGate.outputRecencyWindow
+                else { continue }
+                markStale(view)
+            }
+            refreshPresentation(for: views)
+            return
+        }
+        pruneState()
+        let shouldContinueBurst = sampler(of: window).burst.consumeRetry()
 
         let needsVerification = views.map(sample).contains(true)
         refreshPresentation(for: views)
-        updateRetryTimer(isNeeded: needsVerification || shouldContinueBurst)
+        updateRetryTimer(of: window, isNeeded: needsVerification || shouldContinueBurst)
     }
 
     /// Returns true when this pane has a first, unconfirmed inferred
     /// observation and needs the short verification sample.
     private func sample(_ view: GhosttyTerminalNSView) -> Bool {
         let id = view.paneID
-        // A frame from before a change of the color space has the old pixels.
-        let restyledAt = restyledPanes[id]
-        if let restyledAt, view.shownFrame <= restyledAt { return false }
+        // A frame from before the change has the old pixels, and so does a frame
+        // that a sleeping renderer drew.
+        let staleSince = stalePanes[id]
+        if let staleSince, view.shownFrame <= staleSince || !view.frameIsWhole { return false }
         // A pane returning from an occluded tab keeps its remembered color, so
         // seed the fresh stabilizer with it: re-observing the same color is a
         // no-op instead of a pending change, while a TUI that exited off-screen
         // still clears through the normal two-observation path. A pane whose
-        // color is from before a change of the color space confirms again.
-        var stabilizer = stabilizers[id] ?? (restyledAt == nil
+        // color can be old confirms again.
+        var stabilizer = stabilizers[id] ?? (staleSince == nil
             ? AdaptiveTerminalBackgroundStabilizer(seededWith: view.sampledDominantBackgroundColor)
             : .forgotten)
 
@@ -298,11 +416,11 @@ final class AdaptiveTerminalChrome {
         case .applyColor:
             view.sampledDominantBackgroundColor = candidate
             view.sampledPaintedUnitBounds = paintedBounds
-            restyledPanes[id] = nil
+            stalePanes[id] = nil
         case .clear:
             view.sampledDominantBackgroundColor = nil
             view.sampledPaintedUnitBounds = nil
-            restyledPanes[id] = nil
+            stalePanes[id] = nil
         case nil:
             // A confirmed color that has not changed still moves with the pane:
             // a resize or a redraw shifts where the paint sits even when its
@@ -317,12 +435,9 @@ final class AdaptiveTerminalChrome {
     func refreshPresentation(for views: [GhosttyTerminalNSView]) {
         let candidates = views.map(currentCandidate)
         let window = views.first?.window
-        // The quick terminal is a transient overlay in front of the window
-        // that owns the app-wide tint. Its panes still get their own adaptive
-        // fills, but the window-level state of the window underneath is frozen
-        // while it is up: adopting from the panel would repaint that window in
-        // the panel's color (or, for a plain shell, strip its tint), and its
-        // paint-region holes have to stay with the tint they were cut from.
+        // The quick terminal and a widget have the configured background as
+        // their tint. Their panes get their own adaptive fills, and never give
+        // a color to the tint of a window.
         let isOverlayPanel = window is NSPanel
         // An opaquely painted color fills its pane opaquely, including a lone
         // pane: the window-wide tint follows window opacity, so without the
@@ -385,11 +500,20 @@ final class AdaptiveTerminalChrome {
     /// from another window. It has its fill already, and its program can be
     /// silent, so nothing else asks for its claim.
     func paneDidEnter(_ window: NSWindow) {
-        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, !(window is SurfaceIncubatorWindow) else { return }
         panesDidMove(in: window)
-        // The sample reads only the front window.
-        if tintStates.object(forKey: window) != nil { scheduleRefresh(of: window) }
-        requestSamplingBurst(delay: 0, retries: 2)
+        // Before the sample, so that a color that came while no window showed
+        // the pane is right from its first frame.
+        scheduleRefresh(of: window)
+        requestSamplingBurst(in: window, delay: 0, retries: 2)
+    }
+
+    /// A pane left `window`. It can be the last terminal there, and then no
+    /// other event asks for the sample that takes its color from the tint.
+    func paneDidLeave(_ window: NSWindow?) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, let window else { return }
+        panesDidMove(in: window)
+        requestSamplingBurst(in: window, delay: 0.12, retries: 0)
     }
 
     /// Moves the claims to the places of the panes. The view that has the tint
@@ -414,7 +538,9 @@ final class AdaptiveTerminalChrome {
     /// animation finds the new paint of the cells.
     func splitLayoutDidChange() {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
-        requestSamplingBurst(delay: SplitAnimation.duration, retries: 1)
+        for window in shownWindows() {
+            requestSamplingBurst(in: window, delay: SplitAnimation.duration, retries: 1)
+        }
     }
 
     /// The tint of `window` got a new style. A new opacity (Settings, full
@@ -437,9 +563,25 @@ final class AdaptiveTerminalChrome {
 
     /// The panes that `window` shows, also while another window covers it.
     private func shownViews(in window: NSWindow) -> [GhosttyTerminalNSView] {
-        GhosttyTerminalNSView.allLiveViews().filter {
-            $0.window === window && !$0.isHiddenOrHasHiddenAncestor && !$0.bounds.isEmpty
-        }
+        GhosttyTerminalNSView.allLiveViews().filter { $0.window === window && isShown($0) }
+    }
+
+    /// The windows that show a pane, also those that no one sees.
+    private func shownWindows() -> Set<NSWindow> {
+        Set(GhosttyTerminalNSView.allLiveViews().filter(isShown).compactMap(\.window))
+    }
+
+    /// Whether a window shows `view`, also while the window is covered,
+    /// minimized or ordered out. The incubator shows no pane.
+    private func isShown(_ view: GhosttyTerminalNSView) -> Bool {
+        guard let window = view.window, !(window is SurfaceIncubatorWindow) else { return false }
+        return !view.isHiddenOrHasHiddenAncestor && !view.bounds.isEmpty
+    }
+
+    /// Whether the renderer draws `view` for the screen. It sleeps for a pane
+    /// behind a zoomed one.
+    private func isOnScreen(_ view: GhosttyTerminalNSView) -> Bool {
+        isShown(view) && !view.hiddenInLayout && view.window?.occlusionState.contains(.visible) == true
     }
 
     /// The opacity of the window tint. An opaque window (full screen) has none
@@ -564,21 +706,22 @@ final class AdaptiveTerminalChrome {
     func layoutVisibilityDidChange(_ view: GhosttyTerminalNSView) {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         if view.hiddenInLayout {
-            // Still in the monitored set — the layout hides it, not the
+            // Still one of the shown views — the layout hides it, not the
             // window — so the republish reads the flag off it and drops the
             // hole.
-            guard shouldHandleEvent(from: view) else { return }
-            refreshPresentation(for: monitoredViews())
+            guard isShown(view), let window = view.window else { return }
+            refreshPresentation(for: shownViews(in: window))
         } else {
             // A sample or a resize during the animation also makes no claim.
             // A second reveal during it starts the wait again.
             let id = view.paneID
             let start = Date()
             revealingPanes[id] = start
-            DispatchQueue.main.asyncAfter(deadline: .now() + SplitAnimation.duration) { [self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + SplitAnimation.duration) { [self, weak view] in
                 guard revealingPanes[id] == start else { return }
                 revealingPanes[id] = nil
-                requestSamplingBurst(delay: 0, retries: 2)
+                guard let window = view?.window else { return }
+                requestSamplingBurst(in: window, delay: 0, retries: 2)
             }
         }
     }
@@ -622,79 +765,54 @@ final class AdaptiveTerminalChrome {
         backgroundOpacityCells ? CGFloat(max(0, min(1, windowOpacity))) : 1
     }
 
-    private func updateRetryTimer(isNeeded: Bool) {
+    private func updateRetryTimer(of window: NSWindow, isNeeded: Bool) {
+        let sampler = sampler(of: window)
         guard isNeeded else {
-            retryTimer?.invalidate()
-            retryTimer = nil
+            sampler.retryTimer?.invalidate()
+            sampler.retryTimer = nil
             return
         }
-        scheduleRetry()
-    }
-
-    private func scheduleRetry() {
-        guard retryTimer == nil else { return }
-        let timer = Timer(timeInterval: 0.25, repeats: false) { [weak self] _ in
+        guard sampler.retryTimer == nil else { return }
+        let id = ObjectIdentifier(window)
+        let timer = Timer(timeInterval: 0.25, repeats: false) { [weak self, weak sampler] _ in
             MainActor.assumeIsolated {
-                self?.retryTimer = nil
-                self?.sampleVisiblePanes()
+                sampler?.retryTimer = nil
+                self?.samplePanes(ofWindow: id)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
-        retryTimer = timer
-    }
-
-    private func monitoredViews() -> [GhosttyTerminalNSView] {
-        let eligible = GhosttyTerminalNSView.allLiveViews().filter(isVisible)
-        guard let window = preferredWindow(from: eligible) else { return [] }
-        return eligible.filter { $0.window === window }
-    }
-
-    private func preferredWindow(from views: [GhosttyTerminalNSView]) -> NSWindow? {
-        if let key = NSApp.keyWindow, views.contains(where: { $0.window === key }) {
-            return key
-        }
-        if let main = NSApp.mainWindow, views.contains(where: { $0.window === main }) {
-            return main
-        }
-        return views.first(where: { !($0.window is NSPanel) })?.window ?? views.first?.window
-    }
-
-    private func shouldHandleEvent(from view: GhosttyTerminalNSView) -> Bool {
-        guard Preferences.shared.adaptiveTerminalChromeEnabled, isVisible(view) else { return false }
-        return monitoredViews().contains { $0 === view }
-    }
-
-    private func isVisible(_ view: GhosttyTerminalNSView) -> Bool {
-        guard let window = view.window,
-              window.occlusionState.contains(.visible),
-              !view.isHiddenOrHasHiddenAncestor,
-              view.bounds.width > 0,
-              view.bounds.height > 0
-        else { return false }
-        return true
+        sampler.retryTimer = timer
     }
 
     private func effectiveCandidate(_ color: NSColor?) -> NSColor? {
         Self.effectiveCandidate(color, configuredBackground: GhosttyApp.shared.backgroundColor)
     }
 
+    /// Two colors that are nearer than this are one background.
+    static let sameColorDistance: CGFloat = 0.04
+
     static func effectiveCandidate(
         _ color: NSColor?,
         configuredBackground: NSColor,
-        minimumDistance: CGFloat = 0.04
+        minimumDistance: CGFloat = sameColorDistance
     ) -> NSColor? {
         guard let color else { return nil }
         return color.distance(to: configuredBackground) >= minimumDistance ? color : nil
     }
 
-    /// Drops only the stabilizers of panes that left the monitored set. Their
+    /// Drops only the stabilizers of panes that left the screen. Their
     /// remembered colors and pane fills survive occlusion on purpose: a
     /// revisited tab presents its TUI background immediately instead of
     /// flashing the configured theme while detection restarts from zero.
-    private func pruneState(keeping views: [GhosttyTerminalNSView]) {
-        let active = Set(views.map(\.paneID))
+    private func pruneState() {
+        let views = GhosttyTerminalNSView.allLiveViews()
+        let live = Set(views.map(\.paneID))
+        stalePanes = stalePanes.filter { live.contains($0.key) }
+        // Also for a pane that left the screen: its window can be covered
+        // before the sample of its last output (`samplePanes`).
+        lastOutputAt = lastOutputAt.filter { live.contains($0.key) }
+        let active = Set(views.filter(isOnScreen).map(\.paneID))
         stabilizers = stabilizers.filter { active.contains($0.key) }
-        lastOutputAt = lastOutputAt.filter { active.contains($0.key) }
     }
 
     private func clearPresentation(of view: GhosttyTerminalNSView) {
@@ -703,11 +821,8 @@ final class AdaptiveTerminalChrome {
         view.presentProgramBackground(nil, fill: nil)
     }
 
-    private func cancelTimers() {
-        sampleTimer?.invalidate()
-        sampleTimer = nil
-        retryTimer?.invalidate()
-        retryTimer = nil
-        samplingBurst.cancel()
+    private func cancelSamples() {
+        samplers.values.forEach { $0.cancel() }
+        samplers.removeAll()
     }
 }
