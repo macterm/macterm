@@ -330,14 +330,23 @@ struct AppStateSaveLayoutTests {
         let copy = try #require(pid_t(printed.trimmingCharacters(in: .whitespacesAndNewlines)))
         defer { kill(copy, SIGKILL) }
 
-        var state = terminal(busy: true, command: "(while :; do sleep 1; done)")
-        state.foregroundPid = Int64(copy)
-        let reading = LayoutPaneReading.local(front: copy, state: state)
+        // The line of a function is one word, as a command is.
+        for line in ["(while :; do sleep 1; done)", "watch_log"] {
+            var state = terminal(busy: true, argv: ["/bin/bash"], command: line)
+            state.foregroundPid = Int64(copy)
+            let reading = LayoutPaneReading.local(front: copy, state: state)
 
-        #expect(reading?.unwritten == "(while :; do sleep 1; done)")
-        #expect(reading?.shell == nil)
-        // The shell that was run by its name is at its prompt.
-        #expect(LayoutPaneReading.local(front: shell.processIdentifier, state: terminal(busy: true))?.command == nil)
+            #expect(reading?.command == line)
+            #expect(reading?.unwritten == line)
+            #expect(reading?.shell == nil)
+        }
+        // A shell that did exec is at its prompt on a terminal, and runs a
+        // command with no terminal.
+        var nested = terminal(busy: true, argv: ["/bin/bash"], command: "bash")
+        nested.foregroundPid = Int64(shell.processIdentifier)
+        #expect(LayoutPaneReading.local(front: shell.processIdentifier, state: nested)?.command == nil)
+        nested.job?[0].onTerminal = false
+        #expect(LayoutPaneReading.local(front: shell.processIdentifier, state: nested)?.unwritten != nil)
     }
 
     /// A host does not say that a shell is a copy, so the typed line does.
@@ -351,6 +360,9 @@ struct AppStateSaveLayoutTests {
         // A host with no marks.
         #expect(reading(nil) == LayoutPaneReading())
         #expect(reading("(while :; do date; done)")?.unwritten == "(while :; do date; done)")
+        // A function, whose line is one word as a command is.
+        #expect(reading("watch_log")?.unwritten == "watch_log")
+        #expect(reading("watch_log")?.command == "watch_log")
         // A process of root in a piped loop leaves no job list.
         #expect(reading("while :; do sudo ps; done | tee log", job: false)?.unwritten?.hasPrefix("while :; do sudo ps;") == true)
     }
