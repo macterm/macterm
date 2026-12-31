@@ -399,6 +399,87 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
     }
 
+    /// A program that painted at the window opacity ends. The hole in the tint
+    /// under its paint closes with the frame that has no paint, and opens again
+    /// with the paint. No sample runs, because the window is not on the screen.
+    @Test
+    func a_hole_closes_with_the_first_frame_that_has_no_paint() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        let backdrop = MactermTintBackdropView(topOffset: 0)
+        try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
+        backdrop.frame = probe.view.frame
+        let bounds = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
+        let color = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
+        try await withAdaptiveBackground([probe]) {
+            /// Another test turned the setting off, which clears the color.
+            @MainActor
+            func keepColor() {
+                guard probe.view.sampledDominantBackgroundColor == nil else { return }
+                probe.view.sampledDominantBackgroundColor = color
+                probe.view.sampledPaintedUnitBounds = bounds
+                AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
+            }
+            @MainActor
+            func paintInFrame() -> Bool? {
+                guard let frame = probe.view.layer?.contents as? IOSurface else { return nil }
+                return AdaptiveTerminalBackgroundDetector.paintedShare(of: frame, in: bounds, minimumAlpha: 1).map { $0 > 0.5 }
+            }
+            let paint = "\u{1B}[48;2;32;96;64m\u{1B}[2J"
+            for (text, painted) in [(paint, true), ("\u{1B}[0m\u{1B}[2J\u{1B}[H", false), (paint, true)] {
+                probe.feed(text)
+                try await probe.waitForChrome {
+                    let stamp = probe.view.shownFrame
+                    let isPainted = paintInFrame()
+                    if probe.view.sampledDominantBackgroundColor == nil {
+                        keepColor()
+                    } else if let isPainted, stamp > 0 {
+                        // Each frame agrees with the hole.
+                        #expect(probe.view.paintIsGone == !isPainted)
+                    }
+                    return isPainted == painted && !backdrop.cutout.regions.isEmpty
+                }
+                let region = try #require(backdrop.cutout.regions.first)
+                #expect(region.painted.isEmpty == !painted)
+                #expect(region.frame == probe.view.convert(probe.view.bounds, to: nil))
+                #expect(probe.view.sampledDominantBackgroundColor == color)
+            }
+        }
+    }
+
+    /// The tint of a widget is its margin and its round corners, so it takes
+    /// the color of its program (issue 1522). No other window takes it.
+    @Test
+    func a_widget_takes_the_color_of_its_program() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        let panel = DesktopWidgetPanel(
+            widget: DesktopWidget(span: .initial, topLeft: CGPoint(x: -10000, y: -10000)), appState: TestModel.appState()
+        )
+        defer {
+            panel.contentView = nil
+            panel.close()
+            GhosttyApp.shared.forgetAdaptiveBackgroundColor(for: panel)
+        }
+        panel.contentView = probe.view
+        try await withAdaptiveBackground([probe]) {
+            let theme = GhosttyApp.shared.backgroundColor
+            @MainActor
+            func tint() -> NSColor {
+                GhosttyApp.shared.effectiveBackgroundColor(for: panel)
+            }
+            probe.feed("\u{1B}]11;rgb:c0/30/a0\u{1B}\\")
+            try await probe.waitForChrome { !tint().isVisuallyEqual(to: theme) }
+            let color = tint()
+            #expect(!color.isVisuallyEqual(to: theme))
+            #expect(GhosttyApp.shared.adaptiveBackgroundColor.map { !$0.isVisuallyEqual(to: color) } ?? true)
+
+            probe.feed("\u{1B}]111\u{1B}\\")
+            try await probe.waitForChrome { tint().isVisuallyEqual(to: theme) }
+            #expect(tint().isVisuallyEqual(to: theme))
+        }
+    }
+
     /// libghostty keeps a palette color (OSC 4) and the foreground (OSC 10)
     /// that a program set over a reload: Macterm has no copy of them.
     @Test(arguments: [

@@ -296,12 +296,21 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Where the sampled color sits in this view, as fractions of the frame
     /// with a top-left origin (the renderer's own orientation). Only the cell
     /// grid is painted, so this stops short of the window padding.
-    var sampledPaintedUnitBounds: CGRect?
+    var sampledPaintedUnitBounds: CGRect? {
+        didSet { paintIsGone = false }
+    }
+
+    /// The frame on the layer has no paint any more where the sample found it:
+    /// the program ended, and the next samples did not confirm that yet
+    /// (`AdaptiveTerminalChrome.frameDidShow`).
+    var paintIsGone = false
 
     /// The sampled paint's frame in this view's coordinates, flipped out of the
-    /// renderer's top-left origin into AppKit's bottom-left one.
+    /// renderer's top-left origin into AppKit's bottom-left one. Empty while
+    /// the paint is gone.
     var sampledPaintedRect: CGRect? {
         guard let unit = sampledPaintedUnitBounds, !bounds.isEmpty else { return nil }
+        guard !paintIsGone else { return CGRect(origin: bounds.origin, size: .zero) }
         return CGRect(
             x: bounds.minX + unit.minX * bounds.width,
             y: bounds.maxY - unit.maxY * bounds.height,
@@ -1010,6 +1019,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         Self.lastFrameStamp += 1
         shownFrame = Self.lastFrameStamp
         frameIsWhole = reportsVisible
+        if sampledPaintedUnitBounds != nil { AdaptiveTerminalChrome.shared.frameDidShow(in: self) }
     }
 
     func destroySurface() {

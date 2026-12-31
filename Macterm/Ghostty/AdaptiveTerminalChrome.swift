@@ -141,6 +141,39 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(in: window, delay: 0.12, retries: 2)
     }
 
+    /// A frame of a pane with sampled paint came to the screen. A program that
+    /// painted at the window opacity has a hole in the tint under its paint.
+    /// When it ends, the shell paints nothing there, and the hole showed the
+    /// bare material until two samples confirmed that: near white in a light
+    /// look. So the hole closes with the first frame that has no paint, in the
+    /// same transaction as the frame, and the pane keeps the color until the
+    /// samples decide. This guesses no color. If the paint comes back, the
+    /// hole does too.
+    func frameDidShow(in view: GhosttyTerminalNSView) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, view.frameIsWhole, isShown(view),
+              let window = view.window,
+              let bounds = view.sampledPaintedUnitBounds,
+              let color = currentCandidate(for: view), Self.paneFill(color) == nil,
+              let surface = view.layer?.contents as? IOSurface,
+              let share = AdaptiveTerminalBackgroundDetector.paintedShare(
+                  of: surface, in: bounds, minimumAlpha: Self.minimumPaintedAlpha
+              )
+        else { return }
+        let isGone = share < Self.minimumPaintedShare
+        guard isGone != view.paintIsGone else { return }
+        view.paintIsGone = isGone
+        refreshPresentation(for: shownViews(in: window))
+        if isGone { requestSamplingBurst(in: window, delay: 0, retries: 2) }
+    }
+
+    /// Below this share of its last bounds, the paint is gone. A program that
+    /// draws only a part of its screen again stays over it.
+    private static let minimumPaintedShare = 0.25
+
+    private static var minimumPaintedAlpha: UInt8 {
+        AdaptiveTerminalBackgroundDetector.minimumPaintedAlpha(windowOpacity: Preferences.shared.windowOpacity)
+    }
+
     /// The renderer action is not emitted by every GhosttyKit build, but the
     /// PTY output heartbeat reliably covers TUI startup and redraws. A short
     /// burst lets Metal publish the finished frame before the final sample.
@@ -379,9 +412,7 @@ final class AdaptiveTerminalChrome {
                     // would reject every TUI background such a window ever
                     // draws — the pane keeps its color and the chrome never
                     // learns about it.
-                    minimumAlpha: AdaptiveTerminalBackgroundDetector.minimumPaintedAlpha(
-                        windowOpacity: Preferences.shared.windowOpacity
-                    )
+                    minimumAlpha: Self.minimumPaintedAlpha
                 ).map { match in
                     paintedBounds = match.paintedUnitBounds
                     return match.color(in: RendererFrameColorSpace.of(surface))
@@ -435,10 +466,9 @@ final class AdaptiveTerminalChrome {
     func refreshPresentation(for views: [GhosttyTerminalNSView]) {
         let candidates = views.map(currentCandidate)
         let window = views.first?.window
-        // The quick terminal and a widget have the configured background as
-        // their tint. Their panes get their own adaptive fills, and never give
-        // a color to the tint of a window.
-        let isOverlayPanel = window is NSPanel
+        // The quick terminal has the configured background as its tint. Its
+        // panes get their own adaptive fills, and never give it a color.
+        let takesColor = window.map(Self.takesColor) ?? false
         // An opaquely painted color fills its pane opaquely, including a lone
         // pane: the window-wide tint follows window opacity, so without the
         // fill a translucent seam would remain around the TUI's opaque pixels.
@@ -448,7 +478,7 @@ final class AdaptiveTerminalChrome {
         // pane the one opaque thing in a translucent window. A color that no
         // cell carries (OSC 11 alone) gets a fill at the window opacity, unless
         // the pane is alone and gives its color to the whole window.
-        let tintsWindow = candidates.count == 1 && !isOverlayPanel
+        let tintsWindow = candidates.count == 1 && takesColor
         let fillAlpha = fillAlpha(for: views)
         let presentations = zip(views, candidates).map { view, color in
             presentation(of: view, color: color, fillAlpha: fillAlpha)
@@ -479,7 +509,7 @@ final class AdaptiveTerminalChrome {
         // color stays pane-local and the configured background owns the chrome.
         // The tint is the pure hue: `WindowAppearance` composites it at the
         // window opacity itself.
-        guard !isOverlayPanel else { return }
+        guard takesColor else { return }
         GhosttyApp.shared.adoptAdaptiveBackgroundColor(
             tintsWindow ? candidates[0]?.withAlphaComponent(1) : nil,
             for: window
@@ -591,11 +621,18 @@ final class AdaptiveTerminalChrome {
     }
 
     /// The opacity of the fill for a color that no cell carries. Nil for a lone
-    /// pane, which gives its color to the window tint. The quick terminal and a
-    /// widget do not take a color, so a lone pane there has a fill.
+    /// pane, which gives its color to the window tint. The quick terminal does
+    /// not take a color, so a lone pane there has a fill.
     private func fillAlpha(for views: [GhosttyTerminalNSView]) -> CGFloat? {
-        guard let window = views.first?.window, views.count > 1 || window is NSPanel else { return nil }
+        guard let window = views.first?.window, views.count > 1 || !Self.takesColor(window) else { return nil }
         return Self.tintAlpha(of: window)
+    }
+
+    /// Whether the tint of `window` takes the color of a lone pane. In a widget
+    /// the tint is the margin around the terminal and the round corners, so the
+    /// theme there was a rim around the color of the program.
+    private static func takesColor(_ window: NSWindow) -> Bool {
+        !(window is NSPanel) || window is DesktopWidgetPanel
     }
 
     private func presentation(of view: GhosttyTerminalNSView, color: NSColor?, fillAlpha: CGFloat?) -> Presentation {
