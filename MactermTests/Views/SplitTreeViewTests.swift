@@ -97,4 +97,21 @@ struct SplitTreeViewTests {
         #expect(abs(focused.alphaComponent - 0.8) < 0.01)
         #expect(abs(unfocused.alphaComponent - (1 - 0.2 * (1 - dim))) < 0.01)
     }
+
+    /// A closing pane is a picture with no fill. It keeps the translucent
+    /// fill of a reported color, and an opaque pane is as before.
+    @Test(arguments: [0.8, 1])
+    func a_closing_pane_keeps_its_translucent_fill(alpha: CGFloat) {
+        let animates = Preferences.shared.animatedSplits
+        Preferences.shared.animatedSplits = true
+        defer { Preferences.shared.animatedSplits = animates }
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .incubator)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        _ = surface.terminal?.ensureNSView()
+        let fill = CGColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: alpha)
+        surface.adaptiveBackgroundColor = fill
+        surface.captureClosingSnapshot()
+        #expect(surface.closingFill == (alpha < 1 ? fill : nil))
+    }
 }

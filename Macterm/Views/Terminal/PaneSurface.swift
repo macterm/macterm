@@ -128,12 +128,18 @@ final class PaneSurface: Identifiable {
     /// merely moved to another tab.
     @ObservationIgnored
     private(set) var closingSnapshot: PanePreview?
+    /// The translucent fill that the pane had behind `closingSnapshot`: the
+    /// color of a program that painted no cell with it. The picture has no
+    /// fill, so the closing pane lost that color.
+    @ObservationIgnored
+    private(set) var closingFill: CGColor?
 
     /// Take `closingSnapshot` now, for a pane that leaves the tree whose
     /// surface is torn down later. `destroy` calls it too.
     func captureClosingSnapshot() {
         if Preferences.shared.animatedSplits, closingSnapshot == nil, contentView != nil {
             closingSnapshot = PanePreviewCapture.capture(self, longEdge: nil, fillsBackground: false)
+            closingFill = adaptiveBackgroundColor.flatMap { $0.alpha < 0.999 ? $0 : nil }
         }
     }
 

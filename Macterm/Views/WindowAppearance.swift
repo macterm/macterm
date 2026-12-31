@@ -113,6 +113,11 @@ struct TerminalPaintRegion: Equatable {
         TerminalPaintRegion(frame: view.convert(frame, to: nil), painted: view.convert(painted, to: nil), color: color)
     }
 
+    /// This region with nothing outside `bounds`.
+    func clipped(to bounds: CGRect) -> TerminalPaintRegion {
+        TerminalPaintRegion(frame: frame.intersection(bounds), painted: painted.intersection(bounds), color: color)
+    }
+
     /// This region, given in window coordinates, in `view`'s.
     @MainActor
     func fromWindow(into view: NSView) -> TerminalPaintRegion {
@@ -262,6 +267,7 @@ final class MactermTintBackdropView: NSView {
 
     override func layout() {
         super.layout()
+        AdaptiveTerminalChrome.shared.layoutPaintRegions(in: window)
         cutout.apply(to: tintView, refill: refillView, alpha: tintAlpha, in: self)
     }
 }
@@ -379,6 +385,7 @@ final class MactermGlassView: NSView {
 
     override func layout() {
         super.layout()
+        AdaptiveTerminalChrome.shared.layoutPaintRegions(in: window)
         applyPaintRegions()
     }
 
@@ -1116,6 +1123,14 @@ enum WindowAppearance {
         }
         guard let backdrop = existingTintBackdrop(in: window) else { return }
         backdrop.setPaintRegions(regions.map { $0.fromWindow(into: backdrop) })
+    }
+
+    /// The panes of `window` move in this layout pass, so the view that has the
+    /// tint gets a layout too, and moves their holes
+    /// (`AdaptiveTerminalChrome.layoutPaintRegions`).
+    static func setNeedsPaintRegionLayout(in window: NSWindow) {
+        if glassSupported, #available(macOS 26.0, *) { existingGlass(in: window)?.needsLayout = true }
+        existingTintBackdrop(in: window)?.needsLayout = true
     }
 
     /// Install (if needed) and configure the flat tinted backdrop for the

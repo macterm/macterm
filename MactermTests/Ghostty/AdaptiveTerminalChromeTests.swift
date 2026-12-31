@@ -135,6 +135,18 @@ struct AdaptiveTerminalChromeTests {
         }
     }
 
+    /// Between two samples, the hole under the cells of a program can only get
+    /// smaller: the renderer has not painted the new part of the pane.
+    @Test
+    func a_hole_does_not_grow_past_its_last_sample() {
+        let claim = TerminalPaintRegion(frame: frame, painted: paint, color: translucent.cgColor)
+        let half = CGRect(x: 160, y: 0, width: 320, height: 220)
+        let shown = claim.clipped(to: half)
+        #expect(shown.frame == CGRect(x: 160, y: 0, width: 160, height: 220))
+        #expect(shown.painted == CGRect(x: 160, y: 6, width: 144, height: 200))
+        #expect(claim.clipped(to: frame.insetBy(dx: -50, dy: -50)) == claim)
+    }
+
     /// A pane behind a zoomed one keeps its fill, which fades with it, and
     /// has no hole in the tint. No color has neither.
     @Test
