@@ -250,7 +250,70 @@ struct ProjectMemoryTests {
         #expect(ProjectMemorySummary(entries: entries).unresolvedFailure?.command == "make test")
     }
 
-    private func makeBackgroundMemory(runs: @escaping @MainActor () -> Void) -> (ProjectMemory, ProjectMemorySummarizer, Project) {
+    /// The quiet waits of a memory. A test ends a wait with `end`, so no
+    /// test depends on how late a sleep ends. A wait of zero ends at once.
+    @MainActor
+    private final class QuietWaits {
+        private(set) var durations: [Duration] = []
+        /// Whether each wait that ended was cancelled.
+        private(set) var cancelled: [Int: Bool] = [:]
+        private var gates: [AsyncStream<Void>.Continuation] = []
+
+        func sleep(for duration: Duration) -> @MainActor () async throws -> Void {
+            let (stream, gate) = AsyncStream.makeStream(of: Void.self)
+            let index = durations.count
+            durations.append(duration)
+            gates.append(gate)
+            if duration == .zero { gate.yield() }
+            return { [self] in
+                await Self.first(of: stream)
+                cancelled[index] = Task.isCancelled
+                try Task.checkCancellation()
+            }
+        }
+
+        func end(_ index: Int) {
+            gates[index].yield()
+        }
+
+        /// Returns at the first value, or when the task is cancelled.
+        nonisolated private static func first(of stream: AsyncStream<Void>) async {
+            for await _ in stream {
+                return
+            }
+        }
+    }
+
+    /// Waits for what another task does. The limit only stops a test that
+    /// cannot pass.
+    private func until(_ condition: () -> Bool, after start: () -> Void = {}) async throws {
+        start()
+        let deadline = Date().addingTimeInterval(10)
+        while !condition(), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(condition())
+    }
+
+    /// Reads git, and returns when the read and what it schedules are done.
+    private func readGit(_ memory: ProjectMemory, _ project: UUID) async throws {
+        let reader = memory.gitReader
+        var read = false
+        memory.gitReader = { path in
+            read = true
+            return await reader(path)
+        }
+        try await until {
+            read && !memory.readingGit.contains(project)
+        } after: {
+            memory.refreshGit(project)
+        }
+        memory.gitReader = reader
+    }
+
+    private func makeBackgroundMemory(runs: @escaping @MainActor () -> Void)
+        -> (ProjectMemory, ProjectMemorySummarizer, Project, QuietWaits)
+    {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-memory-bg-\(UUID().uuidString)", isDirectory: true)
         let memory = ProjectMemory(store: ProjectMemoryStore(directory: directory))
@@ -269,15 +332,16 @@ struct ProjectMemoryTests {
         memory.summarizer = summarizer
         memory.summaryAllowed = { true }
         memory.gitReader = { _ in nil }
-        memory.summaryQuietPeriod = .milliseconds(40)
+        let waits = QuietWaits()
+        memory.quietSleep = { waits.sleep(for: $0) }
         let project = Project(name: "acme", path: "/tmp", sortOrder: 0)
         memory.projectLookup = { $0 == project.id ? project : nil }
-        return (memory, summarizer, project)
+        return (memory, summarizer, project, waits)
     }
 
     @Test
     func a_project_with_no_folder_reads_no_git() async throws {
-        let (memory, _, _) = makeBackgroundMemory {}
+        let (memory, _, _, _) = makeBackgroundMemory {}
         var reads = 0
         memory.gitReader = { _ in
             reads += 1
@@ -306,16 +370,18 @@ struct ProjectMemoryTests {
     @Test
     func a_quiet_project_gets_its_summary_in_the_background_once() async throws {
         var runs = 0
-        let (memory, summarizer, project) = makeBackgroundMemory { runs += 1 }
+        let (memory, summarizer, project, waits) = makeBackgroundMemory { runs += 1 }
         memory.store.append(entry("make build", exit: 0), to: project.id)
 
         // Two commands close together: the second restarts the wait.
         memory.scheduleBackgroundSummary(project.id)
-        try await Task.sleep(for: .milliseconds(20))
         memory.scheduleBackgroundSummary(project.id)
-        try await Task.sleep(for: .milliseconds(30))
+        #expect(waits.durations == [memory.summaryQuietPeriod, memory.summaryQuietPeriod])
+        try await until { waits.cancelled[0] != nil }
+        #expect(waits.cancelled[0] == true)
         #expect(summarizer.state(for: project.id).phase == .idle)
 
+        waits.end(1)
         try await waitForSummary(summarizer, project.id)
         #expect(summarizer.state(for: project.id).text == "You built the project.")
         #expect(runs == 1)
@@ -328,28 +394,27 @@ struct ProjectMemoryTests {
         // restart the quiet wait, so with the panel up the summary never
         // came. A read that finds the same state restarts nothing.
         var runs = 0
-        let (memory, summarizer, project) = makeBackgroundMemory { runs += 1 }
+        let (memory, summarizer, project, waits) = makeBackgroundMemory { runs += 1 }
         // A summary for another state, so that the reads take the quiet
         // wait: a project with no summary gets its first one with no wait.
         summarizer.loadStored = { _ in StoredSummary(key: "older", text: "Earlier work.", writtenAt: Date(), suggestions: nil) }
         var git = GitStatus(branch: "main")
         git.recentCommits = [GitStatus.Commit(hash: "abc1234", subject: "Start", date: now)]
         memory.gitReader = { _ in git }
-        let deadline = Date().addingTimeInterval(1)
-        memory.refreshGit(project.id)
-        while runs == 0 || summarizer.state(for: project.id).phase != .done, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(15))
-            memory.refreshGit(project.id)
+        for _ in 0 ..< 3 {
+            try await readGit(memory, project.id)
         }
-        #expect(summarizer.state(for: project.id).phase == .done)
+        #expect(waits.durations == [memory.summaryQuietPeriod])
+
+        waits.end(0)
+        try await until { runs == 1 && summarizer.state(for: project.id).phase == .done }
         #expect(summarizer.state(for: project.id).text == "You built the project.")
-        #expect(runs == 1)
     }
 
     @Test
     func a_git_state_the_summary_has_not_seen_schedules_the_background_summary() async throws {
         var runs = 0
-        let (memory, summarizer, project) = makeBackgroundMemory { runs += 1 }
+        let (memory, summarizer, project, waits) = makeBackgroundMemory { runs += 1 }
         var git = GitStatus(branch: "main")
         git.recentCommits = [GitStatus.Commit(hash: "abc1234", subject: "Start", date: now)]
         memory.gitReader = { _ in git }
@@ -357,50 +422,43 @@ struct ProjectMemoryTests {
         #expect(memory.store.entries(for: project.id).isEmpty)
 
         // No command at all: the Git state alone is the digest.
-        memory.refreshGit(project.id)
+        try await readGit(memory, project.id)
         try await waitForSummary(summarizer, project.id)
         #expect(runs == 1)
 
         // The same state again: nothing new to say.
-        memory.refreshGit(project.id)
-        try await Task.sleep(for: .milliseconds(80))
-        #expect(runs == 1)
+        try await readGit(memory, project.id)
+        #expect(waits.durations == [.zero])
 
         // A commit on another branch: not in the summary, so not news.
         git.branches = [GitStatus.Branch(name: "feature", hash: "abc1234", subject: "Fix", lastCommit: now, worktree: nil)]
-        memory.refreshGit(project.id)
-        try await Task.sleep(for: .milliseconds(80))
-        #expect(runs == 1)
+        try await readGit(memory, project.id)
+        #expect(waits.durations == [.zero])
 
         // A commit on the current branch: news.
         git.recentCommits = [GitStatus.Commit(hash: "def5678", subject: "Fix", date: now)]
-        memory.refreshGit(project.id)
-        let deadline = Date().addingTimeInterval(5)
-        while runs < 2, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(runs == 2)
+        try await readGit(memory, project.id)
+        #expect(waits.durations == [.zero, memory.summaryQuietPeriod])
+        waits.end(1)
+        try await until { runs == 2 }
     }
 
     @Test
     func a_project_with_no_summary_gets_its_first_one_at_its_first_git_read() async throws {
         var runs = 0
-        let (memory, summarizer, project) = makeBackgroundMemory { runs += 1 }
-        // A quiet period that no test waits for: only a summary with no wait
-        // can arrive.
-        memory.summaryQuietPeriod = .seconds(600)
+        let (memory, summarizer, project, waits) = makeBackgroundMemory { runs += 1 }
         var git = GitStatus(branch: "main")
         git.recentCommits = [GitStatus.Commit(hash: "abc1234", subject: "Start", date: now)]
         memory.gitReader = { _ in git }
 
-        memory.refreshGit(project.id)
+        try await readGit(memory, project.id)
         try await waitForSummary(summarizer, project.id)
         #expect(runs == 1)
 
         // With a summary on record, a new Git state waits the quiet period.
         git.recentCommits = [GitStatus.Commit(hash: "def5678", subject: "Fix", date: now)]
-        memory.refreshGit(project.id)
-        try await Task.sleep(for: .milliseconds(150))
+        try await readGit(memory, project.id)
+        #expect(waits.durations == [.zero, memory.summaryQuietPeriod])
         #expect(runs == 1)
         #expect(summarizer.state(for: project.id).phase == .done)
     }
@@ -408,11 +466,10 @@ struct ProjectMemoryTests {
     @Test
     func a_git_read_with_no_state_writes_no_summary() async throws {
         var runs = 0
-        let (memory, summarizer, project) = makeBackgroundMemory { runs += 1 }
-        memory.summaryQuietPeriod = .seconds(600)
+        let (memory, summarizer, project, waits) = makeBackgroundMemory { runs += 1 }
 
-        memory.refreshGit(project.id)
-        try await Task.sleep(for: .milliseconds(150))
+        try await readGit(memory, project.id)
+        #expect(waits.durations.isEmpty)
         #expect(runs == 0)
         #expect(summarizer.state(for: project.id).phase == .idle)
     }
@@ -420,7 +477,7 @@ struct ProjectMemoryTests {
     @Test
     func the_button_writes_a_summary_now_and_again_for_the_same_records() async throws {
         var runs = 0
-        let (memory, summarizer, project) = makeBackgroundMemory { runs += 1 }
+        let (memory, summarizer, project, _) = makeBackgroundMemory { runs += 1 }
         memory.store.append(entry("make build", exit: 0), to: project.id)
 
         await memory.writeSummary(project.id, force: true)
@@ -429,8 +486,9 @@ struct ProjectMemoryTests {
         try await waitForSummary(summarizer, project.id)
         #expect(runs == 2)
         // The quiet period, for records that have a summary, costs nothing.
+        // A run that started would leave the summary waiting.
         await memory.writeSummary(project.id)
-        try await Task.sleep(for: .milliseconds(60))
+        #expect(summarizer.state(for: project.id).phase == .done)
         #expect(runs == 2)
     }
 
@@ -735,8 +793,7 @@ struct ProjectMemoryTests {
 
         answer = .unreachable
         memory.refreshGit(project.id)
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(reads.count == 2)
+        try await until { reads.count == 2 && !memory.readingGit.contains(project.id) }
         #expect(memory.git[project.id]?.branch == "main")
     }
 }
