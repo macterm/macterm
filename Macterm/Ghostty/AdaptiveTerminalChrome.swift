@@ -145,7 +145,7 @@ final class AdaptiveTerminalChrome {
     /// painted at the window opacity has a hole in the tint under its paint.
     /// When it ends, the shell paints nothing there, and the hole showed the
     /// bare material until two samples confirmed that: near white in a light
-    /// look. So the hole closes with the first frame that has no paint, in the
+    /// look. So the hole closes with the first frame that lost paint, in the
     /// same transaction as the frame, and the pane keeps the color until the
     /// samples decide. This guesses no color. If the paint comes back, the
     /// hole does too.
@@ -154,24 +154,28 @@ final class AdaptiveTerminalChrome {
               let window = view.window,
               let bounds = view.sampledPaintedUnitBounds,
               let color = currentCandidate(for: view), Self.paneFill(color) == nil,
-              let surface = view.layer?.contents as? IOSurface,
-              let share = AdaptiveTerminalBackgroundDetector.paintedShare(
-                  of: surface, in: bounds, minimumAlpha: Self.minimumPaintedAlpha
-              )
+              let share = Self.paintedShare(of: view, in: bounds)
         else { return }
-        let isGone = share < Self.minimumPaintedShare
+        let isGone = share < view.sampledPaintedShare * Self.minimumKeptPaint
         guard isGone != view.paintIsGone else { return }
         view.paintIsGone = isGone
         refreshPresentation(for: shownViews(in: window))
         if isGone { requestSamplingBurst(in: window, delay: 0.12, retries: 2) }
     }
 
-    /// Below this share of its last bounds, the paint is gone. A background has
-    /// 0.60 of the frame (`AdaptiveTerminalBackgroundDetector.dominantColor`),
-    /// so a program that runs stays over it. The shell can have some paint of
-    /// its own (a diff in color). The refill is then a second layer under that
-    /// paint, which is less visible than the bare material around it.
-    private static let minimumPaintedShare = 0.5
+    /// The paint is gone when a frame has less than this part of the paint of
+    /// the last sample. A fixed limit is not enough: the shell can have much
+    /// paint of its own (a diff in color), and the bare material then showed
+    /// around it. The refill is a second layer under the paint that stays, which
+    /// is less visible.
+    private static let minimumKeptPaint = 0.9
+
+    /// The share of `bounds` that the frame on the layer of `view` paints.
+    static func paintedShare(of view: GhosttyTerminalNSView, in bounds: CGRect) -> Double? {
+        (view.layer?.contents as? IOSurface).flatMap {
+            AdaptiveTerminalBackgroundDetector.paintedShare(of: $0, in: bounds, minimumAlpha: minimumPaintedAlpha)
+        }
+    }
 
     private static var minimumPaintedAlpha: UInt8 {
         AdaptiveTerminalBackgroundDetector.minimumPaintedAlpha(windowOpacity: Preferences.shared.windowOpacity)

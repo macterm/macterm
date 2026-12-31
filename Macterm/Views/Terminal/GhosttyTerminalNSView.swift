@@ -297,8 +297,17 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// with a top-left origin (the renderer's own orientation). Only the cell
     /// grid is painted, so this stops short of the window padding.
     var sampledPaintedUnitBounds: CGRect? {
-        didSet { paintIsGone = false }
+        didSet {
+            paintIsGone = false
+            sampledPaintedShare = sampledPaintedUnitBounds.flatMap {
+                AdaptiveTerminalChrome.paintedShare(of: self, in: $0)
+            } ?? 0
+        }
     }
+
+    /// The share of `sampledPaintedUnitBounds` that the frame of the sample
+    /// paints. A program can leave some cells without paint.
+    var sampledPaintedShare = 0.0
 
     /// The frame on the layer has no paint any more where the sample found it:
     /// the program ended, and the next samples did not confirm that yet
