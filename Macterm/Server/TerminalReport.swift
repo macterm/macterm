@@ -5,10 +5,17 @@ import Foundation
 enum TerminalReport {
     /// Whether `data` starts with a report of the terminal, by its kind:
     /// focus; mouse (X10, SGR, urxvt); a reply with a private marker; the
-    /// place of the cursor, a status and a size; OSC, DCS and APC replies
+    /// place of the cursor, a status, a size and a mode; OSC, DCS and APC
+    /// replies
     /// (Option and one key has no more).
     static func answers(_ data: Data) -> Bool {
         text(data).prefixMatch(of: report) != nil
+    }
+
+    /// Whether `data` starts with a mouse report. The user made it, so it
+    /// keeps its place behind the keys.
+    static func isMouse(_ data: Data) -> Bool {
+        text(data).prefixMatch(of: mouse) != nil
     }
 
     /// Whether `data` starts with the release of a key (kitty keyboard). It
@@ -21,6 +28,7 @@ enum TerminalReport {
         String(decoding: data.prefix(64), as: UTF8.self)
     }
 
-    nonisolated(unsafe) private static let report = /\e(?:\[(?:[IOM]|[<=>?]|[0-9;]*[MRnt])|[\]P_].)/
+    nonisolated(unsafe) private static let report = /\e(?:\[(?:[IOM]|[<=>?]|[0-9;]*(?:[MRnt]|\$y))|[\]P_].)/
+    nonisolated(unsafe) private static let mouse = /\e\[(?:[M<]|[0-9;]*M)/
     nonisolated(unsafe) private static let release = /\e\[[0-9:;]*:3[A-Zu~]/
 }

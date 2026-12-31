@@ -171,6 +171,7 @@ actor PaneSession: PaneInputRoute {
         case seen
         case visible(Bool)
         case finish(CheckedContinuation<Finished, Never>)
+        case flush(CheckedContinuation<Void, Never>)
     }
 
     /// Clears the screen, the scrollback and the cursor.
@@ -192,6 +193,9 @@ actor PaneSession: PaneInputRoute {
     /// attach. A shell with no OSC 133 marks (a plain `sh`) gets the input
     /// after this time.
     static let shellStartWait: Duration = .seconds(2)
+    /// The longest time that `flushHeldInput` waits for the first attach:
+    /// less than the server's wait for the app's `pane.surface`.
+    static let flushWait: Duration = .milliseconds(1500)
 
     nonisolated let name: String
     private let host: any PaneSessionHost
@@ -233,6 +237,11 @@ actor PaneSession: PaneInputRoute {
     /// (`TerminalReport`): a shell can query the terminal before its first
     /// prompt and wait for the answer. Each element is one write.
     private var heldInput: [Data] = []
+    /// How many of `heldInput` came before the first attach. Only these
+    /// outlive a lost remote link (`finish`).
+    private var heldBeforeAttach = 0
+    /// The calls of `flushHeldInput` that wait for the first attach.
+    private var flushes: [CheckedContinuation<Void, Never>] = []
     private var holdTimer: Task<Void, Never>?
     /// A claim that came before the first attach.
     private var claimPending = false
@@ -296,6 +305,14 @@ actor PaneSession: PaneInputRoute {
         await withCheckedContinuation { commands.yield(.finish($0)) }
     }
 
+    /// Sends the input that waits for the shell now, and returns when it is
+    /// written. Input of another client (`pane run`), which does not pass
+    /// through this session, can then go behind it. Before the first attach
+    /// it waits for it, at most `flushWait`.
+    nonisolated func flushHeldInput() async {
+        await withCheckedContinuation { commands.yield(.flush($0)) }
+    }
+
     /// Where the surface can resume now.
     var resumePoint: ResumePoint? {
         resume
@@ -328,15 +345,41 @@ actor PaneSession: PaneInputRoute {
                 await withCheckedContinuation { delivered in deliveries.async { delivered.resume() } }
                 done.resume(returning: takeFinished())
             }
+        case let .flush(done):
+            flush(done)
         }
+    }
+
+    private func flush(_ done: CheckedContinuation<Void, Never>) {
+        if !attached, !pendingInput.isEmpty, !stopped {
+            flushes.append(done)
+            guard flushes.count == 1 else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.flushWait)
+                await self?.endFlushes()
+            }
+            return
+        }
+        releaseHeldInput()
+        output.async { done.resume() }
+    }
+
+    /// Ends each waiting flush, after the writes before it.
+    private func endFlushes() {
+        let waiting = flushes
+        flushes = []
+        output.async { waiting.forEach { $0.resume() } }
     }
 
     private func takeFinished() -> Finished {
         defer {
             heldInput = []
+            heldBeforeAttach = 0
             pendingInput = Data()
         }
-        return Finished(resume: resume, pendingInput: Data(heldInput.joined()) + pendingInput)
+        // Input typed after the attach is lost with its link, as input that
+        // goes at once is.
+        return Finished(resume: resume, pendingInput: Data(heldInput.prefix(heldBeforeAttach).joined()) + pendingInput)
     }
 
     /// Calls the host on its queue, after every call that came before.
@@ -347,6 +390,7 @@ actor PaneSession: PaneInputRoute {
     private func shutDown() {
         stopped = true
         task?.cancel()
+        endFlushes()
         holdTimer?.cancel()
         holdTimer = nil
         if let channel {
@@ -400,7 +444,7 @@ actor PaneSession: PaneInputRoute {
             deliver { $0.paneLinkLost() }
             return
         }
-        if !heldInput.isEmpty, !TerminalReport.answers(data) {
+        if !heldInput.isEmpty, !TerminalReport.answers(data) || TerminalReport.isMouse(data) {
             if heldInput.reduce(data.count, { $0 + $1.count }) <= Self.inputLimit {
                 heldInput.append(data)
                 return
@@ -542,6 +586,10 @@ actor PaneSession: PaneInputRoute {
                     firstAttach = false
                 }
                 if markAttached(channel) { takeLead(nil) }
+                if !flushes.isEmpty {
+                    releaseHeldInput()
+                    endFlushes()
+                }
                 let started = Date()
                 if await read(channel, reconnected: reconnected || resuming != nil, shows: shown, attachedAt: grid) {
                     return
@@ -815,6 +863,7 @@ actor PaneSession: PaneInputRoute {
     private func markAttached(_ channel: PaneChannel) -> Bool {
         if !attached {
             heldInput = pendingInput.isEmpty ? [] : [pendingInput]
+            heldBeforeAttach = heldInput.count
             pendingInput = Data()
         }
         attached = true
@@ -839,6 +888,7 @@ actor PaneSession: PaneInputRoute {
         holdTimer = nil
         let held = heldInput
         heldInput = []
+        heldBeforeAttach = 0
         output.async { [host, name] in
             for (index, data) in held.enumerated() {
                 do { try channel.sendInput(data) } catch ProtocolFrame.FrameError.tooLarge {

@@ -86,6 +86,12 @@ final class RemotePaneDriver {
             driver?.removeView(self)
         }
 
+        /// `PaneSession.flushHeldInput` of the view's session.
+        @MainActor
+        func flushHeldInput() async {
+            await session?.flushHeldInput()
+        }
+
         nonisolated func sendInput(_ data: Data) {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.driver?.route(data, from: self) } }
         }

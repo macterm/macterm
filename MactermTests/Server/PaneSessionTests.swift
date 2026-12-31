@@ -385,7 +385,7 @@ struct PaneSessionTests {
                 name: "ps-order-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
                 wantsForeground: false,
-                startWait: .seconds(1),
+                startWait: .seconds(3),
                 host: host,
                 endpoint: TestServerEndpoint(server)
             )
@@ -410,7 +410,7 @@ struct PaneSessionTests {
                 name: "ps-reply-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
                 wantsForeground: false,
-                startWait: .seconds(1),
+                startWait: .seconds(3),
                 host: host,
                 endpoint: TestServerEndpoint(server)
             )
@@ -421,6 +421,50 @@ struct PaneSessionTests {
             try await host.waitFor { $0.screen.contains("got-") }
             #expect(host.snapshot().screen.contains("got-\u{1B}[1;1Rearly"))
             session.stop()
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func a_flush_sends_the_held_text_with_no_wait(beforeTheAttach: Bool) async throws {
+        // `pane run` does not pass through the session: the app flushes the
+        // held text first.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let session = PaneSession(
+                name: "ps-flush-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
+                wantsForeground: false,
+                startWait: .seconds(60),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("hi\n".utf8))
+            session.start()
+            if !beforeTheAttach { try await host.waitFor { $0.screen.contains("up-ok") } }
+            await session.flushHeldInput()
+            try await host.waitFor { $0.screen.contains("got-hi") }
+            session.stop()
+        }
+    }
+
+    @Test
+    func only_the_input_from_before_the_attach_outlives_the_session() async throws {
+        // A lost remote link drops what was typed at its screen.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let session = PaneSession(
+                name: "ps-finish-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
+                wantsForeground: false,
+                startWait: .seconds(60),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("ab".utf8))
+            session.start()
+            try await host.waitFor { $0.screen.contains("up-ok") }
+            session.sendInput(Data("cd".utf8))
+            #expect(await session.finish().pendingInput == Data("ab".utf8))
         }
     }
 
