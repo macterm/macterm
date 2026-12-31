@@ -62,6 +62,18 @@ struct GhosttyTerminalNSViewProgramColorTests {
             }
         }
 
+        /// `wait`, with adaptive background on: a test of another suite can turn
+        /// it off meanwhile, and that clears the color of every pane.
+        func waitForChrome(until done: () -> Bool) async throws {
+            try await wait {
+                if !Preferences.shared.adaptiveTerminalChromeEnabled {
+                    Preferences.shared.adaptiveTerminalChromeEnabled = true
+                    return false
+                }
+                return done()
+            }
+        }
+
         /// Runs the app and draws for `seconds`.
         func settle(_ seconds: Double = 0.5) async throws {
             let end = Date(timeIntervalSinceNow: seconds)
@@ -256,6 +268,138 @@ struct GhosttyTerminalNSViewProgramColorTests {
         let shown = try #require(AdaptiveTerminalChrome.shared.programBackground(of: probe.view)?.usingColorSpace(.sRGB))
         #expect(abs(shown.redComponent - 0.1) < 0.001)
         #expect(abs(shown.greenComponent - 0.6) < 0.001)
+    }
+
+    /// Turns adaptive background on for `body`, and gives each probe the
+    /// callbacks of a pane.
+    private func withAdaptiveBackground(_ probes: [Probe], _ body: () async throws -> Void) async throws {
+        let enabled = Preferences.shared.adaptiveTerminalChromeEnabled
+        Preferences.shared.adaptiveTerminalChromeEnabled = true
+        defer { Preferences.shared.adaptiveTerminalChromeEnabled = enabled }
+        for probe in probes {
+            let view = probe.view
+            view.onBackgroundColorChange = { [weak view] color in
+                guard let view else { return }
+                AdaptiveTerminalChrome.shared.terminalBackgroundDidChange(color, in: view)
+            }
+        }
+        try await body()
+    }
+
+    /// The windows of the probes are not on the screen, as a covered or a
+    /// minimized window. Each one shows the color of its own program, and the
+    /// theme after the reset (issue 1514).
+    @Test
+    func a_report_and_its_reset_show_in_a_window_that_no_one_sees() async throws {
+        let probes = try [probe(), probe()]
+        defer { probes.forEach { $0.close() } }
+        var shown: [Int: NSColor] = [:]
+        for (index, probe) in probes.enumerated() {
+            probe.view.onProgramBackgroundChange = { shown[index] = $0 }
+        }
+        try await withAdaptiveBackground(probes) {
+            probes[0].feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
+            probes[1].feed("\u{1B}]11;rgb:a0/20/40\u{1B}\\")
+            for (index, probe) in probes.enumerated() {
+                try await probe.waitForChrome { shown[index] != nil }
+                let color = try #require(probe.view.reportedBackgroundColor)
+                #expect(shown[index]?.isVisuallyEqual(to: color) == true)
+                #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probe.window).isVisuallyEqual(to: color))
+            }
+
+            // The first program also painted its cells with the color. The second
+            // one painted another color before, and wrote since.
+            probes[0].view.sampledDominantBackgroundColor = probes[0].view.reportedBackgroundColor
+            probes[1].view.sampledDominantBackgroundColor = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.7, alpha: 1)
+            AdaptiveTerminalChrome.shared.terminalDidOutput(probes[1].view)
+            probes[0].feed("\u{1B}]111\u{1B}\\")
+            try await probes[0].waitForChrome { shown[0] == nil }
+            #expect(shown[0] == nil)
+            try await probes[1].waitForChrome { shown[1] != nil }
+            #expect(shown[1] != nil)
+            let theme = GhosttyApp.shared.backgroundColor
+            #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probes[0].window).isVisuallyEqual(to: theme))
+
+            probes[1].feed("\u{1B}]111\u{1B}\\")
+            try await probes[1].waitForChrome { shown[1] == nil }
+            #expect(shown[1] == nil)
+        }
+    }
+
+    /// The window whose last terminal left has the theme in its tint again.
+    @Test
+    func the_tint_of_a_window_goes_with_its_last_terminal() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        try await withAdaptiveBackground([probe]) {
+            let theme = GhosttyApp.shared.backgroundColor
+            @MainActor
+            func tint() -> NSColor {
+                GhosttyApp.shared.effectiveBackgroundColor(for: probe.window)
+            }
+            probe.feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
+            try await probe.waitForChrome { !tint().isVisuallyEqual(to: theme) }
+            #expect(!tint().isVisuallyEqual(to: theme))
+
+            probe.window.contentView = NSView()
+            AdaptiveTerminalChrome.shared.paneDidLeave(probe.window)
+            try await probe.waitForChrome { tint().isVisuallyEqual(to: theme) }
+            #expect(tint().isVisuallyEqual(to: theme))
+        }
+    }
+
+    /// A removed widget frees its panel with the terminal still in it, so the
+    /// pane leaves a window that is in its `dealloc`. A weak reference to the
+    /// window made then ends the process (UI review 1528).
+    @Test
+    func a_window_can_go_with_its_terminal_in_it() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        try await withAdaptiveBackground([probe]) {
+            weak var freed: NSWindow?
+            autoreleasepool {
+                let window = NSWindow(
+                    contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 200),
+                    styleMask: .borderless, backing: .buffered, defer: false
+                )
+                window.isReleasedWhenClosed = false
+                window.contentView = SurfaceScrollView(surfaceView: probe.view)
+                freed = window
+                window.close()
+            }
+            // A timer or a block of AppKit can hold the window for a short time.
+            try await probe.wait { freed == nil }
+            #expect(freed == nil)
+            #expect(probe.view.window == nil)
+        }
+    }
+
+    /// A pane keeps its sampled color while no one sees it. After output there,
+    /// the next frames give its color, also long after the output.
+    @Test
+    func a_paint_that_no_one_saw_takes_the_place_of_the_sampled_color() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        try await withAdaptiveBackground([probe]) {
+            let old = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.7, alpha: 1)
+            @MainActor
+            func seed() {
+                probe.view.sampledDominantBackgroundColor = old
+                AdaptiveTerminalChrome.shared.terminalDidOutput(probe.view)
+            }
+            seed()
+            probe.feed("\u{1B}[48;2;160;32;64m\u{1B}[2J")
+            try await Task.sleep(for: .seconds(AdaptiveTerminalInferenceGate.outputRecencyWindow + 0.1))
+
+            try await probe.waitForChrome {
+                // Another test turned the setting off, which clears the color.
+                if probe.view.sampledDominantBackgroundColor == nil { seed() }
+                AdaptiveTerminalChrome.shared.previewWillCapture(probe.view)
+                return probe.view.sampledDominantBackgroundColor.map { $0.redComponent > 0.4 } == true
+            }
+            let color = try #require(probe.view.sampledDominantBackgroundColor?.usingColorSpace(.sRGB))
+            #expect(color.redComponent > color.blueComponent + 0.2)
+        }
     }
 
     /// libghostty keeps a palette color (OSC 4) and the foreground (OSC 10)
