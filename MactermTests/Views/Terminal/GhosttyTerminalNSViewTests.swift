@@ -342,14 +342,20 @@ struct GhosttyTerminalNSViewTests {
     /// AppKit can still have the input context of the old window at the first
     /// keys after a change of the key window. Its view then types them too.
     @Test
-    func a_key_uses_the_input_context_of_its_own_view() throws {
-        let old = makeView()
-        let new = makeView()
-        try #require(old.inputContext).activate()
-        try #require(NSTextInputContext.current === old.inputContext)
-        new.takeInputContext()
-        #expect(NSTextInputContext.current === new.inputContext)
-        new.inputContext?.deactivate()
+    func a_key_uses_the_input_context_of_its_own_view() {
+        final class Context: NSTextInputContext {
+            var activations = 0
+            override func activate() {
+                activations += 1
+            }
+        }
+        let old = Context(client: makeView())
+        let own = Context(client: makeView())
+        GhosttyTerminalNSView.take(own, current: old)
+        #expect(own.activations == 1)
+        GhosttyTerminalNSView.take(own, current: own)
+        #expect(own.activations == 1)
+        #expect(old.activations == 0)
     }
 
     /// The mirror has to track AppKit's calls even with no surface attached —

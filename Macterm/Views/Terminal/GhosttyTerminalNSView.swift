@@ -1459,7 +1459,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `characters(byApplyingModifiers:)` with those flags, so Option+b
         // yields "b" instead of "∫" when routed through interpretKeyEvents.
         let translationEvent = translatedEvent(for: event)
-        takeInputContext()
+        Self.take(inputContext)
         interpretKeyEvents([translationEvent])
         currentKeyEvent = nil
 
@@ -1523,13 +1523,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
     }
 
-    /// Makes the input context of this view the current one. After a change of
+    /// Makes the input context of a view the current one. After a change of
     /// the key window, AppKit can keep the context of the old window for the
     /// first keys. `interpretKeyEvents` then gives their text to the old
     /// window's view, and both views type it.
-    func takeInputContext() {
-        guard let inputContext, NSTextInputContext.current !== inputContext else { return }
-        inputContext.activate()
+    static func take(_ context: NSTextInputContext?, current: NSTextInputContext? = .current) {
+        guard let context, current !== context else { return }
+        context.activate()
     }
 
     override func doCommand(by selector: Selector) {}
