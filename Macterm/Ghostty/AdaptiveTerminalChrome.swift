@@ -396,6 +396,8 @@ final class AdaptiveTerminalChrome {
     func paneDidEnter(_ window: NSWindow) {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         panesDidMove(in: window)
+        // The sample reads only the front window.
+        if tintStates.object(forKey: window) != nil { scheduleRefresh(of: window) }
         requestSamplingBurst(delay: 0, retries: 2)
     }
 
@@ -429,6 +431,12 @@ final class AdaptiveTerminalChrome {
     /// Not in the same call: the style can change in an update of SwiftUI.
     func windowDidRestyle(_ window: NSWindow) {
         guard let state = tintStates.object(forKey: window), state.tintAlpha != Self.tintAlpha(of: window) else { return }
+        scheduleRefresh(of: window)
+    }
+
+    /// Presents again the colors that the panes of `window` have, with no
+    /// sample, also in a window at the back.
+    private func scheduleRefresh(of window: NSWindow) {
         DispatchQueue.main.async { [self, weak window] in
             guard let window, Preferences.shared.adaptiveTerminalChromeEnabled else { return }
             let views = shownViews(in: window)

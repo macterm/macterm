@@ -117,7 +117,7 @@ struct TerminalPaintRegion: Equatable {
     /// This region (in the coordinates of the window) for the new `frame` of
     /// its pane, before a sample finds the new paint. The cells stay at the
     /// top left corner. A smaller pane can lose its last column or row, which
-    /// is not a full cell any more, so the paint ends one cell earlier: a
+    /// is not a full cell any more, so the paint ends one cell height earlier: a
     /// second layer there is less visible than the bare material.
     func moved(to frame: CGRect, cellSize: CGFloat) -> TerminalPaintRegion {
         var paint = painted.offsetBy(dx: frame.minX - self.frame.minX, dy: frame.maxY - self.frame.maxY)
@@ -1100,6 +1100,7 @@ enum WindowAppearance {
             removeGlass(window: panel)
             removeTintBackdrop(window: panel)
         }
+        AdaptiveTerminalChrome.shared.windowDidRestyle(panel)
     }
 
     /// The desktop-widget variant of `syncPanel`. A widget's shape is its
@@ -1127,6 +1128,7 @@ enum WindowAppearance {
         }
         // The shadow follows the window's alpha, which just changed shape.
         panel.invalidateShadow()
+        AdaptiveTerminalChrome.shared.windowDidRestyle(panel)
     }
 
     /// Hand the window's tinted backdrop the panes painting their own
