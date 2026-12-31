@@ -875,9 +875,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.renameKeys.router = .shared
         appState.restoredWindowKeys.router = .shared
         KeyRouter.shared.register(appState.restoredWindowKeys)
-        KeyRouter.shared.register(appState.renameKeys)
+        // Before the rename's keys, so that a kept Command-R and the keys
+        // after it stay in their order.
         appState.newPaneKeys.app = .live(appState)
+        appState.newPaneKeys.watchClicks()
         KeyRouter.shared.register(appState.newPaneKeys)
+        KeyRouter.shared.register(appState.renameKeys)
         KeyRouter.shared.register(PaletteResponder(appState: appState, projectStore: projectStore))
         KeyRouter.shared.register(QuickTerminalResponder())
         let mainResponder = MainAppResponder(appState: appState, projectStore: projectStore)

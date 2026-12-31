@@ -1732,6 +1732,9 @@ final class AppState {
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
         cardLayout = CardLayout(store: CardLayoutStore(directoryURL: projectFiles.configDirectoryURL))
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
+        writer.onFocusedPane = { [newPaneKeys] pane in
+            if pane.sessionName != nil { newPaneKeys.expect(pane: pane.id) }
+        }
         writer.onError = { [weak self] reason in
             self?.presentToast(String(localized: "The change did not apply"), subtitle: reason)
         }
@@ -3292,7 +3295,6 @@ final class AppState {
         guard model.project(projectID) != nil else { return nil }
         let pane = Pane(projectPath: projectPath, projectID: projectID, sessionSlug: sessionSlug, start: command, env: env)
         guard let tab = writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) else { return nil }
-        if focus { newPaneKeys.expect(pane: pane.id) }
         // The focus does not show the tab: it can be in a project that no
         // window shows (issue 1286).
         for pane in tab.splitRoot.allPanes() where warms {
@@ -3934,7 +3936,6 @@ final class AppState {
         // The focus does not show the tab: it can be a tab that no window
         // shows (issue 1286).
         if newID != nil {
-            if focus { newPaneKeys.expect(pane: pane.id) }
             warmNewPanes([pane], in: tab)
         }
         persistState()

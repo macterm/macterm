@@ -6,12 +6,16 @@ private final class PaneKeyEvent: NSEvent {
     private var named: NSWindow?
     private var text = ""
     private var flags: NSEvent.ModifierFlags = []
+    private var repeats = false
 
-    static func press(_ text: String, in window: NSWindow, _ flags: NSEvent.ModifierFlags = []) -> PaneKeyEvent {
+    static func press(
+        _ text: String, in window: NSWindow, _ flags: NSEvent.ModifierFlags = [], repeats: Bool = false
+    ) -> PaneKeyEvent {
         let event = PaneKeyEvent()
         event.named = window
         event.text = text
         event.flags = flags
+        event.repeats = repeats
         return event
     }
 
@@ -23,7 +27,7 @@ private final class PaneKeyEvent: NSEvent {
     override var keyCode: UInt16 { 0 }
     // A copy for another window reads these. AppKit raises for them on an
     // event that it did not make.
-    override var isARepeat: Bool { false }
+    override var isARepeat: Bool { repeats }
     override var timestamp: TimeInterval { 0 }
     override var locationInWindow: NSPoint { .zero }
 }
@@ -74,6 +78,8 @@ struct NewPaneKeysTests {
             pane: { desk.pane[ObjectIdentifier($0)] },
             hasKeys: { desk.view[ObjectIdentifier($0)] == $1 },
             keysAreLoose: { _ in !desk.fieldHasKeys },
+            isShortcut: { $0.characters == "]" },
+            isRecentTab: { $0.characters == "\t" },
             send: { event in
                 desk.sent.append(event.characters ?? "")
                 desk.sentTo.append(desk.key.flatMap { desk.view[ObjectIdentifier($0)] })
@@ -221,7 +227,7 @@ struct NewPaneKeysTests {
     }
 
     @Test
-    func a_split_and_a_tab_arm_the_keys_for_their_pane() throws {
+    func a_new_tab_arms_the_keys_for_its_pane() throws {
         let appState = TestModel.appState()
         var shown: UUID?
         appState.newPaneKeys.app = NewPaneKeys.App(
@@ -230,6 +236,8 @@ struct NewPaneKeysTests {
             pane: { _ in shown },
             hasKeys: { _, _ in false },
             keysAreLoose: { _ in true },
+            isShortcut: { _ in false },
+            isRecentTab: { _ in false },
             send: { _ in }
         )
         let scratch = try #require(appState.ensureScratchProject())
@@ -237,9 +245,94 @@ struct NewPaneKeysTests {
         let first = try #require(appState.focusedPane(for: scratch))
         shown = first.id
         #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("a", in: window)) == .handled)
+    }
 
-        let split = try #require(appState.splitPane(first.id, direction: .horizontal, projectID: scratch))
-        shown = split
-        #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("b", in: window)) == .handled)
+    @Test
+    func a_split_and_split_auto_arm_the_keys() throws {
+        let appState = TestModel.appState()
+        var shown: UUID?
+        appState.newPaneKeys.app = NewPaneKeys.App(
+            keyWindow: { [window] in window },
+            isReady: { _ in true },
+            pane: { _ in shown },
+            hasKeys: { _, _ in false },
+            keysAreLoose: { _ in true },
+            isShortcut: { _ in false },
+            isRecentTab: { _ in false },
+            send: { _ in }
+        )
+        let scratch = try #require(appState.ensureScratchProject())
+        _ = try #require(appState.createTab(projectID: scratch, projects: []))
+        appState.newPaneKeys.clicked()
+        let first = try #require(appState.focusedPane(for: scratch))
+        appState.autoSplitPane(projectID: scratch, projects: [])
+        shown = try #require(appState.focusedPane(for: scratch)).id
+        #expect(shown != first.id)
+        #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("a", in: window)) == .handled)
+    }
+
+    @Test
+    func a_click_before_the_first_key_ends_the_wait() {
+        split()
+        keys.clicked()
+        #expect(type("a") == [.passThrough])
+    }
+
+    @Test
+    func a_click_on_an_old_window_ends_the_wait_for_a_new_one() {
+        keys.expectWindow(besides: [window])
+        keys.clicked()
+        #expect(type("ls") == [.passThrough, .passThrough])
+    }
+
+    @Test
+    func after_command_n_the_old_window_gets_no_key_also_with_no_pane() {
+        desk.show(nil, in: window)
+        keys.expectWindow(besides: [window])
+        #expect(type("a") == [.handled])
+    }
+
+    @Test
+    func a_shortcut_with_no_command_takes_the_keys_after_it() async throws {
+        split()
+        let other = UUID()
+        desk.onSend = { [desk, window] text in
+            guard text == "]" else { return }
+            desk.show(other, in: window)
+            desk.focus(other, in: window)
+        }
+        #expect(type("]ls", in: window, .control).count == 3)
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent.count == 3 }
+        #expect(desk.sentTo == [new, other, other])
+    }
+
+    @Test
+    func a_held_chord_does_not_repeat_after_it() async throws {
+        split()
+        _ = keys.handle(PaneKeyEvent.press("d", in: window, .command, repeats: true))
+        #expect(type("a") == [.handled])
+        desk.focus(new, in: window)
+        try await waitUntil { !desk.sent.isEmpty }
+        #expect(desk.sent == ["a"])
+    }
+
+    @Test
+    func command_control_h_waits_and_the_recent_tabs_chord_does_not() {
+        split()
+        #expect(type("h", in: window, [.command, .control]) == [.handled])
+        #expect(type("\t", in: window, .control) == [.passThrough])
+        desk.focus(new, in: window)
+        keys.giveKeys()
+        #expect(desk.sent.isEmpty)
+    }
+
+    @Test
+    func a_pane_that_another_makes_while_keys_wait_takes_none() async throws {
+        split()
+        #expect(type("a") == [.handled])
+        keys.expect(pane: UUID())
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["a"] }
     }
 }

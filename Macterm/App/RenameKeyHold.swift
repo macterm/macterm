@@ -70,6 +70,9 @@ final class RenameKeyHold: KeyResponder {
         }
     }
 
+    /// A rename waits for its field, or the field is open.
+    var isHolding: Bool { hold?.isWaiting == true }
+
     func handle(_ event: NSEvent) -> KeyDisposition {
         // The window became key at the request, so an event can still name
         // the window that was key before.

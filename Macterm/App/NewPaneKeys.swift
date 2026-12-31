@@ -8,6 +8,7 @@ import AppKit
 /// It keeps the events, in their order, and sends each one again when the new
 /// view has the keys: a chord does its normal thing there, and an input method
 /// composes. It keeps no key for a pane that the window no longer shows.
+/// A click ends it, because the user then says where the keys go.
 @MainActor
 final class NewPaneKeys: KeyResponder {
     private enum Destination {
@@ -28,12 +29,16 @@ final class NewPaneKeys: KeyResponder {
         var hasKeys: @MainActor (NSWindow, UUID) -> Bool
         /// A terminal view or nothing has the keys of the window, not a field.
         var keysAreLoose: @MainActor (NSWindow) -> Bool
+        /// The key is a shortcut of the app, also one with no Command.
+        var isShortcut: @MainActor (NSEvent) -> Bool
+        /// The key opens the recent tabs, which end when the user lets go.
+        var isRecentTab: @MainActor (NSEvent) -> Bool
         var send: @MainActor (NSEvent) -> Void
     }
 
     private static let checkInterval: Duration = .milliseconds(5)
     /// The limit counts checks while keys wait, not the clock: a new window
-    /// can stop the main thread for a second.
+    /// can stop the main thread for a second. Each new destination has its own.
     private static let checkLimit = 600
     /// A destination with no key kept for it ends after this time.
     private static let armedLimit: Duration = .seconds(3)
@@ -49,14 +54,18 @@ final class NewPaneKeys: KeyResponder {
     private var hadKeys = false
     private var events: [NSEvent] = []
     private var check: Task<Void, Never>?
+    private var checks = 0
+    private var clicks: Any?
     private var isSending = false
     /// A chord went: it can move the keys itself, so the keys after it go
     /// where the app puts them.
     private var followsChord = false
     private var notBefore: ContinuousClock.Instant?
 
-    /// The app made `pane` and gave it the focus.
+    /// The app made `pane` and gave it the focus. While keys wait, only a
+    /// kept chord moves them: a pane that the CLI makes then takes none.
     func expect(pane: UUID) {
+        guard events.isEmpty || isSending else { return }
         arm(.pane(pane))
     }
 
@@ -72,6 +81,25 @@ final class NewPaneKeys: KeyResponder {
         armedAt = .now
         hadKeys = false
         followsChord = false
+        checks = 0
+    }
+
+    /// Ends the destination at a click in the app.
+    func watchClicks() {
+        guard clicks == nil else { return }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            self?.clicked()
+            return event
+        }
+    }
+
+    /// With keys waiting for a pane, `giveKeys` sees where the click went.
+    func clicked() {
+        if events.isEmpty {
+            destination = nil
+        } else if case .newWindow = destination {
+            clear()
+        }
     }
 
     func handle(_ event: NSEvent) -> KeyDisposition {
@@ -88,7 +116,14 @@ final class NewPaneKeys: KeyResponder {
             clear()
             return .passThrough
         }
+        // A copy of the recent tabs chord would leave the switcher open.
+        if app.isRecentTab(event) {
+            if !events.isEmpty { clear() }
+            return .passThrough
+        }
         if events.isEmpty, !holds(event, app) { return .passThrough }
+        // A held chord must not go on after the user let go.
+        if event.isARepeat, isChord(event, app) { return .handled }
         events.append(event)
         startChecks()
         return .handled
@@ -100,7 +135,9 @@ final class NewPaneKeys: KeyResponder {
         switch destination {
         case nil: return false
         case let .newWindow(known):
-            if known.contains(window) { return event.window === window && app.pane(window) != nil }
+            // Also from a sidebar or a project screen: the keys are not for
+            // the old window.
+            if known.contains(window) { return event.window === window }
             guard app.isReady(window) else { return true }
             guard let pane = app.pane(window) else {
                 destination = nil
@@ -118,7 +155,7 @@ final class NewPaneKeys: KeyResponder {
             if app.hasKeys(window, pane) {
                 hadKeys = true
                 // The user's chord can move the keys: it is theirs now.
-                if Self.isChord(event) || armedAt.duration(to: .now) > Self.settleLimit { destination = nil }
+                if isChord(event, app) || armedAt.duration(to: .now) > Self.settleLimit { destination = nil }
                 return false
             }
             // After the view had the keys, a field that has them now is the
@@ -133,10 +170,12 @@ final class NewPaneKeys: KeyResponder {
 
     private func startChecks() {
         guard check == nil else { return }
+        checks = 0
         check = Task { [weak self] in
-            for _ in 0 ..< Self.checkLimit {
+            while let limit = self?.checks, limit < Self.checkLimit {
                 try? await Task.sleep(for: Self.checkInterval)
                 guard !Task.isCancelled, let self else { return }
+                checks += 1
                 giveKeys()
                 if events.isEmpty { break }
             }
@@ -187,7 +226,7 @@ final class NewPaneKeys: KeyResponder {
     }
 
     private func send(_ event: NSEvent, to window: NSWindow, _ app: App) {
-        if Self.isChord(event) {
+        if isChord(event, app) {
             followsChord = true
             notBefore = .now + Self.chordPause
         }
@@ -206,13 +245,14 @@ final class NewPaneKeys: KeyResponder {
         ) ?? event
     }
 
-    private static func isChord(_ event: NSEvent) -> Bool {
-        event.modifierFlags.contains(.command)
+    private func isChord(_ event: NSEvent, _ app: App) -> Bool {
+        event.modifierFlags.contains(.command) || app.isShortcut(event)
     }
 
-    /// Command-Q, Command-H and Command-backtick (₩ in a Korean layout).
+    /// Command-Q, Command-H and Command-backtick (₩ in a Korean layout). With
+    /// Control they are the app's own (Command-Control-H moves the focus).
     private static func leaves(_ event: NSEvent) -> Bool {
-        guard isChord(event) else { return false }
+        guard event.modifierFlags.contains(.command), !event.modifierFlags.contains(.control) else { return false }
         let key = HotkeyRegistry.commandKeyCharacter(for: event) ?? event.charactersIgnoringModifiers
         return ["q", "h", "`", "~"].contains(key)
     }
@@ -233,6 +273,11 @@ extension NewPaneKeys.App {
                 return view.owningPane?.id == pane && view.surface != nil
             },
             keysAreLoose: { $0.firstResponder === $0 || $0.firstResponder is GhosttyTerminalNSView },
+            isShortcut: { event in
+                HotkeyAction.allCases.contains { HotkeyRegistry.matches(event, action: $0) }
+                    || PaletteHotkeys.shared.matchingPaletteID(for: event) != nil
+            },
+            isRecentTab: { HotkeyRegistry.matches($0, action: .recentTab) },
             send: { NSApp.sendEvent($0) }
         )
     }
@@ -240,15 +285,15 @@ extension NewPaneKeys.App {
 
 extension AppState {
     /// The pane that the keys of `nsWindow` are for, by what the window shows.
-    /// nil when they are for no pane.
+    /// nil when they are for no terminal pane.
     func paneForKeys(in nsWindow: NSWindow) -> UUID? {
         if nsWindow === QuickTerminalService.shared.panelRef { return QuickTerminalService.shared.splitState.focusedPaneID }
-        guard nsWindow.attachedSheet == nil, !FocusRestoration.isEditingInlineName,
+        guard nsWindow.attachedSheet == nil, !FocusRestoration.isEditingInlineName, !renameKeys.isHolding,
               let window = windowRegistry.state(for: nsWindow), !window.isCommandPaletteVisible,
               let project = window.activeProjectID,
-              let pane = selectedTab(for: project, in: window)?.focusedPaneID,
-              !FocusRestoration.sidebarKeepsKeys(over: pane, in: nsWindow)
+              let pane = selectedTab(for: project, in: window)?.focusedPane, pane.sessionName != nil,
+              !FocusRestoration.sidebarKeepsKeys(over: pane.id, in: nsWindow)
         else { return nil }
-        return pane
+        return pane.id
     }
 }
