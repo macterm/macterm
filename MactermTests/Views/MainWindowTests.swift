@@ -339,6 +339,50 @@ struct MainWindowTests {
         #expect(widths == [300])
     }
 
+    /// A window whose sidebar leaves little space for its panes comes back at
+    /// its saved size, also behind the key window (issue 1427).
+    @Test(arguments: [false, true], [false, true])
+    func a_narrow_window_with_a_wide_sidebar_keeps_its_saved_size(behind: Bool, sidebarVisible: Bool) async throws {
+        let screen = try #require(NSScreen.main).visibleFrame
+        let sized = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        sized.isReleasedWhenClosed = false
+        sized.setFrame(NSRect(x: screen.minX + 40, y: screen.minY + 30, width: 560, height: 420), display: false)
+        var saved = WindowSnapshot(sidebarVisible: sidebarVisible, frame: sized.frameDescriptor)
+        saved.sidebarWidth = 400
+        let key = WindowSnapshot(isKey: true, sidebarVisible: false)
+        let state = TestModel.appState(guiStateStore: savedStore(behind ? [key, saved] : [saved]))
+        TestModel.project(state)
+        state.paneAreas.schedule = { _, _ in }
+        var hosted: NSWindow?
+        func open() {
+            hosted = hostedWindow(state, alpha: 0)
+            hosted?.orderFrontRegardless()
+        }
+        defer {
+            state.openNewWindow = nil
+            if let hosted { close(hosted, state) }
+        }
+        if behind {
+            state.openNewWindow = open
+            let first = WindowState()
+            state.registerWindow(first)
+            state.restoreSelection(projects: [])
+            state.restoreWindows(adopting: first)
+        } else {
+            open()
+        }
+        try await waitUntil {
+            state.showsRestoredWindows && hosted.map { !WindowAppearance.isAwaitingSidebarWidthRestore(for: $0) } == true
+        }
+        // The end of the hold and the last layouts come after the sidebar.
+        try await Task.sleep(for: .milliseconds(700))
+        let window = try #require(hosted)
+        #expect(window.frame.size == sized.frame.size)
+        #expect(state.windows.last?.frame == window.frameDescriptor)
+        #expect(sidebar(of: window).collapsed == !sidebarVisible)
+        if sidebarVisible { #expect(sidebar(of: window).width == 400) }
+    }
+
     /// A launch with the pointer at the window's edge started a peek before
     /// the restore of the sidebar. SwiftUI then kept 140 pt as the width of
     /// the column, and the next peek stopped there (UI review 1461). The test
