@@ -6,10 +6,11 @@ import IOSurface
 import Testing
 
 /// The colors that a program set or reset (OSC 4, 10, 11, 21 and their
-/// resets) over a reload of the config, on a manual surface
-/// (`makeManualSurfaceForTesting`) with no pty and no session. The tests are
-/// `async`, because the callbacks give a report to the main queue. A reload
-/// gives the app's config again to the probe's surface only, as
+/// resets), over a reload of the config and with no output after a reset, on
+/// a manual surface (`makeManualSurfaceForTesting`) with no pty and no
+/// session. The tests are `async`, because the callbacks give a report to
+/// the main queue. A reload gives the app's config again to the probe's
+/// surface only, as
 /// `GhosttyApp.reloadConfig` gives it to each surface: a reload of the app
 /// would touch the surfaces of the tests that run between the waits. The
 /// tests run one at a time, because two of them change shared state: the
@@ -80,7 +81,9 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
 
         /// A pixel of the first rows of the last frame, which the test fills
-        /// with full blocks.
+        /// with full blocks. It is the same point at 1x and 2x, in the second
+        /// of five rows of one color, so no edge between two colors is near
+        /// it.
         func pixel() -> Pixel? {
             guard let frame = view.layer?.contents as? IOSurface else { return nil }
             frame.lock(options: .readOnly, seed: nil)
@@ -508,6 +511,37 @@ struct GhosttyTerminalNSViewProgramColorTests {
         probe.reload()
         try await probe.settle(1)
 
+        #expect(Self.near(probe.pixel(), before))
+    }
+
+    /// A program resets the foreground (OSC 110) or a palette color (OSC
+    /// 104) and prints nothing after it. A pane can replay such output after
+    /// a reconnect (issue 1524). The rows on the screen get no new output,
+    /// but they draw in their first color again. The palette case passed
+    /// before patch 0040 too. It stays as a guard.
+    @Test(arguments: [
+        (set: "\u{1B}]10;rgb:20/40/e0\u{1B}\\", reset: "\u{1B}]110\u{1B}\\", prefix: ""),
+        (set: "\u{1B}]4;1;rgb:20/40/e0\u{1B}\\", reset: "\u{1B}]104;1\u{1B}\\", prefix: "\u{1B}[31m"),
+    ])
+    func a_color_reset_with_no_output_redraws_the_rows(set: String, reset: String, prefix: String) async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        func isSet(_ pixel: Pixel?) -> Bool {
+            pixel.map { $0.b > $0.r + 60 && $0.b > $0.g + 60 } == true
+        }
+        try await probe.wait { probe.pixel() != nil }
+        let background = probe.pixel()
+        probe.feed(Self.blocks(prefix))
+        try await probe.wait {
+            probe.pixel().map { !isSet($0) && !Self.near($0, background) } == true
+        }
+        let before = try #require(probe.pixel())
+        probe.feed(set + Self.blocks(prefix))
+        try await probe.wait { isSet(probe.pixel()) }
+        #expect(isSet(probe.pixel()))
+
+        probe.feed(reset)
+        try await probe.wait { Self.near(probe.pixel(), before) }
         #expect(Self.near(probe.pixel(), before))
     }
 }
