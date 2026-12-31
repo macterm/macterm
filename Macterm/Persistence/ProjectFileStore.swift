@@ -38,7 +38,7 @@ struct ProjectFileStore {
     }
 
     /// `~/.config/macterm/projects`. Deliberately shared across debug/release
-    /// builds — these are user config like the ghostty config, not app state
+    /// builds — these are user config like `settings.yaml`, not app state
     /// (App Support splits per build; this doesn't). Resolved `$HOME`-first:
     /// `NSHomeDirectory()` resolves via the user record and IGNORES the env
     /// var (verified empirically), which would defeat the benchmark harness's
@@ -49,7 +49,7 @@ struct ProjectFileStore {
     }
 
     /// `~/.config/macterm`: the directory of every file the user edits by
-    /// hand — `config.ghostty` (`MactermConfigFile`), `pinned.yaml`,
+    /// hand — `settings.yaml`, `themes/`, `pinned.yaml`,
     /// `widgets.yaml`, `projects/` and `extensions/`. Resolved the same
     /// `$HOME`-first way as `defaultDirectory`, for the same reason.
     nonisolated static func defaultConfigDirectory() -> URL {

@@ -862,7 +862,8 @@ enum ProcessInspector {
     }()
 
     /// Join argv into a display command, stripping a leading login-shell `-`.
-    private static func displayCommand(_ argv: [String]) -> String? {
+    /// An earlier version wrote a `run:` line in this form.
+    static func displayCommand(_ argv: [String]) -> String? {
         var args = argv
         if let first = args.first, first.hasPrefix("-") {
             args[0] = String(first.dropFirst())

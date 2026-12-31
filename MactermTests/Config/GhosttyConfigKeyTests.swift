@@ -89,11 +89,4 @@ struct GhosttyConfigKeyTests {
         #expect(GhosttyConfigKey.bool("no-such-macterm-key").read(from: config) == nil)
         #expect(GhosttyConfigKey.tag("no-such-macterm-key").read(from: config) == nil)
     }
-
-    @Test
-    func theDomainKeysSpellGhosttysNames() {
-        // Wire contracts: renaming any of these breaks the read silently.
-        #expect(MacosHidden.key.name == "macos-hidden")
-        #expect(ShortcutsAccess.key.name == "macos-shortcuts")
-    }
 }

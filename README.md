@@ -36,7 +36,7 @@
 
 ## Install
 
-Macterm 2 needs a Mac with Apple silicon and macOS 14 or later. On an Intel Mac, use [Macterm 1.33.2](https://github.com/macterm/macterm/releases/tag/v1.33.2), the last version for Intel. The host of a remote project can still be an Intel Mac.
+Macterm v2 needs a Mac with Apple silicon and macOS 14 or later. On an Intel Mac, use [Macterm 1.33.2](https://github.com/macterm/macterm/releases/tag/v1.33.2), the last version for Intel.
 
 ### Homebrew
 
@@ -74,11 +74,11 @@ After that, Sparkle installs updates. It checks an EdDSA signature on each updat
 - **Desktop widgets**: a terminal on your desktop, in the grid and shape of the macOS widgets.
 - **Password autofill**: Macterm saves the passwords that you type at a prompt and fills them in again.
 - **Adaptive background**: the window takes the background color of the running program.
-- **Ghostty compatibility**: your Ghostty config, theme, font and keybinds carry over.
+- **Your Ghostty settings**: at its first start, Macterm copies your theme, colors, font and other settings from your Ghostty config. It tells you what it could not copy.
 
 ## Configuration
 
-Macterm reads your existing Ghostty config. See the [configuration docs](https://macterm.thdxg.dev/docs/configuration) for the settings and the defaults.
+Your settings are in one file, `~/.config/macterm/settings.yaml`, which Settings writes too. See the [configuration docs](https://macterm.thdxg.dev/docs/configuration) for the settings and the defaults.
 
 ## Extensions
 

@@ -34,7 +34,7 @@ struct MactermIntentsTests {
         let projectStore = makeProjectStore(appState)
         MactermIntentHost.shared.attachForTesting(appState: appState, projectStore: projectStore)
         IntentPermissionGate.shared.resetForTesting()
-        IntentPermissionGate.shared.access = { .allow }
+        IntentPermissionGate.shared.presentAlert = { true }
         return (appState, projectStore)
     }
 
@@ -79,7 +79,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         _ = seedProject(appState, projectStore)
-        IntentPermissionGate.shared.access = { .deny }
+        IntentPermissionGate.shared.presentAlert = { false }
         let before = projectStore.projects.count
 
         let intent = FocusMactermProjectIntent()
@@ -233,7 +233,7 @@ struct MactermIntentsTests {
         defer { teardown() }
         let first = seedProject(appState, projectStore, name: "first")
         let second = seedProject(appState, projectStore, name: "second")
-        IntentPermissionGate.shared.access = { .deny }
+        IntentPermissionGate.shared.presentAlert = { false }
 
         let intent = OpenMactermProjectIntent()
         intent.target = MactermProjectEntity(first, store: projectStore)

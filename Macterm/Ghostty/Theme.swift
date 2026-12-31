@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The colors of the terminal and the tint of the window frame, from the
-/// ghostty config. The frame is the title bar, the sidebar background, the
+/// theme. The frame is the title bar, the sidebar background, the
 /// strip around the panes and the split lines. With adaptive background on,
 /// the tint follows a program's own background. `colorScheme` gives the light
 /// or dark look of the window, from `window-theme`, never from the tint.
@@ -47,12 +47,12 @@ enum MactermTheme {
     /// as the same yellow/orange as the highlighted text in the terminal.
     @MainActor
     static var nsSearchTick: NSColor {
-        nsColor(SearchHighlightColors.matchBackground(inConfigText: MactermConfig.userGhosttyConfigText()))
+        nsColor(SearchHighlightColors.matchBackground(inThemeText: GhosttyApp.shared.themeColorLines))
     }
 
     @MainActor
     static var nsSearchTickSelected: NSColor {
-        nsColor(SearchHighlightColors.selectedBackground(inConfigText: MactermConfig.userGhosttyConfigText()))
+        nsColor(SearchHighlightColors.selectedBackground(inThemeText: GhosttyApp.shared.themeColorLines))
     }
 
     private static func nsColor(_ rgb: SearchHighlightColors.RGB) -> NSColor {

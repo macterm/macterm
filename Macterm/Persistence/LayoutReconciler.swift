@@ -64,6 +64,9 @@ enum LayoutReconciler {
     /// `ProcessInspector.runningCommand`; tests inject a stub since unit tests
     /// have no live surface to inspect. A pane of `unread` could not be read:
     /// it is not an idle pane, so no leaf takes it, and the plan closes it.
+    /// `liveOtherLines` gives other lines of what a pane runs, such as the form
+    /// that an earlier version wrote. A leaf takes a pane by such a line only
+    /// when no pane runs its command.
     static func plan(
         layout file: LayoutFile,
         tabs liveTabs: [TerminalTab],
@@ -71,6 +74,7 @@ enum LayoutReconciler {
         projectID: UUID,
         liveCommand: @escaping (Pane) -> String? = { ProcessInspector.runningCommand(forPane: $0) },
         liveShellName: @escaping (Pane) -> String? = { ProcessInspector.runningProcessName(forPane: $0) },
+        liveOtherLines: @escaping (Pane) -> Set<String> = { _ in [] },
         liveCwd: @escaping (Pane) -> String = { pane in
             // A remote pane's identity is its scp-style `projectPath` — the
             // same value LayoutSerializer records (its `currentPwd` is a bare
@@ -100,7 +104,9 @@ enum LayoutReconciler {
                 panes: liveTab?.splitRoot.allPanes().filter { !unread.contains($0.id) } ?? [],
                 liveCommand: liveCommand,
                 liveShellName: liveShellName,
-                liveCwd: liveCwd
+                liveOtherLines: liveOtherLines,
+                liveCwd: liveCwd,
+                declared: commandLeaves(declaredTab.layout, projectRoot: projectRoot)
             )
 
             let ctx = BuildContext(projectRoot: projectRoot, projectID: projectID)
@@ -164,7 +170,8 @@ enum LayoutReconciler {
     /// declared `run` (no path normalization).
     @MainActor
     private struct PanePool {
-        private var byIdentity: [Identity: [Pane]]
+        /// The pane of each command leaf of the tab, in tree order.
+        private var claims: [Pane?]
         /// Panes with no live command (idle at a prompt), in tree order, paired
         /// with the basename of the shell each is actually running. Used for
         /// positional reuse by declared plain-shell leaves — but a leaf that
@@ -186,9 +193,11 @@ enum LayoutReconciler {
             panes: [Pane],
             liveCommand: (Pane) -> String?,
             liveShellName: (Pane) -> String?,
-            liveCwd: (Pane) -> String
+            liveOtherLines: (Pane) -> Set<String>,
+            liveCwd: (Pane) -> String,
+            declared: [Identity?]
         ) {
-            var buckets: [Identity: [Pane]] = [:]
+            var busy: [(pane: Pane, identity: Identity)] = []
             var idle: [(Pane, String?)] = []
             var documents: [MarkdownKey: [Pane]] = [:]
             for pane in panes {
@@ -203,15 +212,28 @@ enum LayoutReconciler {
                     // Key on the pane's LIVE cwd, not its spawn-time projectPath:
                     // LayoutSerializer records the live cwd as the leaf's `cwd:`,
                     // and buildTree looks up with the same resolved cwd — so a
-                    // pane that `cd`-ed must bucket on where it is now, or a
+                    // pane that `cd`-ed must be matched on where it is now, or a
                     // save-then-apply round-trip would fail to match its own
                     // declaration and needlessly destroy+respawn it.
-                    buckets[Identity(command: live, cwd: liveCwd(pane)), default: []].append(pane)
+                    busy.append((pane, Identity(command: live, cwd: liveCwd(pane))))
                 } else {
                     idle.append((pane, liveShellName(pane)))
                 }
             }
-            byIdentity = buckets
+            // Every exact command takes its pane before another line does, so
+            // the order of the leaves does not change what an exact one gets.
+            var claims: [Pane?] = declared.map { leaf in
+                guard let leaf, let index = busy.firstIndex(where: { $0.identity == leaf })
+                else { return nil }
+                return busy.remove(at: index).pane
+            }
+            for (slot, leaf) in declared.enumerated() where claims[slot] == nil {
+                guard let leaf, let line = leaf.command,
+                      let index = busy.firstIndex(where: { $0.identity.cwd == leaf.cwd && liveOtherLines($0.pane).contains(line) })
+                else { continue }
+                claims[slot] = busy.remove(at: index).pane
+            }
+            self.claims = zip(declared, claims).compactMap { leaf, pane in leaf == nil ? nil : .some(pane) }
             idlePanes = idle
             self.documents = documents
         }
@@ -230,12 +252,13 @@ enum LayoutReconciler {
             return pane
         }
 
-        /// Take the next live pane matching this declared leaf, if any.
-        /// A declared command matches only a pane running that exact command.
+        /// Take the next live pane matching this declared leaf, if any. A
+        /// declared command matches a pane that runs that exact command, else
+        /// one that has it as another line; `claims` holds that answer.
         /// A declared plain shell (`command == nil`) consumes an idle pane: if
         /// `shell` is declared, only an idle pane running that shell (compared
         /// by basename); otherwise any idle pane (positional).
-        mutating func take(command: String?, cwd: String, shell: String?) -> Pane? {
+        mutating func take(command: String?, shell: String?) -> Pane? {
             if command == nil {
                 let wanted = shell.map { ($0 as NSString).lastPathComponent }
                 guard let index = idlePanes.firstIndex(where: { entry in
@@ -244,11 +267,16 @@ enum LayoutReconciler {
                 else { return nil }
                 return idlePanes.remove(at: index).pane
             }
-            let id = Identity(command: command, cwd: cwd)
-            guard var bucket = byIdentity[id], !bucket.isEmpty else { return nil }
-            let pane = bucket.removeFirst()
-            byIdentity[id] = bucket
-            return pane
+            return claims.isEmpty ? nil : claims.removeFirst()
+        }
+    }
+
+    /// The command and folder of each command leaf, nil for a leaf of another
+    /// kind, in tree order.
+    private static func commandLeaves(_ node: LayoutNode, projectRoot: String) -> [Identity?] {
+        node.leaves.map { leaf in
+            guard leaf.markdown == nil, let run = leaf.run, !run.isEmpty else { return nil }
+            return Identity(command: run, cwd: LayoutBuilder.resolveCwd(leaf.cwd, projectRoot: projectRoot))
         }
     }
 
@@ -276,7 +304,7 @@ enum LayoutReconciler {
             let cwd = LayoutBuilder.resolveCwd(p.cwd, projectRoot: ctx.projectRoot)
             let command = (p.run?.isEmpty == false) ? p.run : nil
             let shell = (p.shell?.isEmpty == false) ? p.shell : nil
-            if let existing = pool.take(command: command, cwd: cwd, shell: shell) {
+            if let existing = pool.take(command: command, shell: shell) {
                 // Reuse the live pane: same identity, surface preserved.
                 reused.insert(existing.id)
                 return .pane(existing)

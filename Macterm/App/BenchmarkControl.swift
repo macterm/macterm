@@ -16,8 +16,8 @@ private let logger = Logger(subsystem: appBundleID, category: "BenchmarkControl"
 enum BenchmarkControl {
     static let isEnabled = ProcessInfo.processInfo.environment["MACTERM_BENCHMARK"] == "1"
 
-    /// The config file of a scripted run (`MactermHarness.set_config`), the
-    /// one file of its user layer. The `reload-config` command reads it again.
+    /// The config file of a scripted run (`MactermHarness.set_config`), which
+    /// loads after Macterm's defaults (`MactermConfig.harnessConfigPath`). The `reload-config` command reads it again.
     static let configPath = isEnabled ? ProcessInfo.processInfo.environment["MACTERM_BENCHMARK_CONFIG"] : nil
 
     /// The `confirm-close-surface` of a scripted run, in memory only, in
@@ -149,9 +149,8 @@ enum BenchmarkControl {
     /// Take the front, whoever holds it. The harness asks for this after
     /// launch too — a second scripted instance's `open -n` fronts that one,
     /// and killing it hands the front to Finder, not back to us — and by then
-    /// the cooperative `NSApp.activate()` is refused (silently; measured in
-    /// `MacosHidden.activateForWindowRequest`, whose forcing overload this
-    /// is). The launch-time nudges keep the plain call: a launch holds the
+    /// the cooperative `NSApp.activate()` is refused (silently)
+    /// while another app has the front, so this is the forcing overload. The launch-time nudges keep the plain call: a launch holds the
     /// activation right already.
     private static func activate() {
         NSApp.activate(ignoringOtherApps: true)

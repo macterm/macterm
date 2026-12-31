@@ -53,7 +53,7 @@ struct TerminalFontPopUp: NSViewRepresentable {
         }
 
         /// The items: the selection when the Mac does not have it (a font
-        /// copied from the ghostty config, or one that the user removed),
+        /// of another Mac, or one that the user removed),
         /// then the built-in font, then the families of the Mac.
         func fill(_ button: NSPopUpButton) {
             guard let menu = button.menu else { return }

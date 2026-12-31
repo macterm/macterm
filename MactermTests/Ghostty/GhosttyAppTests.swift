@@ -170,7 +170,7 @@ struct GhosttyAppTests {
         )
         let overrides = try write(
             "overrides",
-            MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
+            MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x", terminal: settings)
         )
         let config = try makeConfig([user], last: overrides)
         defer { ghostty_config_free(config) }
@@ -195,7 +195,7 @@ struct GhosttyAppTests {
         ] {
             let overrides = try write(
                 "overrides",
-                MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
+                MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x", terminal: settings)
             )
             let config = try makeConfig([overrides])
             defer { ghostty_config_free(config) }
@@ -221,7 +221,7 @@ struct GhosttyAppTests {
         )
         let overrides = try write(
             "overrides",
-            MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
+            MactermConfig.overridesBody(windowOpacity: 1, shimDirectory: "/x", terminal: settings)
         )
         let config = try makeConfig([user], last: overrides)
         defer { ghostty_config_free(config) }

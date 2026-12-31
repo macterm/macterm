@@ -112,7 +112,7 @@ def _diagnostics_on_failure(request, app, _tab_janitor):
 
 @pytest.fixture
 def ghostty_config(app):
-    """`ghostty_config(text)` makes `text` the user's ghostty config for this
+    """`ghostty_config(text)` makes `text` the harness layer of the ghostty config for this
     test. Without it, the app has Macterm's default config."""
     yield app.set_config
     app.set_config("")

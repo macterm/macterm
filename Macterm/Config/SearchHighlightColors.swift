@@ -6,10 +6,8 @@ import Foundation
 ///
 /// These keys are `TerminalColor` unions in ghostty and that union has no
 /// `cval`, so `ghostty_config_get` returns false for them — the resolved
-/// values can't be read through the C API. Instead the user's config text is
-/// scanned directly, with the same pattern and limitation as
-/// `ShellIntegrationFeatures`. The last occurrence wins. The text includes
-/// the `config-file` includes.
+/// values can't be read through the C API. They come from the color lines of the
+/// theme in use (`GhosttyApp.themeColorLines`), the only place that sets them.
 enum SearchHighlightColors {
     struct RGB: Equatable {
         let r, g, b: UInt8
@@ -20,11 +18,11 @@ enum SearchHighlightColors {
     static let defaultMatch = RGB(r: 0xFF, g: 0xE0, b: 0x82)
     static let defaultSelected = RGB(r: 0xF2, g: 0xA5, b: 0x7E)
 
-    static func matchBackground(inConfigText text: String?) -> RGB {
+    static func matchBackground(inThemeText text: String?) -> RGB {
         value(forKey: "search-background", in: text) ?? defaultMatch
     }
 
-    static func selectedBackground(inConfigText text: String?) -> RGB {
+    static func selectedBackground(inThemeText text: String?) -> RGB {
         value(forKey: "search-selected-background", in: text) ?? defaultSelected
     }
 
@@ -34,19 +32,7 @@ enum SearchHighlightColors {
     /// empty value, which resets the key — fall back to the default.
     private static func value(forKey key: String, in text: String?) -> RGB? {
         guard let text else { return nil }
-        var raw: String?
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") { continue }
-            guard let eq = line.firstIndex(of: "=") else { continue }
-            guard line[line.startIndex ..< eq].trimmingCharacters(in: .whitespaces) == key else { continue }
-            var value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-            if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") {
-                value = String(value.dropFirst().dropLast())
-            }
-            raw = value
-        }
-        return raw.flatMap(parseHex)
+        return GhosttyConfigText.lastValue(of: key, inConfigText: text).flatMap(parseHex)
     }
 
     private static func parseHex(_ value: String) -> RGB? {

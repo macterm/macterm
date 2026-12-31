@@ -62,7 +62,7 @@ Korean text follows the terms of macOS in Korean, so that the menus of Macterm a
 - Use the polite formal style (합니다체) in descriptions and messages: "탭을 닫습니다."
 - Write menu items, buttons and titles as noun phrases: "새로운 탭", "탭 닫기".
 - Write a question in an alert as "…하시겠습니까?".
-- Keep product names, file names, commands, config keys and key names in English: Macterm, Ghostty, zmx, SSH, `config.ghostty`.
+- Keep product names, file names, commands, config keys and key names in English: Macterm, Ghostty, zmx, SSH, `settings.yaml`.
 - Keep the ellipsis "…" of the English text.
 
 | English | Korean | Note |
@@ -116,7 +116,7 @@ Simplified Chinese (`zh-Hans`) text follows the terms of macOS in Simplified Chi
 - Write a question in an alert as "要……吗？": "要退出 Macterm 吗？"
 - Use full-width punctuation in Chinese text: "，", "。", "：", "？", "（）". Keep "…" for an ellipsis.
 - Put a space between Chinese text and a Latin word or a number: "在 Ghostty 设置中", "%lld 个标签页".
-- Keep product names, file names, commands, config keys and key names in English: Macterm, Ghostty, zmx, SSH, `config.ghostty`.
+- Keep product names, file names, commands, config keys and key names in English: Macterm, Ghostty, zmx, SSH, `settings.yaml`.
 
 | English | Simplified Chinese | Note |
 |---|---|---|
