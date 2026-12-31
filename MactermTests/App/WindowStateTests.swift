@@ -739,7 +739,49 @@ struct WindowStateTests {
         // The launch window too, with no other window open.
         state.unregisterWindow(launch)
         #expect(state.windows.isEmpty)
-        #expect(Set(savedProjects()) == [all[0].id, all[3].id])
+        #expect(savedProjects() == [all[0].id, all[3].id])
+
+        // The others open in the saved order, and a new one goes last.
+        let others = (0 ..< 3).map { _ in WindowState() }
+        for window in others {
+            state.registerWindow(window)
+        }
+        #expect(state.windows.map(\.savedPlace) == [0, 3, nil])
+        #expect(state.windows.last === others[2])
+    }
+
+    /// Before the restore, the launch window is the only one, so a close
+    /// hides it. It closes when the other windows open.
+    @Test
+    func a_launch_window_that_hid_before_the_restore_closes() async throws {
+        final class ClosingWindow: NSWindow {
+            var closed = false
+            override func close() {
+                closed = true
+            }
+        }
+        let (state, _, _, _) = relaunchWithFourSavedWindows(key: 1)
+        let window = ClosingWindow()
+        let launch = state.canonicalWindowState(for: window, proposed: WindowState())
+        defer { state.forgetWindowState(for: window) }
+        state.windowWillHide(window)
+        state.restoreWindows(adopting: launch)
+        let start = Date()
+        while !window.closed, Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(window.closed)
+    }
+
+    @Test
+    func a_saved_place_gives_the_place_in_the_list() {
+        #expect(WindowRegistry.index(forSavedPlace: nil, among: [0, 1]) == 2)
+        #expect(WindowRegistry.index(forSavedPlace: 0, among: [1, 2]) == 0)
+        #expect(WindowRegistry.index(forSavedPlace: 1, among: [0, 2, nil]) == 1)
+        // A window that never opened stays before the user's new window.
+        #expect(WindowRegistry.index(forSavedPlace: 3, among: [0, 2, nil]) == 2)
+        #expect(WindowRegistry.index(forSavedPlace: 3, among: [nil]) == 1)
+        #expect(WindowRegistry.index(forSavedPlace: 3, among: []) == 0)
     }
 
     /// A window that AppKit does not open in time is not lost: the next
@@ -749,10 +791,15 @@ struct WindowStateTests {
         let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
         store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [
-            WindowSnapshot(sidebarWidth: 301, isKey: true), WindowSnapshot(sidebarWidth: 302),
+            WindowSnapshot(sidebarWidth: 301), WindowSnapshot(sidebarWidth: 302, isKey: true), WindowSnapshot(sidebarWidth: 303),
         ]))
         let state = TestModel.appState(guiStateStore: store)
-        state.openNewWindow = {}
+        // The last entry opens in time, and the first one never does.
+        var requests = 0
+        state.openNewWindow = {
+            requests += 1
+            if requests == 1 { state.registerWindow(WindowState()) }
+        }
         let launch = WindowState()
         state.registerWindow(launch)
         state.restoreSelection(projects: [])
@@ -770,7 +817,10 @@ struct WindowStateTests {
         #expect(users.sidebarWidth == Preferences.defaultSidebarWidth)
         state.unregisterWindow(users)
         state.persistState()
-        #expect(store.load()?.windows?.map(\.sidebarWidth) == [301, 302])
+        let saved = try #require(store.load()?.windows)
+        #expect(saved.map(\.sidebarWidth) == [301, 302, 303])
+        // No window was key in this launch.
+        #expect(saved.map { $0.isKey ?? false } == [false, true, false])
     }
 
     /// The launch window closes while the other saved windows still open. If

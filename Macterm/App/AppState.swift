@@ -128,9 +128,8 @@ final class AppState {
 
     private struct PendingWindow {
         var snapshot: WindowSnapshot
-        /// Its saved entry comes before the entry of the launch window. The
-        /// list of windows keeps the saved order.
-        var precedesLaunchWindow: Bool
+        /// The place of its entry in the saved list.
+        var place: Int
     }
 
     /// What the snapshot said, held until `restoreWindows` runs. Kept apart
@@ -281,6 +280,7 @@ final class AppState {
         guard !saved.isEmpty else { return }
         let launchIndex = Self.launchEntry(of: saved)
         let entry = saved[launchIndex]
+        first.savedPlace = launchIndex
         first.activeProjectID = entry.activeProjectID ?? first.activeProjectID
         // After the project: a change of project clears the flag.
         first.showsProjectScreen = entry.showsProjectScreen ?? false
@@ -307,11 +307,24 @@ final class AppState {
         // window. With the entries before the key window last, both moments
         // give one cycle: front to back.
         let entries = saved.enumerated().map {
-            PendingWindow(snapshot: $0.element, precedesLaunchWindow: $0.offset < launchIndex)
+            PendingWindow(snapshot: $0.element, place: $0.offset)
         }
         pendingWindowRestores = Array(entries[(launchIndex + 1)...] + entries[..<launchIndex])
         logger.info("restoreWindows: reopening \(saved.count - 1, privacy: .public) extra window(s)")
         openNextRestoredWindow()
+        closeLaunchWindowIfHidden()
+    }
+
+    /// The window that the user closed before the restore, when it was the
+    /// only one, so it only hid.
+    private weak var windowHiddenBeforeRestore: NSWindow?
+
+    /// Other windows still open, so the hidden launch window closes for good.
+    /// If it stayed, it would come back at the next launch.
+    private func closeLaunchWindowIfHidden() {
+        guard let window = windowHiddenBeforeRestore else { return }
+        windowHiddenBeforeRestore = nil
+        DispatchQueue.main.async { if !window.isVisible { window.close() } }
     }
 
     /// Ask for the window of the first pending entry. The next one is asked
@@ -491,6 +504,7 @@ final class AppState {
     /// its palette keeps nothing.
     func windowWillHide(_ nsWindow: NSWindow) {
         windowRegistry.state(for: nsWindow)?.forgetPalette()
+        if !hasRestoredWindows { windowHiddenBeforeRestore = nsWindow }
         DispatchQueue.main.async { [weak self] in self?.terminalWindowVisibilityChanged(nsWindow) }
     }
 
@@ -552,7 +566,6 @@ final class AppState {
 
     func registerWindow(_ window: WindowState) {
         guard !windows.contains(where: { $0.id == window.id }) else { return }
-        var next: WindowState?
         if window === windowAdoptedBeforeRegistration {
             // `restoreWindows` already gave it its entry. Never a pending entry,
             // and never the defaults of a new window.
@@ -563,7 +576,7 @@ final class AppState {
             // is why the request cannot hand it a payload directly.
             let pending = pendingWindowRestores.removeFirst()
             let restoring = pending.snapshot
-            if pending.precedesLaunchWindow { next = launchWindow }
+            window.savedPlace = pending.place
             if let project = restoring.activeProjectID {
                 window.activeProjectID = project
                 window.showsProjectScreen = restoring.showsProjectScreen ?? false
@@ -600,7 +613,7 @@ final class AppState {
         }
         // Listed before the frame moves: `setFrame` lays the window out at
         // once.
-        windowRegistry.insert(window, before: next)
+        windowRegistry.insert(window)
         // A restored window, or the scene's own window when `restoreWindows`
         // handed it its saved entry before it attached.
         applyRestoredFrame(of: window)
@@ -2058,24 +2071,20 @@ final class AppState {
     }
 
     /// The windows for the next launch: the open ones, and the saved ones that
-    /// this launch did not open yet, each at the place that it gets when it
-    /// opens (`registerWindow`). Without them, a quit, a crash or a kill
+    /// this launch did not open yet, in the saved order. Without them, a quit, a crash or a kill
     /// during a launch loses those windows (issue 1517).
     private func windowSnapshots() -> [WindowSnapshot]? {
         // The launch window has no saved entry yet, or it has one and is not
         // in the list.
         if !savedWindowSnapshots.isEmpty || windowAdoptedBeforeRegistration != nil { return lastSavedWindows }
-        let unopened = windowsThatNeverOpened + pendingWindowRestores
+        let unopened = (windowsThatNeverOpened + pendingWindowRestores).sorted { $0.place < $1.place }
         guard !(windows.isEmpty && unopened.isEmpty) else { return lastSavedWindows }
         var snapshots = windows.map { snapshot(of: $0) }
-        var launchIndex = windows.firstIndex { $0 === launchWindow }
+        var places = windows.map(\.savedPlace)
         for window in unopened {
-            if window.precedesLaunchWindow, let index = launchIndex {
-                snapshots.insert(window.snapshot, at: index)
-                launchIndex = index + 1
-            } else {
-                snapshots.append(window.snapshot)
-            }
+            let index = WindowRegistry.index(forSavedPlace: window.place, among: places)
+            snapshots.insert(window.snapshot, at: index)
+            places.insert(window.place, at: index)
         }
         return snapshots
     }
@@ -2084,7 +2093,9 @@ final class AppState {
         WindowSnapshot(
             activeProjectID: window.activeProjectID,
             sidebarWidth: window.sidebarWidth,
-            isKey: window.id == keyWindowID,
+            // No window is key in a launch behind another app: the launch
+            // window was in front at the last quit.
+            isKey: window.id == (keyWindowID ?? launchWindow?.id),
             // On the project screen: the tab that the screen replaced.
             activeTabID: window.activeProjectID.flatMap {
                 selectedTab(for: $0, in: window)?.id ?? window.activeTabIDs[$0]
