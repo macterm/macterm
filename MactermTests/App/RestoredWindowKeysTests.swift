@@ -79,6 +79,7 @@ struct RestoredWindowKeysTests {
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
             isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
             showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .zero
@@ -267,6 +268,7 @@ struct RestoredWindowKeysTests {
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
             isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
             showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .milliseconds(200)
@@ -582,6 +584,7 @@ struct RestoredWindowKeysTests {
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
             isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
             showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in true },
             cycleDelay: delay,
@@ -850,6 +853,7 @@ struct RestoredWindowKeysTests {
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
             isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
             canCycle: { _ in true },
             cycleDelay: .zero,
             paneLimit: .milliseconds(20)
@@ -924,6 +928,61 @@ struct RestoredWindowKeysTests {
         launch.focusedPane = NSView()
         try await waitUntil { launch.typed == "a\tb" }
         #expect(opening.typed.isEmpty)
+    }
+
+    /// The hold ends a second after the pane got the keys, with no key: a
+    /// focus that leaves the pane later is the user's.
+    @Test
+    func the_hold_ends_with_no_key() async throws {
+        try enter(.showsWithNoPane)
+        launch.focusedPane = NSView()
+        try await Task.sleep(for: .milliseconds(1500))
+        launch.focusedPane = NSOutlineView()
+        #expect(try !press("\u{F701}"))
+    }
+
+    /// Tab moves the focus from a Markdown pane to the sidebar, also at once.
+    @Test
+    func a_document_passes_tab_on() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("\u{F701}"))
+        launch.focusedPane = NSTextView()
+        try await waitUntil { launch.typed == "\u{F701}" }
+        launch.focusedPane = NSOutlineView()
+        #expect(try !press("\u{F701}"))
+        #expect(try !press("\r"))
+    }
+
+    /// The user clicked a row, and then another saved window took the keys.
+    @Test
+    func a_key_after_a_click_goes_to_the_sidebar_while_another_window_opens() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        try enter(.showsWithNoPane)
+        keys.clicked(in: launch)
+        launch.focusedPane = NSOutlineView()
+        try await Task.sleep(for: .milliseconds(20))
+        openTakingTheKeys()
+        #expect(try press("\u{F701}"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(launch.typed == "\u{F701}")
+    }
+
+    /// The server is slow. Command-Q does not wait, another chord 2 s at most.
+    @Test
+    func a_chord_does_not_wait_for_a_slow_server() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        #expect(try press(",", .command))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(desk.chords.isEmpty)
+        let start = Date()
+        while desk.chords.isEmpty, Date().timeIntervalSince(start) < 6 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(desk.chords.count == 1)
+        try await waitUntil { try press("b") && !press("q", .command) }
+        #expect(launch.typed.isEmpty)
     }
 
     @Test
