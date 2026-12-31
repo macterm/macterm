@@ -553,17 +553,18 @@ struct AdaptiveTerminalBackgroundStabilizer {
 
     private enum Token: Equatable {
         case clear
-        case color(red: UInt8, green: UInt8, blue: UInt8)
+        case color(red: Int, green: Int, blue: Int)
         /// No confirmed state (`forget`): every observation is a change.
         case unknown
 
         init(_ color: NSColor?) {
-            guard let rgb = color?.usingColorSpace(.sRGB) else {
+            // Extended, so that two saturated Display P3 colors stay two.
+            guard let rgb = color?.usingColorSpace(.extendedSRGB) else {
                 self = .clear
                 return
             }
-            func quantize(_ component: CGFloat) -> UInt8 {
-                UInt8((max(0, min(1, component)) * 31).rounded())
+            func quantize(_ component: CGFloat) -> Int {
+                Int((component * 31).rounded())
             }
             self = .color(
                 red: quantize(rgb.redComponent),
