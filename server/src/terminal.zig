@@ -87,15 +87,24 @@ fn writePwd(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal) void {
     };
 }
 
+/// The color that a program set (OSC 10, 11 or 12), else its reset (OSC
+/// 110, 111 or 112). A client that connects again, or that missed output,
+/// can still have a color that the program reset while the client was away.
+/// The app's terminal reports a background reset with the config's color,
+/// and the app's chrome keeps its sampled color for such a report. In a
+/// terminal that `connect` runs in, the reset also resets that terminal's
+/// own color until `connect` exits.
 fn writeDynamicColor(
     writer: *std.Io.Writer,
     kind: ghostty_vt.color.Dynamic,
     dynamic: ghostty_vt.color.DynamicRGB,
 ) void {
-    const c = dynamic.override orelse return;
-    writer.print("\x1b]{d};rgb:{x:0>2}/{x:0>2}/{x:0>2}\x1b\\", .{
-        @backingInt(kind), c.r, c.g, c.b,
-    }) catch |err| {
+    const code = @backingInt(kind);
+    const result = if (dynamic.override) |c|
+        writer.print("\x1b]{d};rgb:{x:0>2}/{x:0>2}/{x:0>2}\x1b\\", .{ code, c.r, c.g, c.b })
+    else
+        writer.print("\x1b]{d}\x1b\\", .{@as(u16, code) + 100});
+    result catch |err| {
         std.log.warn("failed to format dynamic color err={s}", .{@errorName(err)});
     };
 }
@@ -460,6 +469,61 @@ test "serializeTerminalState replays the title" {
     defer alloc.free(output);
 
     try testing.expect(std.mem.indexOf(u8, output, "\x1b]2;my title\x07") != null);
+}
+
+test "serializeTerminalState resets each dynamic color that no program set" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    var term = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer term.deinit(alloc);
+    var stream = term.vtStream();
+    defer stream.deinit();
+
+    stream.nextSlice("\x1b]11;rgb:20/a0/40\x1b\\hello");
+
+    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(output);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]110\x1b\\") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]11;rgb:20/a0/40\x1b\\") != null);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]111\x1b\\") == null);
+    try testing.expect(std.mem.indexOf(u8, output, "\x1b]112\x1b\\") != null);
+
+    // The program resets its background: a snapshot of the screen, as a
+    // client that fell behind gets it, says so.
+    stream.nextSlice("\x1b]111\x1b\\");
+    const after = serializeScreenState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(after);
+    try testing.expect(std.mem.indexOf(u8, after, "\x1b]111\x1b\\") != null);
+    try testing.expect(std.mem.indexOf(u8, after, "\x1b]11;") == null);
+}
+
+test "serializeTerminalState clears a dynamic color that a client kept after the program reset it" {
+    const alloc = testing.allocator;
+    const io = testing.io;
+
+    var term = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer term.deinit(alloc);
+    var stream = term.vtStream();
+    defer stream.deinit();
+
+    // The client saw the program set three colors, then missed their reset.
+    var client = try ghostty_vt.Terminal.init(io, alloc, .{ .cols = 80, .rows = 24 });
+    defer client.deinit(alloc);
+    var client_stream = client.vtStream();
+    defer client_stream.deinit();
+    const set = "\x1b]10;rgb:01/02/03\x1b\\\x1b]11;rgb:20/a0/40\x1b\\\x1b]12;rgb:04/05/06\x1b\\";
+    stream.nextSlice(set);
+    client_stream.nextSlice(set);
+    stream.nextSlice("\x1b]110\x1b\\\x1b]111\x1b\\\x1b]12;rgb:07/08/09\x1b\\");
+
+    const output = serializeTerminalState(alloc, &term) orelse return error.TestUnexpectedNull;
+    defer alloc.free(output);
+    client_stream.nextSlice(output);
+
+    try testing.expect(client.colors.foreground.override == null);
+    try testing.expect(client.colors.background.override == null);
+    try testing.expectEqual(term.colors.cursor.override, client.colors.cursor.override);
 }
 
 test "serializeTerminalState replays only the palette entries that a program changed" {

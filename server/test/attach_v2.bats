@@ -112,6 +112,38 @@ assert b"\x1b]4;9;" not in q.output, q.output[:300]
 PY
 }
 
+# A dynamic color that the program reset while no client was there
+# (OSC 111) comes as its reset at a reattach, not as the old color.
+@test "connect: a reattach gives the reset of a dynamic color that the program reset" {
+  "$ZMX" _internal create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from ptyrun import connect
+p = connect("s1")
+p.type("printf '\\033]11;rgb:20/a0/40\\033\\\\\\033]12;rgb:04/05/06\\033\\\\dyn-%s\\n' 1\r")
+p.wait_output("dyn-1")
+p.type(b"\x1c")
+assert p.wait_exit() == 0
+
+q = connect("s1")
+q.wait_output("dyn-1")
+q.type("printf '\\033]111\\033\\\\dyn-%s\\n' 2\r")
+q.wait_output("dyn-2")
+q.type(b"\x1c")
+assert q.wait_exit() == 0
+assert b"\x1b]11;rgb:20/a0/40\x1b\\" in q.output, q.output[:300]
+
+r = connect("s1")
+r.wait_output("dyn-2")
+r.type(b"\x1c")
+assert r.wait_exit() == 0
+snapshot = r.output[:r.output.index(b"dyn-2")]
+assert b"\x1b]111\x1b\\" in snapshot, snapshot[:300]
+assert b"\x1b]11;" not in snapshot, snapshot[:300]
+assert b"\x1b]12;rgb:04/05/06\x1b\\" in snapshot, snapshot[:300]
+assert b"\x1b]110\x1b\\" in snapshot, snapshot[:300]
+PY
+}
+
 @test "connect: the shell's exit status is the exit code" {
   "$ZMX" _internal create-session s1 -- /bin/sh -c 'exit 7'
   python3 - <<'PY'
