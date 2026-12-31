@@ -57,9 +57,11 @@ final class NewPaneKeys: KeyResponder {
     private var checks = 0
     private var clicks: Any?
     private var isSending = false
-    /// A chord went, or the user clicked before the keys that wait: the app
-    /// or the user can move the keys, so they go where the app puts them.
-    private var followsFocus = false
+    /// A chord went: it can move the keys itself, so the keys after it go
+    /// where the app puts them.
+    private var followsChord = false
+    /// The number of keys that waited at the last click. nil with no click.
+    private var keysAtClick: Int?
     private var notBefore: ContinuousClock.Instant?
 
     /// The app made `pane` and gave it the focus. While keys wait, only a
@@ -80,7 +82,8 @@ final class NewPaneKeys: KeyResponder {
         destination = new
         armedAt = .now
         hadKeys = false
-        followsFocus = false
+        followsChord = false
+        keysAtClick = nil
         checks = 0
     }
 
@@ -93,18 +96,17 @@ final class NewPaneKeys: KeyResponder {
         }
     }
 
-    /// A click can give the keys to a field (the find bar, the sidebar), which
-    /// keeps them, or to another pane. The focus moves a moment after the
-    /// click, so a key can wait here first: it then follows the focus. A click
-    /// that moves no focus changes nothing, also while a split moves. A click
-    /// before a new window shows chose an old one.
+    /// A click can give the keys to another pane or to a field (the find bar,
+    /// the sidebar). The focus moves a moment after the click, so the keys
+    /// wait on until it shows where it went. A click that moves no focus
+    /// changes nothing, also while a split moves. A click before a new window
+    /// shows chose an old one.
     func clicked() {
         if case .newWindow = destination {
             clear()
         } else {
             hadKeys = true
-            // Keys that already wait were for the new pane.
-            if events.isEmpty { followsFocus = true }
+            keysAtClick = events.count
         }
     }
 
@@ -214,15 +216,27 @@ final class NewPaneKeys: KeyResponder {
                 continue
             case let .pane(pane):
                 let front = app.pane(window)
-                if !followsFocus {
-                    // The user clicked another place.
-                    guard front == pane else { return clear() }
-                    guard app.hasKeys(window, pane) else { return }
+                if followsChord {
+                    if let front, front != pane {
+                        // The chord showed another pane.
+                        arm(.pane(front))
+                        continue
+                    }
+                } else if front == pane, app.hasKeys(window, pane) {
                     hadKeys = true
-                } else if let front, front != pane {
-                    // The chord or the click showed another pane.
-                    arm(.pane(front))
-                    continue
+                } else if let before = keysAtClick, front != pane || !app.keysAreLoose(window) {
+                    // The click chose another place. What was typed before
+                    // it was not for that place.
+                    events.removeFirst(min(before, events.count))
+                    keysAtClick = 0
+                    if let front, front != pane {
+                        arm(.pane(front))
+                        continue
+                    }
+                    if events.isEmpty { continue }
+                } else {
+                    guard front == pane else { return clear() }
+                    return
                 }
             }
             send(events.removeFirst(), to: window, app)
@@ -233,7 +247,7 @@ final class NewPaneKeys: KeyResponder {
 
     private func send(_ event: NSEvent, to window: NSWindow, _ app: App) {
         if isChord(event, app) {
-            followsFocus = true
+            followsChord = true
             notBefore = .now + Self.chordPause
         }
         isSending = true

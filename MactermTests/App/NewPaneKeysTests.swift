@@ -154,12 +154,14 @@ struct NewPaneKeysTests {
     }
 
     @Test
-    func a_click_on_another_pane_drops_the_keys_that_waited() async throws {
+    func a_click_on_another_pane_drops_only_the_keys_typed_before_it() async throws {
         split()
-        #expect(type("ab") == [.handled, .handled])
+        #expect(type("a") == [.handled])
+        keys.clicked()
+        #expect(type("b") == [.handled])
         desk.show(old, in: window)
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(desk.sent.isEmpty)
+        try await waitUntil { desk.sent == ["b"] }
+        #expect(desk.sentTo == [old])
         #expect(type("c") == [.passThrough])
     }
 
@@ -295,8 +297,11 @@ struct NewPaneKeysTests {
         split()
         keys.clicked()
         #expect(type("a") == [.handled])
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(desk.sent.isEmpty)
         desk.focus(new, in: window)
         try await waitUntil { desk.sent == ["a"] }
+        #expect(desk.sentTo == [new])
     }
 
     @Test
