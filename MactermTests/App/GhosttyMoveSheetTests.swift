@@ -73,7 +73,20 @@ struct GhosttyMoveSheetTests {
         #expect(try reason("keybind = ctrl+shift+g=text:git status", .noSetting) == stopped)
         #expect(try reason("keybind = ctrl+g=unbind", .noSetting) != stopped)
         #expect(try reason("keybind = clear", .noSetting) != stopped)
+        #expect(try reason("keybind = super+c=copy_to_clipboard", .noSetting) != stopped, "it still works")
         #expect(try reason("title = a", .noSetting) != stopped)
+    }
+
+    /// An item can look the same as before, as a color for dark mode only.
+    @Test
+    func the_summary_does_not_say_that_each_item_changed() {
+        var record = GhosttyMoveRecord()
+        record.outcome = .done
+        record.items = [GhosttyMoveItem(file: "/c", reason: .darkModeOnly)]
+        for copied in [[], ["terminal.dark-theme"]] {
+            record.copied = copied
+            #expect(GhosttyMoveText.summary(of: record).contains("or only in part, so some can work differently now"))
+        }
     }
 
     @Test

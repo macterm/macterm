@@ -455,7 +455,16 @@ struct GhosttyMoveTests {
         """, to: "data/ghostty-move.json")
         let record = try #require(GhosttyMoveRecord.read(from: home.record))
         #expect(record.isOver && record.colorThemes == nil)
+        let planValue = try String(decoding: JSONEncoder().encode(SettingsValue.number(20)), as: UTF8.self)
         #expect(record.items.first?.reason == .newTheme(name: "Day (my colors)"))
+
+        // A plan that stopped there ends with this build.
+        try home.write("""
+        {"attempts":1,"copied":[],"foundConfig":true,"isSeen":false,"outcome":"started","items":[],"plan":{"themes":{},"items":[],\
+        "settings":[{"path":"terminal.font-size","replaces":false,"value":\(planValue)}]}}
+        """, to: "data/ghostty-move.json")
+        #expect(home.run(home.launch()).runOnce().outcome == .done)
+        #expect(settingLines(home) == ["font-size: 20"])
     }
 
     @Test

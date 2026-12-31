@@ -44,8 +44,8 @@ struct GhosttyMoveThemes {
         return nil
     }
 
-    /// The background of the window in light mode in 1.33.2, when it was not
-    /// the `background` that libghostty has. Nil when it was.
+    /// The background that 1.33.2 gave the window in light mode from a theme
+    /// file. Nil when it took the `background` of libghostty.
     ///
     /// The window paints the background, not libghostty. 1.33.2 took the color
     /// that a surface reported, and a surface reports only after a change of
@@ -56,7 +56,8 @@ struct GhosttyMoveThemes {
     /// files is a `light:` and `dark:` pair. So a `background` line did not
     /// show. With one theme, with no theme line, or with a file or a color
     /// that it could not read, it took the color of libghostty, where the line
-    /// wins. All the other colors came from libghostty in both modes.
+    /// wins. The terminal took all its other colors from libghostty, in both
+    /// modes.
     ///
     /// The look is that of a start. After a switch of macOS from dark to
     /// light, or a reload of the config, 1.33.2 showed the line until it quit.

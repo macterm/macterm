@@ -120,13 +120,13 @@ enum GhosttyMoveText {
                 String(localized: "Macterm no longer reads Ghostty’s settings. It copied yours.")
             } else if record.copied.isEmpty {
                 String(localized: """
-                Macterm no longer reads Ghostty’s settings. The items below could not be copied, so they can work \
-                differently now. You can see this list again in Settings → General.
+                Macterm no longer reads Ghostty’s settings. The items below were not copied, or only in part, \
+                so some can work differently now. You can see this list again in Settings → General.
                 """)
             } else {
                 String(localized: """
-                Macterm no longer reads Ghostty’s settings. It copied yours. The items below could not be copied, \
-                so they can work differently now. You can see this list again in Settings → General.
+                Macterm no longer reads Ghostty’s settings. It copied yours. The items below were not copied, \
+                or only in part, so some can work differently now. You can see this list again in Settings → General.
                 """)
             }
         }
@@ -195,10 +195,15 @@ enum GhosttyMoveText {
         }
     }
 
+    /// The shortcuts of macOS, which work with no line.
+    private static let shortcutsOfMacOS: Set<String> = Set(["cmd", "command", "super"].flatMap {
+        ["\($0)+c=copy_to_clipboard", "\($0)+v=paste_from_clipboard"]
+    })
+
     /// A line that turns a shortcut off is not a shortcut that stopped.
     private static func isShortcut(_ item: GhosttyMoveItem) -> Bool {
         guard item.key == "keybind", let value = item.value else { return false }
-        return value != "clear" && !["=unbind", "=ignore"].contains { value.hasSuffix($0) }
+        return value != "clear" && !shortcutsOfMacOS.contains(value) && !["=unbind", "=ignore"].contains { value.hasSuffix($0) }
     }
 
     /// The name of the setting, the values that it takes, and the one that

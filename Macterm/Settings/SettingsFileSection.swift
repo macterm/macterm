@@ -37,7 +37,7 @@ struct SettingsFileSection: View {
 
             if let move, !move.items.isEmpty {
                 HStack {
-                    Text("Ghostty settings that Macterm could not copy")
+                    Text("Ghostty settings that Macterm did not copy, or only in part")
                     Spacer(minLength: 8)
                     Button("Show List") { showsMove = true }
                 }
