@@ -61,13 +61,15 @@ enum MactermTheme {
 
     /// The translucent overlay that dims an unfocused split pane, honoring the
     /// loaded `unfocused-split-opacity` (a setting) and `unfocused-split-fill` with
-    /// Ghostty.app's exact semantics. The fill defaults to the theme
-    /// background, so the pane fades toward the background — which reads
+    /// Ghostty.app's exact semantics. The fill defaults to the background of
+    /// the pane: that of the program in it (`PaneSurface.programBackgroundColor`),
+    /// else the theme's. So the pane fades toward its background — which reads
     /// correctly on light themes too, where dimming toward black would not.
     @MainActor
-    static var dimOverlay: Color {
+    static func dimOverlay(programBackground: CGColor? = nil) -> Color {
         let app = GhosttyApp.shared
-        return Color(nsColor: app.unfocusedSplitFill.withAlphaComponent(app.unfocusedSplitDimOpacity))
+        let fill = app.unfocusedSplitFill(over: programBackground.flatMap { NSColor(cgColor: $0) })
+        return Color(nsColor: fill.withAlphaComponent(app.unfocusedSplitDimOpacity))
     }
 
     /// Scene-level light/dark scheme: `GhosttyApp.windowScheme`, from the

@@ -100,7 +100,8 @@ func rendererQuantizedAlpha(_ opacity: Double) -> CGFloat {
 /// A pane's claim on the window tint, in a container's coordinates: the
 /// pane's whole `frame` is cut out of the window tint and refilled with the
 /// pane's own `color` at the window opacity, except under `painted`, where the
-/// terminal's cells already carry that color at that opacity.
+/// terminal's cells or the fill of the pane already carry that color at that
+/// opacity.
 struct TerminalPaintRegion: Equatable {
     var frame: CGRect
     var painted: CGRect
@@ -111,6 +112,26 @@ struct TerminalPaintRegion: Equatable {
     @MainActor
     func inWindow(of view: NSView) -> TerminalPaintRegion {
         TerminalPaintRegion(frame: view.convert(frame, to: nil), painted: view.convert(painted, to: nil), color: color)
+    }
+
+    /// This region (in the coordinates of the window) for the new `frame` of
+    /// its pane, before a sample finds the new paint. The cells stay at the
+    /// top left corner. A smaller pane can lose its last column or row, which
+    /// is not a full cell any more, so the paint ends one cell height earlier: a
+    /// second layer there is less visible than the bare material.
+    func moved(to frame: CGRect, cellSize: CGFloat) -> TerminalPaintRegion {
+        var paint = painted.offsetBy(dx: frame.minX - self.frame.minX, dy: frame.maxY - self.frame.maxY)
+        if frame.width < self.frame.width {
+            let end = frame.maxX - (self.frame.maxX - painted.maxX) - cellSize
+            paint.size.width = max(0, min(paint.maxX, end) - paint.minX)
+        }
+        if frame.height < self.frame.height {
+            let end = frame.minY + (painted.minY - self.frame.minY) + cellSize
+            let top = paint.maxY
+            paint.origin.y = min(top, max(paint.minY, end))
+            paint.size.height = top - paint.minY
+        }
+        return TerminalPaintRegion(frame: frame, painted: paint, color: color)
     }
 
     /// This region, given in window coordinates, in `view`'s.
@@ -144,7 +165,7 @@ struct TerminalPaintRegion: Equatable {
 /// for the same double-layer reason the tint is.
 struct TintCutout {
     private let mask = CAShapeLayer()
-    private var regions: [TerminalPaintRegion] = []
+    private(set) var regions: [TerminalPaintRegion] = []
 
     /// Returns true when the regions actually changed — this runs on every
     /// sample, and rebuilding identical layers is wasted render work.
@@ -202,7 +223,7 @@ final class MactermTintBackdropView: NSView {
     /// The pane-colored refills of `TintCutout`, above the (masked) tint.
     private let refillView = NSView()
     private var topConstraint: NSLayoutConstraint!
-    private var cutout = TintCutout()
+    private(set) var cutout = TintCutout()
     private var tintAlpha: CGFloat = 1
 
     init(topOffset: CGFloat) {
@@ -262,6 +283,7 @@ final class MactermTintBackdropView: NSView {
 
     override func layout() {
         super.layout()
+        AdaptiveTerminalChrome.shared.layoutPaintRegions(in: window)
         cutout.apply(to: tintView, refill: refillView, alpha: tintAlpha, in: self)
     }
 }
@@ -379,6 +401,7 @@ final class MactermGlassView: NSView {
 
     override func layout() {
         super.layout()
+        AdaptiveTerminalChrome.shared.layoutPaintRegions(in: window)
         applyPaintRegions()
     }
 
@@ -477,6 +500,7 @@ enum WindowAppearance {
         restoreSidebarWidth(window: window)
         enforceSidebarWidthLimit(window: window)
         _ = disableProactivePeekOnce
+        AdaptiveTerminalChrome.shared.windowDidRestyle(window)
     }
 
     /// Reopen the sidebar at the width the user last dragged it to.
@@ -1093,6 +1117,7 @@ enum WindowAppearance {
             removeGlass(window: panel)
             removeTintBackdrop(window: panel)
         }
+        AdaptiveTerminalChrome.shared.windowDidRestyle(panel)
     }
 
     /// The desktop-widget variant of `syncPanel`. A widget's shape is its
@@ -1120,6 +1145,7 @@ enum WindowAppearance {
         }
         // The shadow follows the window's alpha, which just changed shape.
         panel.invalidateShadow()
+        AdaptiveTerminalChrome.shared.windowDidRestyle(panel)
     }
 
     /// Hand the window's tinted backdrop the panes painting their own
@@ -1133,6 +1159,14 @@ enum WindowAppearance {
         }
         guard let backdrop = existingTintBackdrop(in: window) else { return }
         backdrop.setPaintRegions(regions.map { $0.fromWindow(into: backdrop) })
+    }
+
+    /// The panes of `window` move in this layout pass, so the view that has the
+    /// tint gets a layout too, and moves their holes
+    /// (`AdaptiveTerminalChrome.layoutPaintRegions`).
+    static func setNeedsPaintRegionLayout(in window: NSWindow) {
+        if glassSupported, #available(macOS 26.0, *) { existingGlass(in: window)?.needsLayout = true }
+        existingTintBackdrop(in: window)?.needsLayout = true
     }
 
     /// Install (if needed) and configure the flat tinted backdrop for the

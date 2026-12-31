@@ -548,10 +548,22 @@ final class GhosttyApp {
     /// surface reports, a side that does not read gets the values of the
     /// app's config, as the background does.
     var unfocusedSplitFill: NSColor {
+        configuredSplitFill ?? backgroundColor
+    }
+
+    /// The color of the overlay on a pane whose program has a `background` of
+    /// its own. With no `unfocused-split-fill`, the pane fades toward that
+    /// background, so its background keeps its exact color and only the text
+    /// dims.
+    func unfocusedSplitFill(over background: NSColor?) -> NSColor {
+        configuredSplitFill ?? background ?? backgroundColor
+    }
+
+    private var configuredSplitFill: NSColor? {
         if let colors = resolvedColors ?? splitThemeColors(terminalScheme) {
-            return colors.unfocusedSplitFill.map(nsColor) ?? backgroundColor
+            return colors.unfocusedSplitFill.map(nsColor)
         }
-        return read(Keys.unfocusedSplitFill) ?? backgroundColor
+        return read(Keys.unfocusedSplitFill)
     }
 
     // MARK: - Config keys
