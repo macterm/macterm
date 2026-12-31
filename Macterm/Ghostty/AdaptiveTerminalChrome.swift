@@ -121,17 +121,9 @@ final class AdaptiveTerminalChrome {
     /// immediately, over whatever inference holds (`currentCandidate`);
     /// inferred IOSurface colors retain two-observation stabilization.
     ///
-    /// A report is presented, never written into the inference state. It
-    /// used to reset the stabilizer to the reported color, which left the
-    /// pane's *sampled* color — the presentation's fallback — wherever
-    /// inference had last put it. libghostty reports a program's OSC 111
-    /// (Helix sends one on quit) as a change *to the configured background*,
-    /// which this read as "no candidate" and answered by resetting the
-    /// stabilizer to clear: the stale sampled color became the presentation,
-    /// and every later observation of the unpainted shell was a no-op against
-    /// a stabilizer already clear — a tint hole over bare material that only
-    /// a new surface's config reload could repair. Inference keeps running
-    /// under a report, so withdrawing it lands on a current color and the
+    /// A report is presented, never written into the inference state.
+    /// Inference keeps running under a report, so a reset
+    /// (`terminalBackgroundDidReset`) lands on a current color, and the
     /// TUI's exit clears the way any other exit does.
     func terminalBackgroundDidChange(_: NSColor, in view: GhosttyTerminalNSView) {
         guard shouldHandleEvent(from: view) else { return }
@@ -142,11 +134,10 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(delay: 0.12, retries: 2)
     }
 
-    /// The surface's config changed and its report no longer stands
-    /// (`GhosttyTerminalNSView.surfaceConfigDidChange`). The presentation
-    /// falls back to the inferred color, which is current — see
-    /// `terminalBackgroundDidChange` — and is re-judged against the new
-    /// configured background by the samples that follow.
+    /// A program reset the background, so the pane has no report
+    /// (`GhosttyTerminalNSView.surfaceDidResetBackgroundColor`). The
+    /// presentation falls back to the inferred color, which is current — see
+    /// `terminalBackgroundDidChange` — and the samples that follow confirm it.
     func terminalBackgroundDidReset(in view: GhosttyTerminalNSView) {
         guard shouldHandleEvent(from: view) else { return }
         refreshPresentation(for: monitoredViews())
