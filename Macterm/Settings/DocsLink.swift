@@ -11,7 +11,6 @@ import SwiftUI
 /// hyphens), so renaming a heading moves it; `DocsLinkTests` reads the pages
 /// back and fails until the case follows.
 enum DocsSection: String, CaseIterable {
-    case ghosttyConfig = "configuration"
     case textFiles = "configuration#open-files-in-your-terminal-editor"
     case remoteProjects = "remote-projects"
     case animations = "configuration#animations"

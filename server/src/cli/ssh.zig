@@ -14,8 +14,8 @@
 //! A failure in step 1 or 2 prints a warning and uses `xterm-256color`: it
 //! never stops the connection.
 //!
-//! The app keeps its Swift `SSHWrapper` for `RemoteTerminfo`. The rules here
-//! and there must agree: `fixtures/ssh.json` holds the cases, and
+//! The app has the same rules in Swift (`SSHWrapper`), and the two must
+//! agree: `fixtures/ssh.json` holds the cases, and
 //! `SSHWrapperTests` and the tests below read the same file (no FFI).
 
 const std = @import("std");
@@ -24,7 +24,7 @@ const command = @import("command.zig");
 const output = @import("output.zig");
 
 /// The entry that the install puts on the host and `SetEnv=TERM=` names.
-/// `SSHWrapper.entryName` and `RemoteTerminfo.entryName` are the same.
+/// `SSHWrapper.entryName` is the same.
 pub const entry_name = "xterm-ghostty";
 
 /// TERM when the entry is not known to be on the host: every terminfo

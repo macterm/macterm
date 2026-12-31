@@ -84,8 +84,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case closeWindow
     case settings
     case openSettingsFile
-    case reloadGhosttyConfig
-    case openGhosttyConfig
     case toggleQuickTerminal
     case checkForUpdate
     case whatsNew
@@ -127,7 +125,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .renameTab: ["Rename Current Tab"]
         case .renameProject: ["Rename Current Project"]
         case .moveToProject: ["Move to Project"]
-        case .openGhosttyConfig: ["Open Macterm Config"]
+        case .openSettingsFile: ["Open Ghostty Config", "Open Macterm Config"]
         case .previewMarkdownFile: ["Preview Markdown File"]
         default: []
         }
@@ -211,8 +209,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .toggleCommandPalette: "Command Palette"
         case .settings: "Settings"
         case .openSettingsFile: "Open Settings File"
-        case .reloadGhosttyConfig: "Reload Ghostty Config"
-        case .openGhosttyConfig: "Open Ghostty Config"
         case .toggleQuickTerminal: "Toggle Quick Terminal"
         case .checkForUpdate: "Check for Update"
         case .whatsNew: "What's New in Macterm"
@@ -292,8 +288,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .closeWindow: .window
         case .settings,
              .openSettingsFile,
-             .reloadGhosttyConfig,
-             .openGhosttyConfig,
              .toggleQuickTerminal,
              .checkForUpdate,
              .whatsNew,
@@ -351,8 +345,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .toggleCommandPalette: .toggleCommandPalette
         case .settings: .settings
         case .openSettingsFile: .openSettingsFile
-        case .reloadGhosttyConfig: .reloadGhosttyConfig
-        case .openGhosttyConfig: .openGhosttyConfig
         case .whatsNew: .whatsNew
         case .toggleQuickTerminal: .toggleQuickTerminal
         case .renameTab: .renameTab

@@ -4,18 +4,11 @@ import AppKit
 /// font family, the font size and the window padding.
 ///
 /// Macterm writes them in `macterm-overrides.conf` at every load
-/// (`MactermConfig.overridesBody`), so they win over every file of the
-/// ghostty config, includes too. A line for one of these keys in the ghostty
-/// config does nothing (Ethan, 2026-12-17: "setting it in ghostty config is
-/// now futile"). There is no state where a value is not set: each has
-/// Macterm's default until the user changes it.
-///
-/// Other color keys of the ghostty config (`background`, `palette`, …) still
-/// apply over the theme, as libghostty loads a theme first and every other
-/// key over it.
+/// (`MactermConfig.overridesBody`). There is no state where a value is not
+/// set: each has Macterm's default until the user changes it.
 struct TerminalSettings: Equatable {
     /// The theme in light mode and in dark mode: the name of a theme in a
-    /// themes folder of ghostty, or the path of a theme file.
+    /// folder of `TerminalThemeCatalog.directories`.
     var lightTheme: String
     var darkTheme: String
     /// The name of a font family of the Mac. Empty is libghostty's built-in
@@ -84,7 +77,7 @@ struct TerminalSettings: Equatable {
     /// file of the user with the old name wins over the bundle, so that name
     /// stays.
     static func currentThemeName(
-        _ name: String, userThemesDirectory: String = GhosttyConfigSource.userThemesDirectory
+        _ name: String, userThemesDirectory: String = TerminalThemeCatalog.ownDirectory
     ) -> String {
         guard let current = renamedThemes[name],
               !FileManager.default.fileExists(atPath: (userThemesDirectory as NSString).appendingPathComponent(name))
@@ -111,8 +104,8 @@ struct TerminalSettings: Equatable {
         return settings
     }
 
-    /// `name` is a path only when it came from a ghostty config.
     nonisolated static func hasTheme(_ name: String, in directories: [String]) -> Bool {
+        // A path: a value of a build before `settings.yaml`.
         let path = (name as NSString).expandingTildeInPath
         if path.hasPrefix("/") { return FileManager.default.fileExists(atPath: path) }
         return directories.contains { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(name)) }
@@ -167,83 +160,5 @@ struct TerminalSettings: Equatable {
     /// A whole number without a decimal point, as a user writes it.
     static func format(_ size: Double) -> String {
         size == size.rounded() ? String(Int(size)) : String(size)
-    }
-
-    // MARK: - The copy from the ghostty config
-
-    /// The settings that keep the look that the user had before Macterm's
-    /// settings won: the theme, the font family, the font size and the padding of their
-    /// ghostty config, over Macterm's defaults. Macterm does this one time
-    /// (`Preferences.copyTerminalSettingsOnce`).
-    ///
-    /// - `theme`: the two sides that libghostty merged from the user's files
-    ///   and includes, nil when no file sets a theme.
-    /// - The font family, the font size and the padding come from the raw
-    ///   text of the user's files and their `config-file` includes
-    ///   (`MactermConfig.userGhosttyConfigText`): the C API cannot tell a
-    ///   value that the user set from ghostty's default, and it has no shape
-    ///   for the padding. The font family is the first family of the user's
-    ///   `font-family` list. It is copied when the Font menu does not list
-    ///   it (`TerminalFontCatalog`): libghostty finds it by its name.
-    /// - A padding with two values (`window-padding-x = 2,8`) has no single
-    ///   setting, so it is not copied unless both values are the same.
-    /// - A padding above 40 is copied as 40.
-    static func copied(theme: ThemeResolver.Sides?, userConfigText: String?) -> TerminalSettings {
-        var settings = TerminalSettings.defaults
-        if let theme {
-            settings.lightTheme = currentThemeName(theme.light)
-            settings.darkTheme = currentThemeName(theme.dark)
-        }
-        guard let text = userConfigText else { return settings }
-        if let family = firstFontFamily(GhosttyConfigText.values(of: "font-family", inConfigText: text)) {
-            settings.fontFamily = normalized(fontFamily: family)
-        }
-        if let size = GhosttyConfigText.lastValue(of: "font-size", inConfigText: text).flatMap(Double.init),
-           fontSizeRange.contains(size)
-        {
-            settings.fontSize = size
-        }
-        if let x = padding(GhosttyConfigText.lastValue(of: "window-padding-x", inConfigText: text)) {
-            settings.paddingX = x
-        }
-        if let y = padding(GhosttyConfigText.lastValue(of: "window-padding-y", inConfigText: text)) {
-            settings.paddingY = y
-        }
-        return settings
-    }
-
-    /// These settings, with each value that is still Macterm's default
-    /// replaced by the value of `copied`. A value that is not the default is
-    /// the user's choice in Settings, so it stays.
-    func filling(from copied: TerminalSettings) -> TerminalSettings {
-        let defaults = Self.defaults
-        return TerminalSettings(
-            lightTheme: lightTheme == defaults.lightTheme ? copied.lightTheme : lightTheme,
-            darkTheme: darkTheme == defaults.darkTheme ? copied.darkTheme : darkTheme,
-            fontFamily: fontFamily == defaults.fontFamily ? copied.fontFamily : fontFamily,
-            fontSize: fontSize == defaults.fontSize ? copied.fontSize : fontSize,
-            paddingX: paddingX == defaults.paddingX ? copied.paddingX : paddingX,
-            paddingY: paddingY == defaults.paddingY ? copied.paddingY : paddingY,
-            onlyInFile: onlyInFile
-        )
-    }
-
-    /// The first family of the list that the lines make: an empty value
-    /// clears the list, and any other value adds a family to it.
-    private static func firstFontFamily(_ values: [String]) -> String? {
-        var list: [String] = []
-        for value in values {
-            if value.isEmpty { list.removeAll() } else { list.append(value) }
-        }
-        return list.first
-    }
-
-    /// One padding value, or two that are the same (ghostty's `a,b` form).
-    private static func padding(_ value: String?) -> Int? {
-        guard let value else { return nil }
-        let parts = value.split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) }
-        guard let first = parts.first, let number = first, parts.allSatisfy({ $0 == number }), number >= paddingRange.lowerBound
-        else { return nil }
-        return min(number, paddingRange.upperBound)
     }
 }

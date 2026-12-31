@@ -494,11 +494,6 @@ final class AppState {
         if let nsWindow = nsWindow(for: window) {
             nsWindow.makeKeyAndOrderFront(nil)
         }
-        // An accessory app (`macos-hidden`) has neither a Dock tile nor a
-        // ⌘-Tab entry, so ordering the window front is only half the request:
-        // without activation nothing can be typed into it and there is no way
-        // for the user to finish the job by hand.
-        MacosHidden.activateForWindowRequest()
         noteKeyWindow(window)
     }
 
@@ -531,8 +526,6 @@ final class AppState {
         }
         if keyWindowID != showing.id, let nsWindow = nsWindow(for: showing) {
             nsWindow.makeKeyAndOrderFront(nil)
-            // See `focusWindow`: an accessory app can't be reached any other way.
-            MacosHidden.activateForWindowRequest()
         }
         // Becoming key mirrors the project; do it directly as well, for the
         // common caller that runs while the app is inactive and whose key
@@ -1457,16 +1450,15 @@ final class AppState {
 
     /// The two seams of the Dock badge (`AppState+BellBadge.swift`), injectable
     /// so tests can drive the feature set and read the label without the
-    /// developer's real ghostty config or the hosting app's Dock tile. The
+    /// loaded config or the hosting app's Dock tile. The
     /// default writer is the ONE AppKit write, `BellBadge.apply`.
     @ObservationIgnored
     var bellFeatures: () -> GhosttyApp.BellFeatures = { GhosttyApp.shared.bellFeatures }
 
     /// Whether a new tab / split starts in the focused pane's cwd rather than
-    /// the project directory — the user's `tab-inherit-working-directory` and
-    /// `split-inherit-working-directory`, read live so a config reload takes
-    /// effect on the next tab. Injectable so tests drive both answers without
-    /// a loaded ghostty config.
+    /// the project directory (`Preferences.terminalNewTabFolder` and
+    /// `terminalNewSplitFolder`), read from the loaded config. Injectable so tests drive both answers without
+    /// a loaded config.
     @ObservationIgnored
     var newTabInheritsWorkingDirectory: () -> Bool = { GhosttyApp.shared.tabInheritsWorkingDirectory }
     @ObservationIgnored
@@ -4110,6 +4102,7 @@ final class AppState {
             projectID: project.id,
             liveCommand: { readings[$0.id]?.command },
             liveShellName: { readings[$0.id]?.process },
+            liveOtherLines: { readings[$0.id]?.otherLines ?? [] },
             liveCwd: { pane in
                 // A remote pane's identity is its `projectPath`, which the
                 // save records.

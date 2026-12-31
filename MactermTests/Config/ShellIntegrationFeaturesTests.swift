@@ -44,8 +44,6 @@ struct ShellIntegrationFeaturesTests {
         #expect(ShellIntegrationFeatures.userValue(inConfigText: "shell-integration = zsh\n") == nil)
     }
 
-    // MARK: - overrideValue(userConfigText:disabled:)
-
     // MARK: - isEnabled(_:inConfigText:)
 
     @Test
@@ -101,106 +99,5 @@ struct ShellIntegrationFeaturesTests {
         #expect(ShellIntegrationFeatures.isEnabled(
             "ssh-terminfo", inConfigText: "shell-integration-features = false\nshell-integration-features = ssh-terminfo\n"
         ) == true)
-    }
-
-    @Test
-    func no_forced_features_needs_no_override() {
-        let text = "shell-integration-features = no-cursor\n"
-        #expect(ShellIntegrationFeatures.overrideValue(userConfigText: text, forced: []) == nil)
-    }
-
-    @Test
-    func no_user_config_emits_only_forced() {
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: nil,
-            forced: ["no-ssh-env", "no-ssh-terminfo"]
-        )
-        #expect(value == "no-ssh-env,no-ssh-terminfo")
-    }
-
-    @Test
-    func no_user_line_emits_only_forced() {
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: "font-size = 16\n",
-            forced: ["no-path"]
-        )
-        #expect(value == "no-path")
-    }
-
-    @Test
-    func user_flags_are_preserved_before_forced() {
-        // The issue #75 case: user's no-cursor must survive the override.
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: "shell-integration-features = no-cursor\n",
-            forced: ["no-ssh-env", "no-ssh-terminfo"]
-        )
-        #expect(value == "no-cursor,no-ssh-env,no-ssh-terminfo")
-    }
-
-    @Test
-    func forced_flags_come_last_so_they_win() {
-        // ghostty applies parts left to right; a user-enabled ssh-env must
-        // still lose to our forced no-ssh-env.
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: "shell-integration-features = ssh-env,no-cursor\n",
-            forced: ["no-ssh-env"]
-        )
-        #expect(value == "ssh-env,no-cursor,no-ssh-env")
-    }
-
-    @Test
-    func bare_true_expands_to_all_features() {
-        // A bool literal is only valid as the whole value, so "all on" has to
-        // become an explicit list before our flags can be appended.
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: "shell-integration-features = true\n",
-            forced: ["no-path"]
-        )
-        #expect(value == "cursor,sudo,title,ssh-env,ssh-terminfo,path,no-path")
-    }
-
-    /// "All off" expands too, so a forced `cursor` (the default cursor
-    /// shape) can follow it.
-    @Test
-    func bare_false_expands_to_all_features_off() {
-        for literal in ["false", "0", "f", "F"] {
-            let value = ShellIntegrationFeatures.overrideValue(
-                userConfigText: "shell-integration-features = \(literal)\n",
-                forced: ["no-path", "cursor"]
-            )
-            #expect(value == "no-cursor,no-sudo,no-title,no-ssh-env,no-ssh-terminfo,no-path,no-path,cursor")
-        }
-    }
-
-    @Test
-    func true_literal_variants_expand() {
-        for literal in ["1", "t", "T", "true"] {
-            let value = ShellIntegrationFeatures.overrideValue(
-                userConfigText: "shell-integration-features = \(literal)\n",
-                forced: ["no-ssh-env"]
-            )
-            #expect(value == "cursor,sudo,title,ssh-env,ssh-terminfo,path,no-ssh-env")
-        }
-    }
-
-    /// libghostty refuses a line with an unknown flag, so the user's line
-    /// set nothing, and it must not refuse the forced flags.
-    @Test
-    func a_refused_user_line_is_left_out() {
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: "shell-integration-features = no-sudo,jump\n",
-            forced: ["no-path", "cursor"]
-        )
-        #expect(value == "no-path,cursor")
-    }
-
-    @Test
-    func last_user_line_is_the_one_merged() {
-        let text = "shell-integration-features = no-title\nshell-integration-features = no-cursor\n"
-        let value = ShellIntegrationFeatures.overrideValue(
-            userConfigText: text,
-            forced: ["no-path"]
-        )
-        #expect(value == "no-cursor,no-path")
     }
 }

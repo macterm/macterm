@@ -932,6 +932,39 @@ private struct SidebarProjectHeader: View {
     }
 }
 
+/// The field of one inline rename. Its row gives it the identity of the
+/// rename (`SidebarPresentationState.renameID`), so each rename makes a new
+/// field.
+private struct SidebarRenameField: View {
+    let placeholder: String
+    @Bindable
+    var presentation: SidebarPresentationState
+    let onSubmit: () -> Void
+    let onCancel: () -> Void
+    let onFocusLost: () -> Void
+    @FocusState
+    private var focused: Bool
+
+    var body: some View {
+        TextField(placeholder, text: $presentation.renameText)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .onSubmit(onSubmit)
+            .onExitCommand(perform: onCancel)
+            .onChange(of: focused) { _, focused in
+                if focused {
+                    presentation.renameFieldTookFocus()
+                } else {
+                    onFocusLost()
+                }
+            }
+            .onAppear {
+                presentation.renameFieldAppeared()
+                focused = true
+            }
+    }
+}
+
 private struct SidebarProjectRow: View {
     let project: Project
     @Bindable
@@ -940,8 +973,6 @@ private struct SidebarProjectRow: View {
     let onRename: (String) -> Void
     @Environment(AppState.self)
     private var appState
-    @FocusState
-    private var focused: Bool
     /// `.increased` on a selected row of a focused list (`remoteMark`).
     @Environment(\.backgroundProminence)
     private var backgroundProminence
@@ -1025,15 +1056,14 @@ private struct SidebarProjectRow: View {
     @ViewBuilder
     private var titleContent: some View {
         if isInteractive, presentation.isRenaming(renameTarget) {
-            TextField(String(), text: $presentation.renameText)
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .onSubmit { commit() }
-                .onExitCommand { cancelRename() }
-                .onChange(of: focused) { _, focused in
-                    if !focused, isInteractive { commit(restoresFocus: false) }
-                }
-                .onAppear { focused = true }
+            SidebarRenameField(
+                placeholder: "",
+                presentation: presentation,
+                onSubmit: { commit() },
+                onCancel: cancelRename,
+                onFocusLost: { commit(restoresFocus: false) }
+            )
+            .id(presentation.renameID)
         } else {
             HStack(spacing: 4) {
                 FadingText(project.name)
@@ -1121,8 +1151,6 @@ private struct SidebarTabRow: View {
     @Environment(AppState.self)
     private var appState
     private var tabIconSymbol: String { Preferences.shared.tabIconSymbol }
-    @FocusState
-    private var focused: Bool
 
     private var renameTarget: SidebarRenameTarget { .tab(tab.id) }
     /// Only the copy of the sidebar that the user can use takes a request.
@@ -1131,15 +1159,14 @@ private struct SidebarTabRow: View {
     @ViewBuilder
     private var titleContent: some View {
         if isInteractive, presentation.isRenaming(renameTarget) {
-            TextField(tab.autoTitle, text: $presentation.renameText)
-                .textFieldStyle(.plain)
-                .focused($focused)
-                .onSubmit { commit() }
-                .onExitCommand { cancelRename() }
-                .onChange(of: focused) { _, focused in
-                    if !focused, isInteractive { commit(restoresFocus: false) }
-                }
-                .onAppear { focused = true }
+            SidebarRenameField(
+                placeholder: tab.autoTitle,
+                presentation: presentation,
+                onSubmit: { commit() },
+                onCancel: cancelRename,
+                onFocusLost: { commit(restoresFocus: false) }
+            )
+            .id(presentation.renameID)
         } else {
             TabRowTitle(tab: tab)
         }

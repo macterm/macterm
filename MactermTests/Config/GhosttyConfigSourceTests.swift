@@ -24,29 +24,6 @@ struct GhosttyConfigSourceTests {
     }
 
     @Test
-    func automatic_loading_delegates_to_libghostty_seam() {
-        let source = GhosttyConfigSource(
-            selection: .automatic,
-            applicationSupportConfigDirectory: appSupport,
-            xdgConfigDirectory: xdg
-        )
-        var defaultLoadCount = 0
-        var customPaths: [String] = []
-
-        let missing = source.load(
-            loadDefaultFiles: { defaultLoadCount += 1 },
-            loadCustomFile: {
-                customPaths.append($0)
-                return true
-            }
-        )
-
-        #expect(missing.isEmpty)
-        #expect(defaultLoadCount == 1)
-        #expect(customPaths.isEmpty)
-    }
-
-    @Test
     func raw_text_merges_readable_files_in_load_order() {
         let source = GhosttyConfigSource(
             selection: .automatic,
@@ -67,139 +44,31 @@ struct GhosttyConfigSourceTests {
         #expect(text == "theme = xdg-legacy\ntheme = xdg-current\ntheme = app-current")
     }
 
-    @Test
-    func custom_files_load_after_defaults_and_report_every_missing_path() {
+    @Test(arguments: [true, false])
+    func custom_files_load_after_the_default_files(loadsDefaultFiles: Bool) {
+        let customPaths = ["/custom/first.ghostty", "/custom/second.ghostty"]
         let source = GhosttyConfigSource(
-            selection: GhosttyConfigSelection(
-                loadsDefaultFiles: true,
-                customPaths: ["/custom/first.ghostty", "/custom/second.ghostty"]
-            ),
+            selection: GhosttyConfigSelection(loadsDefaultFiles: loadsDefaultFiles, customPaths: customPaths),
             applicationSupportConfigDirectory: appSupport,
             xdgConfigDirectory: xdg
         )
-        var defaultLoadCount = 0
-        var loadedPaths: [String] = []
-
-        let missing = source.load(
-            loadDefaultFiles: { defaultLoadCount += 1 },
-            loadCustomFile: { path in
-                loadedPaths.append(path)
-                return false
-            }
-        )
-
-        #expect(defaultLoadCount == 1)
-        #expect(loadedPaths == ["/custom/first.ghostty", "/custom/second.ghostty"])
-        #expect(missing == loadedPaths)
-        #expect(source.pathsForRawInspection == [
-            "/xdg/ghostty/config",
-            "/xdg/ghostty/config.ghostty",
-            "/Library/Application Support/com.mitchellh.ghostty/config",
-            "/Library/Application Support/com.mitchellh.ghostty/config.ghostty",
-            "/custom/first.ghostty",
-            "/custom/second.ghostty",
-        ])
+        let defaultPaths = GhosttyConfigSource.defaultFilePaths(applicationSupportConfigDirectory: appSupport, xdgConfigDirectory: xdg)
+        #expect(source.pathsForRawInspection == (loadsDefaultFiles ? defaultPaths : []) + customPaths)
     }
 
     @Test
-    func custom_files_load_without_defaults_when_the_default_layer_is_disabled() {
-        let source = GhosttyConfigSource(
-            selection: GhosttyConfigSelection(
-                loadsDefaultFiles: false,
-                customPaths: ["/custom/first.ghostty", "/custom/second.ghostty"]
-            ),
-            applicationSupportConfigDirectory: appSupport,
-            xdgConfigDirectory: xdg
-        )
-        var defaultLoadCount = 0
-        var loadedPaths: [String] = []
-
-        let missing = source.load(
-            loadDefaultFiles: { defaultLoadCount += 1 },
-            loadCustomFile: { path in
-                loadedPaths.append(path)
-                return false
-            }
-        )
-
-        #expect(defaultLoadCount == 0)
-        #expect(loadedPaths == ["/custom/first.ghostty", "/custom/second.ghostty"])
-        #expect(missing == loadedPaths)
-        #expect(source.pathsForRawInspection == loadedPaths)
-    }
-
-    /// How `~/.config/macterm/config.ghostty` joins the list at first launch:
-    /// appended last, so it loads after everything else, and never twice —
-    /// a `~` path and its expansion are the same file.
-    @Test
-    func adding_a_custom_path_appends_it_once() {
-        let home = NSHomeDirectory()
-        let added = GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: ["/custom/first.ghostty"])
-            .adding(customPath: "~/.config/macterm/config.ghostty")
-        #expect(added == GhosttyConfigSelection(
-            loadsDefaultFiles: false,
-            customPaths: ["/custom/first.ghostty", "~/.config/macterm/config.ghostty"]
-        ))
-        #expect(added.adding(customPath: "~/.config/macterm/config.ghostty") == added)
-        #expect(added.adding(customPath: home + "/.config/macterm/config.ghostty") == added)
-        #expect(GhosttyConfigSelection.automatic.adding(customPath: "/a.ghostty").customPaths == ["/a.ghostty"])
-    }
-
-    @Test
-    func disabled_loading_has_no_paths_or_callbacks() {
+    func disabled_loading_has_no_paths() {
         let source = GhosttyConfigSource(
             selection: .disabled,
             applicationSupportConfigDirectory: appSupport,
             xdgConfigDirectory: xdg
         )
-        var callbackCount = 0
-
-        let missing = source.load(
-            loadDefaultFiles: { callbackCount += 1 },
-            loadCustomFile: { _ in
-                callbackCount += 1
-                return true
-            }
-        )
-
-        #expect(missing.isEmpty)
-        #expect(callbackCount == 0)
         #expect(source.pathsForRawInspection.isEmpty)
-        #expect(source.mergedText(read: { _ in "unexpected" }) == nil)
+        #expect(source.files(read: { _ in "unexpected" }).isEmpty)
     }
 
     @Test
-    func default_locations_report_checked_and_resolved_paths_in_load_order() {
-        let locations = GhosttyConfigSource.defaultFileLocations(
-            applicationSupportConfigDirectory: appSupport,
-            xdgConfigDirectory: xdg,
-            resolveRegularFile: { path in
-                if path == "/xdg/ghostty/config.ghostty" {
-                    return "/dotfiles/config.ghostty"
-                }
-                if path == "/Library/Application Support/com.mitchellh.ghostty/config" {
-                    return path
-                }
-                return nil
-            }
-        )
-
-        #expect(locations == [
-            .init(searchedPath: "/xdg/ghostty/config", resolvedPath: nil),
-            .init(searchedPath: "/xdg/ghostty/config.ghostty", resolvedPath: "/dotfiles/config.ghostty"),
-            .init(
-                searchedPath: "/Library/Application Support/com.mitchellh.ghostty/config",
-                resolvedPath: "/Library/Application Support/com.mitchellh.ghostty/config"
-            ),
-            .init(
-                searchedPath: "/Library/Application Support/com.mitchellh.ghostty/config.ghostty",
-                resolvedPath: nil
-            ),
-        ])
-    }
-
-    @Test
-    func symlinked_default_paths_show_the_target_but_load_through_the_original_path() throws {
+    func a_symlinked_default_file_loads() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-ghostty-config-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -215,13 +84,6 @@ struct GhosttyConfigSourceTests {
         try "theme = test".write(to: target, atomically: true, encoding: .utf8)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
 
-        let locations = GhosttyConfigSource.defaultFileLocations(
-            applicationSupportConfigDirectory: appSupportDirectory.path,
-            xdgConfigDirectory: xdgDirectory.path
-        )
-
-        let current = try #require(locations.first { $0.searchedPath == link.path })
-        #expect(current.resolvedPath == target.resolvingSymlinksInPath().path)
         let source = GhosttyConfigSource(
             selection: .automatic,
             applicationSupportConfigDirectory: appSupportDirectory.path,
@@ -229,22 +91,6 @@ struct GhosttyConfigSourceTests {
         )
         #expect(source.pathsForRawInspection.contains(link.path))
         #expect(source.mergedText() == "theme = test")
-
-        var loadedPaths: [String] = []
-        let customSource = GhosttyConfigSource(
-            selection: GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: [link.path]),
-            applicationSupportConfigDirectory: appSupportDirectory.path,
-            xdgConfigDirectory: xdgDirectory.path
-        )
-        let missing = customSource.load(
-            loadDefaultFiles: {},
-            loadCustomFile: { path in
-                loadedPaths.append(path)
-                return (try? String(contentsOfFile: path, encoding: .utf8)) == "theme = test"
-            }
-        )
-        #expect(loadedPaths == [link.path])
-        #expect(missing.isEmpty)
     }
 
     // MARK: - Includes (1105)
@@ -345,7 +191,7 @@ struct GhosttyConfigSourceTests {
     }
 }
 
-/// `GhosttyConfigSource.mergedText` is a copy in Swift of libghostty's
+/// `GhosttyConfigSource.files` is a copy in Swift of libghostty's
 /// `loadRecursiveFiles`. Each test loads a tree of real files through both
 /// and compares the order that the files load in, so a change of libghostty
 /// fails here.
@@ -559,10 +405,9 @@ struct GhosttyConfigSourceIncludesTests {
     private func libghosttyOrder(_ source: GhosttyConfigSource, names: [String]) throws -> [String] {
         let config = try #require(ghostty_config_new())
         defer { ghostty_config_free(config) }
-        _ = source.load(loadDefaultFiles: {}, loadCustomFile: {
-            ghostty_config_load_file(config, $0)
-            return true
-        })
+        for path in source.pathsForRawInspection {
+            ghostty_config_load_file(config, path)
+        }
         ghostty_config_load_recursive_files(config)
         ghostty_config_finalize(config)
 
@@ -581,5 +426,13 @@ struct GhosttyConfigSourceIncludesTests {
     private func mergedOrder(_ source: GhosttyConfigSource) -> [String] {
         let titles = GhosttyConfigText.values(of: "title", inConfigText: source.mergedText() ?? "")
         return titles.enumerated().filter { !titles[($0.offset + 1)...].contains($0.element) }.map(\.element)
+    }
+}
+
+private extension GhosttyConfigSource {
+    /// The text of every file that reads, in load order.
+    func mergedText(read: (String) throws -> String = GhosttyConfigSource.readFile) -> String? {
+        let texts = files(read: read).compactMap(\.text)
+        return texts.isEmpty ? nil : texts.joined(separator: "\n")
     }
 }

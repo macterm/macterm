@@ -279,7 +279,7 @@ struct GhosttyMoveTests {
             Entry(6, "scrollback-limit", "2000", .noSetting),
             Entry(7, "font-size", "300", .nearest(used: "128")),
             Entry(8, "window-padding-x", "99", .nearest(used: "40")),
-            Entry(9, "adjust-cell-height", "3", .nearest(used: "0%")),
+            Entry(9, "adjust-cell-height", "3", .nearest(used: "100%")),
             Entry(10, "cursor-style", "block_hollow", .nearest(used: "block")),
             Entry(11, "unfocused-split-opacity", "0.5", .nearest(used: "0.7")),
             Entry(12, "mouse-scroll-multiplier", "50", .nearest(used: "precision:10,discrete:10")),
@@ -294,6 +294,13 @@ struct GhosttyMoveTests {
         ])
         #expect(settingLines(home).contains("font-size: 128"))
         #expect(settingLines(home).contains("light-theme: Gone"))
+    }
+
+    @Test(arguments: ["allow", "deny", "ask"])
+    func an_answer_for_shortcuts_is_on_the_list(value: String) throws {
+        let home = try Home()
+        let record = try move("macos-shortcuts = \(value)", in: home)
+        #expect(record.items.map(Entry.init) == (value == "ask" ? [] : [Entry(1, "macos-shortcuts", value, .shortcutsAsk)]))
     }
 
     /// The list is on the disk and on the screen.
@@ -360,12 +367,104 @@ struct GhosttyMoveTests {
         let home = try Home()
         defer { home.remove() }
         let record = try move("theme = light:Day,dark:Night\npalette = 1=#ff0000\nbackground = \"#222222\"", in: home)
-        #expect(record.items.isEmpty)
+        #expect(record.items.map(Entry.init) == [Entry(3, "background", "#222222", .darkModeOnly)])
+        #expect(record.colorThemes == .init(light: "Day (my colors)", dark: "Night (my colors)"))
         #expect(home.read("macterm/themes/Day (my colors)") ==
-            "background = #ffffff\npalette = 0=#101010\npalette = 1=#ff0000\nbackground = #222222\n")
+            "background = #ffffff\npalette = 0=#101010\npalette = 1=#ff0000\n")
         #expect(home.read("macterm/themes/Night (my colors)") ==
             "background = #000000\npalette = 1=#ff0000\nbackground = #222222\n")
         #expect(settingLines(home) == ["light-theme: Day (my colors)", "dark-theme: Night (my colors)"])
+    }
+
+    /// The background of the window in light mode, as 1.33.2 showed it: the
+    /// one of the theme file for a pair, the line in every other case.
+    @Test(arguments: [
+        // A pair: the line shows in dark mode only.
+        ("theme = light:Day,dark:Night\nbackground = #222222", "Day", "Night (my colors)", true),
+        // Two equal sides are a pair too.
+        ("theme = light:Day,dark:Day\nbackground = #222222", "Day", "Day (my colors)", true),
+        // The line has the color of the theme: nothing to say.
+        ("theme = light:Day,dark:Night\nbackground = FFFFFF", "Day", "Night (my colors)", false),
+        // One theme for both modes, or no theme line: the line shows.
+        ("theme = Day\nbackground = #222222", "Day (my colors)", "Day (my colors)", false),
+        ("background = #222222", "eyesclosed (my colors)", "eyesclosed (my colors)", false),
+        // The last line wins.
+        ("theme = light:Day,dark:Night\ntheme = Day\nbackground = #222222", "Day (my colors)", "Day (my colors)", false),
+        // 1.33.2 read no color in another form.
+        ("theme = light:Named,dark:Night\nbackground = #222222", "Named (my colors)", "Night (my colors)", false),
+        // It looked in the bundle only, also for a theme of the user.
+        ("theme = light:Mine,dark:Night\nbackground = #222222", "Mine (my colors)", "Night (my colors)", false),
+    ])
+    func light_mode_keeps_the_background_of_1_33_2(config: String, light: String, dark: String, isListed: Bool) throws {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("background = white\n", to: "bundle/Named")
+        try home.write("background = #333333\n", to: "xdg/ghostty/themes/Mine")
+        let record = try move(config, in: home)
+        #expect(settingLines(home) == ["light-theme: \(light)", "dark-theme: \(dark)"])
+        #expect(record.items.map(\.reason) == (isListed ? [.darkModeOnly] : []))
+        #expect(record.colorThemes?.light == (light.hasSuffix(")") ? light : nil))
+        #expect(record.colorThemes?.dark == dark)
+    }
+
+    /// 1.33.2 read the theme of the window from the files that it loaded
+    /// itself, and not from an include.
+    @Test
+    func a_theme_pair_of_an_include_does_not_change_the_light_background() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("theme = light:Day,dark:Night\n", to: "xdg/ghostty/colors")
+        let record = try move("config-file = colors\nbackground = #222222", in: home)
+        #expect(record.colorThemes?.light == "Day (my colors)")
+        #expect(record.items.isEmpty)
+    }
+
+    /// The text took the user's file `Day`, and the window the one of the
+    /// bundle.
+    @Test
+    func a_theme_of_the_user_with_a_name_of_the_bundle_keeps_the_light_window() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("background = #eeeeee\nforeground = #444444\n", to: "xdg/ghostty/themes/Day")
+        _ = try move("theme = light:Day,dark:Day", in: home)
+        #expect(settingLines(home) == ["light-theme: Day (my colors)", "dark-theme: Day"])
+        #expect(home.read("macterm/themes/Day (my colors)") ==
+            "background = #eeeeee\nforeground = #444444\nbackground = #ffffff\n")
+    }
+
+    /// Version 2 showed the lines in both modes before the move.
+    @Test
+    func a_build_of_version_2_keeps_the_background_line_in_light_mode() throws {
+        let home = try Home()
+        defer { home.remove() }
+        home.defaults.set(["cursorShape"], forKey: "macterm.terminal.copiedGhosttyConfigFields")
+        let record = try move("theme = light:Day,dark:Night\nbackground = #222222", in: home)
+        #expect(record.colorThemes?.light == "Day (my colors)")
+        #expect(record.items.isEmpty)
+    }
+
+    /// A record of the first build with the move has no `colorThemes`. It
+    /// must read, or the move runs again.
+    @Test
+    func a_record_of_the_first_build_reads() throws {
+        let home = try Home()
+        defer { home.remove() }
+        try home.write("""
+        {"attempts":1,"copied":["terminal.light-theme"],"foundConfig":true,"isSeen":true,"outcome":"done","items":[\
+        {"file":"/c","key":"foreground","line":1,"reason":{"newTheme":{"name":"Day (my colors)"}},"value":"#000000"}]}
+        """, to: "data/ghostty-move.json")
+        let record = try #require(GhosttyMoveRecord.read(from: home.record))
+        #expect(record.isOver && record.colorThemes == nil)
+        let planValue = try String(decoding: JSONEncoder().encode(SettingsValue.number(20)), as: UTF8.self)
+        #expect(record.items.first?.reason == .newTheme(name: "Day (my colors)"))
+
+        // A plan that stopped there ends with this build.
+        try home.write("""
+        {"attempts":1,"copied":[],"foundConfig":true,"isSeen":false,"outcome":"started","items":[],"plan":{"themes":{},"items":[],\
+        "settings":[{"path":"terminal.font-size","replaces":false,"value":\(planValue)}]}}
+        """, to: "data/ghostty-move.json")
+        #expect(home.run(home.launch()).runOnce().outcome == .done)
+        #expect(settingLines(home) == ["font-size: 20"])
     }
 
     @Test
@@ -594,7 +693,8 @@ struct GhosttyMoveTests {
         home.defaults.set("Day", forKey: "macterm.terminal.darkTheme")
         let record = try move("foreground = #000000", in: home)
         #expect(settingLines(home) == ["light-theme: Day (my colors)", "dark-theme: Day (my colors)"])
-        #expect(record.items.map(Entry.init) == [Entry(1, "foreground", "#000000", .newTheme(name: "Day (my colors)"))])
+        #expect(record.items.isEmpty)
+        #expect(record.colorThemes == .init(light: "Day (my colors)", dark: "Day (my colors)"))
         #expect(home.read("macterm/themes/Day (my colors)") != nil)
     }
 
@@ -646,6 +746,7 @@ struct GhosttyMoveTests {
         "",
         "theme = <Catppuccin Mocha>\nfont-size = 15\nwindow-padding-x = 3,9",
         "theme = light:<Catppuccin Latte>,dark:<Catppuccin Mocha>\nbackground = #101820\npalette = 3=#ffcc00\ncursor-color = #ff0000",
+        "theme = <Catppuccin Latte>\nbackground = #101820\nforeground = #ffeedd\ncursor-color = #ff0000",
         "foreground = #ffeedd\nselection-background = #334455\nselection-foreground = cell-foreground\nbold-is-bright = true",
         "background = #123456\nbackground =\nunfocused-split-fill = #ff00ff\nsplit-divider-color = #00ff00",
         "cursor-style = underline\ncursor-style-blink = true\nmacos-option-as-alt = right\nunfocused-split-opacity = 0.4",
@@ -689,7 +790,7 @@ struct GhosttyMoveTests {
             Self.overridesOf1_33_2(userShellFeatures: features),
         ]
         let new = [MactermConfig.defaultsBody, MactermConfig.overridesBody(
-            windowOpacity: 0.8, userConfigText: nil, shimDirectory: "/shim",
+            windowOpacity: 0.8, shimDirectory: "/shim",
             animations: .init(
                 smoothScrolling: preferences.smoothScrolling, smoothScrollRows: preferences.snapScrollToRow,
                 smoothCursor: preferences.smoothCursor, cursorMorph: preferences.cursorMorph, trail: preferences.cursorTrail
@@ -708,8 +809,15 @@ struct GhosttyMoveTests {
             "notify-on-command-finish-action", "copy-on-select",
         ]).subtracting(written)
         for isDark in [false, true] {
-            let before = try values(of: old, isDark: isDark, in: home)
+            var before = try values(of: old, isDark: isDark, in: home)
             let after = try values(of: new, isDark: isDark, in: home)
+            // With a pair, the window of 1.33.2 had the background of the
+            // light theme (`GhosttyMoveThemes.lightWindowBackground`). The
+            // look must be equal, so the list does not excuse it.
+            if !isDark, config.contains("light:<Catppuccin Latte>") {
+                before["background"] = try values(of: ["theme = \(bundled)/Catppuccin Latte"], isDark: false, in: home)["background"]
+            }
+            #expect(before["background"] == after["background"])
             #expect(before.count > 100)
             for key in Set(before.keys).union(after.keys).sorted() where after[key] != before[key] {
                 #expect(listed.contains(key) || changed.contains(key), "\(key) changed, and is not on the list")

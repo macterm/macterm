@@ -23,13 +23,19 @@ final class RenameKeyHold: KeyResponder {
             sidebar?.renameRequest == target || sidebar?.isRenaming(target) == true
         }
 
+        /// The field is the first responder, and SwiftUI knows it. The first fact
+        /// alone is too early (`SidebarPresentationState.renameFieldHasFocus`).
+        /// While the request waits, the open field of the same row is that of
+        /// the rename before.
         @MainActor var fieldHasKeys: Bool {
-            guard sidebar?.isRenaming(target) == true, let field = RenameKeyHold.field(in: window) else { return false }
+            guard let sidebar, sidebar.renameRequest != target, sidebar.isRenaming(target), sidebar.renameFieldHasFocus,
+                  let field = RenameKeyHold.field(in: window)
+            else { return false }
             return field !== otherField
         }
     }
 
-    private static let checkInterval: Duration = .milliseconds(10)
+    private static let checkInterval: TimeInterval = 0.01
 
     /// The router that has this responder.
     weak var router: KeyRouter?
@@ -37,7 +43,10 @@ final class RenameKeyHold: KeyResponder {
     private var check: Task<Void, Never>?
 
     /// Keeps the keys of `window` from now until the field of `target` has
-    /// them. It drops them when no field takes them in `wait` seconds.
+    /// them. It drops them when no field takes them in `wait` seconds. The
+    /// limit counts checks, not the clock: the first text field of the app
+    /// can stop the main thread for more than a second, and that time must
+    /// not use up the limit.
     /// Call it before the request, in the same turn or the turn before. A
     /// second call for the same row keeps the keys of the first.
     func begin(
@@ -50,10 +59,10 @@ final class RenameKeyHold: KeyResponder {
         let otherField = sidebar.isRenaming(target) ? nil : Self.field(in: window)
         let events = hold?.window === window && hold?.target == target ? hold?.events ?? [] : []
         hold = Hold(window: window, sidebar: sidebar, target: target, otherField: otherField, events: events)
-        let deadline = ContinuousClock.now + .seconds(wait)
+        let checks = Int(wait / Self.checkInterval)
         check = Task { [weak self] in
-            while ContinuousClock.now < deadline {
-                try? await Task.sleep(for: Self.checkInterval)
+            for _ in 0 ..< checks {
+                try? await Task.sleep(for: .seconds(Self.checkInterval))
                 guard !Task.isCancelled, let self, let hold = self.hold, hold.isWaiting else { break }
                 if hold.fieldHasKeys { return giveKeys() }
             }

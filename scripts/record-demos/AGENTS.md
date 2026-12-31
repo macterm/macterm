@@ -43,7 +43,7 @@ The script has these rules. We learned each one with the real app:
   - The take checks that the installed app has Explain Output (`strings`), that Apple Intelligence can run (`model.swift`), and that copy mode uses the Vim keys and ⌘⇧Space. The answer varies between takes, so read it before you keep one. The release build has no `pane explain`, so the take waits a fixed 8 s for the answer. Three Escapes end it: the popover, Visual Line, then copy mode.
 - **Demo 10 is `ssh demo-box` from a local shell.**
   - The script types the password with `pane key`. `pane run` pastes, and ssh reads the markers for a bracketed paste as password.
-  - The ssh-terminfo wrapper of Macterm would open a second password prompt, off screen. The recorder therefore installs the entry over the key, and it lists the host in `~/Library/Caches/macterm/ssh-terminfo` for the take.
+  - Macterm installs no terminfo entry on a host for a typed `ssh`. The recorder installs the `xterm-ghostty` entry over the key, so that the programs on the host know the TERM of the pane.
   - Autofill wants Touch ID one time for each unlock. `pw_rehearse` spends it off camera on the prompt of a local script. Someone must be at the keyboard.
   - Macterm keeps its list of saved passwords in memory. A retake therefore first opens Settings → Password Manager (`vault_reload`), which reads the keychain again. The script removes the keychain entries of the demo afterwards.
 

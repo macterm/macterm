@@ -477,4 +477,74 @@ struct LayoutReconcilerTests {
         #expect(keepDocument.tabsToClose.count == 1)
         #expect(keepDocument.isDestructive)
     }
+
+    /// An earlier version wrote the joined arguments, and the reading of the
+    /// pane is now the line that the user typed.
+    @Test
+    func a_pane_is_kept_by_the_line_that_an_earlier_version_wrote() {
+        let projectID = UUID()
+        let pane = Pane(projectPath: "/tmp", projectID: projectID)
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id, customTitle: nil)
+        func plan(_ run: String, others: Set<String>) -> LayoutReconciler.Plan {
+            LayoutReconciler.plan(
+                layout: LayoutFile(tabs: [LayoutTab(name: nil, layout: .pane(LayoutPane(cwd: nil, run: run, shell: nil)))]),
+                tabs: [tab],
+                projectRoot: "/tmp",
+                projectID: projectID,
+                liveCommand: { _ in "ll" },
+                liveShellName: { _ in "zsh" },
+                liveOtherLines: { _ in others },
+                liveCwd: { _ in LayoutBuilder.canonicalizeLocal("/tmp") }
+            )
+        }
+        #expect(plan("ls -l", others: ["ls -l"]).panesToDestroy.isEmpty)
+        #expect(plan("ls -a", others: ["ls -l"]).panesToDestroy.map(\.id) == [pane.id])
+    }
+
+    @Test
+    func an_exact_command_takes_its_pane_before_another_line_does() {
+        let projectID = UUID()
+        let alias = Pane(projectPath: "/tmp", projectID: projectID)
+        let plain = Pane(projectPath: "/tmp", projectID: projectID)
+        let root = SplitNode.split(SplitBranch(direction: .horizontal, ratio: 0.5, first: .pane(alias), second: .pane(plain)))
+        let tab = TerminalTab(id: UUID(), splitRoot: root, focusedPaneID: alias.id, customTitle: nil)
+        let leaf = { (run: String) in LayoutNode.pane(LayoutPane(cwd: nil, run: run, shell: nil)) }
+        let layout = LayoutNode.split(LayoutBranch(direction: .horizontal, ratio: 0.5, first: leaf("ls -l"), second: leaf("ll")))
+        let plan = LayoutReconciler.plan(
+            layout: LayoutFile(tabs: [LayoutTab(name: nil, layout: layout)]),
+            tabs: [tab],
+            projectRoot: "/tmp",
+            projectID: projectID,
+            liveCommand: { $0.id == alias.id ? "ll" : "ls -l" },
+            liveShellName: { _ in "zsh" },
+            liveOtherLines: { $0.id == alias.id ? ["ls -l"] : [] },
+            liveCwd: { _ in LayoutBuilder.canonicalizeLocal("/tmp") }
+        )
+        #expect(plan.panesToDestroy.isEmpty)
+        #expect(plan.tabs[0].root.allPanes().map(\.id) == [plain.id, alias.id])
+    }
+
+    /// A leaf of another folder that declares the typed line does not keep
+    /// the pane from the leaf that has its earlier line.
+    @Test
+    func a_leaf_of_another_folder_does_not_hide_another_line() {
+        let projectID = UUID()
+        let pane = Pane(projectPath: "/tmp", projectID: projectID)
+        let tab = TerminalTab(id: UUID(), splitRoot: .pane(pane), focusedPaneID: pane.id, customTitle: nil)
+        let other = LayoutNode.pane(LayoutPane(cwd: "/usr", run: "d", shell: nil))
+        let own = LayoutNode.pane(LayoutPane(cwd: "/tmp", run: "npm run dev", shell: nil))
+        let layout = LayoutNode.split(LayoutBranch(direction: .horizontal, ratio: 0.5, first: other, second: own))
+        let plan = LayoutReconciler.plan(
+            layout: LayoutFile(tabs: [LayoutTab(name: nil, layout: layout)]),
+            tabs: [tab],
+            projectRoot: "/tmp",
+            projectID: projectID,
+            liveCommand: { _ in "d" },
+            liveShellName: { _ in "zsh" },
+            liveOtherLines: { _ in ["npm run dev"] },
+            liveCwd: { _ in LayoutBuilder.canonicalizeLocal("/tmp") }
+        )
+        #expect(plan.panesToDestroy.isEmpty)
+        #expect(plan.tabs[0].root.allPanes().last?.id == pane.id)
+    }
 }

@@ -115,7 +115,7 @@ struct TerminalThemeCatalogTests {
         #expect(TerminalThemeCatalog.colors(ofFile: fifo) == nil)
     }
 
-    /// The user's folder comes first in libghostty's search, so its file
+    /// The user's folder comes first, so its file
     /// wins for a name that is in both folders.
     @Test
     func a_name_in_both_folders_is_the_users() throws {
@@ -153,7 +153,7 @@ struct TerminalThemeCatalogTests {
     /// The bundle has its themes and eyesclosed, the default, among them.
     @Test
     func the_bundle_has_the_default_theme() throws {
-        let directory = try #require(GhosttyApp.shared.themesDirectory)
+        let directory = try #require(TerminalThemeCatalog.bundledDirectory)
         let catalog = TerminalThemeCatalog.load(directories: [directory])
         try #require(catalog.themes.count > 100, "the bundle has no themes before setup")
         #expect(catalog.themes.contains { $0.name == "eyesclosed" && !$0.isLight })
