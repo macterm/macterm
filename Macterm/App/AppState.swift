@@ -515,7 +515,7 @@ final class AppState {
         guard !windows.contains(where: { $0.id == window.id }) else { return }
         var next: WindowState?
         if window === windowAdoptedBeforeRegistration {
-            // `restoreWindows` already gave it entry 0. Never a pending entry,
+            // `restoreWindows` already gave it its entry. Never a pending entry,
             // and never the defaults of a new window.
             windowAdoptedBeforeRegistration = nil
         } else if !pendingWindowRestores.isEmpty {
