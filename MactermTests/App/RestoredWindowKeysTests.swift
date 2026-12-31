@@ -62,6 +62,7 @@ struct RestoredWindowKeysTests {
     private final class Desk {
         var key: NSWindow?
         var chords: [NSEvent] = []
+        var hasOtherWindow = true
     }
 
     private let desk = Desk()
@@ -75,6 +76,7 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .zero
         )
         launch.shows = true
@@ -260,9 +262,12 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .milliseconds(200)
         )
         #expect(try !press("`", .command, to: keys))
+        // AppKit changed the key window, and the user came back.
+        keys.windowBecameKey(FakeKeyWindow())
         launch.onFront = { [desk, launch] in desk.key = launch }
         keys.begin(opening, fallback: nil)
         desk.key = opening
@@ -446,6 +451,306 @@ struct RestoredWindowKeysTests {
         #expect(keys.finish(opening))
         keys.giveKeys()
         #expect(launch.fronted == 0)
+        #expect(opening.typed.isEmpty)
+        #expect(desk.chords.isEmpty)
+    }
+
+    /// Another window starts to open before AppKit changed the key window.
+    @Test(arguments: [false, true])
+    func the_text_after_command_backtick_goes_to_its_window_while_another_opens(chordWaits: Bool) throws {
+        let next = FakeKeyWindow()
+        next.shows = true
+        let other = FakeKeyWindow()
+        if chordWaits {
+            launch.onFront = { [desk, launch] in desk.key = launch }
+            openTakingTheKeys()
+            #expect(try press("`", .command))
+            #expect(try press("a"))
+            _ = keys.finish(opening)
+            keys.giveKeys()
+            #expect(desk.chords.count == 1)
+        } else {
+            #expect(try !press("`", .command))
+        }
+        keys.begin(other, fallback: launch)
+        desk.key = other
+        #expect(try press("b"))
+        desk.key = next
+        keys.windowBecameKey(next)
+        keys.windowBecameKey(next)
+        // It waits for the kept ones.
+        #expect(try press("c"))
+        #expect(!keys.finish(other))
+        keys.giveKeys()
+        #expect(next.typed == (chordWaits ? "abc" : "bc"))
+        #expect(launch.typed.isEmpty)
+        #expect(other.typed.isEmpty)
+    }
+
+    @Test
+    func a_click_while_a_window_opens_drops_the_kept_keys_only() throws {
+        openTakingTheKeys()
+        #expect(try press("a"))
+        let clicked = FakeKeyWindow()
+        clicked.shows = true
+        desk.key = clicked
+        keys.windowBecameKey(clicked)
+        #expect(try !press("b"))
+        desk.key = opening
+        #expect(try press("c"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(clicked.fronted == 1)
+        #expect(clicked.typed == "c")
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The pane of a window that just opened comes some frames later.
+    @Test
+    func the_text_waits_for_the_pane_of_a_window_that_just_opened() async throws {
+        openTakingTheKeys()
+        _ = keys.finish(opening)
+        keys.giveKeys()
+        // The user goes to it with Command-backtick.
+        opening.focusedPane = nil
+        #expect(try press("a"))
+        #expect(try press("b"))
+        #expect(opening.typed.isEmpty)
+        opening.focusedPane = NSView()
+        try await waitUntil { opening.typed == "ab" }
+        opening.focusedPane = nil
+        // It had its pane: no key waits any more.
+        #expect(try !press("c"))
+    }
+
+    @Test
+    func a_window_that_never_registers_gives_the_kept_keys_to_the_owner() throws {
+        openTakingTheKeys()
+        #expect(try press("a"))
+        keys.abandon()
+        #expect(launch.fronted == 1)
+        #expect(launch.typed == "a")
+    }
+
+    /// AppKit ignored the chord, so the window in front is the window of the
+    /// text. It gets all of it, in its order.
+    @Test
+    func the_text_after_a_command_backtick_that_moves_nothing_goes_to_the_key_window() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("a"))
+        #expect(try press("`", .command))
+        #expect(try press("b"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try press("c"))
+        // The next window opens in the wait.
+        openTakingTheKeys()
+        #expect(try press("d"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try press("e"))
+        #expect(try press("n", .command))
+        #expect(launch.typed == "a")
+        try await waitUntil { desk.chords.count == 2 }
+        #expect(launch.typed == "abcde")
+        #expect(opening.typed.isEmpty)
+    }
+
+    /// AppKit ignores a chord right after an earlier one moved the keys, also
+    /// when the last window opened long before. A repeat of a held chord goes.
+    @Test(arguments: [Duration.seconds(2), .zero])
+    func a_second_command_backtick_waits_after_the_first_one_moved_the_keys(paneLimit: Duration) async throws {
+        let desk = desk
+        let delay = Duration.milliseconds(200)
+        let keys = RestoredWindowKeys(
+            keyWindow: { desk.key },
+            sendChord: { desk.chords.append($0) },
+            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            canCycle: { _ in true },
+            cycleDelay: delay,
+            paneLimit: paneLimit
+        )
+        let next = FakeKeyWindow()
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        keys.begin(opening, fallback: nil)
+        desk.key = opening
+        for (text, flags) in [("a", []), ("`", .command), ("b", []), ("`", .command), ("c", [])]
+            as [(String, NSEvent.ModifierFlags)]
+        {
+            #expect(try press(text, flags, to: keys))
+        }
+        let held = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "`", charactersIgnoringModifiers: "`", isARepeat: true, keyCode: 0
+        ))
+        #expect(keys.handle(held) == .handled)
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(keys.handle(held) == .handled)
+        try await waitUntil { desk.chords.count == 1 }
+        // AppKit has no key window for a moment between the two.
+        desk.key = nil
+        try await Task.sleep(for: .milliseconds(20))
+        let moved = ContinuousClock.now
+        desk.key = next
+        keys.windowBecameKey(next)
+        try await waitUntil { desk.chords.count == 2 }
+        #expect(moved.duration(to: .now) >= delay)
+        #expect(next.typed == "b")
+        desk.key = launch
+        keys.windowBecameKey(launch)
+        try await waitUntil { launch.typed == "ac" }
+        #expect(next.typed == "b")
+        #expect(desk.chords.count == 2)
+    }
+
+    /// No window opens at the chord, and AppKit is slow to change the key
+    /// window. An idle app gives each key to AppKit at once.
+    @Test
+    func the_text_after_a_command_backtick_between_two_windows_waits() async throws {
+        #expect(try !press("`", .command))
+        #expect(try !press("a"))
+        let next = FakeKeyWindow()
+        keys.windowBecameKey(next)
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try !press("`", .command))
+        #expect(try press("b"))
+        openTakingTheKeys()
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try press("c"))
+        desk.key = next
+        try await waitUntil { next.typed == "bc" }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The next window starts to open first, and did not take the keys yet.
+    @Test
+    func the_text_after_a_command_backtick_waits_before_the_next_window_takes_the_keys() throws {
+        let next = FakeKeyWindow()
+        next.shows = true
+        keys.begin(opening, fallback: nil)
+        #expect(try !press("`", .command))
+        #expect(try press("a"))
+        desk.key = next
+        keys.windowBecameKey(next)
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(next.typed == "a")
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The user types only after the chord went on, from here or at once.
+    @Test(arguments: [false, true])
+    func the_text_waits_also_when_it_comes_after_command_backtick_went_on(atOnce: Bool) async throws {
+        let next = FakeKeyWindow()
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        if atOnce {
+            keys.begin(opening, fallback: nil)
+            #expect(try !press("`", .command))
+        } else {
+            openTakingTheKeys()
+            #expect(try press("`", .command))
+        }
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(desk.chords.count == (atOnce ? 0 : 1))
+        #expect(try press("ls"))
+        #expect(launch.typed.isEmpty)
+        desk.key = next
+        try await waitUntil { next.typed == "ls" }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The user went to another app, so the window of the text is not known.
+    @Test
+    func an_inactive_app_drops_the_text_after_command_backtick() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("`", .command))
+        #expect(try press("ls"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        desk.key = nil
+        try await waitUntil { try !press("a") }
+        desk.key = launch
+        #expect(try !press("a"))
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func the_text_after_command_backtick_does_not_wait_with_one_window() throws {
+        desk.hasOtherWindow = false
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("`", .command))
+        #expect(try press("ls"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(launch.typed == "ls")
+    }
+
+    /// The chord went on while a window opened, and AppKit changes the key
+    /// window before or after that window gave the keys back.
+    @Test(arguments: [false, true])
+    func a_command_backtick_while_a_window_opens_keeps_its_text(finishesFirst: Bool) async throws {
+        let next = FakeKeyWindow()
+        next.shows = true
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        keys.begin(opening, fallback: nil)
+        #expect(try !press("`", .command))
+        desk.key = opening
+        #expect(try press("ls"))
+        if finishesFirst {
+            #expect(!keys.finish(opening))
+            keys.giveKeys()
+            #expect(launch.typed.isEmpty)
+            desk.key = next
+            keys.windowBecameKey(next)
+        } else {
+            desk.key = next
+            keys.windowBecameKey(next)
+            #expect(!keys.finish(opening))
+            keys.giveKeys()
+        }
+        try await waitUntil { next.typed == "ls" }
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func a_key_for_a_panel_passes_while_a_window_opens() throws {
+        openTakingTheKeys()
+        #expect(try press("a"))
+        desk.key = FakeKeyWindow()
+        #expect(try !press("b"))
+    }
+
+    /// No pane comes, so a key does not wait and does not hold a chord.
+    @Test
+    func a_window_with_a_project_screen_holds_no_key() throws {
+        openTakingTheKeys()
+        opening.focusedPane = nil
+        _ = keys.finish(opening, hasPane: false)
+        keys.giveKeys()
+        #expect(try !press("\u{1B}"))
+        #expect(try !press("q", .command))
+    }
+
+    /// Command-Q right after the user closed the only window.
+    @Test
+    func command_q_goes_on_with_no_owner_of_the_keys() throws {
+        openTakingTheKeys()
+        for (key, flags) in [("a", []), ("w", .command), ("q", .command), ("q", [.command, .option])] as [(String, NSEvent.ModifierFlags)] {
+            #expect(try press(key, flags))
+        }
+        launch.shows = false
+        #expect(keys.finish(opening))
+        keys.giveKeys()
+        #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["q"])
         #expect(opening.typed.isEmpty)
     }
 

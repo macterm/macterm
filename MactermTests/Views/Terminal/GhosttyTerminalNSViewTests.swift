@@ -339,6 +339,25 @@ struct GhosttyTerminalNSViewTests {
         )
     }
 
+    /// AppKit can still have the input context of the old window at the first
+    /// keys after a change of the key window. Its view then types them too.
+    @Test
+    func a_key_uses_the_input_context_of_its_own_view() {
+        final class Context: NSTextInputContext {
+            var activations = 0
+            override func activate() {
+                activations += 1
+            }
+        }
+        let old = Context(client: makeView())
+        let own = Context(client: makeView())
+        own.takeOver(from: old)
+        #expect(own.activations == 1)
+        own.takeOver(from: own)
+        #expect(own.activations == 1)
+        #expect(old.activations == 0)
+    }
+
     /// The mirror has to track AppKit's calls even with no surface attached —
     /// it used to be gated on one, so a composition begun before the surface
     /// existed read as not-composing.
