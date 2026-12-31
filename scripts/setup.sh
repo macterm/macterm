@@ -118,7 +118,11 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # (`reset`, a new last field of `ghostty_action_color_change_s`), and a set or
 # a reset with OSC 21 gives a report as OSC 4, 10, 11 and 12 do. The bundled
 # themes come from a newer release (20261221).
-GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-31-4d6c22d}"
+# build-2026-12-31-f33049c: + downstream patch 0040 (macterm/ghostty#73): a
+# change of the default text or background color (OSC 10, 11, 110, 111, OSC 21,
+# reverse video) draws all rows again, so that rows with no new output do not
+# keep the old color (issue 1524). No C API change.
+GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-31-f33049c}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the
 # same silent-staleness trap that makes symlinking these artifacts a bad idea.
