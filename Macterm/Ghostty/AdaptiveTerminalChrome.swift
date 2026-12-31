@@ -182,16 +182,17 @@ final class AdaptiveTerminalChrome {
     /// `terminalBackgroundDidChange` — and the samples that follow confirm it.
     ///
     /// No sample follows in a pane that no one sees. A program that reports its
-    /// color also paints with it, so a sampled color that matches the report
-    /// `withdrawn` goes with it there. If the program still paints, the frames
-    /// that show later give the color back.
+    /// color also paints with it, so there a sampled color that matches the
+    /// report `withdrawn`, or that can be old, goes with the report. If the
+    /// program still paints, the frames that show later give the color back.
     func terminalBackgroundDidReset(withdrawn: NSColor?, in view: GhosttyTerminalNSView) {
         if !isOnScreen(view), let withdrawn, let sampled = view.sampledDominantBackgroundColor,
-           sampled.distance(to: withdrawn) < Self.sameColorDistance
+           stalePanes[view.paneID] != nil || sampled.distance(to: withdrawn) < Self.sameColorDistance
         {
             view.sampledDominantBackgroundColor = nil
             view.sampledPaintedUnitBounds = nil
-            stabilizers[view.paneID] = nil
+            // The last frame of a pane behind a zoomed one still has the paint.
+            markStale(view)
         }
         presentReport(of: view)
         requestSamplingBurst(after: view, delay: 0)
@@ -214,8 +215,9 @@ final class AdaptiveTerminalChrome {
     }
 
     /// Presents the color of one pane, for its previews: a pane that no window
-    /// shows (a tab behind), or one that a preview sampled. The window that shows it later decides about the fill of a
-    /// translucent color and about the tint (`paneDidEnter`).
+    /// shows (a tab behind), or one that a preview sampled. The window that shows
+    /// it later decides about the fill of a translucent color and about the tint
+    /// (`paneDidEnter`).
     private func presentAlone(_ view: GhosttyTerminalNSView) {
         let color = currentCandidate(for: view)
         view.presentProgramBackground(color, fill: color.flatMap(Self.paneFill))
@@ -790,9 +792,11 @@ final class AdaptiveTerminalChrome {
         let views = GhosttyTerminalNSView.allLiveViews()
         let live = Set(views.map(\.paneID))
         stalePanes = stalePanes.filter { live.contains($0.key) }
+        // Also for a pane that left the screen: its window can be covered
+        // before the sample of its last output (`samplePanes`).
+        lastOutputAt = lastOutputAt.filter { live.contains($0.key) }
         let active = Set(views.filter(isOnScreen).map(\.paneID))
         stabilizers = stabilizers.filter { active.contains($0.key) }
-        lastOutputAt = lastOutputAt.filter { active.contains($0.key) }
     }
 
     private func clearPresentation(of view: GhosttyTerminalNSView) {

@@ -304,8 +304,11 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probe.window).isVisuallyEqual(to: color))
             }
 
-            // The program also painted its cells with the color.
+            // The first program also painted its cells with the color. The second
+            // one painted another color before, and wrote since.
             probes[0].view.sampledDominantBackgroundColor = probes[0].view.reportedBackgroundColor
+            probes[1].view.sampledDominantBackgroundColor = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.7, alpha: 1)
+            AdaptiveTerminalChrome.shared.terminalDidOutput(probes[1].view)
             probes[0].feed("\u{1B}]111\u{1B}\\")
             try await probes[0].waitForChrome { shown[0] == nil }
             #expect(shown[0] == nil)
@@ -313,6 +316,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
             #expect(shown[1] != nil)
             let theme = GhosttyApp.shared.backgroundColor
             #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probes[0].window).isVisuallyEqual(to: theme))
+
+            probes[1].feed("\u{1B}]111\u{1B}\\")
+            try await probes[1].waitForChrome { shown[1] == nil }
+            #expect(shown[1] == nil)
         }
     }
 
@@ -346,12 +353,18 @@ struct GhosttyTerminalNSViewProgramColorTests {
         defer { probe.close() }
         try await withAdaptiveBackground([probe]) {
             let old = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.7, alpha: 1)
-            probe.view.sampledDominantBackgroundColor = old
-            AdaptiveTerminalChrome.shared.terminalDidOutput(probe.view)
+            @MainActor
+            func seed() {
+                probe.view.sampledDominantBackgroundColor = old
+                AdaptiveTerminalChrome.shared.terminalDidOutput(probe.view)
+            }
+            seed()
             probe.feed("\u{1B}[48;2;160;32;64m\u{1B}[2J")
             try await Task.sleep(for: .seconds(AdaptiveTerminalInferenceGate.outputRecencyWindow + 0.1))
 
             try await probe.waitForChrome {
+                // Another test turned the setting off, which clears the color.
+                if probe.view.sampledDominantBackgroundColor == nil { seed() }
                 AdaptiveTerminalChrome.shared.previewWillCapture(probe.view)
                 return probe.view.sampledDominantBackgroundColor.map { $0.redComponent > 0.4 } == true
             }
