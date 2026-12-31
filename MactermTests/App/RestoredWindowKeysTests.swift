@@ -32,7 +32,7 @@ final class FakeKeyWindow: NSWindow {
 struct RestoredWindowKeysTests {
     private final class Desk {
         var key: NSWindow?
-        var cycles = 0
+        var chords: [NSEvent] = []
     }
 
     private let desk = Desk()
@@ -44,7 +44,7 @@ struct RestoredWindowKeysTests {
         let desk = desk
         keys = RestoredWindowKeys(
             keyWindow: { desk.key },
-            cycleWindows: { _ in desk.cycles += 1 },
+            sendChord: { desk.chords.append($0) },
             takesText: { ($0 as? FakeKeyWindow)?.hasFocusedPane == true }
         )
         launch.shows = true
@@ -73,7 +73,6 @@ struct RestoredWindowKeysTests {
         for letter in ["l", "s", "\r"] {
             #expect(try press(letter))
         }
-        #expect(try press("q", .command))
         #expect(launch.typed.isEmpty)
         #expect(!keys.finish(opening))
         keys.giveKeys()
@@ -96,7 +95,7 @@ struct RestoredWindowKeysTests {
         #expect(try press("b"))
         #expect(!keys.finish(opening))
         keys.giveKeys()
-        #expect(desk.cycles == 1)
+        #expect(desk.chords.count == 1)
         #expect(launch.typed == "a")
         // A key of this moment stays after the kept ones.
         #expect(try press("c"))
@@ -115,6 +114,25 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed == "a")
         #expect(opening.typed.isEmpty)
         #expect(try !press())
+    }
+
+    /// Command-W and Command-Q act on the window that the user sees in front.
+    @Test
+    func a_chord_waits_and_goes_on_in_its_order() throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("a", in: opening))
+        #expect(try press("w", .command, in: opening))
+        #expect(try press("b", in: opening))
+        #expect(desk.chords.isEmpty)
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        let chord = try #require(desk.chords.first)
+        #expect(desk.chords.count == 1)
+        #expect(chord.charactersIgnoringModifiers == "w")
+        #expect(chord.modifierFlags.contains(.command))
+        #expect(launch.typed == "ab")
+        #expect(opening.typed.isEmpty)
     }
 
     @Test

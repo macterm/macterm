@@ -13,11 +13,13 @@ import AppKit
 /// its letters can do harm. When the user clicked another window in that
 /// time, they go nowhere.
 ///
-/// Command-backtick waits too, and the text after it goes to the window that
-/// it chose. AppKit changes the key window some milliseconds after it got the
+/// A chord with Command waits too, so that Command-W and Command-Q act on the
+/// window that the user sees in front. It names the owner when it goes on:
+/// AppKit can give a chord to the window that its event names, which is the
+/// one that opened. The text after Command-backtick goes to the window that it
+/// chose. AppKit changes the key window some milliseconds after it got the
 /// chord, and the pane of that window takes the focus later still. The text
-/// waits for both. Any other chord with Command goes nowhere: AppKit can give it to
-/// the window that the event names, which is the one that opens.
+/// waits for both.
 ///
 /// Only one window opens at a time (`AppState.openNextRestoredWindow`). After
 /// `finish`, a window that becomes key is the choice of the user.
@@ -32,8 +34,8 @@ final class RestoredWindowKeys: KeyResponder {
     private var givingKeys: [NSEvent] = []
     private weak var target: NSWindow?
     private var giving: Task<Void, Never>?
-    /// AppKit gets Command-backtick from here, and `handle` sees it again.
-    private var isCyclingWindows = false
+    /// The app gets a chord from here, and `handle` sees it again.
+    private var isSendingChord = false
     private static let checkInterval: Duration = .milliseconds(2)
     /// AppKit changes no key window when there is no other window.
     private static let cycleLimit: Duration = .milliseconds(500)
@@ -42,20 +44,20 @@ final class RestoredWindowKeys: KeyResponder {
     /// The router that has this responder.
     weak var router: KeyRouter?
     private let keyWindow: () -> NSWindow?
-    /// Gives Command-backtick to AppKit. It cycles only for the event of the
-    /// real key press, not for a copy of it.
-    private let cycleWindows: (NSEvent) -> Void
+    /// Gives a chord to the app, through the monitors, the other responders
+    /// and the menus.
+    private let sendChord: (NSEvent) -> Void
     /// Whether a view of the window has the focus. Without one, AppKit gives
     /// the keys to the window itself, and they are lost.
     private let takesText: (NSWindow) -> Bool
 
     init(
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
-        cycleWindows: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
+        sendChord: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
         takesText: @escaping (NSWindow) -> Bool = { $0.firstResponder !== $0 }
     ) {
         self.keyWindow = keyWindow
-        self.cycleWindows = cycleWindows
+        self.sendChord = sendChord
         self.takesText = takesText
     }
 
@@ -104,12 +106,18 @@ final class RestoredWindowKeys: KeyResponder {
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
         while let event = givingKeys.first {
-            if Self.isWindowCycle(event) {
+            if event.modifierFlags.contains(.command) {
                 givingKeys.removeFirst()
                 let before = keyWindow()
-                isCyclingWindows = true
-                cycleWindows(event)
-                isCyclingWindows = false
+                isSendingChord = true
+                // AppKit cycles the windows only for the event of the real key
+                // press, not for a copy of it.
+                sendChord(Self.isWindowCycle(event) ? event : Self.copy(of: event, naming: before ?? target))
+                isSendingChord = false
+                guard Self.isWindowCycle(event) else {
+                    self.target = keyWindow() ?? target
+                    continue
+                }
                 return giveKeys(
                     after: { $0.keyWindow() !== before },
                     limit: Self.cycleLimit,
@@ -158,15 +166,24 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     func handle(_ event: NSEvent) -> KeyDisposition {
-        guard !isCyclingWindows else { return .passThrough }
-        let isKept = !event.modifierFlags.contains(.command) || Self.isWindowCycle(event)
+        guard !isSendingChord else { return .passThrough }
         if let opening, event.window === opening || keyWindow() === opening {
-            if isKept { events.append(event) }
+            events.append(event)
             return .handled
         }
         guard giving != nil else { return .passThrough }
-        if isKept { givingKeys.append(event) }
+        givingKeys.append(event)
         return .handled
+    }
+
+    private static func copy(of event: NSEvent, naming window: NSWindow?) -> NSEvent {
+        guard let window else { return event }
+        return NSEvent.keyEvent(
+            with: event.type, location: event.locationInWindow, modifierFlags: event.modifierFlags,
+            timestamp: event.timestamp, windowNumber: window.windowNumber, context: nil,
+            characters: event.characters ?? "", charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
+            isARepeat: event.isARepeat, keyCode: event.keyCode
+        ) ?? event
     }
 
     /// Command-backtick, or with Shift for the other direction.
