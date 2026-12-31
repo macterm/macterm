@@ -168,12 +168,14 @@ struct WindowAppearanceTests {
         WindowAppearance.holdUntilRestored(window) { _ in place.opensBehind }
         try await Task.sleep(for: .milliseconds(200))
         #expect(window.alphaValue == 0)
+        #expect(window.ignoresMouseEvents)
         place.opensBehind = false
         let start = Date()
         while window.alphaValue == 0, Date().timeIntervalSince(start) < 10 {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(window.alphaValue == 1)
+        #expect(!window.ignoresMouseEvents)
     }
 
     enum KeyHolder: CaseIterable {

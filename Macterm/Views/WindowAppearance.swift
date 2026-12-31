@@ -592,6 +592,9 @@ enum WindowAppearance {
         guard !record.restored, record.heldAlpha == nil else { return }
         record.heldAlpha = window.alphaValue
         window.alphaValue = 0
+        // A window with no alpha still takes a click, which the user made on
+        // the window that shows under it.
+        if opensBehind(window) { window.ignoresMouseEvents = true }
         showAtLimit(window, after: restoreHoldLimit, opensBehind: opensBehind)
     }
 
@@ -622,6 +625,7 @@ enum WindowAppearance {
         syncTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
         keepKeysForPane(in: window)
         window.alphaValue = alpha
+        if window.ignoresMouseEvents { window.ignoresMouseEvents = false }
     }
 
     /// AppKit gives the keys of a window to its first key view when the
