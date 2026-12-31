@@ -330,8 +330,8 @@ const Client = struct {
         }
         defer {
             if (is_tty) _ = cross.tcsetattr(stdin, cross.TCSAFLUSH, &orig);
-            // Reset the terminal and its colors, as v1's attach does.
-            lib_posix.writeAll(stdout, "\x1bc\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\") catch {};
+            // Reset the terminal and the colors that a snapshot set.
+            lib_posix.writeAll(stdout, "\x1bc\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\") catch {};
         }
         lib_posix.writeAll(stdout, reset_screen) catch {};
 

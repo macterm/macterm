@@ -110,10 +110,12 @@ fn writeColorOverrides(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal)
 
 /// The palette entries that a program changed (OSC 4), one OSC for each, so
 /// each one is far under the 2048 bytes of a client's OSC buffer. All 256
-/// entries take about 5.6 KB. The rest of the palette is the client's own
+/// entries take about 5.5 KB. The rest of the palette is the client's own
 /// theme, so the formatter's `palette` extra, which writes all 256, stays
 /// off. An OSC 104 goes first: a client that connects again can have an
-/// entry that the program reset while the client was away.
+/// entry that the program reset while the client was away. In a terminal
+/// that `connect` runs in, the OSC 104 also resets that terminal's own
+/// entries until `connect` exits.
 fn writePalette(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal) void {
     const palette = &term.colors.palette;
     writer.writeAll("\x1b]104\x1b\\") catch |err| {

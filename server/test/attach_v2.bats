@@ -182,7 +182,7 @@ import fcntl, os, pty, select, signal, struct, subprocess, sys, termios, time
 from v2client import Client
 
 zmx = sys.argv[1]
-restore = b"\x1bc\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
+restore = b"\x1bc\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
 for i, sig in enumerate((signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGWINCH, None)):
     name = "sig%d" % i
     subprocess.run([zmx, "_internal", "create-session", name, "--", "/bin/sh", "-c", "printf '%s\\n' READY; exec cat"],
