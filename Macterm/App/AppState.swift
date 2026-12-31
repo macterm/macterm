@@ -290,11 +290,14 @@ final class AppState {
             alignKeyWindowTab()
         }
         guard saved.count > 1 else { return }
-        // Each one goes right behind the window that has the keys, so the
-        // first entry ends at the back.
-        pendingWindowRestores = saved.enumerated().filter { $0.offset != launchIndex }.map {
+        // AppKit takes the order of Command-backtick from the windows on the
+        // screen, a moment before or after the last one goes behind the key
+        // window. With the entries before the key window last, both moments
+        // give one cycle: front to back.
+        let entries = saved.enumerated().map {
             PendingWindow(snapshot: $0.element, precedesLaunchWindow: $0.offset < launchIndex)
         }
+        pendingWindowRestores = Array(entries[(launchIndex + 1)...] + entries[..<launchIndex])
         logger.info("restoreWindows: reopening \(saved.count - 1, privacy: .public) extra window(s)")
         openNextRestoredWindow()
     }
@@ -349,10 +352,28 @@ final class AppState {
     private func finishOpening(_ window: WindowState) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let nsWindow = nsWindow(for: window) else { return }
-            if restoredWindowKeys.finish(nsWindow) { noteKeyWindow(window) }
+            if restoredWindowKeys.finish(nsWindow) {
+                noteKeyWindow(window)
+            } else if let next = windowInFront(of: window).flatMap({ self.nsWindow(for: $0) }),
+                      next.isVisible, next.isOnActiveSpace, nsWindow.isOnActiveSpace
+            {
+                nsWindow.order(.below, relativeTo: next.windowNumber)
+            }
             // Only now, so that it never shows in front of the user's window.
             WindowAppearance.contentRestored(in: nsWindow)
         }
+    }
+
+    /// The window that a restored window goes right behind. The first entry
+    /// is at the back, as if the windows opened in the order of the list. So
+    /// a window from before the launch window goes behind the first one after
+    /// it. Nil for any other window, which opened at its place.
+    func windowInFront(of window: WindowState) -> WindowState? {
+        guard let launchWindow,
+              let launch = windows.firstIndex(where: { $0 === launchWindow }),
+              let index = windows.firstIndex(where: { $0 === window }), index < launch
+        else { return nil }
+        return windows.dropFirst(launch + 1).first
     }
 
     /// AppKit made `nsWindow` key. One that still opens behind the user's
