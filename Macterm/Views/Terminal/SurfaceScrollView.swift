@@ -119,7 +119,7 @@ final class SurfaceScrollView: NSScrollView {
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
-        if newWindow !== window { AdaptiveTerminalChrome.shared.panesDidMove(in: window) }
+        if newWindow !== window { AdaptiveTerminalChrome.shared.paneDidLeave(window) }
     }
 
     override func viewDidMoveToWindow() {
