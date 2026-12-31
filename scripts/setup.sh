@@ -113,7 +113,12 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # `ghostty_surface_search_rows` gives the rows of the matches. New C API only.
 # The app does not call it (issue 1237). The bundled resources are
 # byte-identical.
-GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-26-9a09a13}"
+# build-2026-12-31-4d6c22d: upstream through #15751. + downstream patch 0039
+# (macterm/ghostty#72): a color report says if a program reset the color
+# (`reset`, a new last field of `ghostty_action_color_change_s`), and a set or
+# a reset with OSC 21 gives a report as OSC 4, 10, 11 and 12 do. The bundled
+# themes come from a newer release (20261221).
+GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-31-4d6c22d}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the
 # same silent-staleness trap that makes symlinking these artifacts a bad idea.
