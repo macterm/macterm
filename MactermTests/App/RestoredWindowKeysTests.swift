@@ -6,7 +6,7 @@ import Testing
 final class FakeKeyWindow: NSWindow {
     var shows = false
     var hasKeys = false
-    var hasFocusedPane = true
+    var focusedPane: NSResponder? = NSView()
     private(set) var fronted = 0
     var onFront: () -> Void = {}
     private(set) var typed = ""
@@ -65,10 +65,18 @@ struct RestoredWindowKeysTests {
         keys = RestoredWindowKeys(
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
-            takesText: { ($0 as? FakeKeyWindow)?.hasFocusedPane == true }
+            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane }
         )
         launch.shows = true
         desk.key = launch
+    }
+
+    private func waitUntil(_ condition: () throws -> Bool) async throws {
+        let start = Date()
+        while try !condition(), Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(try condition())
     }
 
     private func press(_ characters: String = "a", _ flags: NSEvent.ModifierFlags = [], in window: NSWindow? = nil) throws -> Bool {
@@ -107,7 +115,7 @@ struct RestoredWindowKeysTests {
     @Test
     func the_text_after_command_backtick_waits_for_its_window() async throws {
         let next = FakeKeyWindow()
-        next.hasFocusedPane = false
+        next.focusedPane = nil
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a"))
@@ -125,7 +133,7 @@ struct RestoredWindowKeysTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(next.typed.isEmpty)
         #expect(try press("d"))
-        next.hasFocusedPane = true
+        next.focusedPane = NSView()
         let start = Date()
         while next.typed.isEmpty, Date().timeIntervalSince(start) < 10 {
             try await Task.sleep(for: .milliseconds(5))
@@ -137,32 +145,68 @@ struct RestoredWindowKeysTests {
     }
 
     /// Command-W and Command-Q act on the window that the user sees in front.
-    /// The text after a chord never goes to the pane from before it.
+    /// The text after a chord never goes to the pane from before it, also when
+    /// the focus moves some frames later (the palette, a new tab).
     @Test
-    func a_chord_waits_and_drops_the_text_after_it() throws {
+    func a_chord_waits_and_the_text_after_it_goes_until_the_focus_moved() async throws {
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a", in: opening))
-        #expect(try press("w", .command, in: opening))
+        #expect(try press("p", .command, in: opening))
         #expect(try press("b\r", in: opening))
-        #expect(try press("q", .command, in: opening))
         #expect(desk.chords.isEmpty)
         #expect(!keys.finish(opening))
         keys.giveKeys()
         let chord = try #require(desk.chords.first)
-        #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["w", "q"])
-        #expect(chord.charactersIgnoringModifiers == "w")
+        #expect(desk.chords.count == 1)
+        #expect(chord.charactersIgnoringModifiers == "p")
         #expect(chord.modifierFlags.contains(.command))
         #expect(launch.typed == "a")
-        #expect(opening.typed.isEmpty)
+        #expect(try press("c\r"))
+        launch.focusedPane = nil
+        #expect(try press("d\r"))
+        launch.focusedPane = NSView()
         // What the user types from now on is live.
-        #expect(try !press("c"))
+        try await waitUntil { try !press("e") }
+        #expect(launch.typed == "a")
+        #expect(opening.typed.isEmpty)
+    }
+
+    @Test
+    func the_chords_after_a_chord_go_on_without_the_text() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("w", .command))
+        #expect(try press("b\r"))
+        #expect(try press("q", .command))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        try await waitUntil { desk.chords.count == 2 }
+        #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["w", "q"])
+        // The chord moved no focus (Command-C).
+        try await waitUntil { try !press("c") }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The next window opens before the focus moved.
+    @Test
+    func a_window_that_opens_after_a_chord_does_not_bring_its_text_back() throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("p", .command))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try press("b\r"))
+        openTakingTheKeys()
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(launch.typed.isEmpty)
     }
 
     /// A window with a project screen has no pane.
     @Test
     func a_chord_after_text_that_no_pane_takes_goes_on() async throws {
-        launch.hasFocusedPane = false
+        launch.focusedPane = nil
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a"))
@@ -195,7 +239,7 @@ struct RestoredWindowKeysTests {
 
     @Test
     func a_click_ends_the_wait_for_a_pane() async throws {
-        launch.hasFocusedPane = false
+        launch.focusedPane = nil
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a"))

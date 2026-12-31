@@ -16,9 +16,9 @@ import AppKit
 /// A chord with Command waits too, so that Command-W and Command-Q act on the
 /// window that the user sees in front. It names the owner when it goes on:
 /// AppKit can give a chord to the window that its event names, which is the
-/// one that opened. The text after a chord is dropped, because the chord can
-/// change the pane (Command-T, Command-P), and the text must not run in the
-/// old one. Only the text after Command-backtick goes on, to the window that it
+/// one that opened. The text after a chord is dropped until the focus moved,
+/// because the chord can change the pane (Command-T, Command-P) some frames
+/// later, and the text must not run in the old one. Only the text after Command-backtick goes on, to the window that it
 /// chose. AppKit changes the key window some milliseconds after it got the
 /// chord, and the pane of that window takes the focus later still. The text
 /// waits for both.
@@ -41,9 +41,13 @@ final class RestoredWindowKeys: KeyResponder {
     private var giving: Task<Void, Never>?
     /// The app gets a kept key from here, and `handle` sees it again.
     private var isSending = false
+    /// The focus did not move yet after a chord. The text is for no view.
+    private var dropsText = false
     private static let checkInterval: Duration = .milliseconds(2)
     /// AppKit changes no key window when there is no other window.
     private static let cycleLimit: Duration = .milliseconds(500)
+    /// A chord that moves no focus (Command-C) drops the text for this time.
+    private static let focusLimit: Duration = .milliseconds(500)
     /// A window with a project screen has no pane, and its text goes nowhere.
     /// The chords still go on.
     private static let paneLimit: Duration = .seconds(2)
@@ -53,18 +57,22 @@ final class RestoredWindowKeys: KeyResponder {
     /// Gives a chord to the app, through the monitors, the other responders
     /// and the menus.
     private let sendChord: (NSEvent) -> Void
-    /// Whether a view of the window has the focus. Without one, AppKit gives
+    /// The view of the window that has the focus. Without one, AppKit gives
     /// the keys to the window itself, and they are lost.
-    private let takesText: (NSWindow) -> Bool
+    private let focusedView: (NSWindow) -> NSResponder?
 
     init(
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
         sendChord: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
-        takesText: @escaping (NSWindow) -> Bool = { $0.firstResponder !== $0 }
+        focusedView: @escaping (NSWindow) -> NSResponder? = { $0.firstResponder === $0 ? nil : $0.firstResponder }
     ) {
         self.keyWindow = keyWindow
         self.sendChord = sendChord
-        self.takesText = takesText
+        self.focusedView = focusedView
+    }
+
+    private func takesText(_ window: NSWindow) -> Bool {
+        focusedView(window) != nil
     }
 
     /// `window` opens, and AppKit did not show it yet. The keys stay in the
@@ -76,6 +84,7 @@ final class RestoredWindowKeys: KeyResponder {
         // The keys that still wait for Command-backtick go with the next ones.
         giving?.cancel()
         giving = nil
+        if dropsText { dropText() }
         events = givingKeys
         givingKeys = []
         opening = window
@@ -113,18 +122,25 @@ final class RestoredWindowKeys: KeyResponder {
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
         while let event = givingKeys.first {
-            if event.modifierFlags.contains(.command) {
+            if Self.isChord(event) {
                 givingKeys.removeFirst()
                 let before = keyWindow()
+                let view = (before ?? target).flatMap(focusedView)
                 isSending = true
                 // AppKit cycles the windows only for the event of the real key
                 // press, not for a copy of it.
                 sendChord(Self.isWindowCycle(event) ? event : Self.copy(of: event, naming: before ?? target))
                 isSending = false
                 guard Self.isWindowCycle(event) else {
-                    self.target = keyWindow() ?? target
-                    dropText()
-                    continue
+                    dropsText = true
+                    return giveKeys(
+                        after: { $0.focusMoved(from: view, in: before) || $0.givingKeys.contains(where: Self.isChord) },
+                        limit: Self.focusLimit,
+                        then: {
+                            $0.target = $0.keyWindow() ?? $0.target
+                            $0.dropText()
+                        }
+                    )
                 }
                 return giveKeys(
                     after: { $0.keyWindow() !== before },
@@ -152,7 +168,17 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     private func dropText() {
-        givingKeys.removeAll { !$0.modifierFlags.contains(.command) }
+        givingKeys.removeAll { !Self.isChord($0) }
+        dropsText = false
+    }
+
+    private func focusMoved(from view: NSResponder?, in window: NSWindow?) -> Bool {
+        guard let key = keyWindow(), let now = focusedView(key) else { return false }
+        return key !== window || now !== view
+    }
+
+    private static func isChord(_ event: NSEvent) -> Bool {
+        event.modifierFlags.contains(.command)
     }
 
     /// Goes on with `giveKeys` when `isReady` is true, or at the limit.
@@ -212,6 +238,6 @@ final class RestoredWindowKeys: KeyResponder {
 
     /// Command-backtick, or with Shift for the other direction.
     private static func isWindowCycle(_ event: NSEvent) -> Bool {
-        event.modifierFlags.contains(.command) && ["`", "~"].contains(event.charactersIgnoringModifiers)
+        isChord(event) && ["`", "~"].contains(event.charactersIgnoringModifiers)
     }
 }
