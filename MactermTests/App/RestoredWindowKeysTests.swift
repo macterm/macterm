@@ -545,16 +545,21 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed.isEmpty)
     }
 
-    /// The user types only after the chord went on.
-    @Test
-    func the_text_waits_also_when_it_comes_after_command_backtick_went_on() async throws {
+    /// The user types only after the chord went on, from here or at once.
+    @Test(arguments: [false, true])
+    func the_text_waits_also_when_it_comes_after_command_backtick_went_on(atOnce: Bool) async throws {
         let next = FakeKeyWindow()
         launch.onFront = { [desk, launch] in desk.key = launch }
-        openTakingTheKeys()
-        #expect(try press("`", .command))
+        if atOnce {
+            keys.begin(opening, fallback: nil)
+            #expect(try !press("`", .command))
+        } else {
+            openTakingTheKeys()
+            #expect(try press("`", .command))
+        }
         #expect(!keys.finish(opening))
         keys.giveKeys()
-        #expect(desk.chords.count == 1)
+        #expect(desk.chords.count == (atOnce ? 0 : 1))
         #expect(try press("ls"))
         #expect(launch.typed.isEmpty)
         desk.key = next

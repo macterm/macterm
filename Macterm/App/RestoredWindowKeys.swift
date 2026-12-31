@@ -185,8 +185,9 @@ final class RestoredWindowKeys: KeyResponder {
     /// Sends the kept keys to the owner. It is after `finish`, because
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
+        // Also with no key left: the next ones wait too.
+        if waitsForCycle() { return }
         while let event = givingKeys.first {
-            if waitsForCycle() { return }
             if Self.isWindowCycle(event), cycleWait > .zero {
                 return giveKeys(after: { $0.cycleWait <= .zero }, limit: cycleWait, then: { _ in })
             }
@@ -212,7 +213,6 @@ final class RestoredWindowKeys: KeyResponder {
                     )
                 }
                 target = keyWindow() ?? target
-                // Also with no key left: the next ones wait too.
                 if waitsForCycle() { return }
                 continue
             }
