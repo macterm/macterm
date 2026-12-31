@@ -18,14 +18,13 @@ struct SplitTreeViewTests {
         let host = SurfaceHost.window(UUID())
         let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
         surface.adaptiveBackgroundColor = fill.cgColor
-        surface.programBackgroundColor = program.cgColor
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
         window.colorSpace = .sRGB
-        let view = NSHostingView(rootView: SplitTreeView(
+        let root = SplitTreeView(
             node: .pane(pane),
             focusedPaneID: focused ? pane.id : nil,
             isActiveProject: true,
@@ -35,13 +34,20 @@ struct SplitTreeViewTests {
             onSplit: { _, _, _ in },
             onClosePane: { _ in },
             onAdaptiveBackgroundChange: { _, _ in }
-        ).environment(state).environment(\.paneHost, host))
-        window.contentView = view
+        ).environment(state).environment(\.paneHost, host)
         defer {
             window.contentView = nil
             window.close()
             SurfaceRegistry.shared.destroySurfaces(of: pane)
         }
+        // The first draw connects the terminal view to the surface. The view
+        // then gives the color of the program, as the chrome tells it to.
+        window.contentView = NSHostingView(rootView: root)
+        window.contentView?.layoutSubtreeIfNeeded()
+        try #require(surface.terminal?.nsView).presentProgramBackground(program)
+        #expect(surface.programBackgroundColor == program.cgColor)
+        let view = NSHostingView(rootView: root)
+        window.contentView = view
         view.layoutSubtreeIfNeeded()
         let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)

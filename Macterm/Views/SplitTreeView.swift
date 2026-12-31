@@ -188,7 +188,8 @@ struct SplitLeafView: View {
                 // Driven by `unfocused-split-opacity` (the Dim unfocused
                 // splits setting) and the user's `unfocused-split-fill`, same as Ghostty.app's split dim. A
                 // pane whose program has its own background fades toward that
-                // color, so its background stays color-accurate.
+                // color, so its background stays color-accurate (with adaptive
+                // background on, and no `unfocused-split-fill` in the theme).
                 //
                 // Always mounted, at opacity 0 when it doesn't apply, so the
                 // dim is a VALUE: a split or a close changes it in the same

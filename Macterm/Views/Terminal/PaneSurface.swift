@@ -65,7 +65,7 @@ final class PaneSurface: Identifiable {
     /// The background of the program in the pane, with no transparency. Unlike
     /// `adaptiveBackgroundColor`, it is there also when the program paints at
     /// the window opacity and the pane gets no fill. The dim of an unfocused
-    /// split fades toward it.
+    /// split fades toward it. Nil with adaptive background off.
     var programBackgroundColor: CGColor?
     /// What the session's last `lead` message said about this surface's
     /// client: true when its size is the pty's. Nil until the session says,
