@@ -348,7 +348,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Whether two colors have the same 8-bit numbers, whatever their color
     /// spaces: libghostty reports a reset with the numbers of the config,
     /// and the report is read in the space of programs.
-    static func sameNumbers(_ lhs: NSColor, _ rhs: NSColor) -> Bool {
+    nonisolated static func sameNumbers(_ lhs: NSColor, _ rhs: NSColor) -> Bool {
         func bytes(_ color: NSColor) -> [Int]? {
             guard color.numberOfComponents == 4 else { return nil }
             var components = [CGFloat](repeating: 0, count: 4)
