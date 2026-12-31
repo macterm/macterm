@@ -50,6 +50,15 @@ final class SidebarPresentationState {
     /// takes it when it is in the sidebar, and opens its field.
     private(set) var renameRequest: SidebarRenameTarget?
     private(set) var renameTarget: SidebarRenameTarget?
+    /// The number of the last rename that began. Each rename makes a new
+    /// field, also in the same row: an older field reports the loss of its
+    /// focus late, and that must not end the new rename (issue 1495).
+    private(set) var renameID = 0
+    /// SwiftUI knows that the open field has the focus. Before that, the
+    /// field can be the first responder already, but SwiftUI does not write
+    /// what the user types to `renameText` (issue 1495).
+    @ObservationIgnored
+    private(set) var renameFieldHasFocus = false
     private(set) var originalCustomTitle: String?
     /// Ends the open rename with its text. The row of the rename sets it.
     @ObservationIgnored
@@ -100,6 +109,8 @@ final class SidebarPresentationState {
         commitOpenRename = commit
         renameRequest = nil
         requestTimeout?.cancel()
+        renameID += 1
+        renameFieldHasFocus = false
         renameTarget = target
         renameText = text
         self.originalCustomTitle = originalCustomTitle
@@ -107,6 +118,16 @@ final class SidebarPresentationState {
         // it, and the pane that becomes focused asks for first responder on a
         // retry loop that can outlive this gesture. See the flag's own notes.
         FocusRestoration.isEditingInlineName = true
+    }
+
+    /// A new field, also one that a rebuild of the rows makes for the same
+    /// rename.
+    func renameFieldAppeared() {
+        renameFieldHasFocus = false
+    }
+
+    func renameFieldTookFocus() {
+        renameFieldHasFocus = true
     }
 
     func isRenaming(_ target: SidebarRenameTarget) -> Bool {

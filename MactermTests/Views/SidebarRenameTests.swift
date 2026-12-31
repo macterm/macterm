@@ -202,6 +202,103 @@ struct SidebarRenameTests {
         #expect(fixture.name(of: .project) == "admin")
     }
 
+    /// The first field is still open at the request.
+    @Test
+    func a_second_rename_of_the_same_row_gets_its_keys() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        try await fixture.rename(.tab)
+        fixture.request(.tab)
+        try fixture.type("again\r")
+        try await wait { fixture.name(of: .tab) == "again" }
+        #expect(fixture.name(of: .tab) == "again")
+    }
+
+    /// The first field reports the loss of its focus after the second rename
+    /// began.
+    @Test(arguments: Row.allCases)
+    func a_rename_after_a_rename_that_ended_gets_its_keys(row: Row) async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        for name in ["first", "second"] {
+            fixture.request(row)
+            try fixture.type(name + "\r")
+            try await wait { fixture.name(of: row) == name }
+            #expect(fixture.name(of: row) == name)
+        }
+    }
+
+    /// A new field can be the first responder before SwiftUI writes its text
+    /// to the model (issue 1495). The field here is AppKit's own, so that the
+    /// test decides when SwiftUI reports the focus.
+    @Test
+    func the_keys_wait_until_the_field_reports_its_focus() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        fixture.window.contentView = field
+        let target = SidebarRenameTarget.tab(UUID())
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window)
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldAppeared()
+        #expect(fixture.window.makeFirstResponder(field))
+        try fixture.type("ab")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(field.stringValue.isEmpty)
+
+        fixture.sidebar.renameFieldTookFocus()
+        try await wait { field.stringValue == "ab" }
+        #expect(field.stringValue == "ab")
+        fixture.sidebar.discardRename()
+    }
+
+    /// The first field still has the focus while the second request waits.
+    @Test
+    func the_keys_do_not_go_to_the_field_of_the_rename_before() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        fixture.window.contentView = field
+        let target = SidebarRenameTarget.tab(UUID())
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldTookFocus()
+        #expect(fixture.window.makeFirstResponder(field))
+
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window)
+        fixture.sidebar.requestRename(target)
+        try fixture.type("ab")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(field.stringValue.isEmpty)
+
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldTookFocus()
+        try await wait { field.stringValue == "ab" }
+        #expect(field.stringValue == "ab")
+        fixture.sidebar.discardRename()
+    }
+
+    /// The first text field of the app can stop the main thread for longer
+    /// than the limit.
+    @Test
+    func a_stop_of_the_main_thread_does_not_use_up_the_limit() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        fixture.window.contentView = field
+        let target = SidebarRenameTarget.tab(UUID())
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window, wait: 0.3)
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldAppeared()
+        #expect(fixture.window.makeFirstResponder(field))
+        try fixture.type("ab")
+        usleep(350_000)
+        try await Task.sleep(for: .milliseconds(30))
+        fixture.sidebar.renameFieldTookFocus()
+        try await wait { field.stringValue == "ab" }
+        #expect(field.stringValue == "ab")
+        fixture.sidebar.discardRename()
+    }
+
     /// No field opens: the keys go, and later keys are not kept.
     @Test
     func keys_with_no_field_go_at_the_limit() async throws {
