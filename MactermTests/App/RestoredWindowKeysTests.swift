@@ -7,6 +7,7 @@ final class FakeKeyWindow: NSWindow {
     var shows = false
     var hasKeys = false
     private(set) var fronted = 0
+    var onFront: () -> Void = {}
     private(set) var typed = ""
 
     init() {
@@ -18,6 +19,7 @@ final class FakeKeyWindow: NSWindow {
     override var isKeyWindow: Bool { hasKeys }
     override func makeKeyAndOrderFront(_: Any?) {
         fronted += 1
+        onFront()
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -29,6 +31,8 @@ final class FakeKeyWindow: NSWindow {
 struct RestoredWindowKeysTests {
     private final class Desk {
         var key: NSWindow?
+        /// The window that Command-backtick goes to.
+        var next: NSWindow?
     }
 
     private let desk = Desk()
@@ -38,7 +42,7 @@ struct RestoredWindowKeysTests {
 
     init() {
         let desk = desk
-        keys = RestoredWindowKeys(keyWindow: { desk.key })
+        keys = RestoredWindowKeys(keyWindow: { desk.key }, cycleWindows: { _ in desk.key = desk.next })
         launch.shows = true
         desk.key = launch
     }
@@ -73,6 +77,62 @@ struct RestoredWindowKeysTests {
         #expect(opening.typed.isEmpty)
         desk.key = launch
         #expect(try !press())
+    }
+
+    @Test
+    func command_backtick_waits_and_the_text_after_it_goes_to_its_window() throws {
+        let next = FakeKeyWindow()
+        desk.next = next
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("a"))
+        #expect(try press("`", .command))
+        #expect(try press("b"))
+        #expect(!keys.finish(opening))
+        #expect(desk.key === next)
+        #expect(launch.typed == "a")
+        #expect(next.typed == "b")
+        #expect(opening.typed.isEmpty)
+    }
+
+    /// A keybind of Macterm acts, and does not type.
+    @Test
+    func a_kept_key_goes_to_the_other_responders_first() throws {
+        final class Taker: KeyResponder {
+            var taken = ""
+            func handle(_ event: NSEvent) -> KeyDisposition {
+                guard event.characters == "x" else { return .passThrough }
+                taken += "x"
+                return .handled
+            }
+        }
+        let router = KeyRouter()
+        let taker = Taker()
+        router.register(keys)
+        router.register(taker)
+        keys.router = router
+        openTakingTheKeys()
+        for letter in ["a", "x", "b"] {
+            #expect(try press(letter))
+        }
+        #expect(taker.taken.isEmpty)
+        #expect(!keys.finish(opening))
+        #expect(taker.taken == "x")
+        #expect(launch.typed == "ab")
+    }
+
+    /// The user closed the Settings window that had the keys.
+    @Test
+    func the_keys_go_to_the_fallback_when_their_owner_closed() throws {
+        let settings = FakeKeyWindow()
+        desk.key = settings
+        keys.begin(opening, fallback: launch)
+        desk.key = opening
+        #expect(try press())
+        #expect(!keys.finish(opening))
+        #expect(launch.fronted == 1)
+        #expect(launch.typed == "a")
+        #expect(settings.typed.isEmpty)
     }
 
     @Test

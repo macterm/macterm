@@ -11,7 +11,11 @@ import AppKit
 /// AppKit gives the keys of about 0.3 s to a window that opens. They wait
 /// here and go to the owner of the keys, because a command that loses some of
 /// its letters can do harm. When the user clicked another window in that
-/// time, they go nowhere. A chord with Command always goes nowhere.
+/// time, they go nowhere.
+///
+/// Command-backtick waits too, and the text after it goes to the window that
+/// it chose. Any other chord with Command goes nowhere: AppKit can give it to
+/// the window that the event names, which is the one that opens.
 ///
 /// Only one window opens at a time (`AppState.openNextRestoredWindow`). After
 /// `finish`, a window that becomes key is the choice of the user.
@@ -19,22 +23,32 @@ import AppKit
 final class RestoredWindowKeys: KeyResponder {
     private weak var opening: NSWindow?
     private weak var owner: NSWindow?
+    private weak var fallback: NSWindow?
     private var events: [NSEvent] = []
     /// The router that has this responder.
     weak var router: KeyRouter?
     private let keyWindow: () -> NSWindow?
+    /// Gives Command-backtick to AppKit. It cycles only for the event of the
+    /// real key press, not for a copy of it.
+    private let cycleWindows: (NSEvent) -> Void
 
-    init(keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow }) {
+    init(
+        keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
+        cycleWindows: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) }
+    ) {
         self.keyWindow = keyWindow
+        self.cycleWindows = cycleWindows
     }
 
     /// `window` opens, and AppKit did not show it yet. The keys stay in the
     /// key window of this moment, so a click of the user before it counts.
-    /// With no key window (an inactive app), they stay in `fallback`.
+    /// With no key window (an inactive app), or when the user closes it, they
+    /// stay in `fallback`.
     func begin(_ window: NSWindow, fallback: NSWindow?) {
         cancel()
         opening = window
-        owner = [keyWindow(), fallback].compactMap(\.self).first { $0 !== window && $0.isVisible }
+        owner = keyWindow()
+        self.fallback = fallback
     }
 
     func isOpening(_ window: NSWindow) -> Bool {
@@ -42,36 +56,51 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     /// `window` is open: give the keys back, and put the window behind their
-    /// owner. Returns true when the window keeps the keys, because the owner
-    /// is gone. A window that the user clicked in the meantime stays key.
+    /// owner. Returns true when the window keeps the keys, because no window
+    /// is there to take them. A window that the user clicked in the meantime
+    /// stays key.
     func finish(_ window: NSWindow) -> Bool {
         guard opening === window else { return false }
-        let owner = owner
+        let owner = [owner, fallback].compactMap(\.self).first { $0 !== window && $0.isVisible }
         let events = events
         cancel()
-        guard let owner, owner.isVisible else { return window.isKeyWindow }
+        guard let owner else { return window.isKeyWindow }
         let key = keyWindow()
         // An inactive app has no key window. AppKit then gives the keys to
         // the last window that asked, when the app becomes active.
         if key == nil || key === window { owner.makeKeyAndOrderFront(nil) }
-        if key === window {
-            for event in events where router?.dispatch(event) != true {
-                owner.sendEvent(event)
+        if key === window { send(events, to: owner) }
+        return false
+    }
+
+    private func send(_ events: [NSEvent], to owner: NSWindow) {
+        var target = owner
+        for event in events {
+            if Self.isWindowCycle(event) {
+                cycleWindows(event)
+                target = keyWindow() ?? owner
+            } else if router?.dispatch(event) != true {
+                target.sendEvent(event)
             }
         }
-        return false
     }
 
     /// The window never registered.
     func cancel() {
         opening = nil
         owner = nil
+        fallback = nil
         events = []
     }
 
     func handle(_ event: NSEvent) -> KeyDisposition {
         guard let opening, event.window === opening || keyWindow() === opening else { return .passThrough }
-        if !event.modifierFlags.contains(.command) { events.append(event) }
+        if !event.modifierFlags.contains(.command) || Self.isWindowCycle(event) { events.append(event) }
         return .handled
+    }
+
+    /// Command-backtick, or with Shift for the other direction.
+    private static func isWindowCycle(_ event: NSEvent) -> Bool {
+        event.modifierFlags.contains(.command) && ["`", "~"].contains(event.charactersIgnoringModifiers)
     }
 }

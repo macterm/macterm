@@ -583,14 +583,23 @@ enum WindowAppearance {
     /// after AppKit shows the window, so the first frames had SwiftUI's own
     /// sidebar (issue 1325). The content needs the server, so without the
     /// wait for it the window showed with no project first (issue 1447).
-    static func holdUntilRestored(_ window: NSWindow) {
+    ///
+    /// While `opensBehind` is true, the limit does not show the window, which
+    /// is still in front of the user's window (issue 1493). The restore gives
+    /// up on a window after `AppState.windowRestoreTimeout`.
+    static func holdUntilRestored(_ window: NSWindow, opensBehind: @escaping (NSWindow) -> Bool = { _ in false }) {
         let record = sidebarRecord(for: window)
         guard !record.restored, record.heldAlpha == nil else { return }
         record.heldAlpha = window.alphaValue
         window.alphaValue = 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + restoreHoldLimit) { [weak window] in
-            guard let window, let record = sidebarRecords.object(forKey: window) else { return }
-            if record.heldAlpha != nil { logger.info("window not restored in time: it shows") }
+        showAtLimit(window, after: restoreHoldLimit, opensBehind: opensBehind)
+    }
+
+    private static func showAtLimit(_ window: NSWindow, after delay: TimeInterval, opensBehind: @escaping (NSWindow) -> Bool) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak window] in
+            guard let window, let record = sidebarRecords.object(forKey: window), record.heldAlpha != nil else { return }
+            guard !opensBehind(window) else { return showAtLimit(window, after: 0.05, opensBehind: opensBehind) }
+            logger.info("window not restored in time: it shows")
             release(window, record: record)
         }
     }

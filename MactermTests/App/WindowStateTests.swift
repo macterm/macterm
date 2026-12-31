@@ -637,7 +637,7 @@ struct WindowStateTests {
 
         // From front to back: the key window, then the last entry to the first.
         for (index, window) in reader.windows.enumerated() {
-            let front = index < key && key < 2 ? reader.windows[key + 1] : nil
+            let front = index == key ? nil : index < key && key < 2 ? reader.windows[key + 1] : launch
             #expect(reader.windowInFront(of: window) === front)
         }
         #expect(reader.windows.map(\.activeProjectID) == all.map(\.id))
@@ -691,10 +691,43 @@ struct WindowStateTests {
         state.windowBecameKey(second, restored)
         #expect(state.keyWindowID == restored.id)
 
-        // A window that the user opens takes the keys at once.
+        // A window that the user opens after the restore takes the keys at once.
         let users = FakeKeyWindow()
         state.windowWillFirstShow(users)
         #expect(!state.restoredWindowKeys.isOpening(users))
+    }
+
+    /// A window that the user opens during the restore does not take the
+    /// entry of a restored one, and its keys do not go to another window.
+    @Test
+    func a_new_window_waits_for_the_end_of_the_restore() async throws {
+        let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
+        store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [WindowSnapshot(), WindowSnapshot()]))
+        let state = TestModel.appState(guiStateStore: store)
+        var opened = 0
+        state.openNewWindow = { opened += 1 }
+        let launch = WindowState()
+        state.registerWindow(launch)
+        state.noteKeyWindow(launch)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: launch)
+        func wait(for count: Int) async throws {
+            let start = Date()
+            while opened < count, Date().timeIntervalSince(start) < 10 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(opened == count)
+        }
+
+        state.requestNewWindow()
+        #expect(opened == 0)
+        try await wait(for: 1)
+        state.registerWindow(WindowState())
+        #expect(opened == 1)
+        try await wait(for: 2)
+        state.requestNewWindow()
+        #expect(opened == 3)
     }
 
     @Test

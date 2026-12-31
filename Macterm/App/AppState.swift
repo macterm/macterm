@@ -63,7 +63,7 @@ final class AppState {
 
     // MARK: - Windows (#345)
 
-    /// Every open terminal window's own state, in creation order.
+    /// Every open terminal window's own state, in the order of `WindowRegistry.windows`.
     ///
     /// `activeProjectID` above is the KEY window's project — a mirror, kept in
     /// step by `noteKeyWindow`. Views that render one specific window read
@@ -114,6 +114,10 @@ final class AppState {
     /// was frontmost.
     private var pendingWindowRestores: [PendingWindow] = []
 
+    /// The windows that the user asked for during the restore. They open at
+    /// its end, so that none takes the entry of a restored window.
+    private var newWindowsAfterRestore = 0
+
     private struct PendingWindow {
         var snapshot: WindowSnapshot
         /// Its saved entry comes before the entry of the launch window. The
@@ -128,8 +132,8 @@ final class AppState {
     /// can also register after; see `windowAdoptedBeforeRegistration`.
     private var savedWindowSnapshots: [WindowSnapshot] = []
 
-    /// The scene's own window, when `restoreWindows` adopted the first saved
-    /// entry before that window attached and registered. The launch task can
+    /// The scene's own window, when `restoreWindows` gave it the entry of the
+    /// saved key window before that window attached and registered. The launch task can
     /// run first. `registerWindow` then found no pending entry after the
     /// restore and took the window for one the user opened: it reset the
     /// saved sidebar width and visibility to the defaults, and the next save
@@ -251,7 +255,7 @@ final class AppState {
             settleWindowSelections()
             // `restoreSelection` warmed the other tabs before the window
             // said that it shows the project screen.
-            warmTabBehindProjectScreen()
+            warmTabBehindProjectScreen(of: activeProjectID)
             hasRestoredWindows = true
             runDeferredUntilRestored()
             scratchTabCloser.start()
@@ -311,10 +315,16 @@ final class AppState {
     /// ignores an open-untitled request while it still handles the launch.
     private func openNextRestoredWindow() {
         let waiting = pendingWindowRestores.count
-        guard waiting > 0 else { return }
+        guard waiting > 0 else {
+            let count = newWindowsAfterRestore
+            newWindowsAfterRestore = 0
+            // A turn later: the last restored window gives the keys back first.
+            if count > 0 { DispatchQueue.main.async { [weak self] in (0 ..< count).forEach { _ in self?.openWindow() } } }
+            return
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.windowRestoreDelay) { [weak self] in
             guard let self, pendingWindowRestores.count == waiting else { return }
-            requestNewWindow()
+            openWindow()
             // An entry that still waits belongs to a window that AppKit never
             // opened. Drop it, or a window that the user opens later would
             // adopt a stale project and width.
@@ -354,10 +364,13 @@ final class AppState {
             guard let self, let nsWindow = nsWindow(for: window) else { return }
             if restoredWindowKeys.finish(nsWindow) {
                 noteKeyWindow(window)
-            } else if let next = windowInFront(of: window).flatMap({ self.nsWindow(for: $0) }),
-                      next.isVisible, next.isOnActiveSpace, nsWindow.isOnActiveSpace
-            {
-                nsWindow.order(.below, relativeTo: next.windowNumber)
+            } else {
+                warmTabBehindProjectScreen(of: window.activeProjectID)
+                if let next = windowInFront(of: window).flatMap({ self.nsWindow(for: $0) }),
+                   next.isVisible, next.isOnActiveSpace, nsWindow.isOnActiveSpace
+                {
+                    nsWindow.order(.below, relativeTo: next.windowNumber)
+                }
             }
             // Only now, so that it never shows in front of the user's window.
             WindowAppearance.contentRestored(in: nsWindow)
@@ -367,13 +380,13 @@ final class AppState {
     /// The window that a restored window goes right behind. The first entry
     /// is at the back, as if the windows opened in the order of the list. So
     /// a window from before the launch window goes behind the first one after
-    /// it. Nil for any other window, which opened at its place.
+    /// it, and any other window behind the launch window.
     func windowInFront(of window: WindowState) -> WindowState? {
         guard let launchWindow,
               let launch = windows.firstIndex(where: { $0 === launchWindow }),
-              let index = windows.firstIndex(where: { $0 === window }), index < launch
+              let index = windows.firstIndex(where: { $0 === window }), index != launch
         else { return nil }
-        return windows.dropFirst(launch + 1).first
+        return index < launch ? windows.dropFirst(launch + 1).first ?? launchWindow : launchWindow
     }
 
     /// AppKit made `nsWindow` key. One that still opens behind the user's
@@ -383,7 +396,16 @@ final class AppState {
         noteKeyWindow(window)
     }
 
+    /// A window that the user, the CLI or Shortcuts asks for.
     func requestNewWindow() {
+        guard pendingWindowRestores.isEmpty else {
+            newWindowsAfterRestore += 1
+            return
+        }
+        openWindow()
+    }
+
+    private func openWindow() {
         guard let openNewWindow else {
             logger.warning("requestNewWindow: no scene handler installed yet")
             return
@@ -575,7 +597,7 @@ final class AppState {
         // once.
         windowRegistry.insert(window, before: next)
         // A restored window, or the scene's own window when `restoreWindows`
-        // handed it the first saved entry before it attached.
+        // handed it its saved entry before it attached.
         applyRestoredFrame(of: window)
         // A restored window's saved selection, or the key window's, of a
         // hidden project with no tab is not shown (issue 1362).
@@ -668,9 +690,7 @@ final class AppState {
         // The tab mirror hands over the same way: the project's active tab
         // becomes the one THIS window shows.
         alignKeyWindowTab()
-        // A second restored window comes after `restoreWindows`, with its own
-        // project screen.
-        warmTabBehindProjectScreen()
+        warmTabBehindProjectScreen(of: activeProjectID)
         // The user now looks at the focused pane of this window's tab.
         markActiveTabSeenOnActivation()
         // What's New that the launch had no window for.
@@ -748,7 +768,7 @@ final class AppState {
         settleWindowSelections()
         // `selectProject` warmed the other tabs while the window still had
         // this one.
-        warmTabBehindProjectScreen()
+        warmTabBehindProjectScreen(of: activeProjectID)
         persistWindows()
     }
 
@@ -798,7 +818,7 @@ final class AppState {
         persistWindows()
     }
 
-    /// The windows that draw tabs, in creation order: the registered windows,
+    /// The windows that draw tabs, in the order of `windows`: the registered windows,
     /// plus the scene's own window from the moment `restoreWindows` adopts it,
     /// not only once it registers. The launch task can give that window its
     /// project before the window attaches, and it draws its tab in that gap.
@@ -2125,16 +2145,16 @@ final class AppState {
         guard let projectID = activeProjectID else { return }
         warmStaggered(Self.panesToWarm(
             tabs: model.tabs(of: projectID),
-            activeTabID: tabBehindProjectScreen == nil ? model.activeTabID(of: projectID) : nil
+            activeTabID: tabBehindProjectScreen(of: projectID) == nil ? model.activeTabID(of: projectID) : nil
         ))
     }
 
-    /// The active tab of the focused project, when a window shows the
+    /// The active tab of a project, when a window shows the
     /// project screen in its place and no window draws it. With no window at
     /// all it is nil: the launch warms before the window comes, and that
     /// window can draw the tab at its real size.
-    private var tabBehindProjectScreen: TerminalTab? {
-        guard let projectID = activeProjectID, let project = model.project(projectID),
+    private func tabBehindProjectScreen(of projectID: UUID?) -> TerminalTab? {
+        guard let projectID, let project = model.project(projectID),
               let tab = model.activeTab(of: projectID),
               renderingWindows.contains(where: { showsProjectScreen(project, in: $0) }),
               !isShown(tab, in: projectID)
@@ -2144,10 +2164,10 @@ final class AppState {
 
     /// Give the tab behind the project screen its view off-screen, as the
     /// project's other tabs have (`warmFocusedProject`), so that its sidebar
-    /// row has a preview (issue 1296). Every change of the key window calls
-    /// it, so it takes only the panes with no view.
-    private func warmTabBehindProjectScreen() {
-        guard let tab = tabBehindProjectScreen else { return }
+    /// row has a preview (issue 1296). Every change of the key window and
+    /// every restored window calls it, so it takes only the panes with no view.
+    private func warmTabBehindProjectScreen(of projectID: UUID?) {
+        guard let tab = tabBehindProjectScreen(of: projectID) else { return }
         warmStaggered(tab.splitRoot.allPanes().filter { SurfaceRegistry.shared.contentView(of: $0) == nil })
     }
 
