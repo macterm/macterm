@@ -323,6 +323,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         defer { probe.close() }
         try await withAdaptiveBackground([probe]) {
             let theme = GhosttyApp.shared.backgroundColor
+            @MainActor
             func tint() -> NSColor {
                 GhosttyApp.shared.effectiveBackgroundColor(for: probe.window)
             }
