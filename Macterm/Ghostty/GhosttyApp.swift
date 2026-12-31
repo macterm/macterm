@@ -544,7 +544,9 @@ final class GhosttyApp {
     /// default and Ghostty falls back to the theme background, so the dim
     /// reads as the pane fading toward the background — correct on light and
     /// dark themes alike. The fill is of the side in use, as the background
-    /// is. A side that does not set it never gets the fill of the other side.
+    /// is: a side that does not set it gets its own background. Before a
+    /// surface reports, a side that does not read gets the values of the
+    /// app's config, as the background does.
     var unfocusedSplitFill: NSColor {
         if let colors = resolvedColors ?? splitThemeColors(terminalScheme) {
             return colors.unfocusedSplitFill.map(nsColor) ?? backgroundColor
