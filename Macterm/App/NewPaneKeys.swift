@@ -9,6 +9,11 @@ import AppKit
 /// view has the keys: a chord does its normal thing there, and an input method
 /// composes. It keeps no key for a pane that the window no longer shows.
 /// After a click, a field that has the keys keeps them.
+///
+/// `RestoredWindowKeys` is before this responder, and it wins at a launch: a
+/// key that it holds comes here only when it sends it again. It drops the
+/// text right after a chord, so a split during a launch loses that text and
+/// gives it to no other pane. Command-backtick wins over both.
 @MainActor
 final class NewPaneKeys: KeyResponder {
     private enum Destination {
@@ -20,6 +25,8 @@ final class NewPaneKeys: KeyResponder {
     /// What the responder asks the app. A test gives its own.
     struct App {
         var keyWindow: @MainActor () -> NSWindow?
+        /// The window opens at the launch: it has the keys only for a moment.
+        var isOpening: @MainActor (NSWindow) -> Bool = { _ in false }
         /// The window has its content. A new one has none at first.
         var isReady: @MainActor (NSWindow) -> Bool
         /// The pane that the keys of the window are for. nil when they are for
@@ -46,7 +53,7 @@ final class NewPaneKeys: KeyResponder {
     /// them. The destination stays for this time.
     private static let settleLimit: Duration = .seconds(1)
     /// A chord can open the palette or a field a moment later.
-    private static let chordPause: Duration = .milliseconds(150)
+    var chordPause: Duration = .milliseconds(150)
 
     var app: App?
     private var destination: Destination?
@@ -99,8 +106,9 @@ final class NewPaneKeys: KeyResponder {
     /// A click can give the keys to another pane or to a field (the find bar,
     /// the sidebar). The focus moves a moment after the click, so the keys
     /// wait on until it shows where it went. A click that moves no focus
-    /// changes nothing, also while a split moves. A click before a new window
-    /// shows chose an old one.
+    /// changes nothing while a terminal view or nothing has the keys, also
+    /// while a split moves. A click before a new window shows chose an old
+    /// one.
     func clicked() {
         if case .newWindow = destination {
             clear()
@@ -208,7 +216,7 @@ final class NewPaneKeys: KeyResponder {
         while !events.isEmpty {
             if let notBefore, ContinuousClock.now < notBefore { return }
             notBefore = nil
-            guard let window = app.keyWindow() else { return }
+            guard let window = app.keyWindow(), !app.isOpening(window) else { return }
             switch destination {
             case nil: break
             case let .newWindow(known):
@@ -220,10 +228,15 @@ final class NewPaneKeys: KeyResponder {
                 let front = app.pane(window)
                 if followsChord {
                     if let front, front != pane {
-                        // The chord showed another pane.
+                        // The chord or a click showed another pane. What was
+                        // typed before the click was not for it.
+                        events.removeFirst(min(keysAtClick ?? 0, events.count))
                         arm(.pane(front))
                         continue
                     }
+                    // A split can move the view, which then has no keys for
+                    // a moment.
+                    if front == pane, !app.hasKeys(window, pane), app.keysAreLoose(window) { return }
                 } else if front == pane, app.hasKeys(window, pane) {
                     hadKeys = true
                 } else if let before = keysAtClick, front != pane || !app.keysAreLoose(window) {
@@ -241,6 +254,7 @@ final class NewPaneKeys: KeyResponder {
                     return
                 }
             }
+            keysAtClick = keysAtClick.map { max($0 - 1, 0) }
             send(events.removeFirst(), to: window, app)
         }
         check?.cancel()
@@ -250,7 +264,7 @@ final class NewPaneKeys: KeyResponder {
     private func send(_ event: NSEvent, to window: NSWindow, _ app: App) {
         if isChord(event, app) {
             followsChord = true
-            notBefore = .now + Self.chordPause
+            notBefore = .now + chordPause
         }
         isSending = true
         app.send(Self.retargeted(event, to: window))
@@ -286,6 +300,7 @@ extension NewPaneKeys.App {
     static func live(_ appState: AppState) -> Self {
         Self(
             keyWindow: { NSApp.keyWindow },
+            isOpening: { [weak appState] in appState?.restoredWindowKeys.isOpening($0) ?? false },
             isReady: { [weak appState] window in
                 window === QuickTerminalService.shared.panelRef || appState?.windowRegistry.state(for: window) != nil
             },

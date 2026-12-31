@@ -43,6 +43,7 @@ struct NewPaneKeysTests {
 
     private final class Desk {
         var key: NSWindow?
+        var opening: NSWindow?
         var ready: Set<ObjectIdentifier> = []
         /// The pane that each window shows.
         var pane: [ObjectIdentifier: UUID] = [:]
@@ -74,6 +75,7 @@ struct NewPaneKeysTests {
         let desk = desk
         keys.app = NewPaneKeys.App(
             keyWindow: { desk.key },
+            isOpening: { desk.opening === $0 },
             isReady: { desk.ready.contains(ObjectIdentifier($0)) },
             pane: { desk.pane[ObjectIdentifier($0)] },
             hasKeys: { desk.view[ObjectIdentifier($0)] == $1 },
@@ -177,6 +179,7 @@ struct NewPaneKeysTests {
 
     @Test
     func a_key_right_after_a_kept_chord_waits_for_what_the_chord_opens() async throws {
+        keys.chordPause = .seconds(2)
         split()
         #expect(type("p", [.command]) == [.handled])
         desk.focus(new, in: window)
@@ -342,6 +345,70 @@ struct NewPaneKeysTests {
         desk.focus(new, in: window)
         try await waitUntil { desk.sent.count == 3 }
         #expect(desk.sentTo == [new, other, other])
+    }
+
+    @Test
+    func a_key_after_a_kept_chord_waits_while_the_split_moves_the_view() async throws {
+        split()
+        #expect(type("v", [.command]) == [.handled])
+        #expect(type("x") == [.handled])
+        desk.onSend = { [desk, window] sent in
+            if sent == "v" { desk.focus(nil, in: window) }
+        }
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["v"] }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(desk.sent == ["v"])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["v", "x"] }
+    }
+
+    @Test
+    func a_click_after_a_kept_chord_drops_the_keys_typed_before_it() async throws {
+        keys.chordPause = .seconds(1)
+        split()
+        #expect(type("v", [.command]) == [.handled])
+        #expect(type("a") == [.handled])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["v"] }
+        keys.clicked()
+        #expect(type("b") == [.handled])
+        desk.show(old, in: window)
+        desk.focus(old, in: window)
+        try await waitUntil { desk.sent == ["v", "b"] }
+        #expect(desk.sentTo == [new, old])
+    }
+
+    @Test
+    func a_window_that_the_launch_opens_takes_no_key_that_waits() async throws {
+        split()
+        #expect(type("a") == [.handled])
+        let restored = Self.makeWindow()
+        desk.opening = restored
+        desk.key = restored
+        desk.show(old, in: restored)
+        keys.giveKeys()
+        desk.key = window
+        desk.opening = nil
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["a"] }
+        #expect(desk.sentTo == [new])
+    }
+
+    /// Command-D during a launch: the launch holds the keys first.
+    @Test
+    func a_key_that_the_launch_holds_does_not_come_here() {
+        let restored = Self.makeWindow()
+        let launch = RestoredWindowKeys(keyWindow: { restored })
+        launch.begin(restored, fallback: window)
+        let router = KeyRouter()
+        router.register(launch)
+        router.register(keys)
+        split()
+        #expect(router.dispatch(PaneKeyEvent.press("a", in: restored, [])))
+        desk.focus(new, in: window)
+        keys.giveKeys()
+        #expect(desk.sent.isEmpty)
     }
 
     @Test
