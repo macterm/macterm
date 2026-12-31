@@ -417,6 +417,8 @@ final class AppState {
     /// AppKit made `nsWindow` key. One that still opens behind the user's
     /// window gives the keys back, so the app does not follow it.
     func windowBecameKey(_ nsWindow: NSWindow, _ window: WindowState) {
+        // The user brought it back.
+        if windowHiddenBeforeRestore === nsWindow { windowHiddenBeforeRestore = nil }
         guard !restoredWindowKeys.isOpening(nsWindow) else { return }
         noteKeyWindow(window)
     }

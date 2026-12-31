@@ -774,6 +774,26 @@ struct WindowStateTests {
     }
 
     @Test
+    func a_launch_window_that_the_user_brought_back_stays() async throws {
+        final class ClosingWindow: NSWindow {
+            var closed = false
+            override func close() {
+                closed = true
+            }
+        }
+        let (state, _, _, _) = relaunchWithFourSavedWindows(key: 1)
+        let window = ClosingWindow()
+        let launch = state.canonicalWindowState(for: window, proposed: WindowState())
+        defer { state.forgetWindowState(for: window) }
+        state.windowWillHide(window)
+        state.windowBecameKey(window, launch)
+        state.restoreWindows(adopting: launch)
+        // Past the turn in which the window would close.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!window.closed)
+    }
+
+    @Test
     func a_saved_place_gives_the_place_in_the_list() {
         #expect(WindowRegistry.index(forSavedPlace: nil, among: [0, 1]) == 2)
         #expect(WindowRegistry.index(forSavedPlace: 0, among: [1, 2]) == 0)
@@ -791,14 +811,14 @@ struct WindowStateTests {
         let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
         store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [
-            WindowSnapshot(sidebarWidth: 301), WindowSnapshot(sidebarWidth: 302, isKey: true), WindowSnapshot(sidebarWidth: 303),
+            WindowSnapshot(sidebarWidth: 301, isKey: true), WindowSnapshot(sidebarWidth: 302), WindowSnapshot(sidebarWidth: 303),
         ]))
         let state = TestModel.appState(guiStateStore: store)
-        // The last entry opens in time, and the first one never does.
+        // The second window never opens, and the third one does.
         var requests = 0
         state.openNewWindow = {
             requests += 1
-            if requests == 1 { state.registerWindow(WindowState()) }
+            if requests == 2 { state.registerWindow(WindowState()) }
         }
         let launch = WindowState()
         state.registerWindow(launch)
@@ -820,7 +840,7 @@ struct WindowStateTests {
         let saved = try #require(store.load()?.windows)
         #expect(saved.map(\.sidebarWidth) == [301, 302, 303])
         // No window was key in this launch.
-        #expect(saved.map { $0.isKey ?? false } == [false, true, false])
+        #expect(saved.map { $0.isKey ?? false } == [true, false, false])
     }
 
     /// The launch window closes while the other saved windows still open. If
