@@ -35,7 +35,8 @@ verb.
 - **Socket.** `<dir>/<name>`, mode 0600. `<dir>` is `MACTERM_RUNTIME_DIR`,
   else `$XDG_RUNTIME_DIR/macterm`, else `$TMPDIR/macterm` on macOS, else
   `~/.local/state/macterm/run`. The session refuses to start unless `lstat`
-  finds a directory of this user with mode 0700 (`src/runtime.zig`). It
+  finds a directory of this user with mode 0700, with or without the setgid
+  bit (`src/runtime.zig`). It
   closes a connection from another uid before it sends anything. Its log is
   `<dir>/log/<name>.log`.
 - **Frames.** Each side sends `hello` on channel 0 first. The pane is
