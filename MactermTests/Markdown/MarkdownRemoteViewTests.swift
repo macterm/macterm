@@ -61,10 +61,7 @@ struct MarkdownRemoteViewTests {
         func stop() async {
             holds = false
             host.drop()
-            if let connection = try? ServerConnection.connect(path: server.socketPath) {
-                _ = try? await connection.call(MactermProtocol.ServerExit.self, .init())
-                connection.close()
-            }
+            await server.endSessionsAndServer()
             try? FileManager.default.removeItem(at: root)
         }
     }
