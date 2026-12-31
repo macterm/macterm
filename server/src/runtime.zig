@@ -265,6 +265,9 @@ test "the directory check accepts the setgid bit, and no other bit" {
     base_buf[base_len] = 0;
     const base = base_buf[0..base_len :0];
 
+    // A user can set the bit only for a group of their own. Under /tmp on
+    // macOS, a new directory has the group wheel.
+    try testing.expectEqual(0, chown(base.ptr, std.c.getuid(), std.c.getgid()));
     // Linux gives the bit of the parent to each new directory.
     try chmodExactly(base, 0o2700);
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
@@ -283,8 +286,10 @@ test "the directory check accepts the setgid bit, and no other bit" {
     try chmodExactly(run, 0o700);
 }
 
-/// Linux drops the setgid bit with no error when the group of the directory
-/// is not a group of this process, so the test reads the mode back.
+extern "c" fn chown(path: [*:0]const u8, uid: std.c.uid_t, gid: std.c.gid_t) c_int;
+
+/// The system can drop the setgid bit with no error, so this reads the mode
+/// back.
 fn chmodExactly(path: [:0]const u8, mode: std.c.mode_t) !void {
     try testing.expectEqual(0, std.c.chmod(path.ptr, mode));
     try testing.expectEqual(@as(u32, mode), lstat(path).?.mode & 0o7777);

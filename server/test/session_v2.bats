@@ -366,6 +366,8 @@ PY
 @test "session: a runtime directory with the setgid bit works, and one open to the group is refused" {
   # Linux gives the bit of a parent to each new directory (a home folder of
   # Alpine has it). macOS does not, so the test also sets it on the directory.
+  # A user can set the bit only for a group of their own.
+  chgrp "$(id -g)" "$RT"
   chmod g+s "$RT"
   run "$ZMX" _internal create-session s1 -- /bin/sh
   echo "$output"
