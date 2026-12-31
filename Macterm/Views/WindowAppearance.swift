@@ -525,6 +525,8 @@ enum WindowAppearance {
         /// The alpha of the window while the restore holds it hidden
         /// (`holdUntilRestored`). Nil when it holds nothing.
         var heldAlpha: CGFloat?
+        /// The saved frame that the window opened at (`setFirstFrame`).
+        var firstFrame: String?
     }
 
     /// The longest time that a window waits hidden for its restore
@@ -610,6 +612,10 @@ enum WindowAppearance {
     private static func release(_ window: NSWindow, record: SidebarRecord) {
         guard let alpha = record.heldAlpha else { return }
         record.heldAlpha = nil
+        // AppKit moves a window that did not show yet out from under the Dock.
+        // A window that shows keeps the frame that it gets (issue 1428).
+        if let frame = record.firstFrame { restoreFrame(frame, window: window) }
+        record.firstFrame = nil
         keepKeysForPane(in: window)
         window.alphaValue = alpha
     }
@@ -899,10 +905,21 @@ enum WindowAppearance {
     /// leaves 1pt showing), and that is the frame the move reports. A restored
     /// frame with too little of itself on any screen keeps its size and is
     /// centered on the main screen instead.
+    ///
+    /// AppKit keeps a width from a wider display. A window wider than all
+    /// displays together gets their width. One that spans two displays keeps
+    /// its own.
     static func restoreFrame(_ descriptor: String, window: NSWindow) {
         guard !window.styleMask.contains(.fullScreen) else { return }
         window.setFrame(from: descriptor)
         let visibleFrames = NSScreen.screens.map(\.visibleFrame)
+        let displays = visibleFrames.reduce(CGRect.null) { $0.union($1) }
+        if !displays.isNull, window.frame.width > displays.width {
+            var fitted = window.frame
+            fitted.origin.x = displays.minX
+            fitted.size.width = displays.width
+            window.setFrame(fitted, display: false)
+        }
         if !DesktopWidgetGrid.isReachable(window.frame, on: visibleFrames),
            let screen = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
         {
@@ -921,6 +938,48 @@ enum WindowAppearance {
             return
         }
         logger.info("window frame restored to \(descriptor, privacy: .public)")
+    }
+
+    /// Give a restored window its saved frame before AppKit shows it.
+    ///
+    /// AppKit records a frame for each window, at its first show at the
+    /// latest, and a later `setFrame` does not change that record. When the
+    /// menu bar or the Dock hides or comes back, as for a full screen, AppKit
+    /// puts each window at its recorded frame. The windows then went to the
+    /// default size, and a quit kept it (issue 1428). `restoreFrame` at the
+    /// attach is too late, because AppKit shows the window first.
+    ///
+    /// SwiftUI cascades a new window after its view is in it and before it
+    /// shows, in the same turn, so each move in this turn is undone. The end
+    /// of the hold sets the frame again, for a window that reaches under the
+    /// Dock (`release`).
+    static func setFirstFrame(_ descriptor: String, window: NSWindow) {
+        guard !window.isVisible else { return }
+        sidebarRecord(for: window).firstFrame = descriptor
+        restoreFrame(descriptor, window: window)
+        let frame = window.frame
+        let token = NotificationCenter.default.addObserver(
+            forName: NSWindow.didMoveNotification, object: window, queue: nil
+        ) { [weak window] _ in
+            MainActor.assumeIsolated {
+                guard let window, !window.isVisible, window.frame != frame else { return }
+                window.setFrame(frame, display: false)
+            }
+        }
+        DispatchQueue.main.async { NotificationCenter.default.removeObserver(token) }
+    }
+
+    /// The frame that `restoreFrame` gives a window, for a caller with no
+    /// window yet. A window that never shows gets the frame, so AppKit fits it
+    /// to the displays in the same way. Nil for text that is not a frame.
+    static func restoredFrame(of descriptor: String) -> CGRect? {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let unset = window.frame
+        window.setFrame(from: descriptor)
+        guard window.frame != unset else { return nil }
+        restoreFrame(descriptor, window: window)
+        return window.frame
     }
 
     /// Kill NSSplitView's windowed "proactive peek" of the collapsed sidebar:
@@ -1187,6 +1246,35 @@ enum WindowAppearance {
         // frame's backing layer. It is still system-owned geometry, not a
         // guessed OS-version constant.
         return window.contentView?.superview?.layer?.cornerRadius
+    }
+
+    /// Turn the transparent title bar of a main window off while AppKit
+    /// handles a press in it (issue 1428).
+    ///
+    /// While `titlebarAppearsTransparent` is on, `NSWindow.mouseDown` calls
+    /// `performDrag` for each press in the title bar, also when the window
+    /// server moves the window already. AppKit then writes the first step of
+    /// the move, or nothing, into its record of the window's frame. It puts
+    /// the window back at that record when a full screen starts or ends, so a
+    /// window that the user moved went back to its old place.
+    ///
+    /// AppKit waits for the first move of the pointer in a run loop of its
+    /// own (`eventTracking`), and reads the flag then. So the flag is on again
+    /// in the default mode, when the window starts to move or the press ends.
+    /// Never leave it off: a project screen then has a band under the title
+    /// bar, and a toolbar that is laid out without it puts the title of a
+    /// window with a hidden sidebar 4 pt too far left.
+    ///
+    /// AppKit starts no such drag in full screen. Not checked on a macOS older
+    /// than 26, which keeps the fault.
+    static func suspendTitleBarTransparency(in window: NSWindow, forPressAt point: NSPoint) {
+        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent,
+              !window.styleMask.contains(.fullScreen), point.y >= window.contentLayoutRect.maxY
+        else { return }
+        window.titlebarAppearsTransparent = false
+        RunLoop.main.perform(inModes: [.default]) { [weak window] in
+            MainActor.assumeIsolated { window?.titlebarAppearsTransparent = true }
+        }
     }
 
     /// Apply the Hide Title Bar option (#226) to the window: hide the titlebar
