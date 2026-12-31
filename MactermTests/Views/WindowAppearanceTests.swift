@@ -137,6 +137,31 @@ struct WindowAppearanceTests {
         #expect(window.alphaValue == 0.5)
     }
 
+    /// A restored window that is not behind the user's window yet stays
+    /// hidden after the limit too (issue 1493).
+    @Test
+    func a_window_that_opens_behind_stays_hidden_after_the_limit() async throws {
+        final class Place { var opensBehind = true }
+        let place = Place()
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer {
+            WindowAppearance.forgetSidebarWidthRestore(for: window)
+            window.close()
+        }
+        WindowAppearance.holdUntilRestored(window, limit: 0.05) { _ in place.opensBehind }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.alphaValue == 0)
+        #expect(window.ignoresMouseEvents)
+        place.opensBehind = false
+        let start = Date()
+        while window.alphaValue == 0, Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(window.alphaValue == 1)
+        #expect(!window.ignoresMouseEvents)
+    }
+
     enum KeyHolder: CaseIterable {
         case terminal
         case document

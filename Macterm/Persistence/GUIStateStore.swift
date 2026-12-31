@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: appBundleID, category: "GUIStateStore")
 /// tab id, a project id): no second name (design/010 §11, §3).
 struct GUIStateFile: Codable {
     var version: Int
-    /// The open windows, in creation order.
+    /// The open windows, in the order of `WindowRegistry.windows`.
     var windows: [WindowSnapshot]?
     /// The pinned records, in sidebar order: the declaration and the origin
     /// of each tab, by tab id. A record whose tab is not in the pinned

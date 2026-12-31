@@ -314,6 +314,59 @@ struct AppStateSaveLayoutTests {
         #expect(!LayoutPaneReading.isSubshell(terminal(busy: false, argv: ["zsh"])))
     }
 
+    /// `(while …; done)`: the copy of the shell has the argv of the shell.
+    @Test
+    func a_subshell_is_a_command_and_not_a_prompt() throws {
+        let shell = Process()
+        let input = Pipe()
+        let output = Pipe()
+        shell.executableURL = URL(fileURLWithPath: "/bin/bash")
+        shell.standardInput = input
+        shell.standardOutput = output
+        try shell.run()
+        defer { shell.terminate() }
+        try input.fileHandleForWriting.write(contentsOf: Data("(while :; do sleep 1; done) & echo $!; wait\n".utf8))
+        let printed = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+        let copy = try #require(pid_t(printed.trimmingCharacters(in: .whitespacesAndNewlines)))
+        defer { kill(copy, SIGKILL) }
+
+        // The line of a function is one word, as a command is.
+        for line in ["(while :; do sleep 1; done)", "watch_log"] {
+            var state = terminal(busy: true, argv: ["/bin/bash"], command: line)
+            state.foregroundPid = Int64(copy)
+            let reading = LayoutPaneReading.local(front: copy, state: state)
+
+            #expect(reading?.command == line)
+            #expect(reading?.unwritten == line)
+            #expect(reading?.shell == nil)
+        }
+        // A shell that did exec is at its prompt on a terminal, and runs a
+        // command with no terminal.
+        var nested = terminal(busy: true, argv: ["/bin/bash"], command: "bash")
+        nested.foregroundPid = Int64(shell.processIdentifier)
+        #expect(LayoutPaneReading.local(front: shell.processIdentifier, state: nested)?.command == nil)
+        nested.job?[0].onTerminal = false
+        #expect(LayoutPaneReading.local(front: shell.processIdentifier, state: nested)?.unwritten != nil)
+    }
+
+    /// A host does not say that a shell is a copy, so the typed line does.
+    @Test
+    func a_busy_shell_of_a_host_is_a_prompt_only_when_its_name_was_typed() {
+        func reading(_ line: String?, job: Bool = true) -> LayoutPaneReading? {
+            .remote(terminal(busy: true, argv: ["-bash"], job: job, command: line), reported: nil)
+        }
+        #expect(reading("bash") == LayoutPaneReading())
+        #expect(reading("/usr/bin/zsh") == LayoutPaneReading())
+        // A host with no marks.
+        #expect(reading(nil) == LayoutPaneReading())
+        #expect(reading("(while :; do date; done)")?.unwritten == "(while :; do date; done)")
+        // A function, whose line is one word as a command is.
+        #expect(reading("watch_log")?.unwritten == "watch_log")
+        #expect(reading("watch_log")?.command == "watch_log")
+        // A process of root in a piped loop leaves no job list.
+        #expect(reading("while :; do sudo ps; done | tee log", job: false)?.unwritten?.hasPrefix("while :; do sudo ps;") == true)
+    }
+
     @Test
     func a_message_names_the_typed_line_or_the_script() {
         let sh = ["sh", "a.sh", "x"]
