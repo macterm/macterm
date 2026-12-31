@@ -252,6 +252,31 @@ struct SidebarRenameTests {
         fixture.sidebar.discardRename()
     }
 
+    /// The first field still has the focus while the second request waits.
+    @Test
+    func the_keys_do_not_go_to_the_field_of_the_rename_before() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        fixture.window.contentView = field
+        let target = SidebarRenameTarget.tab(UUID())
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldTookFocus()
+        #expect(fixture.window.makeFirstResponder(field))
+
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window)
+        fixture.sidebar.requestRename(target)
+        try fixture.type("ab")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(field.stringValue.isEmpty)
+
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldTookFocus()
+        try await wait { field.stringValue == "ab" }
+        #expect(field.stringValue == "ab")
+        fixture.sidebar.discardRename()
+    }
+
     /// The first text field of the app can stop the main thread for longer
     /// than the limit.
     @Test
@@ -261,13 +286,13 @@ struct SidebarRenameTests {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
         fixture.window.contentView = field
         let target = SidebarRenameTarget.tab(UUID())
-        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window, wait: 0.5)
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window, wait: 0.3)
         fixture.sidebar.beginRename(target, text: "")
         fixture.sidebar.renameFieldAppeared()
         #expect(fixture.window.makeFirstResponder(field))
         try fixture.type("ab")
-        usleep(600_000)
-        try await Task.sleep(for: .milliseconds(50))
+        usleep(350_000)
+        try await Task.sleep(for: .milliseconds(30))
         fixture.sidebar.renameFieldTookFocus()
         try await wait { field.stringValue == "ab" }
         #expect(field.stringValue == "ab")
