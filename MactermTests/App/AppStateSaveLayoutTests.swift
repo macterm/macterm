@@ -292,6 +292,24 @@ struct AppStateSaveLayoutTests {
         }
     }
 
+    /// `while true; do date; done | tee log`: the leader is a shell whose output
+    /// goes into the pipe.
+    @Test
+    func a_loop_of_a_pipeline_is_a_command_and_not_a_prompt() {
+        let line = "while true; do date; sleep 1; done | tee log"
+        var state = terminal(busy: true, argv: ["zsh"], command: line)
+        state.job = [
+            MactermProtocol.JobProcess(argv: [ProtocolBin(Data("zsh".utf8))], onTerminal: false),
+            MactermProtocol.JobProcess(argv: [ProtocolBin(Data("tee".utf8)), ProtocolBin(Data("log".utf8))], onTerminal: false),
+        ]
+        #expect(LayoutPaneReading.isSubshell(state))
+        let reading = LayoutPaneReading.remote(state, reported: nil)
+        #expect(reading?.unwritten?.hasPrefix("while true; do date;") == true)
+        // A shell at its prompt has the terminal.
+        #expect(!LayoutPaneReading.isSubshell(terminal(busy: true, argv: ["zsh"])))
+        #expect(!LayoutPaneReading.isSubshell(terminal(busy: false, argv: ["zsh"])))
+    }
+
     @Test
     func a_message_names_the_typed_line_or_the_script() {
         let sh = ["sh", "a.sh", "x"]
