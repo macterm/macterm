@@ -345,6 +345,32 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
     }
 
+    /// A removed widget frees its panel with the terminal still in it, so the
+    /// pane leaves a window that is in its `dealloc`. A weak reference to the
+    /// window made then ends the process (UI review 1528).
+    @Test
+    func a_window_can_go_with_its_terminal_in_it() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        try await withAdaptiveBackground([probe]) {
+            weak var freed: NSWindow?
+            autoreleasepool {
+                let window = NSWindow(
+                    contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 200),
+                    styleMask: .borderless, backing: .buffered, defer: false
+                )
+                window.isReleasedWhenClosed = false
+                window.contentView = SurfaceScrollView(surfaceView: probe.view)
+                freed = window
+                window.close()
+            }
+            // A timer or a block of AppKit can hold the window for a short time.
+            try await probe.wait { freed == nil }
+            #expect(freed == nil)
+            #expect(probe.view.window == nil)
+        }
+    }
+
     /// A pane keeps its sampled color while no one sees it. After output there,
     /// the next frames give its color, also long after the output.
     @Test

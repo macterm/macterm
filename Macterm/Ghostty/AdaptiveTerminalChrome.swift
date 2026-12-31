@@ -64,7 +64,11 @@ final class AdaptiveTerminalChrome {
         }
     }
 
-    private let samplers = NSMapTable<NSWindow, WindowSampler>.weakToStrongObjects()
+    /// The samplers of the windows, by the identity of the window. No code here
+    /// makes a weak reference to a window: a pane can leave its window while
+    /// that window is freed (a removed widget), and a weak reference made then
+    /// ends the app. A timer finds its window again (`samplePanes(ofWindow:)`).
+    private var samplers: [ObjectIdentifier: WindowSampler] = [:]
     /// What the last sample decided for a window.
     private final class TintState {
         /// The claims on the tint, by pane, in the coordinates of the window.
@@ -274,10 +278,11 @@ final class AdaptiveTerminalChrome {
             guard pending.fireDate > Date().addingTimeInterval(delay) else { return }
             pending.invalidate()
         }
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self, weak window, weak sampler] _ in
+        let id = ObjectIdentifier(window)
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self, weak sampler] _ in
             MainActor.assumeIsolated {
                 sampler?.sampleTimer = nil
-                if let window { self?.samplePanes(of: window) }
+                self?.samplePanes(ofWindow: id)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -285,9 +290,9 @@ final class AdaptiveTerminalChrome {
     }
 
     private func sampler(of window: NSWindow) -> WindowSampler {
-        if let sampler = samplers.object(forKey: window) { return sampler }
+        if let sampler = samplers[ObjectIdentifier(window)] { return sampler }
         let sampler = WindowSampler()
-        samplers.setObject(sampler, forKey: window)
+        samplers[ObjectIdentifier(window)] = sampler
         return sampler
     }
 
@@ -297,6 +302,15 @@ final class AdaptiveTerminalChrome {
         scheduleSample(of: window, delay: delay)
     }
 
+    /// Samples the window of a timer, or forgets it when it is closed.
+    private func samplePanes(ofWindow id: ObjectIdentifier) {
+        guard let window = NSApp.windows.first(where: { ObjectIdentifier($0) == id }) else {
+            samplers.removeValue(forKey: id)?.cancel()
+            return
+        }
+        samplePanes(of: window)
+    }
+
     private func samplePanes(of window: NSWindow) {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         let views = shownViews(in: window)
@@ -304,7 +318,7 @@ final class AdaptiveTerminalChrome {
             // The window shows no terminal any more, so no pane has a color for
             // its tint or a hole in it. A pane that comes asks again
             // (`paneDidEnter`).
-            samplers.object(forKey: window)?.cancel()
+            samplers.removeValue(forKey: ObjectIdentifier(window))?.cancel()
             tintStates.removeObject(forKey: window)
             WindowAppearance.updateTerminalPaintRegions(in: window, regions: [])
             GhosttyApp.shared.adoptAdaptiveBackgroundColor(nil, for: window)
@@ -313,7 +327,7 @@ final class AdaptiveTerminalChrome {
         // No frame comes while the window is covered. `windowDidShow` asks
         // again.
         guard window.occlusionState.contains(.visible) else {
-            samplers.object(forKey: window)?.cancel()
+            samplers[ObjectIdentifier(window)]?.cancel()
             // The window was covered before a sample saw the last output.
             for view in views where view.sampledDominantBackgroundColor != nil {
                 guard let output = lastOutputAt[view.paneID],
@@ -758,10 +772,11 @@ final class AdaptiveTerminalChrome {
             return
         }
         guard sampler.retryTimer == nil else { return }
-        let timer = Timer(timeInterval: 0.25, repeats: false) { [weak self, weak window, weak sampler] _ in
+        let id = ObjectIdentifier(window)
+        let timer = Timer(timeInterval: 0.25, repeats: false) { [weak self, weak sampler] _ in
             MainActor.assumeIsolated {
                 sampler?.retryTimer = nil
-                if let window { self?.samplePanes(of: window) }
+                self?.samplePanes(ofWindow: id)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -806,9 +821,7 @@ final class AdaptiveTerminalChrome {
     }
 
     private func cancelSamples() {
-        for case let sampler as WindowSampler in samplers.objectEnumerator()?.allObjects ?? [] {
-            sampler.cancel()
-        }
-        samplers.removeAllObjects()
+        samplers.values.forEach { $0.cancel() }
+        samplers.removeAll()
     }
 }
