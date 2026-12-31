@@ -186,19 +186,7 @@ final class RestoredWindowKeys: KeyResponder {
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
         while let event = givingKeys.first {
-            if let cycledFrom {
-                if keyWindow() !== cycledFrom {
-                    target = keyWindow() ?? target
-                } else if cycleTimeLeft > .zero {
-                    return giveKeys(
-                        after: { $0.keyWindow() !== cycledFrom },
-                        limit: cycleTimeLeft,
-                        then: { if $0.keyWindow() === cycledFrom { $0.dropText() } }
-                    )
-                }
-                self.cycledFrom = nil
-                continue
-            }
+            if waitsForCycle() { return }
             if Self.isWindowCycle(event), cycleWait > .zero {
                 return giveKeys(after: { $0.cycleWait <= .zero }, limit: cycleWait, then: { _ in })
             }
@@ -224,6 +212,8 @@ final class RestoredWindowKeys: KeyResponder {
                     )
                 }
                 target = keyWindow() ?? target
+                // Also with no key left: the next ones wait too.
+                if waitsForCycle() { return }
                 continue
             }
             guard let target else {
@@ -249,6 +239,25 @@ final class RestoredWindowKeys: KeyResponder {
     private func noteCycle(from window: NSWindow?) {
         cycledFrom = window.flatMap { canCycle($0) ? $0 : nil }
         cycledAt = .now
+    }
+
+    /// True when `giveKeys` goes on later, in the window that
+    /// Command-backtick chose.
+    private func waitsForCycle() -> Bool {
+        guard let from = cycledFrom else { return false }
+        guard keyWindow() === from, cycleTimeLeft > .zero else {
+            if let key = keyWindow(), key !== from { target = key }
+            cycledFrom = nil
+            return false
+        }
+        giveKeys(after: { $0.keyWindow() !== from }, limit: cycleTimeLeft, then: {
+            // No key window: the app is not active.
+            guard let key = $0.keyWindow(), key !== from else {
+                $0.cycledFrom = nil
+                return $0.dropText()
+            }
+        })
+        return true
     }
 
     private var cycleTimeLeft: Duration {

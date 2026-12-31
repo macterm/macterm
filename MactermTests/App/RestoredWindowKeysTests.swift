@@ -545,6 +545,39 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed.isEmpty)
     }
 
+    /// The user types only after the chord went on.
+    @Test
+    func the_text_waits_also_when_it_comes_after_command_backtick_went_on() async throws {
+        let next = FakeKeyWindow()
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("`", .command))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(desk.chords.count == 1)
+        #expect(try press("ls"))
+        #expect(launch.typed.isEmpty)
+        desk.key = next
+        try await waitUntil { next.typed == "ls" }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The user went to another app, so the window of the text is not known.
+    @Test
+    func an_inactive_app_drops_the_text_after_command_backtick() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("`", .command))
+        #expect(try press("ls"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        desk.key = nil
+        try await Task.sleep(for: .milliseconds(50))
+        desk.key = launch
+        #expect(try !press("a"))
+        #expect(launch.typed.isEmpty)
+    }
+
     @Test
     func the_text_after_command_backtick_does_not_wait_with_one_window() throws {
         desk.hasOtherWindow = false

@@ -36,7 +36,10 @@ final class KeyRouter {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.keyObservers.forEach { $0() }
-            return self?.dispatch(event) == true ? nil : event
+            if self?.dispatch(event) == true { return nil }
+            // A text field takes its text from the input context too.
+            (NSApp.keyWindow?.firstResponder as? NSView)?.inputContext?.takeOver()
+            return event
         }
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.flagsHandlers.forEach { $0(event) }
@@ -87,8 +90,6 @@ final class KeyRouter {
             case .passThrough: continue
             }
         }
-        // A text field takes its text from the input context too.
-        (NSApp.keyWindow?.firstResponder as? NSView)?.inputContext?.takeOver()
         return false
     }
 }
