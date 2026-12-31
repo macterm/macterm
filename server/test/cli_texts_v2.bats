@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# What the CLI says to people (issue 1554): no help names zmx.
+# What the CLI says to people (issue 1554): no help names zmx, and many
+# clients at the same time all reach the server.
 
 load test_helper
 
@@ -33,4 +34,67 @@ while paths:
 assert len(seen) > 60, len(seen)
 assert not found, "zmx in the help of: %s" % ", ".join(found)
 PY
+}
+
+@test "cli texts: 300 pane run at the same time all reach the server while the app answers slowly" {
+  export MACTERM_STATE_DIR="$RT/state"
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import os, subprocess
+from run_order import App
+from v2client import Client
+app = App()
+app.pane("many")
+app.app.call("session.create", id="many", command=[b"/bin/sh", b"-c", b"exec cat >/dev/null"])
+view = Client("many")
+view.attach()
+view.wait_msg("state")
+app.views["many"] = view
+# 300 answers take 15 s: the last clients wait in the backlog of the server
+# longer than the 5 s of a handshake. 64 answers in a row take 3.2 s, longer
+# than the 2 s in which the app must answer the server: while the app
+# answers others, a request that waits in its queue does not fail.
+app.delay = 0.05
+# Each client waits while the server asks the app, so more clients than
+# the server takes at once are connected.
+procs = [subprocess.Popen([os.environ["ZMX"], "pane", "run", "--session", "many", "--", "echo %d" % i],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) for i in range(300)]
+app.pump(lambda: all(p.poll() is not None for p in procs), timeout=60, what="300 pane run")
+errors = [p.stderr.read().decode() for p in procs if p.returncode != 0]
+assert not errors, "%d failed: %s" % (len(errors), errors[0])
+PY
+}
+
+@test "cli texts: a command that waits 30 s for a busy server says that it is busy" {
+  "$ZMX" _internal server
+  "$ZMX" _internal create-session busy -- /bin/sh
+  # 64 waits hold each place of the server for 45 s.
+  local pids=()
+  for _ in $(seq 64); do
+    "$ZMX" api call session.wait --args '{"id": "busy", "text": "never-1554", "timeout_ms": 45000}' >/dev/null 2>&1 &
+    pids+=($!)
+  done
+  sleep 2
+  local start=$SECONDS
+  run "$ZMX" status
+  local took=$((SECONDS - start))
+  kill "${pids[@]}" 2>/dev/null || true
+  wait "${pids[@]}" 2>/dev/null || true
+  [ "$status" -eq 2 ]
+  [ "$took" -ge 25 ] && [ "$took" -le 40 ]
+  [[ "$output" == *"the server runs, but too many other commands use it now"* ]]
+  [[ "$output" == *"Wait until fewer commands run at the same time, then try again."* ]]
+  [[ "$output" != *"Is Macterm running?"* ]]
+}
+
+@test "cli texts: a socket that no server holds fails at once" {
+  mkdir -p "$MACTERM_RUNTIME_DIR"
+  python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' "$MACTERM_RUNTIME_DIR/.server"
+  # A server that stopped leaves its lock file, with no holder.
+  touch "$MACTERM_RUNTIME_DIR/.server.lock"
+  local start=$SECONDS
+  run "$ZMX" status
+  [ "$status" -eq 2 ]
+  [ $((SECONDS - start)) -lt 2 ]
+  [[ "$output" == *"connection refused"* ]]
 }
