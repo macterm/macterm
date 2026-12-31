@@ -57,9 +57,14 @@ struct GhosttyMoveSheet: View {
             .padding(20)
         }
         .frame(width: 560)
-        // With no list, the first button would have the focus ring, beside
-        // the blue Done.
-        .defaultFocus($isDoneFocused, record.items.isEmpty)
+        // With Keyboard navigation on, the first button would have the focus
+        // ring beside the blue Done, and Space would press it. AppKit gives
+        // the focus to the first button after `onAppear`, so the change waits
+        // for the next turn. A sheet ignores `defaultFocus` and
+        // `prefersDefaultFocus` for a button (macOS 27.2).
+        .onAppear {
+            DispatchQueue.main.async { isDoneFocused = true }
+        }
         // Escape too.
         .onExitCommand { dismiss() }
     }
