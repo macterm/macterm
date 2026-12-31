@@ -610,7 +610,6 @@ enum WindowAppearance {
     private static func release(_ window: NSWindow, record: SidebarRecord) {
         guard let alpha = record.heldAlpha else { return }
         record.heldAlpha = nil
-        syncTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
         keepKeysForPane(in: window)
         window.alphaValue = alpha
     }
@@ -1240,8 +1239,8 @@ enum WindowAppearance {
         return window.contentView?.superview?.layer?.cornerRadius
     }
 
-    /// Make AppKit's title bar transparent in full screen only (issue 1428),
-    /// and while a new window is still hidden (`holdUntilRestored`).
+    /// Turn the transparent title bar of a main window off before AppKit gets
+    /// a press in the window (issue 1428).
     ///
     /// While `titlebarAppearsTransparent` is on, `NSWindow.mouseDown` calls
     /// `performDrag` for each press in the title bar, also when the window
@@ -1250,24 +1249,21 @@ enum WindowAppearance {
     /// the window back at that record when a full screen starts or ends, so a
     /// window that the user moved went back to its old place.
     ///
-    /// On macOS 26 and later, a title bar over a `.fullSizeContentView`
-    /// draws no background of its own (compared by pixel, opaque and
-    /// translucent), so a window looks the same without the flag. The bar of a
-    /// full screen does draw one, and AppKit starts no such drag there. A
-    /// macOS older than 26 draws the background in a window too, so it keeps
-    /// the flag, and with it the fault.
+    /// The flag stays on until the press, because the first layout of the
+    /// toolbar needs it. Without it, the sidebar button and the title of a
+    /// window with a hidden sidebar are 4 pt too far left.
     ///
-    /// The first layout of the toolbar needs the flag: without it, the sidebar
-    /// button and the title of a window with a hidden sidebar are about 4 pt
-    /// too far left until the first full screen. The user cannot move a hidden
-    /// window, so the flag goes off when the window shows (`release`).
-    static func syncTitleBarTransparency(window: NSWindow, fullScreen: Bool) {
-        if #available(macOS 26.0, *) {
-            let isHeld = sidebarRecords.object(forKey: window)?.heldAlpha != nil
-            window.titlebarAppearsTransparent = fullScreen || isHeld
-        } else {
-            window.titlebarAppearsTransparent = true
-        }
+    /// On macOS 26 and later, a title bar over a `.fullSizeContentView`
+    /// draws no background of its own, so a window looks the same without the
+    /// flag. Only the scroll edge effect of a scroll view under it needs
+    /// `noTitleBarEdgeEffect`. The bar of a full screen does draw a
+    /// background, and AppKit starts no such drag there, so the flag is on in
+    /// full screen. A macOS older than 26 draws the background in a window
+    /// too, so it keeps the flag, and with it the fault.
+    static func endTitleBarTransparency(in window: NSWindow) {
+        guard #available(macOS 26.0, *), !window.styleMask.contains(.fullScreen) else { return }
+        // A press is frequent, and each write makes AppKit update the bar.
+        if window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = false }
     }
 
     /// Apply the Hide Title Bar option (#226) to the window: hide the titlebar
