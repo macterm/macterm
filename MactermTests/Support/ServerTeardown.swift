@@ -12,7 +12,15 @@ extension LocalServer {
     /// them are empty, and after the exit it looks for a session socket in
     /// the folder that answers. A new server finds such a session
     /// (`registry.discover`), and the next round ends it.
+    ///
+    /// The work runs in a task of its own, because a test that hit its time
+    /// limit is cancelled, and a request of a cancelled task is not sent.
     func endSessionsAndServer() async {
+        let server = self
+        await Task { await server.endAll() }.value
+    }
+
+    private func endAll() async {
         for _ in 0 ..< 5 {
             let connection: ServerConnection
             if let open = try? ServerConnection.connect(path: socketPath) {
@@ -37,9 +45,10 @@ extension LocalServer {
     }
 
     /// A socket of a session in the folder that takes a connection, within
-    /// 300 ms: a session binds its socket soon after its start.
+    /// 1 s: the server spawned each session before it answered the exit, and
+    /// a session binds its socket soon after its start.
     private func liveSessionSocketAppears() async -> Bool {
-        for _ in 0 ..< 3 {
+        for _ in 0 ..< 10 {
             if liveSessionSocket() { return true }
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -49,27 +58,11 @@ extension LocalServer {
     private func liveSessionSocket() -> Bool {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return names.contains { name in
-            name != Self.socketName && Self.answers(directory.appending(path: name).path)
-        }
-    }
-
-    private static func answers(_ path: String) -> Bool {
-        var info = stat()
-        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFSOCK else { return false }
-        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return false }
-        defer { close(fd) }
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        let bytes = Array(path.utf8)
-        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return false }
-        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
-            buffer.copyBytes(from: bytes)
-        }
-        return withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0
-            }
+            guard name != Self.socketName,
+                  let fd = try? ServerConnection.connectSocket(path: directory.appending(path: name).path)
+            else { return false }
+            close(fd)
+            return true
         }
     }
 }

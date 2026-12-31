@@ -70,24 +70,23 @@ struct CustomPaletteRunnerTests {
     @Test
     func a_command_with_a_shebang_runs_as_a_script_with_that_interpreter_and_leaves_nothing_behind() throws {
         let marker = UUID().uuidString
-        // A folder of its own: the shared temporary folder can hold many
-        // entries, and a list of it is slow.
-        let folder = FileManager.default.temporaryDirectory
-            .appending(path: "macterm-palette-runner-\(marker)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: folder) }
         let result = try Self.run(
             """
             #!/bin/zsh
             print -r -- "zsh $ZSH_VERSION[1] \(marker) ${MACTERM_PALETTE_COMMAND:-unset}"
+            print -r -- "$0"
             exit 4
             """,
-            loginShell: "/bin/bash",
-            environment: ["TMPDIR": folder.path + "/"]
+            loginShell: "/bin/bash"
         )
         #expect(result.status == 4, "the script's status is the command's")
-        #expect(result.stdout == "zsh 5 \(marker) unset\n", "zsh ran it, and the command isn't passed on")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        let lines = result.stdout.split(separator: "\n").map(String.init)
+        #expect(lines.first == "zsh 5 \(marker) unset", "zsh ran it, and the command isn't passed on")
+        // The file of the script: `mktemp -t` on macOS ignores `TMPDIR`, so
+        // the test asks the script for its path and does not list a folder.
+        let file = try #require(lines.dropFirst().first)
+        #expect(file.contains("macterm-palette."))
+        #expect(!FileManager.default.fileExists(atPath: file), "the file is removed")
     }
 
     /// The trampoline runs the interpreter on the file and does not exec the
@@ -100,6 +99,16 @@ struct CustomPaletteRunnerTests {
         let words = result.stdout.split(separator: " ")
         #expect(words.prefix(3) == ["a", "b", "*"])
         #expect(words.count == 4 && words[3].contains("macterm-palette."))
+    }
+
+    /// The kernel ends the `#!` line at a `#`, and so does the trampoline.
+    @Test
+    func a_hash_ends_the_shebang_line() throws {
+        let result = try Self.run("#!/bin/echo a # b\n", loginShell: "/bin/zsh")
+        #expect(result.status == 0)
+        let words = result.stdout.split(separator: " ")
+        #expect(words.first == "a")
+        #expect(words.count == 2 && words[1].contains("macterm-palette."))
     }
 
     @Test

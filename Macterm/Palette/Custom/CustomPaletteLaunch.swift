@@ -19,16 +19,17 @@ import Foundation
 /// in it (`TextFileEditor`'s rule). Inside it `sh` reads the variable, unsets
 /// it so the command's own children don't inherit it, and either execs
 /// `sh -o errexit -c --` on the command (`--`, or a command starting with `-`
-/// is read as `sh`'s options) or writes it to a private temp file — with a
-/// final newline — runs it, and removes it. It runs the interpreter of the
-/// `#!` line on the file, with the arguments of that line split at spaces and
-/// tabs, as the kernel splits them (an interpreter with no `/` is in the
-/// folder, as for the kernel). It does not exec the file: macOS holds the
+/// is read as `sh`'s options) or writes it to a private temp file, with a
+/// final newline so that `read` gets the first line, runs it, and removes
+/// it. It runs the interpreter of the `#!` line on the file. The line ends at
+/// the first `#` after `#!`, and its arguments are split at spaces and tabs,
+/// as the kernel does it. An interpreter with no `/` is in the current
+/// folder, as for the kernel. It does not exec the file: macOS holds the
 /// first exec of each new file, 10 s and more on macOS 27, and hours under
 /// load (issue 1506), and the file is new at each run. With no interpreter on
-/// the line, it execs the file as before. `trap : INT` keeps the trampoline
-/// alive through a ⌃C to the script so the file is still removed, while the
-/// script itself gets the
+/// the line, it execs the file. `trap : INT` keeps the trampoline alive
+/// through a ⌃C to the script so the file is still removed, while the script
+/// itself gets the
 /// signal as usual; a SIGTERM to the whole group (a listing's timeout)
 /// removes it on the way out.
 enum CustomPaletteScript {
@@ -38,7 +39,7 @@ enum CustomPaletteScript {
     static let trampoline = #"/bin/sh -c 'c=$MACTERM_PALETTE_COMMAND; unset MACTERM_PALETTE_COMMAND; "#
         + ##"case $c in "#!"*) f=$(mktemp -t macterm-palette) || exit 1; gone() { rm -f -- "$f"; }; "##
         + #"trap "gone; exit 143" TERM HUP; printf %s "$c" >"$f"; echo >>"$f"; chmod 700 "$f"; "#
-        + #"trap : INT; IFS= read -r l <"$f"; set -f; set -- ${l#??} "$f"; i=$1; shift; "#
+        + #"trap : INT; IFS= read -r l <"$f"; l=${l#??}; set -f; set -- ${l%%#*} "$f"; i=$1; shift; "#
         + #"case $i in */*) ;; *) i=./$i;; esac; "$i" "$@"; s=$?; gone; exit $s;; "#
         + #"*) exec /bin/sh -o errexit -c -- "$c";; esac'"#
 
