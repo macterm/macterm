@@ -272,7 +272,9 @@ struct ProjectMemoryTests {
             }
         }
 
-        func end(_ index: Int) {
+        /// Throws for a wait that did not start, so that the test fails.
+        func end(_ index: Int) throws {
+            try #require(gates.indices.contains(index))
             gates[index].yield()
         }
 
@@ -286,8 +288,7 @@ struct ProjectMemoryTests {
 
     /// Waits for what another task does. The limit only stops a test that
     /// cannot pass.
-    private func until(_ condition: () -> Bool, after start: () -> Void = {}) async throws {
-        start()
+    private func until(_ condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(10)
         while !condition(), Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -303,11 +304,8 @@ struct ProjectMemoryTests {
             read = true
             return await reader(path)
         }
-        try await until {
-            read && !memory.readingGit.contains(project)
-        } after: {
-            memory.refreshGit(project)
-        }
+        memory.refreshGit(project)
+        try await until { read && !memory.readingGit.contains(project) }
         memory.gitReader = reader
     }
 
@@ -381,7 +379,7 @@ struct ProjectMemoryTests {
         #expect(waits.cancelled[0] == true)
         #expect(summarizer.state(for: project.id).phase == .idle)
 
-        waits.end(1)
+        try waits.end(1)
         try await waitForSummary(summarizer, project.id)
         #expect(summarizer.state(for: project.id).text == "You built the project.")
         #expect(runs == 1)
@@ -406,7 +404,7 @@ struct ProjectMemoryTests {
         }
         #expect(waits.durations == [memory.summaryQuietPeriod])
 
-        waits.end(0)
+        try waits.end(0)
         try await until { runs == 1 && summarizer.state(for: project.id).phase == .done }
         #expect(summarizer.state(for: project.id).text == "You built the project.")
     }
@@ -439,7 +437,7 @@ struct ProjectMemoryTests {
         git.recentCommits = [GitStatus.Commit(hash: "def5678", subject: "Fix", date: now)]
         try await readGit(memory, project.id)
         #expect(waits.durations == [.zero, memory.summaryQuietPeriod])
-        waits.end(1)
+        try waits.end(1)
         try await until { runs == 2 }
     }
 
