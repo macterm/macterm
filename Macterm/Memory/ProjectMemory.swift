@@ -40,6 +40,12 @@ final class ProjectMemory {
     /// summary is written in the background (`scheduleBackgroundSummary`),
     /// so that a panel opened after a break shows it at once.
     @ObservationIgnored var summaryQuietPeriod: Duration = .seconds(600)
+    /// The sleep of that wait, made when the wait starts. A test ends the
+    /// wait itself, so it does not depend on how late a sleep ends.
+    @ObservationIgnored var quietSleep: (Duration) -> @MainActor () async throws -> Void = { wait in
+        { try await Task.sleep(for: wait) }
+    }
+
     /// How long after a command finishes the panel reads git: long enough
     /// for the shell to settle, short enough that a switch typed in a pane
     /// moves the highlight at once (a local project's git dir watch is
@@ -243,9 +249,9 @@ final class ProjectMemory {
     /// which a Git read schedules with no wait (`refreshGit`).
     func scheduleBackgroundSummary(_ projectID: UUID, after delay: Duration? = nil) {
         quietTimers[projectID]?.cancel()
-        let wait = delay ?? summaryQuietPeriod
+        let sleep = quietSleep(delay ?? summaryQuietPeriod)
         quietTimers[projectID] = Task { [weak self] in
-            try? await Task.sleep(for: wait)
+            try? await sleep()
             guard !Task.isCancelled, let self else { return }
             quietTimers[projectID] = nil
             await writeSummary(projectID)

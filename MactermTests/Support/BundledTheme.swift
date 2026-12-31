@@ -54,7 +54,7 @@ enum BundledTheme {
         NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
     }
 
-    private static func hex(_ text: String) -> GhosttyApp.ResolvedColors.RGB? {
+    static func hex(_ text: String) -> GhosttyApp.ResolvedColors.RGB? {
         guard let value = UInt32(text.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else { return nil }
         return .init(r: UInt8(value >> 16 & 0xFF), g: UInt8(value >> 8 & 0xFF), b: UInt8(value & 0xFF))
     }
