@@ -327,13 +327,12 @@ final class PaneZoomController {
         // panes next to it.
         let moved = layerMap != map
         layerMap = map
-        // The hole in the tint goes with the picture.
-        defer { if moved { AdaptiveTerminalChrome.shared.layoutPaintRegions(in: view.window) } }
         view.enclosingScrollView?.clipsToBounds = transformIsOn
-        guard !CATransform3DEqualToTransform(layer.transform, transform) else { return }
+        // The hole in the tint goes with the picture, in one transaction.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer.transform = transform
+        if !CATransform3DEqualToTransform(layer.transform, transform) { layer.transform = transform }
+        if moved { AdaptiveTerminalChrome.shared.layoutPaintRegions(in: view.window) }
         CATransaction.commit()
     }
 }

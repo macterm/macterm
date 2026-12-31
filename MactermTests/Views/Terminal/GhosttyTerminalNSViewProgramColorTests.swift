@@ -467,10 +467,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
     func the_hole_in_the_tint_is_the_paint_of_each_frame(scale: CGFloat) async throws {
         let probe = try probe(width: 600, height: 600, scale: scale)
         defer { probe.close() }
-        let backdrop = MactermTintBackdropView(topOffset: 0)
-        try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
-        backdrop.frame = probe.view.frame
-        let color = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
+        let backdrop = try Self.backdrop(under: probe)
         let size = ghostty_surface_size(probe.surface)
         let (columns, count) = (Int(size.columns), Int(size.rows))
         try #require(count >= 20 && columns >= 32)
@@ -491,8 +488,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
         // The paint of the same rows ends at 70% of the width.
         let end = columns * 7 / 10
         let part = (1 ... count).reduce(most.text) { $0 + "\u{1B}[\($1);\(end)H\u{1B}[K" }
-        // 133 characters of the diff have a background.
-        let diff = clear + Self.gitDiff.replacingOccurrences(of: "\n", with: "\r\n")
+        // 133 characters of the diff have a background: the green that `hole`
+        // knows, for each of its colors.
+        let greens = [1, 2, 4].map { "\u{1B}]4;\($0);rgb:20/60/40\u{1B}\\" }.joined()
+        let diff = clear + greens + Self.gitDiff.replacingOccurrences(of: "\n", with: "\r\n")
         let steps: [(text: String, share: Double)] = [
             (full, 1), most, half, (part, most.share * Double(end - 1) / Double(columns)), (diff, 133 / Double(columns * count)),
             (clear, 0), (full, 1),
@@ -500,14 +499,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         try await withAdaptiveBackground([probe]) {
             for (text, expected) in steps {
                 probe.feed(text)
-                try await probe.waitForChrome {
-                    // Another test turned the setting off, which clears the color.
-                    if probe.view.sampledDominantBackgroundColor == nil {
-                        probe.view.sampledDominantBackgroundColor = color
-                        AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
-                    }
-                    return (try? Self.hole(of: backdrop, in: probe)).flatMap(\.self).map { abs($0.share - expected) < 0.01 } == true
-                }
+                try await Self.waitForHole(of: backdrop, in: probe, share: expected)
                 let frame = try #require(probe.view.layer?.contents as? IOSurface)
                 #expect(frame.width == Int(probe.view.bounds.width * scale))
                 let hole = try #require(try Self.hole(of: backdrop, in: probe))
@@ -515,6 +507,62 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 #expect(hole.bare == 0, "\(hole.bare) points show the desktop")
                 #expect(hole.double == 0, "\(hole.double) points have two layers")
             }
+        }
+    }
+
+    /// A pinch moves the picture on the layer before libghostty draws again, and
+    /// the hole goes with it in the same turn.
+    @Test
+    func the_hole_goes_with_a_pinch() async throws {
+        let probe = try probe(width: 600, height: 600)
+        defer { probe.close() }
+        let backdrop = try Self.backdrop(under: probe)
+        let rows = Int(ghostty_surface_size(probe.surface).rows)
+        try await withAdaptiveBackground([probe]) {
+            probe.feed("\u{1B}[2J" + (1 ... rows / 2).map { "\u{1B}[\($0 * 2)H\u{1B}[48;2;32;96;64m\u{1B}[K\u{1B}[0m" }.joined())
+            try await Self.waitForHole(of: backdrop, in: probe, share: Double(rows / 2) / Double(rows))
+            let before = try #require(backdrop.cutout.regions.first)
+            try #require(before.painted.count == rows / 2)
+            probe.view.pictureZoom.pinch(by: 1, at: CGPoint(x: 300, y: 300))
+            let map = probe.view.pictureZoom.layerMap
+            #expect(map.scaleX == 2 && map.scaleY == 2)
+            let after = try #require(backdrop.cutout.regions.first)
+            let frame = before.frame
+            let expected = before.painted.map { rect in
+                CGRect(
+                    x: frame.minX + (rect.minX - frame.minX) * map.scaleX + map.offsetX,
+                    y: frame.maxY - (frame.maxY - rect.maxY) * map.scaleY - map.offsetY - rect.height * map.scaleY,
+                    width: rect.width * map.scaleX, height: rect.height * map.scaleY
+                ).intersection(frame)
+            }.filter { !$0.isEmpty }
+            let shown = after.painted.map { $0.intersection(frame) }.filter { !$0.isEmpty }
+            #expect(shown.count == expected.count)
+            for (shown, expected) in zip(shown, expected) {
+                #expect(abs(shown.minX - expected.minX) < 0.01 && abs(shown.maxX - expected.maxX) < 0.01)
+                #expect(abs(shown.minY - expected.minY) < 0.01 && abs(shown.maxY - expected.maxY) < 0.01)
+            }
+            probe.view.pictureZoom.reset()
+        }
+    }
+
+    /// The tint of a window frame under the view of `probe`.
+    private static func backdrop(under probe: Probe) throws -> MactermTintBackdropView {
+        let backdrop = MactermTintBackdropView(topOffset: 0)
+        try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
+        backdrop.frame = probe.view.frame
+        return backdrop
+    }
+
+    /// Waits until the hole is `share` of the cells. No sample runs, so this
+    /// also gives the view the color of its program.
+    private static func waitForHole(of backdrop: MactermTintBackdropView, in probe: Probe, share: Double) async throws {
+        try await probe.waitForChrome {
+            // Another test turned the setting off, which clears the color.
+            if probe.view.sampledDominantBackgroundColor == nil {
+                probe.view.sampledDominantBackgroundColor = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
+                AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
+            }
+            return (try? hole(of: backdrop, in: probe)).flatMap(\.self).map { abs($0.share - share) < 0.01 } == true
         }
     }
 
@@ -568,6 +616,22 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 // The background of the rows is green. The text is gray or
                 // cyan.
                 if !isHole, pixel[3] > 0, Int(pixel[1]) > Int(pixel[2]) + 20, Int(pixel[1]) > Int(pixel[0]) + 20 { double += 1 }
+            }
+        }
+        // Each pixel at the edges of the hole, which the points above can miss.
+        for rect in region.painted {
+            let left = Int(((rect.minX - region.frame.minX) * scale).rounded()),
+                right = Int(((rect.maxX - region.frame.minX) * scale).rounded())
+            let top = Int(((region.frame.maxY - rect.maxY) * scale).rounded()),
+                bottom = Int(((region.frame.maxY - rect.minY) * scale).rounded())
+            let alpha = { (x: Int, y: Int) in
+                frame.baseAddress.assumingMemoryBound(to: UInt8.self)[y * frame.bytesPerRow + x * 4 + 3]
+            }
+            for x in left ..< right {
+                bare += (alpha(x, top) == 0 ? 1 : 0) + (alpha(x, bottom - 1) == 0 ? 1 : 0)
+            }
+            for y in top ..< bottom {
+                bare += (alpha(left, y) == 0 ? 1 : 0) + (alpha(right - 1, y) == 0 ? 1 : 0)
             }
         }
         let size = ghostty_surface_size(probe.surface)
