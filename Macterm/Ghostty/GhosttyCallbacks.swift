@@ -362,7 +362,11 @@ final class GhosttyCallbacks: @unchecked Sendable {
             guard let view = surfaceView(from: target) else { return false }
             // A held chord is one request. ghostty runs the keybind for each
             // repeat, in the key event's own call.
-            if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return true }
+            let isRepeat = Thread.isMainThread && MainActor.assumeIsolated {
+                guard let event = NSApp.currentEvent else { return false }
+                return event.type == .keyDown && event.isARepeat
+            }
+            if isRepeat { return true }
             DispatchQueue.main.async {
                 guard let window = view.window, AppDelegate.isTerminalWindowCandidate(window) else { return }
                 window.toggleFullScreen(nil)
