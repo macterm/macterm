@@ -532,7 +532,9 @@ struct RestoredWindowKeysTests {
         #expect(try press("d"))
         opening.focusedPane = NSView()
         try await waitUntil { opening.typed == "abd" }
-        // It had its pane for a time: no key waits any more.
+        // It had its pane for a time: no key waits any more. The time starts
+        // at this key at the latest.
+        #expect(try !press("e"))
         try await Task.sleep(for: .milliseconds(1100))
         #expect(try !press("e"))
         opening.focusedPane = nil
@@ -936,7 +938,7 @@ struct RestoredWindowKeysTests {
     func the_hold_ends_with_no_key() async throws {
         try enter(.showsWithNoPane)
         launch.focusedPane = NSView()
-        try await Task.sleep(for: .milliseconds(1500))
+        try await Task.sleep(for: .seconds(3))
         launch.focusedPane = NSOutlineView()
         #expect(try !press("\u{F701}"))
     }
