@@ -90,6 +90,28 @@ assert q.wait_exit() == 0
 PY
 }
 
+# A palette color that a program set (OSC 4) reaches a client at a
+# reattach. An entry that the program reset (OSC 104) does not come back.
+@test "connect: a reattach gives the program's palette colors and no reset one" {
+  "$ZMX" _internal create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from ptyrun import connect
+p = connect("s1")
+p.type("printf '\\033]4;3;rgb:12/34/56\\033\\\\\\033]4;9;rgb:ab/cd/ef\\033\\\\\\033]104;9\\033\\\\pal-%s\\n' 1\r")
+p.wait_output("pal-1")
+p.type(b"\x1c")
+assert p.wait_exit() == 0
+
+q = connect("s1")
+q.wait_output("pal-1")
+q.type(b"\x1c")
+assert q.wait_exit() == 0
+assert b"\x1b]104\x1b\\" in q.output, q.output[:300]
+assert b"\x1b]4;3;rgb:12/34/56\x1b\\" in q.output, q.output[:300]
+assert b"\x1b]4;9;" not in q.output, q.output[:300]
+PY
+}
+
 @test "connect: the shell's exit status is the exit code" {
   "$ZMX" _internal create-session s1 -- /bin/sh -c 'exit 7'
   python3 - <<'PY'
@@ -160,7 +182,7 @@ import fcntl, os, pty, select, signal, struct, subprocess, sys, termios, time
 from v2client import Client
 
 zmx = sys.argv[1]
-restore = b"\x1bc\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
+restore = b"\x1bc\x1b]104\x1b\\\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
 for i, sig in enumerate((signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGWINCH, None)):
     name = "sig%d" % i
     subprocess.run([zmx, "_internal", "create-session", name, "--", "/bin/sh", "-c", "printf '%s\\n' READY; exec cat"],
