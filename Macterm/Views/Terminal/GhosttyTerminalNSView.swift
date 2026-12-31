@@ -234,9 +234,14 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// report that libghostty gives for an OSC 111 reset. libghostty sends
     /// no report after a reload: the terminal keeps a color that a program
     /// set, and draws the new config's background where none is set. So
-    /// only such a report follows the config. A program that sets the
-    /// config's own color is read as a reset: after a reload with another
-    /// background, the chrome samples the frames for it.
+    /// only such a report follows the config. The report has no mark of a
+    /// reset, so this is read from its numbers, and two gaps stay:
+    /// - A program that sets the config's own color is read as a reset.
+    ///   After a reload with another background, the chrome drops it and
+    ///   samples the frames for the color.
+    /// - A kitty OSC 21 change of the background gives no report, so the
+    ///   chrome keeps the color of the last OSC 11 or 111.
+    /// A reset flag on the report of libghostty would close both.
     private(set) var reportFollowsConfig = false
 
     /// The background of this surface's config, from its last
