@@ -1253,8 +1253,9 @@ enum WindowAppearance {
     /// On macOS 26 and later, a title bar over a `.fullSizeContentView`
     /// draws no background of its own (compared by pixel, opaque and
     /// translucent), so a window looks the same without the flag. The bar of a
-    /// full screen does draw one, and AppKit starts no such drag there. An
-    /// older macOS draws the background in a window too, so it keeps the flag.
+    /// full screen does draw one, and AppKit starts no such drag there. A
+    /// macOS older than 26 draws the background in a window too, so it keeps
+    /// the flag, and with it the fault.
     ///
     /// The first layout of the toolbar needs the flag: without it, the sidebar
     /// button and the title of a window with a hidden sidebar are about 4 pt
