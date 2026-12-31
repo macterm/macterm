@@ -370,18 +370,17 @@ extension AppState {
     /// command — this runs on every change, so it caught them, and a hook
     /// recorded as `run:` is typed into the next fresh shell. `liveCommand`
     /// is the raw sample, injected by tests.
-    func refreshDesktopWidgetRecipes(
-        liveCommand: (Pane) -> String? = { ProcessInspector.runningCommand(forPane: $0) }
-    ) {
+    func refreshDesktopWidgetRecipes(read: ((Pane) -> LayoutPaneReading?)? = nil) {
         for widget in desktopWidgets where widget.pane.flatMap({ SurfaceRegistry.shared.view(of: $0) }) != nil {
-            guard let tab = widget.tab else { continue }
-            let declaration = LayoutSerializer.pinnedDeclaration(
-                for: tab,
-                liveCommand: { pane in pane.isShellAtPrompt ? nil : liveCommand(pane) }
-            )
-            guard case let .pane(leaf) = declaration.layout else { continue }
+            guard let tab = widget.tab, let pane = widget.pane else { continue }
+            let previous = LayoutTab(layout: .pane(LayoutPane(cwd: widget.cwd, run: widget.command)))
+            let declaration = capturedDeclaration(for: tab, previous: previous) { pane in
+                // What a prompt hook runs is not a command of the user.
+                pane.isShellAtPrompt ? nil : (read ?? self.captureReading)(pane)
+            }
+            guard case let .pane(leaf) = declaration.layout, leaf.markdown == nil, pane.markdownFile == nil else { continue }
             if let cwd = leaf.cwd { widget.cwd = cwd }
-            if let run = leaf.run { widget.command = run }
+            widget.command = leaf.run
         }
     }
 
@@ -624,7 +623,7 @@ extension AppState {
     /// Both layers, gated on the launch restore: until it has run, the
     /// widgets are not known yet, and a save would write that emptiness over
     /// the file about to be restored.
-    private func saveDesktopWidgetsIfRestored() {
+    func saveDesktopWidgetsIfRestored() {
         guard hasRestoredSelection else { return }
         refreshDesktopWidgetRecipes()
         persistState()

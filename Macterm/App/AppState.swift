@@ -1086,6 +1086,10 @@ final class AppState {
     /// ran at pin time.
     @ObservationIgnored
     var pinnedForegroundStamp: [UUID: String?] = [:]
+    /// What the panes of pinned tabs and widgets ran at the last read
+    /// (`AppState+Capture`), by pane.
+    @ObservationIgnored
+    var captureReadings: [UUID: CapturedReading] = [:]
 
     /// The debounced declaration-refresh write (see
     /// `notePinnedForegroundChangesIfNeeded`).
@@ -3380,7 +3384,7 @@ final class AppState {
             if move.to == pinned, pinnedRecord(move.tab) == nil, let tab = model.tab(move.tab) {
                 let record = PinnedTabRecord(
                     id: move.tab,
-                    declaration: LayoutSerializer.pinnedDeclaration(for: tab),
+                    declaration: capturedDeclaration(for: tab, previous: nil),
                     originProjectID: move.from
                 )
                 pinnedRecords.insert(record, at: recordIndex(forLiveTab: move.tab, in: pinnedTabs))

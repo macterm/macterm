@@ -22,6 +22,9 @@ struct LayoutPaneReading: Equatable {
     /// (`RunLine`), as a message names it (`label`). A save leaves its `run:`
     /// out, and `command` is only what an apply matches.
     var unwritten: String?
+    /// The line that the shell ran, where it is not `command`. Pinned tabs and
+    /// widgets keep a `run:` that is this line.
+    var typedLine: String?
 
     /// A local pane from the shell of its session: what a pane reads that no
     /// window drew since the launch, so it has no view and no link. nil when
@@ -39,7 +42,8 @@ struct LayoutPaneReading: Equatable {
     /// only its name. nil with no name.
     static func local(front pid: pid_t, state: MactermProtocol.TerminalState? = nil) -> LayoutPaneReading? {
         guard let args = ProcessInspector.argv(pid: pid), !args.isEmpty else {
-            return ProcessInspector.runningProcessName(pid: pid).map { LayoutPaneReading(hidden: $0) }
+            let line = state?.foregroundPid == Int64(pid) ? typed(state) : nil
+            return ProcessInspector.runningProcessName(pid: pid).map { LayoutPaneReading(hidden: $0, typedLine: line) }
         }
         var reading = LayoutPaneReading(
             shell: ProcessInspector.runningShell(pid: pid),
@@ -62,6 +66,7 @@ struct LayoutPaneReading: Equatable {
         let line = RunLine.line(typed: typed(current), job: job, shell: shell)
         // An apply compares this with the file, also when a save leaves it out.
         reading.command = line ?? alone(job) ?? args.joined(separator: " ")
+        if line != typed(current) { reading.typedLine = typed(current) }
         if line == nil { reading.unwritten = label(
             typed: typed(current),
             argv: loopName(current, isSubshell: isSubshell) ?? args,
@@ -165,7 +170,7 @@ struct LayoutPaneReading: Equatable {
         }
         let job = state.job.flatMap(processes) ?? []
         if let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
-            return LayoutPaneReading(command: line)
+            return LayoutPaneReading(command: line, typedLine: typed(state).flatMap { $0 == line ? nil : $0 })
         }
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
@@ -173,7 +178,7 @@ struct LayoutPaneReading: Equatable {
         let argv = loopName(state, isSubshell: isSubshell(state)) ??
             (words.isEmpty ? command.split(separator: " ").map(String.init) : words)
         let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
-        return LayoutPaneReading(command: command, unwritten: label)
+        return LayoutPaneReading(command: command, unwritten: label, typedLine: typed(state))
     }
 }
 
