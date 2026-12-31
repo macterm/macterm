@@ -1323,6 +1323,17 @@ enum WindowAppearance {
         guard #available(macOS 26.0, *), window.titlebarAppearsTransparent,
               !window.styleMask.contains(.fullScreen), point.y >= window.contentLayoutRect.maxY
         else { return }
+        suspendTitleBarTransparency(in: window)
+    }
+
+    /// Turn the transparent title bar off until the next turn of the default
+    /// mode, also for the start of a full screen (issue 1498). With the flag
+    /// on at that start, AppKit draws no scroll edge effect in the sidebar for
+    /// the whole full screen, and the rows under the window buttons are sharp.
+    /// The green button is a press in the title bar, so only the other ways
+    /// (a key, the menu) had the fault.
+    static func suspendTitleBarTransparency(in window: NSWindow) {
+        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent else { return }
         window.titlebarAppearsTransparent = false
         RunLoop.main.perform(inModes: [.default]) { [weak window] in
             MainActor.assumeIsolated { window?.titlebarAppearsTransparent = true }

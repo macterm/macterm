@@ -648,6 +648,13 @@ struct MainWindowTests {
         try await settle { rowsTop() == top + 30 }
         delegate.windowWillExitFullScreen?(Notification(name: NSWindow.willExitFullScreenNotification, object: window))
         #expect(state.windows.map(\.titleBarDrop) == [0])
+        // AppKit starts the full screen with a title bar that is not
+        // transparent, so that the rows under it get their blur.
+        #expect(window.titlebarAppearsTransparent)
+        delegate.windowWillEnterFullScreen?(Notification(name: NSWindow.willEnterFullScreenNotification, object: window))
+        if #available(macOS 26.0, *) { #expect(!window.titlebarAppearsTransparent) }
+        await withCheckedContinuation { done in RunLoop.main.perform(inModes: [.default]) { done.resume() } }
+        #expect(window.titlebarAppearsTransparent)
         delegate.windowDidEnterFullScreen?(Notification(name: NSWindow.didEnterFullScreenNotification, object: window))
         #expect(state.windows.map(\.titleBarDrop) == [30])
         delegate.windowDidExitFullScreen?(Notification(name: NSWindow.didExitFullScreenNotification, object: window))
