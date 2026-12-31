@@ -571,18 +571,12 @@ final class RemotePaneDriver {
 
     /// Whether the user typed or pasted `data`. The terminal also writes by
     /// itself: focus and mouse reports, replies to queries, and the release
-    /// of a key. The end of a login sheet gives the pane the focus, so a
-    /// focus report that asked to connect would ask again after a Cancel.
+    /// of a key (`TerminalReport`). The end of a login sheet gives the pane
+    /// the focus, so a focus report that asked to connect would ask again
+    /// after a Cancel.
     nonisolated static func isTyped(_ data: Data) -> Bool {
-        !data.isEmpty && String(decoding: data.prefix(64), as: UTF8.self).prefixMatch(of: report) == nil
+        !data.isEmpty && !TerminalReport.answers(data) && !TerminalReport.releasesKey(data)
     }
-
-    /// One report of the terminal at the start of the input, by its kind:
-    /// focus; mouse (X10, SGR, urxvt); a reply with a private marker; the
-    /// place of the cursor, a status and a size; the release of a key (kitty
-    /// keyboard); OSC, DCS and APC replies (Option and one key has no more).
-    nonisolated(unsafe) private static let report =
-        /\e(?:\[(?:[IOM]|[<=>?]|[0-9;]*[MRnt]|[0-9:;]*:3[A-Zu~])|[\]P_].)/
 
     private var isLost: Bool {
         host?.isLost(name) ?? false

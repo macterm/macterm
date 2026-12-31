@@ -213,8 +213,10 @@ actor PaneSession: PaneInputRoute {
     private var resume: ResumePoint?
     private var task: Task<Void, Never>?
     private var stopped = false
-    /// Input that came before the first channel. Over 1 MiB the rest is
-    /// dropped. At the first attach it becomes `heldInput`.
+    /// The most input that waits for an attach or for the shell.
+    private static let inputLimit = 1 << 20
+    /// Input that came before the first channel. Over `inputLimit` the rest
+    /// is dropped. At the first attach it becomes `heldInput`.
     private var pendingInput = Data()
     private var attached = false
     /// Input from before the first attach: a layout's `run:` (libghostty's
@@ -223,10 +225,14 @@ actor PaneSession: PaneInputRoute {
     /// shows before the login lines and the prompt, and again after them.
     /// It therefore waits until the shell reads input: an OSC 133 mark after
     /// the prompt, or a run, which the session parses (`events.zig`). With
-    /// no sign it goes after `startWait`. It goes once. Input after the
-    /// attach (terminal replies, keys) does not wait: a shell can query the
-    /// terminal before its first prompt.
-    private var heldInput = Data()
+    /// no sign it goes after `startWait`. It goes once.
+    ///
+    /// All input of the pane keeps one order: keys, pastes and IME text that
+    /// come while input waits here wait behind it, or the first letters of a
+    /// new pane change places. Only a reply of the terminal goes at once
+    /// (`TerminalReport`): a shell can query the terminal before its first
+    /// prompt and wait for the answer. Each element is one write.
+    private var heldInput: [Data] = []
     private var holdTimer: Task<Void, Never>?
     /// A claim that came before the first attach.
     private var claimPending = false
@@ -327,10 +333,10 @@ actor PaneSession: PaneInputRoute {
 
     private func takeFinished() -> Finished {
         defer {
-            heldInput = Data()
+            heldInput = []
             pendingInput = Data()
         }
-        return Finished(resume: resume, pendingInput: heldInput + pendingInput)
+        return Finished(resume: resume, pendingInput: Data(heldInput.joined()) + pendingInput)
     }
 
     /// Calls the host on its queue, after every call that came before.
@@ -385,7 +391,7 @@ actor PaneSession: PaneInputRoute {
 
     private func input(_ data: Data) {
         if !attached {
-            if pendingInput.count + data.count <= 1 << 20 { pendingInput.append(data) }
+            if pendingInput.count + data.count <= Self.inputLimit { pendingInput.append(data) }
             return
         }
         guard let channel else {
@@ -393,6 +399,14 @@ actor PaneSession: PaneInputRoute {
             // A key in a channel that ended reports it again.
             deliver { $0.paneLinkLost() }
             return
+        }
+        if !heldInput.isEmpty, !TerminalReport.answers(data) {
+            if heldInput.reduce(data.count, { $0 + $1.count }) <= Self.inputLimit {
+                heldInput.append(data)
+                return
+            }
+            // Too much to wait: what waits goes first, then this.
+            releaseHeldInput()
         }
         output.async { [host, name] in
             do { try channel.sendInput(data) } catch ProtocolFrame.FrameError.tooLarge {
@@ -800,7 +814,7 @@ actor PaneSession: PaneInputRoute {
     /// `heldInput`. True when a claim waited too.
     private func markAttached(_ channel: PaneChannel) -> Bool {
         if !attached {
-            heldInput = pendingInput
+            heldInput = pendingInput.isEmpty ? [] : [pendingInput]
             pendingInput = Data()
         }
         attached = true
@@ -824,13 +838,16 @@ actor PaneSession: PaneInputRoute {
         holdTimer?.cancel()
         holdTimer = nil
         let held = heldInput
-        heldInput = Data()
+        heldInput = []
         output.async { [host, name] in
-            do { try channel.sendInput(held) } catch ProtocolFrame.FrameError.tooLarge {
-                logger.info("pane \(name, privacy: .public): held input too large")
-            } catch {
-                logger.info("pane \(name, privacy: .public): held input not sent: \(String(describing: error), privacy: .public)")
-                host.paneInputUndelivered(held)
+            for (index, data) in held.enumerated() {
+                do { try channel.sendInput(data) } catch ProtocolFrame.FrameError.tooLarge {
+                    logger.info("pane \(name, privacy: .public): held input too large")
+                } catch {
+                    logger.info("pane \(name, privacy: .public): held input not sent: \(String(describing: error), privacy: .public)")
+                    host.paneInputUndelivered(Data(held[index...].joined()))
+                    return
+                }
             }
         }
     }
