@@ -6098,26 +6098,36 @@ extension MactermProtocol.LayoutSave.Result: ProtocolValue {
 extension MactermProtocol.PaneSurface {
     struct Args: Equatable {
         var id: String
+        var input: Bool?
     }
 }
 
 extension MactermProtocol.PaneSurface.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var id: String?
+        var input: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
+            case "input": input = try reader.readOptional(Bool.self)
             default: return false
             }
             return true
         }
         self.id = try MessagePackReader.required(id, "id")
+        self.input = input
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
+        var keyCount = 1
+        if input != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
+        if let input {
+            writer.writeString("input")
+            input.encode(to: &writer)
+        }
     }
 }
 

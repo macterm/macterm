@@ -238,7 +238,7 @@ from v2client import CONTROL
 from pane_surface import Steps
 t = Steps()
 t.cli.send_msg(CONTROL, {"id": 60, "m": "session.inspect", "a": {"id": "s1"}})
-t.answer(read_only=True, width_px=640)
+t.answer(input=False, read_only=True, width_px=640)
 r = t.reply(60)
 assert r["ok"]["surface"]["read_only"] is True and r["ok"]["surface"]["width_px"] == 640, r
 assert r["ok"]["terminal"]["cols"] > 0, r
