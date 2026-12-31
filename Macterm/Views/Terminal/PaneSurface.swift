@@ -130,7 +130,7 @@ final class PaneSurface: Identifiable {
     private(set) var closingSnapshot: PanePreview?
     /// The translucent fill that the pane had behind `closingSnapshot`: the
     /// color of a program that painted no cell with it. The picture has no
-    /// fill, so the closing pane lost that color.
+    /// fill, so without this one the closing pane loses that color.
     @ObservationIgnored
     private(set) var closingFill: CGColor?
 

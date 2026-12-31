@@ -730,7 +730,6 @@ final class Preferences {
         didSet {
             save(InFile.windowOpacity, windowOpacity)
             notifyWindowAppearanceChanged()
-            AdaptiveTerminalChrome.shared.windowOpacityDidChange()
             scheduleGhosttyConfigReload()
         }
     }

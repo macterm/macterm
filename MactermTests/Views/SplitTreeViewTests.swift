@@ -98,6 +98,24 @@ struct SplitTreeViewTests {
         #expect(abs(unfocused.alphaComponent - (1 - 0.2 * (1 - dim))) < 0.01)
     }
 
+    /// The dim gets the color of the program with no transparency. The fill
+    /// goes to the pane as it is.
+    @Test(arguments: [1, 0.8])
+    func the_dim_gets_the_program_color_at_each_opacity(alpha: CGFloat) {
+        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "dim-test")
+        var fills: [NSColor?] = []
+        var programs: [NSColor?] = []
+        view.onAdaptiveBackgroundChange = { fills.append($0) }
+        view.onProgramBackgroundChange = { programs.append($0) }
+        let green = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 1)
+
+        view.presentProgramBackground(green.withAlphaComponent(alpha), fill: green.withAlphaComponent(alpha))
+        view.presentProgramBackground(nil, fill: nil)
+
+        #expect(fills == [green.withAlphaComponent(alpha), nil])
+        #expect(programs == [green, nil])
+    }
+
     /// A closing pane is a picture with no fill. It keeps the translucent
     /// fill of a reported color, and an opaque pane is as before.
     @Test(arguments: [0.8, 1])

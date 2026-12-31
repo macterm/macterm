@@ -135,6 +135,15 @@ struct AdaptiveTerminalChromeTests {
         }
     }
 
+    /// The refill is the frame without the paint. Paint outside the frame gave
+    /// the neighbor the color of the program.
+    @Test
+    func the_paint_ends_at_the_frame_of_its_pane() {
+        #expect(region(translucent, painted: CGRect(x: 4, y: 6, width: 600, height: 200))?.painted
+            == CGRect(x: 4, y: 6, width: 316, height: 200))
+        #expect(region(translucent, painted: CGRect(x: 400, y: 0, width: 50, height: 50))?.painted.isEmpty == true)
+    }
+
     /// Between two samples, the paint of a program moves with the top left
     /// corner of its pane. It never gets larger, and in a smaller pane it ends
     /// one cell before the old margin.

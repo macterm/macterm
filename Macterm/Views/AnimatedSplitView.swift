@@ -468,6 +468,7 @@ struct AnimatedSplitView: View {
     /// guessed from the tree that is gone. Each starts its own animation
     /// from its `onAppear`.
     private func reconcile(from old: Snapshot, to new: Snapshot) {
+        AdaptiveTerminalChrome.shared.splitLayoutDidChange()
         let before = old.leafRects
         let after = new.leafRects
 

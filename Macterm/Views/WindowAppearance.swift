@@ -100,7 +100,8 @@ func rendererQuantizedAlpha(_ opacity: Double) -> CGFloat {
 /// A pane's claim on the window tint, in a container's coordinates: the
 /// pane's whole `frame` is cut out of the window tint and refilled with the
 /// pane's own `color` at the window opacity, except under `painted`, where the
-/// terminal's cells already carry that color at that opacity.
+/// terminal's cells or the fill of the pane already carry that color at that
+/// opacity.
 struct TerminalPaintRegion: Equatable {
     var frame: CGRect
     var painted: CGRect
@@ -499,6 +500,7 @@ enum WindowAppearance {
         restoreSidebarWidth(window: window)
         enforceSidebarWidthLimit(window: window)
         _ = disableProactivePeekOnce
+        AdaptiveTerminalChrome.shared.windowDidRestyle(window)
     }
 
     /// Reopen the sidebar at the width the user last dragged it to.

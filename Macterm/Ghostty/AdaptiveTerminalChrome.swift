@@ -43,15 +43,23 @@ final class AdaptiveTerminalChrome {
     /// The window the paint regions were last published to, so a window that
     /// stops carrying painted panes gets its tint back.
     private weak var lastPaintRegionWindow: NSWindow?
-    /// The claims on the tint of `lastPaintRegionWindow` at the last sample,
-    /// by pane, in the coordinates of the window.
-    private var claims: [UUID: TerminalPaintRegion] = [:]
-    /// The `fillAlpha(for:)` of the last sample. A close can leave a lone pane,
-    /// which has its fill until the next sample gives its color to the window.
-    private var claimFillAlpha: CGFloat?
+    /// What the last sample decided for a window.
+    private final class TintState {
+        /// The claims on the tint, by pane, in the coordinates of the window.
+        var claims: [UUID: TerminalPaintRegion] = [:]
+        /// The `fillAlpha(for:)` of the sample. A close can leave a lone pane,
+        /// which has its fill until the next sample gives its color to the
+        /// window.
+        var fillAlpha: CGFloat?
+        /// The opacity of the tint at the sample (`tintAlpha(of:)`).
+        var tintAlpha: CGFloat = 1
+    }
+
+    /// By window: one at the back keeps its colors, so it keeps its claims.
+    private let tintStates = NSMapTable<NSWindow, TintState>.weakToStrongObjects()
     /// The panes that fade in after a zoom. They claim no tint until the
     /// animation ends (`layoutVisibilityDidChange`).
-    private var revealingPanes: Set<UUID> = []
+    private var revealingPanes: [UUID: Date] = [:]
 
     private init() {}
 
@@ -72,7 +80,7 @@ final class AdaptiveTerminalChrome {
         stabilizers.removeAll()
         lastOutputAt.removeAll()
         restyledPanes.removeAll()
-        claims.removeAll()
+        tintStates.removeAllObjects()
         let windows = Set(GhosttyTerminalNSView.allLiveViews().compactMap(\.window))
         for view in GhosttyTerminalNSView.allLiveViews() {
             clearPresentation(of: view)
@@ -143,15 +151,6 @@ final class AdaptiveTerminalChrome {
         guard shouldHandleEvent(from: view) else { return }
         refreshPresentation(for: monitoredViews())
         requestSamplingBurst(delay: 0, retries: 2)
-    }
-
-    /// The window tint has its new opacity at once, so a fill takes it too.
-    /// The burst reads the window again after its style changed
-    /// (`NSWindow.isOpaque`).
-    func windowOpacityDidChange() {
-        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
-        refreshPresentation(for: monitoredViews())
-        requestSamplingBurst(delay: 0.12, retries: 2)
     }
 
     /// The color space of the theme and of programs changed (Settings →
@@ -345,7 +344,6 @@ final class AdaptiveTerminalChrome {
         // the pane is alone and gives its color to the whole window.
         let tintsWindow = candidates.count == 1 && !isOverlayPanel
         let fillAlpha = fillAlpha(for: views)
-        claimFillAlpha = fillAlpha
         let presentations = zip(views, candidates).map { view, color in
             presentation(of: view, color: color, fillAlpha: fillAlpha)
         }
@@ -360,13 +358,16 @@ final class AdaptiveTerminalChrome {
         // under them, refilling the unpainted margin — libghostty's
         // `window-padding` — in the pane's own color, so a split pane's
         // padding matches its TUI rather than framing it in the theme.
-        if let previous = lastPaintRegionWindow, previous !== window, !isOverlayPanel {
-            WindowAppearance.updateTerminalPaintRegions(in: previous, regions: [])
-        }
         let regions = zip(views, presentations).map { view, presentation in
             presentation.region.map { $0.inWindow(of: view) }
         }
-        claims = Dictionary(zip(views, regions).compactMap { view, region in region.map { (view.paneID, $0) } }) { $1 }
+        if let window {
+            let state = tintStates.object(forKey: window) ?? TintState()
+            state.claims = Dictionary(zip(views, regions).compactMap { view, region in region.map { (view.paneID, $0) } }) { $1 }
+            state.fillAlpha = fillAlpha
+            state.tintAlpha = Self.tintAlpha(of: window)
+            tintStates.setObject(state, forKey: window)
+        }
         WindowAppearance.updateTerminalPaintRegions(in: window, regions: regions.compactMap(\.self))
         // A lone pane can lend its color to the whole window. In a split, each
         // color stays pane-local and the configured background owns the chrome.
@@ -379,13 +380,13 @@ final class AdaptiveTerminalChrome {
         )
     }
 
-    /// The size of a pane changed: a zoom, a split, a close or a drag of a
-    /// divider. The claims on the tint follow the panes in each step of the
-    /// change, and do not wait for the next sample. At an unzoom, the hole
+    /// A pane of `window` changed its size or left. The claims on the tint
+    /// follow the panes in each step of a zoom, a split, a close or a drag of
+    /// a divider, and do not wait for the next sample. At an unzoom, the hole
     /// kept the size of the zoomed pane, and the panes that came back showed
     /// the bare material.
-    func paneDidResize(in window: NSWindow?) {
-        guard !claims.isEmpty, let window, window === lastPaintRegionWindow else { return }
+    func panesDidMove(in window: NSWindow?) {
+        guard let window, let state = tintStates.object(forKey: window), !state.claims.isEmpty else { return }
         WindowAppearance.setNeedsPaintRegionLayout(in: window)
     }
 
@@ -394,32 +395,57 @@ final class AdaptiveTerminalChrome {
     /// before the frame shows. It only moves the claims that the last sample
     /// made. It makes none, and it presents nothing to the panes.
     func layoutPaintRegions(in window: NSWindow?) {
-        guard !claims.isEmpty, let window, window === lastPaintRegionWindow,
-              Preferences.shared.adaptiveTerminalChromeEnabled
-        else { return }
-        let views = monitoredViews().filter { $0.window === window }
-        guard !views.isEmpty else { return }
-        var moved: [UUID: TerminalPaintRegion] = [:]
-        for view in views {
-            guard let claim = claims[view.paneID],
-                  let region = presentation(of: view, color: currentCandidate(for: view), fillAlpha: claimFillAlpha).region
-            else { continue }
+        guard let window, let state = tintStates.object(forKey: window), !state.claims.isEmpty else { return }
+        let regions: [TerminalPaintRegion] = shownViews(in: window).compactMap { view in
+            guard let claim = state.claims[view.paneID],
+                  let region = presentation(of: view, color: currentCandidate(for: view), fillAlpha: state.fillAlpha).region
+            else { return nil }
             let now = region.inWindow(of: view)
             // The fill of a pane has its new size at once. The cells do not:
             // the renderer paints them later.
-            moved[view.paneID] = view.sampledPaintedRect == nil ? now
-                : claim.moved(to: now.frame, cellSize: view.cellHeightPoints)
+            return view.sampledPaintedRect == nil ? now : claim.moved(to: now.frame, cellSize: view.cellHeightPoints)
         }
-        WindowAppearance.updateTerminalPaintRegions(in: window, regions: views.compactMap { moved[$0.paneID] })
+        WindowAppearance.updateTerminalPaintRegions(in: window, regions: regions)
+    }
+
+    /// The split layout has other panes or places. A swap moves panes of the
+    /// same size, which no resize reports.
+    func splitLayoutDidChange() {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        requestSamplingBurst(delay: SplitAnimation.duration, retries: 1)
+    }
+
+    /// The tint of `window` got a new style. A new opacity (Settings, full
+    /// screen) is also the opacity of the fills, in a window at the back too.
+    /// Not in the same call: the style can change in an update of SwiftUI.
+    func windowDidRestyle(_ window: NSWindow) {
+        guard let state = tintStates.object(forKey: window), state.tintAlpha != Self.tintAlpha(of: window) else { return }
+        DispatchQueue.main.async { [self, weak window] in
+            guard let window, Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+            let views = shownViews(in: window)
+            if !views.isEmpty { refreshPresentation(for: views) }
+        }
+    }
+
+    /// The panes that `window` shows, also while another window covers it.
+    private func shownViews(in window: NSWindow) -> [GhosttyTerminalNSView] {
+        GhosttyTerminalNSView.allLiveViews().filter {
+            $0.window === window && !$0.isHiddenOrHasHiddenAncestor && !$0.bounds.isEmpty
+        }
+    }
+
+    /// The opacity of the window tint. An opaque window (full screen) has none
+    /// that a fill must match.
+    private static func tintAlpha(of window: NSWindow) -> CGFloat {
+        window.isOpaque ? 1 : rendererQuantizedAlpha(Preferences.shared.windowOpacity)
     }
 
     /// The opacity of the fill for a color that no cell carries. Nil for a lone
-    /// pane, which gives its color to the window tint.
+    /// pane, which gives its color to the window tint. The quick terminal and a
+    /// widget do not take a color, so a lone pane there has a fill.
     private func fillAlpha(for views: [GhosttyTerminalNSView]) -> CGFloat? {
-        let window = views.first?.window
-        if views.count == 1, !(window is NSPanel) { return nil }
-        // An opaque window (full screen) has no tint that the fill must match.
-        return window?.isOpaque == true ? 1 : rendererQuantizedAlpha(Preferences.shared.windowOpacity)
+        guard let window = views.first?.window, views.count > 1 || window is NSPanel else { return nil }
+        return Self.tintAlpha(of: window)
     }
 
     private func presentation(of view: GhosttyTerminalNSView, color: NSColor?, fillAlpha: CGFloat?) -> Presentation {
@@ -429,7 +455,7 @@ final class AdaptiveTerminalChrome {
             // in a later layout pass.
             frame: view.enclosingScrollView.map { view.convert($0.bounds, from: $0) } ?? view.bounds,
             paintedRect: view.sampledPaintedRect,
-            hiddenInLayout: view.hiddenInLayout || revealingPanes.contains(view.paneID),
+            hiddenInLayout: view.hiddenInLayout || revealingPanes[view.paneID] != nil,
             fillAlpha: fillAlpha
         )
     }
@@ -451,7 +477,7 @@ final class AdaptiveTerminalChrome {
     /// color. In a split the pane then draws it at `fillAlpha`, and the
     /// window tint goes from under the whole pane. The pane draws it, and not
     /// the refill of `TintCutout`, because a fill moves, fades and changes its
-    /// size together with the pane. `fillAlpha` is nil for a lone pane: it
+    /// size together with the pane. `fillAlpha` is nil for a lone pane of a window: it
     /// gives its color to the window tint and needs no fill.
     ///
     /// When the program paints its cells, the next sample finds them, the
@@ -505,7 +531,13 @@ final class AdaptiveTerminalChrome {
         hiddenInLayout: Bool
     ) -> TerminalPaintRegion? {
         guard !hiddenInLayout, let color, paneFill(color) == nil, let paintedRect else { return nil }
-        return TerminalPaintRegion(frame: frame, painted: paintedRect, color: color.withAlphaComponent(1).cgColor)
+        // The size of the terminal can be one layout pass behind the pane.
+        let painted = paintedRect.intersection(frame)
+        return TerminalPaintRegion(
+            frame: frame,
+            painted: painted.isNull ? CGRect(origin: frame.origin, size: .zero) : painted,
+            color: color.withAlphaComponent(1).cgColor
+        )
     }
 
     /// The animated split layout hid this pane behind a zoomed sibling, or
@@ -530,11 +562,14 @@ final class AdaptiveTerminalChrome {
             guard shouldHandleEvent(from: view) else { return }
             refreshPresentation(for: monitoredViews())
         } else {
-            // Also a sample or a resize during the animation makes no claim.
+            // A sample or a resize during the animation also makes no claim.
+            // A second reveal during it starts the wait again.
             let id = view.paneID
-            revealingPanes.insert(id)
+            let start = Date()
+            revealingPanes[id] = start
             DispatchQueue.main.asyncAfter(deadline: .now() + SplitAnimation.duration) { [self] in
-                revealingPanes.remove(id)
+                guard revealingPanes[id] == start else { return }
+                revealingPanes[id] = nil
                 requestSamplingBurst(delay: 0, retries: 2)
             }
         }
