@@ -5,8 +5,8 @@ import Foundation
 /// Raw text, not the loaded C config, for the reason `ShellIntegrationFeatures`
 /// spells out: some consumers need the value the user *stated*, and the C API
 /// cannot distinguish "explicitly set to the default" from "never mentioned".
-/// The text is the whole config of the user, includes too
-/// (`GhosttyConfigSource.mergedText`).
+/// The text is a theme file, or for the one-time move the whole config of the
+/// user, includes too.
 enum GhosttyConfigText {
     /// The effective value of `key`, mirroring libghostty's own semantics:
     /// the last occurrence wins, and an **empty** value resets the key to its

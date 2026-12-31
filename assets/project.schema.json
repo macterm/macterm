@@ -76,7 +76,7 @@
       },
       "shell": {
         "type": "string",
-        "description": "The shell binary to start for this pane (for example \"/bin/zsh\"). Leave it out to use the shell from your Ghostty config (if none, your login shell)."
+        "description": "The shell binary to start for this pane (for example \"/bin/zsh\"). Leave it out to use your login shell."
       },
       "markdown": {
         "type": "string",

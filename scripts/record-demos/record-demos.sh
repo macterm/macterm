@@ -1434,24 +1434,11 @@ pane_type() {  # pane_type <text> [pane selectors...] — key by key, then Retur
   sleep 0.4; "$MACTERM" pane key enter "$@" >/dev/null
 }
 
-# Ghostty's ssh-terminfo integration (Macterm's `ssh` wrapper) installs the
-# xterm-ghostty entry on a host the first time you ssh to it — a second
-# connection, so a second password prompt, off screen. The wrapper skips hosts
-# listed in its cache, so the entry is installed over the key and the host
-# listed, under the key the wrapper uses: a digest of the bundled entry.
-TI_CACHE="$HOME/Library/Caches/macterm/ssh-terminfo"
-TI_DEST="$RUSER@localhost"                     # `ssh -G demo-box`'s user@hostname
+# A typed `ssh` gives the host TERM=xterm-ghostty, and Macterm installs no entry
+# there, so this installs it over the key.
 terminfo_prime() {
-  local info=(env TERMINFO=/Applications/Macterm.app/Contents/Resources/terminfo /usr/bin/infocmp -x xterm-ghostty)
-  "${info[@]}" | rssh 'tic -x - >/dev/null 2>&1' || true
-  local key; key="$("${info[@]}" | shasum -a 256 | cut -c1-16)"
-  mkdir -p "$(dirname "$TI_CACHE")"; touch "$TI_CACHE"
-  grep -q "^$TI_DEST	" "$TI_CACHE" || printf '%s\t%s\n' "$TI_DEST" "$key" >> "$TI_CACHE"
-}
-terminfo_unprime() {
-  [ -f "$TI_CACHE" ] || return 0
-  grep -v "^$TI_DEST	" "$TI_CACHE" > "$TI_CACHE.tmp" || true
-  mv "$TI_CACHE.tmp" "$TI_CACHE"
+  env TERMINFO=/Applications/Macterm.app/Contents/Resources/terminfo /usr/bin/infocmp -x xterm-ghostty \
+    | rssh 'tic -x - >/dev/null 2>&1' || true
 }
 
 drive10() {
@@ -1495,7 +1482,6 @@ demo10() {  # save a password typed at an ssh login, autofill the next one
   encode passwords 10-passwords.mp4
   reset_project                                    # ends both ssh sessions
   remote_down
-  terminfo_unprime
   pw_cleanup
 }
 

@@ -1,32 +1,9 @@
 import Foundation
 
-/// Composes the `shell-integration-features` line Macterm writes into
-/// `macterm-overrides.conf` so it *merges with* the user's own value instead
-/// of replacing it (issue #75).
-///
-/// libghostty parses this key with replace semantics: every occurrence of the
-/// key re-parses the comma list into a fresh default struct
-/// (`parsePackedStruct` in ghostty's `src/cli/args.zig`). A bare
-/// `shell-integration-features = no-ssh-env` in the overrides file — loaded
-/// last — would therefore silently wipe user flags like `no-cursor` from
-/// the selected user Ghostty config. So Macterm re-emits the user's effective
-/// value first and appends its own forced flags (`no-path`, and `cursor` or
-/// `no-cursor` from the cursor shape setting); ghostty applies the
-/// comma-separated parts left to right with later parts winning per-flag, so
-/// the forced flags take precedence while every other user flag survives.
-///
-/// Pure selection logic: the user's config text (the root files and their
-/// `config-file` includes) is passed in so this is unit-testable without
-/// touching disk.
+/// The user's `shell-integration-features`, for the one-time move of the
+/// Ghostty config (`GhosttyMove`). In Macterm the key has one value
+/// (`MactermConfig.overridesBody`).
 enum ShellIntegrationFeatures {
-    /// Every flag the bundled libghostty's `ShellIntegrationFeatures` struct
-    /// knows (ghostty `src/config/Config.zig`). Needed to expand a bare
-    /// `shell-integration-features = true` ("all on") into an explicit list
-    /// the forced `no-*` flags can be appended to — ghostty accepts a bool
-    /// literal only as the *entire* value, never as one comma part. Must
-    /// track the bundled GhosttyKit when the feature set changes.
-    static let allFeatures = ["cursor", "sudo", "title", "ssh-env", "ssh-terminfo", "path"]
-
     /// The bool literals ghostty's `parseBool` accepts (`src/cli/args.zig`).
     private static let trueLiterals = GhosttyConfigText.trueLiterals
     private static let falseLiterals = GhosttyConfigText.falseLiterals
@@ -53,12 +30,6 @@ enum ShellIntegrationFeatures {
     /// a `no-` prefix turns it off, matching libghostty's left-to-right
     /// per-flag application; a bool literal (valid only as the entire value)
     /// flips everything at once.
-    ///
-    /// Deliberately reads the user's RAW config, not the effective value after
-    /// `macterm-overrides.conf`: the overrides re-emit this key to force
-    /// plumbing flags (`no-path` — see `MactermConfig.regenerate`), and a
-    /// consumer of an intent flag like `ssh-terminfo` must never be coupled to
-    /// whatever plumbing Macterm happens to force alongside it.
     static func isEnabled(_ feature: String, inConfigText text: String?) -> Bool {
         let fallback = featureDefaults[feature] ?? false
         guard let text, let value = userValue(inConfigText: text) else { return fallback }
@@ -71,26 +42,5 @@ enum ShellIntegrationFeatures {
             if flag == "no-\(feature)" { enabled = false }
         }
         return enabled
-    }
-
-    /// The value to write after `shell-integration-features = ` in
-    /// macterm-overrides.conf, or nil when no override line is needed.
-    /// `forced` are the flags Macterm must force (see
-    /// `MactermConfig.overridesBody`).
-    static func overrideValue(userConfigText: String?, forced: [String]) -> String? {
-        guard !forced.isEmpty else { return nil }
-        let ours = forced.joined(separator: ",")
-        guard let text = userConfigText, let user = userValue(inConfigText: text) else { return ours }
-        // A bool literal flips every flag at once and is only valid as the
-        // whole value: expand it to the explicit list so our flags can
-        // follow.
-        if trueLiterals.contains(user) {
-            return (allFeatures + forced).joined(separator: ",")
-        }
-        if falseLiterals.contains(user) {
-            return (allFeatures.map { "no-\($0)" } + forced).joined(separator: ",")
-        }
-        guard let known = GhosttyConfigText.validFlags(user, known: allFeatures) else { return ours }
-        return "\(known),\(ours)"
     }
 }

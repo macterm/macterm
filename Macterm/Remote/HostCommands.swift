@@ -74,10 +74,9 @@ enum HostCommands {
     /// (that entry adds `Tc`; both report 256 colors) rendered a *plainer*
     /// prompt. Capability and dotfile heuristics are different things, and a
     /// pinned TERM is a decision the user already made about both — so we
-    /// improve only what was broken anyway. `RemoteTerminfo` still unlocks full
-    /// capabilities the honest way: with the entry installed, the TERM ssh
-    /// forwards naturally *is* resolvable, so this keeps it instead of
-    /// downgrading.
+    /// improve only what was broken anyway. On a host with the
+    /// entry installed, the TERM that ssh forwards *is* resolvable, so this
+    /// keeps it.
     ///
     /// Decided HOST-side, the deliberate divergence from `ghostty +ssh` — it
     /// forces `-o SetEnv=TERM=xterm-ghostty` from the client because its wrapper

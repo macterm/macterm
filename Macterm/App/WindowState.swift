@@ -232,6 +232,10 @@ final class WindowState: Identifiable {
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
 
+    /// The sheet about the move of the Ghostty config, after the launch that
+    /// moved it (`AppState.presentGhosttyMoveIfNeeded`).
+    var ghosttyMove: GhosttyMoveRecord?
+
     /// A tab that opened in this window on its own, and what the window
     /// showed before it (`AppState.showWhatsNew`). When the tab closes, the
     /// window shows that again (`AppState.closeTabWithoutSaving`).

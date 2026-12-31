@@ -2,7 +2,7 @@
 /// before a close or a quit ends a running program, `false` (Macterm's
 /// default) never asks, `always` asks at every close. Macterm's setting
 /// (`Preferences.confirmCloseSurface`, Settings → General → Closing) writes
-/// it in the overrides, so it wins over the ghostty config. Every close
+/// it in the overrides. Every close
 /// guard reads the loaded config through
 /// `ForegroundPolicy.needsConfirmClose` and `AppState.judgeClose`.
 ///
@@ -39,8 +39,7 @@ enum ConfirmCloseSurface: String, CaseIterable, Identifiable {
     /// The value that keeps the user's question after Macterm's setting
     /// won: the last `confirm-close-surface` line of the user's ghostty
     /// config and its `config-file` includes (`GhosttyConfigText`), nil when
-    /// there is none or its value is not one of ghostty's. Macterm copies it
-    /// one time (`Preferences.copyConfirmCloseSurfaceOnce`).
+    /// there is none or its value is not one of ghostty's (`GhosttyMove`).
     static func copied(userConfigText: String?) -> ConfirmCloseSurface? {
         guard let text = userConfigText else { return nil }
         return GhosttyConfigText.lastValue(of: "confirm-close-surface", inConfigText: text)

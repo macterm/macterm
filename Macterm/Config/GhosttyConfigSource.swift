@@ -6,30 +6,12 @@ struct GhosttyConfigSelection: Equatable {
 
     static let automatic = Self(loadsDefaultFiles: true, customPaths: [])
     static let disabled = Self(loadsDefaultFiles: false, customPaths: [])
-
-    /// The selection with `path` appended as the last custom file, or this
-    /// selection unchanged when a custom path already names that file
-    /// (`~` and its expansion are the same file). How
-    /// `~/.config/macterm/config.ghostty` joins the list at first launch
-    /// (`Preferences.addMactermConfigFileOnce`).
-    func adding(customPath path: String) -> Self {
-        let expanded = (path as NSString).expandingTildeInPath
-        let listed = customPaths.contains { ($0 as NSString).expandingTildeInPath == expanded }
-        guard !listed else { return self }
-        return Self(loadsDefaultFiles: loadsDefaultFiles, customPaths: customPaths + [path])
-    }
 }
 
-/// Loads the selected config, and gives its text, includes too, to the
-/// readers of raw text.
+/// Reads the Ghostty config of the user for the one-time move
+/// (`GhosttyMoveRun`): the files that libghostty would load, in its order.
+/// It only reads.
 struct GhosttyConfigSource {
-    struct DefaultFileLocation: Equatable, Identifiable {
-        let searchedPath: String
-        let resolvedPath: String?
-
-        var id: String { searchedPath }
-    }
-
     static let applicationSupportConfigDirectory =
         "~/Library/Application Support/com.mitchellh.ghostty"
     static let fallbackXDGConfigDirectory = "~/.config/ghostty"
@@ -62,32 +44,6 @@ struct GhosttyConfigSource {
         return defaultPaths + selection.customPaths.map { ($0 as NSString).expandingTildeInPath }
     }
 
-    /// Loads the selected layers and returns any missing custom paths.
-    func load(
-        loadDefaultFiles: () -> Void,
-        loadCustomFile: (String) -> Bool
-    ) -> [String] {
-        if selection.loadsDefaultFiles {
-            loadDefaultFiles()
-        }
-        return selection.customPaths.compactMap { path in
-            let expandedPath = (path as NSString).expandingTildeInPath
-            return loadCustomFile(expandedPath) ? nil : expandedPath
-        }
-    }
-
-    /// The text of the whole config that libghostty loads, in its load
-    /// order: the readable root files, then their `config-file` includes.
-    /// A newline joins the files, so adjacent settings cannot merge.
-    func mergedText() -> String? {
-        mergedText(read: Self.readFile)
-    }
-
-    func mergedText(read: (String) throws -> String) -> String? {
-        let texts = files(read: read).compactMap(\.text)
-        return texts.isEmpty ? nil : texts.joined(separator: "\n")
-    }
-
     /// One file of the config, at its place in the load order.
     struct File: Equatable {
         let path: String
@@ -96,6 +52,9 @@ struct GhosttyConfigSource {
         /// The user names the file and does not say that it can be missing
         /// (`?`): a custom file or an include.
         let isExpected: Bool
+        /// No other file includes it. 1.33.2 read the theme of its window from
+        /// these files only.
+        var isRoot = false
     }
 
     /// Every file that the config names, in libghostty's load order.
@@ -115,7 +74,7 @@ struct GhosttyConfigSource {
         let customPaths = Set(selection.customPaths.map { ($0 as NSString).expandingTildeInPath })
         for path in pathsForRawInspection {
             let text = try? read(path)
-            files.append(File(path: path, text: text, isExpected: customPaths.contains(path)))
+            files.append(File(path: path, text: text, isExpected: customPaths.contains(path), isRoot: true))
             if let text { Self.addIncludes(of: text, in: path, to: &includes) }
         }
         var loaded: Set<String> = []
@@ -198,27 +157,12 @@ struct GhosttyConfigSource {
         ]
     }
 
-    /// Every default location Ghostty checks, paired with the regular file it
-    /// resolves to. A nil target means the candidate is missing or not a file.
-    static func defaultFileLocations(
-        applicationSupportConfigDirectory: String = Self.expandedApplicationSupportConfigDirectory,
-        xdgConfigDirectory: String = Self.expandedXDGConfigDirectory,
-        resolveRegularFile: (String) -> String? = Self.resolvedRegularFilePath
-    ) -> [DefaultFileLocation] {
-        defaultFilePaths(
-            applicationSupportConfigDirectory: applicationSupportConfigDirectory,
-            xdgConfigDirectory: xdgConfigDirectory
-        ).map { path in
-            DefaultFileLocation(searchedPath: path, resolvedPath: resolveRegularFile(path))
-        }
-    }
-
     private static var expandedApplicationSupportConfigDirectory: String {
         (applicationSupportConfigDirectory as NSString).expandingTildeInPath
     }
 
     /// The user's ghostty themes folder, where libghostty looks for a theme
-    /// name before the bundle (`TerminalThemeCatalog`).
+    /// name before the bundle.
     static var userThemesDirectory: String {
         (expandedXDGConfigDirectory as NSString).appendingPathComponent("themes")
     }
@@ -243,12 +187,5 @@ struct GhosttyConfigSource {
         }
         let text = try String(decoding: file.readToEnd() ?? Data(), as: UTF8.self)
         return text.hasPrefix("\u{FEFF}") ? String(text.unicodeScalars.dropFirst()) : text
-    }
-
-    private static func resolvedRegularFilePath(_ path: String) -> String? {
-        let resolvedURL = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        let values = try? resolvedURL.resourceValues(forKeys: [.isRegularFileKey])
-        guard values?.isRegularFile == true else { return nil }
-        return resolvedURL.path(percentEncoded: false)
     }
 }

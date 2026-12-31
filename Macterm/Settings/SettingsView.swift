@@ -733,39 +733,16 @@ private struct GeneralSettings: View {
         }
     }
 
-    /// Ghostty's default locations form an optional base layer. Custom files
-    /// always load afterward in their displayed order.
-    @State
-    private var useDefaultGhosttyConfigFiles: Bool = Preferences.shared.ghosttyConfigSelection.loadsDefaultFiles
-    @State
-    private var customGhosttyConfigPaths: [String] = Preferences.shared.ghosttyConfigSelection.customPaths
-    @State
-    private var defaultGhosttyConfigFiles: [GhosttyConfigSource.DefaultFileLocation] =
-        GhosttyConfigSource.defaultFileLocations()
-
-    /// Which custom-path row is being edited inline, with its draft text.
-    /// `customGhosttyConfigPaths.count` marks a new entry being typed via
-    /// "Enter Path…". Committed rows render read-only; the text field exists
-    /// only while adding or editing one.
-    @State
-    private var editingCustomGhosttyConfigIndex: Int?
-    @State
-    private var editingCustomGhosttyConfigText: String = ""
-    @FocusState
-    private var isCustomGhosttyConfigFieldFocused: Bool
-
     /// Re-probed when the app becomes active, so returning from System
     /// Settings after flipping the toggle clears the banner. `nil` (no
     /// evidence) hides it — never nag about a grant we can't disprove.
     @State
     private var hasFullDiskAccess: Bool? = FullDiskAccess.isGranted()
 
-    /// True only when the user's Ghostty config asks to be notified AND macOS
-    /// is dropping what Macterm posts. Both halves change only outside this
-    /// window — the config in an editor, the permission in System Settings —
-    /// so it's re-read on activation rather than polled. Starts false: the
-    /// permission read is async, and flashing a warning during the first frame
-    /// would be worse than showing it a beat late.
+    /// macOS drops what Macterm posts. The permission changes only in System
+    /// Settings, so it's re-read on activation rather than polled. Starts
+    /// false: the read is async, and flashing a warning during the first
+    /// frame would be worse than showing it a beat late.
     @State
     private var notificationsBlocked: Bool = false
 
@@ -782,45 +759,6 @@ private struct GeneralSettings: View {
             }
 
             SettingsFileSection()
-
-            Section {
-                Toggle("Load Ghostty's default config files", isOn: $useDefaultGhosttyConfigFiles)
-                    .onChange(of: useDefaultGhosttyConfigFiles) { _, _ in
-                        commitCustomGhosttyConfigEdit()
-                        commitGhosttyConfig()
-                    }
-
-                if useDefaultGhosttyConfigFiles {
-                    defaultGhosttyLocationRows
-                }
-                ghosttyConfigFileRows
-
-                HStack {
-                    Text("Macterm loads the files from top to bottom. A later file overrides an earlier file.")
-                        .settingsSecondaryText()
-                    Spacer()
-                    Button("Reload") {
-                        commitGhosttyConfig()
-                    }
-                    .appKitHelp("Read your Ghostty config again. Click after you save an edit in another app.")
-                }
-            } header: {
-                DocsSectionHeader("Ghostty Config", docs: .ghosttyConfig) {
-                    // A plus in the header, with the two ways to add a file
-                    // in its menu.
-                    Menu {
-                        Button("Choose Files…") { browseForCustomGhosttyConfigFiles() }
-                        Button("Enter Path…") { beginEnteringCustomGhosttyConfigPath() }
-                    } label: {
-                        Label("Add Config File", systemImage: "plus")
-                            .labelStyle(.iconOnly)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .appKitHelp("Add a config file")
-                }
-            }
 
             Section("Panes") {
                 Toggle(isOn: $preferences.autoTilingEnabled) {
@@ -1025,17 +963,10 @@ private struct GeneralSettings: View {
         ) { _ in
             hasFullDiskAccess = FullDiskAccess.isGranted()
             refreshTextFileDefaults()
-            // Default files are created and deleted in other apps, so
-            // discovery can only have changed while we were inactive.
-            defaultGhosttyConfigFiles = GhosttyConfigSource.defaultFileLocations()
             Task { await refreshNotificationBanner() }
         }
         .task { await refreshNotificationBanner() }
         .onAppear { refreshTextFileDefaults() }
-        .onChange(of: isCustomGhosttyConfigFieldFocused) { wasFocused, isFocused in
-            guard wasFocused, !isFocused else { return }
-            commitCustomGhosttyConfigEdit()
-        }
         .alert("Make Macterm the default app for text files?", isPresented: $isConfirmingTextFileDefaults) {
             Button("Cancel", role: .cancel) {}
                 .keyboardShortcut(.cancelAction)
@@ -1106,345 +1037,8 @@ private struct GeneralSettings: View {
         }
     }
 
-    /// Cheap half first: an unreadable or notification-free config skips the
-    /// permission round-trip entirely, and — because the config is the gate —
-    /// a user who never asked for notifications is never told about them.
     private func refreshNotificationBanner() async {
-        guard NotificationConfigIntent.wantsNotifications(
-            inConfigText: MactermConfig.userGhosttyConfigText()
-        )
-        else {
-            notificationsBlocked = false
-            return
-        }
         notificationsBlocked = await NotificationHandler.isDelivering() == false
-    }
-
-    /// The discovered default locations are read-only because Ghostty owns
-    /// their discovery and load order.
-    @ViewBuilder
-    private var defaultGhosttyLocationRows: some View {
-        let found = defaultGhosttyConfigFiles.filter { $0.resolvedPath != nil }
-        ForEach(found) { file in
-            GhosttyDefaultLocationRow(file: file) { openGhosttyConfigFile(file.searchedPath) }
-        }
-        if found.isEmpty {
-            Text("No default config files found.")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    /// The config-file rows plus the inline editor and empty state, shared by
-    /// the enabled and dimmed branches of the section.
-    @ViewBuilder
-    private var ghosttyConfigFileRows: some View {
-        ForEach(customGhosttyConfigPaths.indices, id: \.self) { index in
-            if editingCustomGhosttyConfigIndex == index {
-                editingCustomGhosttyConfigRow
-            } else {
-                GhosttyConfigFileRow(
-                    path: customGhosttyConfigPaths[index],
-                    problem: customGhosttyConfigProblem(customGhosttyConfigPaths[index]),
-                    canMoveUp: index > 0,
-                    canMoveDown: index < customGhosttyConfigPaths.count - 1,
-                    onOpen: { openGhosttyConfigFile(customGhosttyConfigPaths[index]) },
-                    onEdit: { beginEditingCustomGhosttyConfigPath(at: index) },
-                    onMoveUp: { moveCustomGhosttyConfigPath(at: index, by: -1) },
-                    onMoveDown: { moveCustomGhosttyConfigPath(at: index, by: 1) },
-                    onRemove: { removeCustomGhosttyConfigPath(at: index) }
-                )
-            }
-        }
-        if editingCustomGhosttyConfigIndex == customGhosttyConfigPaths.count {
-            editingCustomGhosttyConfigRow
-        }
-
-        if customGhosttyConfigPaths.isEmpty, editingCustomGhosttyConfigIndex == nil {
-            Text("No additional config files.")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    /// The one inline text field, shown in place of the row being edited (or
-    /// appended for a new entry). Same leading icon as the committed rows so
-    /// the list keeps its shape while a path is typed.
-    private var editingCustomGhosttyConfigRow: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.text")
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-            TextField(
-                "Config file path",
-                text: $editingCustomGhosttyConfigText,
-                prompt: Text(verbatim: "~/.config/ghostty/config")
-            )
-            .labelsHidden()
-            .textFieldStyle(.roundedBorder)
-            .focused($isCustomGhosttyConfigFieldFocused)
-            .onSubmit { commitCustomGhosttyConfigEdit() }
-        }
-        .padding(.vertical, 2)
-    }
-
-    /// Open a listed config file in the terminal editor, the way Open Macterm
-    /// Config does.
-    private func openGhosttyConfigFile(_ path: String) {
-        let expanded = (path as NSString).expandingTildeInPath
-        appState.appDelegate?.finderServices.openTextFiles([expanded])
-    }
-
-    /// Persist both config layers together, then reload once.
-    private func commitGhosttyConfig() {
-        let customPaths = customGhosttyConfigPaths.filter { !$0.isEmpty }
-        let selection = GhosttyConfigSelection(
-            loadsDefaultFiles: useDefaultGhosttyConfigFiles,
-            customPaths: customPaths
-        )
-        if selection != Preferences.shared.ghosttyConfigSelection {
-            Preferences.shared.setGhosttyConfig(
-                loadsDefaultFiles: useDefaultGhosttyConfigFiles,
-                customPaths: customPaths
-            )
-        }
-        GhosttyApp.shared.reloadAndReport()
-        defaultGhosttyConfigFiles = GhosttyConfigSource.defaultFileLocations()
-    }
-
-    /// Why a custom entry gets the warning icon, or nil when it's a plausible
-    /// config file. Existence only — parse errors surface through the reload
-    /// alert instead, and note a TCC-protected file can read as missing until
-    /// Full Disk Access is granted (the banner above covers that case).
-    private func customGhosttyConfigProblem(_ path: String) -> String? {
-        let expanded = (path as NSString).expandingTildeInPath
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: expanded, isDirectory: &isDirectory) else {
-            return String(localized: "File not found.")
-        }
-        return isDirectory.boolValue ? String(localized: "Not a file.") : nil
-    }
-
-    /// Expanded forms of every path already in the list, so adds and edits
-    /// refuse duplicates.
-    private func expandedListedGhosttyConfigPaths(excludingCustomIndex excluded: Int? = nil) -> Set<String> {
-        var listed = Set<String>()
-        for (index, path) in customGhosttyConfigPaths.enumerated() where index != excluded {
-            listed.insert((path as NSString).expandingTildeInPath)
-        }
-        return listed
-    }
-
-    private func beginEnteringCustomGhosttyConfigPath() {
-        guard finishPendingCustomGhosttyConfigEdit() else { return }
-        editingCustomGhosttyConfigText = ""
-        editingCustomGhosttyConfigIndex = customGhosttyConfigPaths.count
-        isCustomGhosttyConfigFieldFocused = true
-    }
-
-    private func beginEditingCustomGhosttyConfigPath(at index: Int) {
-        guard finishPendingCustomGhosttyConfigEdit() else { return }
-        editingCustomGhosttyConfigText = customGhosttyConfigPaths[index]
-        editingCustomGhosttyConfigIndex = index
-        isCustomGhosttyConfigFieldFocused = true
-    }
-
-    /// Fold the in-flight edit back into the list: empty text removes the row
-    /// (or abandons a new entry), anything else replaces or appends. A path
-    /// the list already shows is refused — an edit keeps the row's previous
-    /// value, an add is dropped. Persists and reloads only when the list
-    /// actually changed, so blurring an untouched field doesn't churn the
-    /// config.
-    private func commitCustomGhosttyConfigEdit() {
-        guard let index = editingCustomGhosttyConfigIndex else { return }
-        editingCustomGhosttyConfigIndex = nil
-        isCustomGhosttyConfigFieldFocused = false
-        let trimmed = editingCustomGhosttyConfigText.trimmingCharacters(in: .whitespacesAndNewlines)
-        editingCustomGhosttyConfigText = ""
-        let expanded = (trimmed as NSString).expandingTildeInPath
-        let before = customGhosttyConfigPaths
-        if index < customGhosttyConfigPaths.count {
-            if trimmed.isEmpty {
-                customGhosttyConfigPaths.remove(at: index)
-            } else if !expandedListedGhosttyConfigPaths(excludingCustomIndex: index).contains(expanded) {
-                customGhosttyConfigPaths[index] = trimmed
-            }
-        } else if !trimmed.isEmpty, !expandedListedGhosttyConfigPaths().contains(expanded) {
-            customGhosttyConfigPaths.append(trimmed)
-        }
-        if customGhosttyConfigPaths != before {
-            commitGhosttyConfig()
-        }
-    }
-
-    /// Row actions capture their index at render time, so an action arriving
-    /// while an inline edit is pending would apply to a possibly-shifted row.
-    /// Commit the edit and report `false` so the caller drops its action; the
-    /// re-rendered rows carry fresh indices for the next click.
-    private func finishPendingCustomGhosttyConfigEdit() -> Bool {
-        guard editingCustomGhosttyConfigIndex != nil else { return true }
-        commitCustomGhosttyConfigEdit()
-        return false
-    }
-
-    private func moveCustomGhosttyConfigPath(at index: Int, by offset: Int) {
-        guard finishPendingCustomGhosttyConfigEdit() else { return }
-        let destination = index + offset
-        guard customGhosttyConfigPaths.indices.contains(index),
-              customGhosttyConfigPaths.indices.contains(destination)
-        else { return }
-        customGhosttyConfigPaths.swapAt(index, destination)
-        commitGhosttyConfig()
-    }
-
-    private func removeCustomGhosttyConfigPath(at index: Int) {
-        guard finishPendingCustomGhosttyConfigEdit() else { return }
-        guard customGhosttyConfigPaths.indices.contains(index) else { return }
-        customGhosttyConfigPaths.remove(at: index)
-        commitGhosttyConfig()
-    }
-
-    private func browseForCustomGhosttyConfigFiles() {
-        commitCustomGhosttyConfigEdit()
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        panel.showsHiddenFiles = true
-        panel.prompt = String(localized: "Add", comment: "Settings → General: the button of the open panel that adds Ghostty config files")
-        // Start beside the last selected file instead of at a generic location.
-        if let lastPath = customGhosttyConfigPaths.last {
-            let expandedPath = (lastPath as NSString).expandingTildeInPath
-            panel.directoryURL = URL(fileURLWithPath: expandedPath).deletingLastPathComponent()
-        }
-        guard panel.runModal() == .OK else { return }
-        addCustomGhosttyConfigPaths(panel.urls.map { $0.path(percentEncoded: false) })
-    }
-
-    private func addCustomGhosttyConfigPaths(_ paths: [String]) {
-        var listed = expandedListedGhosttyConfigPaths()
-        let additions = paths.compactMap { path -> String? in
-            let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            let expanded = (trimmed as NSString).expandingTildeInPath
-            guard !listed.contains(expanded) else { return nil }
-            listed.insert(expanded)
-            return trimmed
-        }
-        guard !additions.isEmpty else { return }
-        customGhosttyConfigPaths.append(contentsOf: additions)
-        commitGhosttyConfig()
-    }
-}
-
-// MARK: - Ghostty config rows
-
-/// One discovered default location, read-only: Ghostty's own loader owns
-/// this set and its order, so the row just shows what was found (and where a
-/// symlink leads). A click on the path opens the file in the terminal editor.
-/// Customization happens in the custom list instead.
-private struct GhosttyDefaultLocationRow: View {
-    let file: GhosttyConfigSource.DefaultFileLocation
-    let onOpen: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "doc.text")
-                .foregroundStyle(.secondary)
-                .frame(width: 16)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Button((file.searchedPath as NSString).abbreviatingWithTildeInPath, action: onOpen)
-                    .buttonStyle(.link)
-                    .linkPointer()
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .appKitHelp(verbatim: file.searchedPath)
-                if let resolved = file.resolvedPath, resolved != file.searchedPath {
-                    Text("Resolves to \((resolved as NSString).abbreviatingWithTildeInPath)")
-                        .settingsSecondaryText()
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .appKitHelp(verbatim: resolved)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            Text("Ghostty default")
-                .settingsSecondaryText()
-                .fixedSize()
-        }
-        .padding(.vertical, 2)
-    }
-}
-
-/// One custom config file: its path and its actions in a menu. Move Up/Down
-/// matter because later files override earlier ones. A click on the path opens
-/// the file in the terminal editor. A non-nil `problem` swaps the file icon for a
-/// warning triangle whose tooltip carries the reason, keeping the row
-/// single-line.
-private struct GhosttyConfigFileRow: View {
-    let path: String
-    let problem: String?
-    let canMoveUp: Bool
-    let canMoveDown: Bool
-    let onOpen: () -> Void
-    let onEdit: () -> Void
-    let onMoveUp: () -> Void
-    let onMoveDown: () -> Void
-    let onRemove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let problem {
-                // A control, not a bare image: tooltips are only dependable
-                // on controls in this context, and the natural click-through
-                // for a broken path is fixing it.
-                Button(action: onEdit) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                        .frame(width: 16)
-                }
-                .buttonStyle(.plain)
-                .appKitHelp(verbatim: problem)
-            } else {
-                Image(systemName: "doc.text")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16)
-            }
-
-            // A missing file has nothing to open; the warning icon edits it.
-            Button((path as NSString).abbreviatingWithTildeInPath, action: onOpen)
-                .buttonStyle(.link)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .disabled(problem != nil)
-                .linkPointer(problem == nil)
-                .appKitHelp(verbatim: path)
-
-            Spacer(minLength: 8)
-
-            Menu {
-                Button("Edit Path") { onEdit() }
-
-                Divider()
-
-                Button("Move Up") { onMoveUp() }
-                    .disabled(!canMoveUp)
-
-                Button("Move Down") { onMoveDown() }
-                    .disabled(!canMoveDown)
-
-                Divider()
-
-                Button("Remove", role: .destructive) { onRemove() }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-        }
-        .padding(.vertical, 2)
     }
 }
 
@@ -1485,7 +1079,7 @@ private struct FullDiskAccessBanner: View {
     }
 }
 
-/// Shown when the Ghostty config asks to be notified but macOS won't deliver.
+/// Shown when macOS does not deliver Macterm's notifications.
 ///
 /// The permission is one-shot: macOS presents its prompt the first time an app
 /// asks and never again, so once it has been answered — or dismissed — the app
@@ -1497,7 +1091,7 @@ private struct NotificationPermissionBanner: View {
         Section {
             SettingsWarningBlock(
                 title: "Macterm has no notification permission",
-                caption: "Your Ghostty config asks for notifications.",
+                caption: "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification.",
                 settingsURL: NotificationHandler.settingsURL
             )
         }

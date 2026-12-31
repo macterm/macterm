@@ -181,13 +181,8 @@ struct SSHWrapperTests {
         }
     }
 
-    // MARK: - shared contract with the app side
-
     @Test
-    func entry_name_matches_remote_terminfo() {
-        // One promise about what our pinned libghostty supports, whether the
-        // ssh is user-typed (SSHWrapper) or Macterm-owned (RemoteTerminfo).
-        #expect(SSHWrapper.entryName == RemoteTerminfo.entryName)
+    func entry_name_is_the_bundled_entry() {
         #expect(SSHWrapper.entryName == "xterm-ghostty")
     }
 
