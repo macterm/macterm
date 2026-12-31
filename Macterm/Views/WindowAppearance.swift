@@ -104,40 +104,21 @@ func rendererQuantizedAlpha(_ opacity: Double) -> CGFloat {
 /// opacity.
 struct TerminalPaintRegion: Equatable {
     var frame: CGRect
-    var painted: CGRect
+    /// The parts of the frame that the cells paint. No two overlap.
+    var painted: [CGRect]
     /// The pure hue; the cutout applies the window opacity itself.
     var color: CGColor
 
     /// This region, given in `view`'s coordinates, in its window's.
     @MainActor
     func inWindow(of view: NSView) -> TerminalPaintRegion {
-        TerminalPaintRegion(frame: view.convert(frame, to: nil), painted: view.convert(painted, to: nil), color: color)
-    }
-
-    /// This region (in the coordinates of the window) for the new `frame` of
-    /// its pane, before a sample finds the new paint. The cells stay at the
-    /// top left corner. A smaller pane can lose its last column or row, which
-    /// is not a full cell any more, so the paint ends one cell height earlier: a
-    /// second layer there is less visible than the bare material.
-    func moved(to frame: CGRect, cellSize: CGFloat) -> TerminalPaintRegion {
-        var paint = painted.offsetBy(dx: frame.minX - self.frame.minX, dy: frame.maxY - self.frame.maxY)
-        if frame.width < self.frame.width {
-            let end = frame.maxX - (self.frame.maxX - painted.maxX) - cellSize
-            paint.size.width = max(0, min(paint.maxX, end) - paint.minX)
-        }
-        if frame.height < self.frame.height {
-            let end = frame.minY + (painted.minY - self.frame.minY) + cellSize
-            let top = paint.maxY
-            paint.origin.y = min(top, max(paint.minY, end))
-            paint.size.height = top - paint.minY
-        }
-        return TerminalPaintRegion(frame: frame, painted: paint, color: color)
+        TerminalPaintRegion(frame: view.convert(frame, to: nil), painted: painted.map { view.convert($0, to: nil) }, color: color)
     }
 
     /// This region, given in window coordinates, in `view`'s.
     @MainActor
     func fromWindow(into view: NSView) -> TerminalPaintRegion {
-        TerminalPaintRegion(frame: view.convert(frame, from: nil), painted: view.convert(painted, from: nil), color: color)
+        TerminalPaintRegion(frame: view.convert(frame, from: nil), painted: painted.map { view.convert($0, from: nil) }, color: color)
     }
 }
 
@@ -180,6 +161,10 @@ struct TintCutout {
     /// `alpha` is the opacity the tint itself is drawn at.
     @MainActor
     func apply(to tint: NSView, refill: NSView, alpha: CGFloat, in container: NSView) {
+        // The refills show with the frame that they belong to, with no fade.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         refill.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
         guard let layer = tint.layer else { return }
         guard !regions.isEmpty else {
@@ -201,7 +186,7 @@ struct TintCutout {
             let margin = CAShapeLayer()
             let outline = CGMutablePath()
             outline.addRect(refill.convert(region.frame, from: container))
-            outline.addRect(refill.convert(region.painted, from: container))
+            region.painted.forEach { outline.addRect(refill.convert($0, from: container)) }
             margin.frame = refill.bounds
             margin.fillRule = .evenOdd
             margin.fillColor = region.color.copy(alpha: alpha)

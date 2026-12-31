@@ -450,80 +450,72 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
     }
 
-    /// A program that painted at the window opacity ends. The hole in the tint
-    /// under its paint closes with the frame that lost paint, also when the
-    /// shell has paint of its own on most of the pane, and opens again with the
-    /// paint. No sample runs, because the window is not on the screen.
+    /// The hole in the tint is the paint of the frame that shows, and nothing
+    /// else: with rows of color on 90% of the pane, the empty rows keep a layer
+    /// of color (issue 1549), and when a program ends, its first frame without
+    /// paint closes the hole (issue 1523). No sample runs, because the window is
+    /// not on the screen.
     @Test
-    func a_hole_closes_with_the_first_frame_that_lost_paint() async throws {
+    func the_hole_in_the_tint_is_the_paint_of_each_frame() async throws {
         let probe = try probe()
         defer { probe.close() }
         let backdrop = MactermTintBackdropView(topOffset: 0)
         try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
         backdrop.frame = probe.view.frame
-        let bounds = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8)
         let color = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
+        let size = ghostty_surface_size(probe.surface)
+        let clear = "\u{1B}[0m\u{1B}[2J\u{1B}[H"
+        let full = "\u{1B}[48;2;32;96;64m\u{1B}[2J"
+        // Each tenth row is empty, or has only text.
+        let rows = (1 ... Int(size.rows)).reduce(clear) {
+            $0 + "\u{1B}[\($1)H" + (!$1.isMultiple(of: 10) ? "\u{1B}[42m\u{1B}[K\u{1B}[0m" : $1.isMultiple(of: 20) ? "+++ HMWB#@ ---" : "")
+        }
+        let part = rows + (1 ... Int(size.rows)).reduce("") { $0 + "\u{1B}[\($1);\(Int(size.columns) * 7 / 10)H\u{1B}[K" }
         try await withAdaptiveBackground([probe]) {
-            @MainActor
-            func paintInFrame() -> Double? {
-                guard let frame = probe.view.layer?.contents as? IOSurface else { return nil }
-                return AdaptiveTerminalBackgroundDetector.paintedShare(of: frame, in: bounds, minimumAlpha: 1)
-            }
-            /// Another test turned the setting off, which clears the color.
-            @MainActor
-            func keepColor() {
-                guard probe.view.sampledDominantBackgroundColor == nil else { return }
-                probe.view.sampledDominantBackgroundColor = color
-                probe.view.sampledPaintedUnitBounds = bounds
-                // The view takes the share of the frame on its layer.
-                #expect(probe.view.sampledPaintedShare == paintInFrame() ?? 0)
-                probe.view.sampledPaintedShare = 1
-                AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
-            }
-            var seeded = 0
-            let paint = "\u{1B}[48;2;32;96;64m\u{1B}[2J"
-            // The shell paints the left 70% of each row.
-            let size = ghostty_surface_size(probe.surface)
-            let shellPaint = (1 ... Int(size.rows)).reduce("\u{1B}[42m\u{1B}[2J\u{1B}[0m") {
-                $0 + "\u{1B}[\($1);\(Int(size.columns) * 7 / 10)H\u{1B}[K"
-            }
-            let steps: [(text: String, share: ClosedRange<Double>)] = [
-                (paint, 1 ... 1), ("\u{1B}[0m\u{1B}[2J\u{1B}[H", 0 ... 0), (paint, 1 ... 1), (shellPaint, 0.55 ... 0.85), (paint, 1 ... 1),
-            ]
-            for (text, expected) in steps {
-                let painted = expected.lowerBound == 1
+            for (text, expected) in [(full, 0.9 ... 1.0), (rows, 0.75 ... 0.95), (part, 0.4 ... 0.8), (clear, 0 ... 0), (full, 0.9 ... 1)] {
                 probe.feed(text)
                 try await probe.waitForChrome {
-                    let stamp = probe.view.shownFrame
-                    let share = paintInFrame()
-                    guard probe.view.sampledDominantBackgroundColor != nil else {
-                        // The next frame decides about the new hole.
-                        keepColor()
-                        probe.feed(text)
-                        seeded = stamp
-                        return false
+                    // Another test turned the setting off, which clears the color.
+                    if probe.view.sampledDominantBackgroundColor == nil {
+                        probe.view.sampledDominantBackgroundColor = color
+                        AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
                     }
-                    guard stamp > seeded else { return false }
-                    // Each frame agrees with the hole.
-                    if let share { #expect(probe.view.paintIsGone == (share < 0.9)) }
-                    return share.map(expected.contains) == true && !backdrop.cutout.regions.isEmpty
+                    return (try? Self.hole(of: backdrop, in: probe)).flatMap(\.self).map { expected.contains($0.share) } == true
                 }
-                #expect(paintInFrame().map(expected.contains) == true)
-                let region = try #require(backdrop.cutout.regions.first)
-                #expect(region.painted.isEmpty == !painted)
-                #expect(region.frame == probe.view.convert(probe.view.bounds, to: nil))
-                #expect(probe.view.sampledDominantBackgroundColor == color)
-                guard !painted else { continue }
-                // A sample of this frame makes it the new measure.
-                probe.view.sampledPaintedUnitBounds = bounds
-                AdaptiveTerminalChrome.shared.frameDidShow(in: probe.view)
-                #expect(!probe.view.paintIsGone)
-                // Back to the measure of the program.
-                probe.view.sampledPaintedShare = 1
-                AdaptiveTerminalChrome.shared.frameDidShow(in: probe.view)
-                #expect(probe.view.paintIsGone)
+                let hole = try #require(try Self.hole(of: backdrop, in: probe))
+                #expect(expected.contains(hole.share), "the hole is \(hole.share) of the pane")
+                #expect(hole.bare == 0, "\(hole.bare) points show the desktop")
+                #expect(hole.double == 0, "\(hole.double) points have two layers")
             }
         }
+    }
+
+    /// Compares the hole in the tint with the pixels of the frame that shows.
+    /// `bare` counts the points in the hole that the frame does not paint, and
+    /// `double` those outside it that have the color of a cell background.
+    private static func hole(
+        of backdrop: MactermTintBackdropView, in probe: Probe
+    ) throws -> (share: Double, bare: Int, double: Int)? {
+        guard let region = backdrop.cutout.regions.first, let frame = probe.view.layer?.contents as? IOSurface else { return nil }
+        let scale = try #require(probe.view.layer?.contentsScale)
+        frame.lock(options: .readOnly, seed: nil)
+        defer { frame.unlock(options: .readOnly, seed: nil) }
+        var (points, inHole, bare, double) = (0, 0, 0, 0)
+        for y in stride(from: 1, to: frame.height, by: 3) {
+            for x in stride(from: 1, to: frame.width, by: 3) {
+                let pixel = frame.baseAddress.assumingMemoryBound(to: UInt8.self) + y * frame.bytesPerRow + x * 4
+                let point = CGPoint(
+                    x: region.frame.minX + (CGFloat(x) + 0.5) / scale, y: region.frame.maxY - (CGFloat(y) + 0.5) / scale
+                )
+                let isHole = region.painted.contains { $0.contains(point) }
+                points += 1
+                if isHole { inHole += 1 }
+                if isHole, pixel[3] == 0 { bare += 1 }
+                // A cell background is green. The text is gray.
+                if !isHole, pixel[3] > 0, Int(pixel[1]) > Int(pixel[2]) + 20 { double += 1 }
+            }
+        }
+        return (Double(inHole) / Double(points), bare, double)
     }
 
     /// The tint of a widget is its margin and its round corners, so it takes

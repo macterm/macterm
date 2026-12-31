@@ -1,0 +1,108 @@
+import CoreVideo
+import Foundation
+import IOSurface
+@testable import Macterm
+import Testing
+
+struct TerminalFramePaintTests {
+    /// A frame of cells with a margin of 5 pixels, as `window-padding` leaves
+    /// it. `#` is a cell with paint, `.` is an empty cell without paint, and
+    /// each other letter is a glyph in a cell without paint.
+    private struct Frame {
+        let rows: [String]
+        var cell = (width: 8, height: 17)
+        let margin = 5
+
+        var width: Int { rows[0].count * cell.width + 2 * margin }
+        var height: Int { rows.count * cell.height + 2 * margin }
+
+        func mark(_ x: Int, _ y: Int) -> Character {
+            let column = (x - margin) / cell.width
+            let row = (y - margin) / cell.height
+            guard x >= margin, y >= margin, row < rows.count, column < rows[row].count else { return "." }
+            return Array(rows[row])[column]
+        }
+
+        func isPainted(_ x: Int, _ y: Int) -> Bool {
+            let (inX, inY) = ((x - margin) % cell.width, (y - margin) % cell.height)
+            switch mark(x, y) {
+            case "#": return true
+            case ".": return false
+            // Two stems and a bar, 2 pixels wide.
+            case "H": return (3 ..< 14).contains(inY) && (inX == 1 || inX == 2 || inX == 5 || inX == 6 || inY == 8)
+            // A bold underline through the cell, and a line of a box.
+            case "_": return (14 ..< 17).contains(inY)
+            case "|": return (3 ..< 6).contains(inX)
+            default: return false
+            }
+        }
+
+        func rects() -> [CGRect] {
+            TerminalFramePaint.rects(width: width, height: height, cell: cell, isPainted: isPainted)
+        }
+
+        /// The number of rects that cover a pixel.
+        func layers(_ rects: [CGRect], _ x: Int, _ y: Int) -> Int {
+            rects.count { $0.contains(CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)) }
+        }
+    }
+
+    /// Each pixel of a painted cell is in one rect, and no other pixel is in
+    /// one: not the margin, an empty row, or a cell with only a glyph.
+    @Test(arguments: [
+        ["########", "########", "########"],
+        // A diff: rows with paint, and an empty row between them.
+        ["########", "........", "########", "########", "HH.H....", "########"],
+        // Rows of different widths, and gaps in a row.
+        ["####....", "########", "..##..##", "#.#.#.#.", ".#.#.#.#"],
+        // A single cell, and glyphs next to paint.
+        ["........", "...#....", "H##H_#|#", "HHHHHHHH", "________", "||||||||"],
+        ["........", "........"],
+    ], [8, 13, 17])
+    func the_rects_are_the_painted_cells(rows: [String], cellWidth: Int) {
+        var frame = Frame(rows: rows)
+        frame.cell = (cellWidth, cellWidth * 2 + 1)
+        let rects = frame.rects()
+        var wrong: [String] = []
+        for y in 0 ..< frame.height {
+            for x in 0 ..< frame.width where frame.layers(rects, x, y) != (frame.mark(x, y) == "#" ? 1 : 0) {
+                wrong.append("\(x),\(y)")
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) pixels, first \(wrong.prefix(5)), in \(rects)")
+    }
+
+    /// Paint up to each edge of the frame leaves no edge open, also when the
+    /// size is no multiple of a cell.
+    @Test
+    func paint_goes_up_to_the_edges_of_the_frame() {
+        let rects = TerminalFramePaint.rects(width: 101, height: 67, cell: (8, 17)) { _, _ in true }
+        #expect(rects == [CGRect(x: 0, y: 0, width: 101, height: 67)])
+    }
+
+    /// The paint is told by its alpha: a cell at the opacity of the window has
+    /// paint, and a cell at alpha 0 has none.
+    @Test
+    func the_rects_come_from_the_alpha_of_a_surface() throws {
+        let painted = CGRect(x: 60, y: 30, width: 80, height: 40)
+        let surface = try #require(IOSurfaceCreate([
+            kIOSurfaceWidth: 200,
+            kIOSurfaceHeight: 100,
+            kIOSurfaceBytesPerElement: 4,
+            kIOSurfacePixelFormat: kCVPixelFormatType_32BGRA,
+        ] as CFDictionary))
+        #expect(IOSurfaceLock(surface, [], nil) == kIOReturnSuccess)
+        let base = IOSurfaceGetBaseAddress(surface)
+        for y in 0 ..< 100 {
+            for x in 0 ..< 200 {
+                let alpha: UInt8 = painted.contains(CGPoint(x: x, y: y)) ? 229 : 0
+                base.storeBytes(of: alpha, toByteOffset: y * IOSurfaceGetBytesPerRow(surface) + x * 4 + 3, as: UInt8.self)
+            }
+        }
+        #expect(IOSurfaceUnlock(surface, [], nil) == kIOReturnSuccess)
+
+        let minimum = AdaptiveTerminalBackgroundDetector.minimumPaintedAlpha(windowOpacity: 0.9)
+        #expect(TerminalFramePaint.rects(in: surface, cell: (8, 16), minimumAlpha: minimum) == [painted])
+        #expect(TerminalFramePaint.rects(in: surface, cell: (8, 16), minimumAlpha: 240).isEmpty)
+    }
+}
