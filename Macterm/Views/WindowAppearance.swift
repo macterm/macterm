@@ -1239,8 +1239,8 @@ enum WindowAppearance {
         return window.contentView?.superview?.layer?.cornerRadius
     }
 
-    /// Turn the transparent title bar of a main window off before AppKit gets
-    /// a press in the window (issue 1428).
+    /// Turn the transparent title bar of a main window off while AppKit
+    /// handles a press in the window (issue 1428).
     ///
     /// While `titlebarAppearsTransparent` is on, `NSWindow.mouseDown` calls
     /// `performDrag` for each press in the title bar, also when the window
@@ -1249,21 +1249,22 @@ enum WindowAppearance {
     /// the window back at that record when a full screen starts or ends, so a
     /// window that the user moved went back to its old place.
     ///
-    /// The flag stays on until the press, because the first layout of the
-    /// toolbar needs it. Without it, the sidebar button and the title of a
-    /// window with a hidden sidebar are 4 pt too far left.
+    /// AppKit reads the flag at the press only. The flag is on again before
+    /// AppKit lays out or draws, so the look never changes. Never leave it
+    /// off: a project screen then has a band under the title bar, and a
+    /// toolbar that is laid out without it puts the title of a window with a
+    /// hidden sidebar 4 pt too far left.
     ///
-    /// On macOS 26 and later, a title bar over a `.fullSizeContentView`
-    /// draws no background of its own, so a window looks the same without the
-    /// flag. Only the scroll edge effect of a scroll view under it needs
-    /// `noTitleBarEdgeEffect`. The bar of a full screen does draw a
-    /// background, and AppKit starts no such drag there, so the flag is on in
-    /// full screen. A macOS older than 26 draws the background in a window
-    /// too, so it keeps the flag, and with it the fault.
-    static func endTitleBarTransparency(in window: NSWindow) {
-        guard #available(macOS 26.0, *), !window.styleMask.contains(.fullScreen) else { return }
-        // A press is frequent, and each write makes AppKit update the bar.
-        if window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = false }
+    /// AppKit starts no such drag in full screen. Not checked on a macOS older
+    /// than 26, which keeps the fault.
+    static func suspendTitleBarTransparency(in window: NSWindow) {
+        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent, !window.styleMask.contains(.fullScreen) else { return }
+        window.titlebarAppearsTransparent = false
+        // The run loop runs this before its observers lay out and draw, also
+        // in the nested loop of a drag.
+        RunLoop.main.perform(inModes: [.common]) { [weak window] in
+            MainActor.assumeIsolated { window?.titlebarAppearsTransparent = true }
+        }
     }
 
     /// Apply the Hide Title Bar option (#226) to the window: hide the titlebar

@@ -1014,20 +1014,6 @@ struct StandAsideNotice: View {
     }
 }
 
-private extension View {
-    /// The title bar draws the scroll edge effect of a scroll view under it
-    /// when it is not transparent (`WindowAppearance.endTitleBarTransparency`).
-    /// Over a translucent window, that is a band with a sharp edge.
-    @ViewBuilder
-    func noTitleBarEdgeEffect() -> some View {
-        if #available(macOS 26.0, *) {
-            scrollEdgeEffectHidden(true, for: .top)
-        } else {
-            self
-        }
-    }
-}
-
 /// The project screen (design 018): the cards of the arrangement on the
 /// lattice, centered while they fit, and scrolled when they are taller than
 /// the window. With no card that draws, a native "No Cards".
@@ -1070,7 +1056,6 @@ struct EmptyProjectView: View {
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .noTitleBarEdgeEffect()
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1711,7 +1696,7 @@ private struct FlatPillChrome: ViewModifier {
     }
 }
 
-struct WindowStyler: NSViewRepresentable {
+private struct WindowStyler: NSViewRepresentable {
     /// Mirrors `Preferences.hideTitleBar`. The toolbar hide is SwiftUI-side
     /// (`.toolbar(.hidden, for: .windowToolbar)` in `MainWindow`); the title
     /// text is an `NSWindow` property, so it's applied here.
@@ -1825,7 +1810,7 @@ struct WindowStyler: NSViewRepresentable {
             guard pressMonitor == nil else { return }
             pressMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
                 if let window = event.window, window.delegate is Coordinator {
-                    WindowAppearance.endTitleBarTransparency(in: window)
+                    WindowAppearance.suspendTitleBarTransparency(in: window)
                 }
                 return event
             }
@@ -1884,12 +1869,6 @@ struct WindowStyler: NSViewRepresentable {
             WindowAppearance.sync(window: window)
             syncInitialSidebarVisibility(window: window)
             swiftuiDelegate?.windowDidBecomeMain?(notification)
-        }
-
-        func windowWillEnterFullScreen(_ notification: Notification) {
-            guard let window = notification.object as? NSWindow else { return }
-            window.titlebarAppearsTransparent = true
-            swiftuiDelegate?.windowWillEnterFullScreen?(notification)
         }
 
         func windowDidEnterFullScreen(_ notification: Notification) {

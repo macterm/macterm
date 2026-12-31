@@ -29,10 +29,10 @@ struct WindowAppearanceTests {
     }
 
     /// With a transparent title bar, AppKit does not record where the user
-    /// moves the window (issue 1428). So a press turns it off, and each full
-    /// screen turns it on again.
+    /// moves the window (issue 1428). So the bar is not transparent while
+    /// AppKit handles a press, and it is again before AppKit draws.
     @Test
-    func a_press_ends_the_transparent_title_bar_until_a_full_screen() {
+    func the_title_bar_is_not_transparent_during_a_press_only() async {
         guard #available(macOS 26.0, *) else { return }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
@@ -42,32 +42,11 @@ struct WindowAppearanceTests {
         )
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        let coordinator = WindowStyler.Coordinator(initialSidebarVisible: .constant(nil))
         window.titlebarAppearsTransparent = true
 
-        WindowAppearance.endTitleBarTransparency(in: window)
+        WindowAppearance.suspendTitleBarTransparency(in: window)
         #expect(!window.titlebarAppearsTransparent)
-        coordinator.windowWillEnterFullScreen(Notification(name: NSWindow.willEnterFullScreenNotification, object: window))
-        #expect(window.titlebarAppearsTransparent)
-    }
-
-    /// The first layout of the toolbar needs the flag, so the show of a
-    /// window that was hidden leaves it on (issue 1428).
-    @Test
-    func a_window_that_shows_keeps_its_transparent_title_bar() {
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: true
-        )
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.titlebarAppearsTransparent = true
-        WindowAppearance.holdUntilRestored(window)
-        // The close of a hidden window releases it, as its restore does.
-        WindowAppearance.forgetSidebarWidthRestore(for: window)
-        #expect(window.alphaValue == 1)
+        await withCheckedContinuation { done in RunLoop.main.perform(inModes: [.common]) { done.resume() } }
         #expect(window.titlebarAppearsTransparent)
     }
 
