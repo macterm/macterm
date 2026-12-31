@@ -1123,6 +1123,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             MainActor.assumeIsolated {
                 if let window { WindowOcclusionReports.noteReport(from: window) }
                 self?.syncOcclusion()
+                if let window, window.occlusionState.contains(.visible) {
+                    AdaptiveTerminalChrome.shared.windowDidShow(window)
+                }
             }
         }
         let focusChanged: @Sendable (Notification) -> Void = { [weak self] _ in

@@ -255,6 +255,74 @@ struct GhosttyTerminalNSViewProgramColorTests {
         #expect(abs(shown.greenComponent - 0.6) < 0.001)
     }
 
+    /// Turns adaptive background on for `body`, and gives each probe the
+    /// callbacks of a pane.
+    private func withAdaptiveBackground(_ probes: [Probe], _ body: () async throws -> Void) async throws {
+        let enabled = Preferences.shared.adaptiveTerminalChromeEnabled
+        Preferences.shared.adaptiveTerminalChromeEnabled = true
+        defer { Preferences.shared.adaptiveTerminalChromeEnabled = enabled }
+        for probe in probes {
+            let view = probe.view
+            view.onBackgroundColorChange = { [weak view] color in
+                guard let view else { return }
+                AdaptiveTerminalChrome.shared.terminalBackgroundDidChange(color, in: view)
+            }
+        }
+        try await body()
+    }
+
+    /// The windows of the probes are not on the screen, as a covered or a
+    /// minimized window. Each one shows the color of its own program, and the
+    /// theme after the reset (issue 1514).
+    @Test
+    func a_report_and_its_reset_show_in_a_window_that_no_one_sees() async throws {
+        let probes = try [probe(), probe()]
+        defer { probes.forEach { $0.close() } }
+        var shown: [Int: NSColor] = [:]
+        for (index, probe) in probes.enumerated() {
+            probe.view.onProgramBackgroundChange = { shown[index] = $0 }
+        }
+        try await withAdaptiveBackground(probes) {
+            probes[0].feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
+            probes[1].feed("\u{1B}]11;rgb:a0/20/40\u{1B}\\")
+            for (index, probe) in probes.enumerated() {
+                try await probe.wait { shown[index] != nil }
+                let color = try #require(probe.view.reportedBackgroundColor)
+                #expect(shown[index]?.isVisuallyEqual(to: color) == true)
+                #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probe.window).isVisuallyEqual(to: color))
+            }
+
+            probes[0].feed("\u{1B}]111\u{1B}\\")
+            try await probes[0].wait { shown[0] == nil }
+            #expect(shown[0] == nil)
+            #expect(shown[1] != nil)
+            let theme = GhosttyApp.shared.backgroundColor
+            #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probes[0].window).isVisuallyEqual(to: theme))
+        }
+    }
+
+    /// A pane keeps its sampled color while no one sees it. After output there,
+    /// the next frames give its color, also long after the output.
+    @Test
+    func a_paint_that_no_one_saw_takes_the_place_of_the_sampled_color() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        try await withAdaptiveBackground([probe]) {
+            let old = NSColor(srgbRed: 0.1, green: 0.2, blue: 0.7, alpha: 1)
+            probe.view.sampledDominantBackgroundColor = old
+            AdaptiveTerminalChrome.shared.terminalDidOutput(probe.view)
+            probe.feed("\u{1B}[48;2;160;32;64m\u{1B}[2J")
+            try await Task.sleep(for: .seconds(AdaptiveTerminalInferenceGate.outputRecencyWindow + 0.1))
+
+            try await probe.wait {
+                AdaptiveTerminalChrome.shared.previewWillCapture(probe.view)
+                return probe.view.sampledDominantBackgroundColor.map { $0.redComponent > 0.4 } == true
+            }
+            let color = try #require(probe.view.sampledDominantBackgroundColor?.usingColorSpace(.sRGB))
+            #expect(color.redComponent > color.blueComponent + 0.2)
+        }
+    }
+
     /// libghostty keeps a palette color (OSC 4) and the foreground (OSC 10)
     /// that a program set over a reload: Macterm has no copy of them.
     @Test(arguments: [
