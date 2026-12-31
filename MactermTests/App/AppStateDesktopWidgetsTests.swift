@@ -12,7 +12,7 @@ struct AppStateDesktopWidgetsTests {
     /// A `gui-state.json` on disk plus an AppState placing widgets on a fixed
     /// screen.
     private func makeFixture() throws -> (state: AppState, storeURL: URL, dir: URL) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-widget-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let storeURL = dir.appendingPathComponent("gui-state.json")
@@ -260,7 +260,7 @@ struct AppStateDesktopWidgetsTests {
     /// on a screen that exists, not restored where nobody can reach it.
     @Test
     func a_widget_whose_display_is_gone_is_placed_on_a_screen_that_exists() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-widget-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -715,7 +715,7 @@ extension AppStateDesktopWidgetsTests {
 
     @Test
     func a_widget_on_another_display_names_it() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-widget-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

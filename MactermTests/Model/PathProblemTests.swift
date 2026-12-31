@@ -12,7 +12,7 @@ struct PathProblemTests {
 
     @Test
     func a_local_path_is_a_folder_a_file_or_missing() throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-path-problem-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let file = root.appendingPathComponent("notes.txt")

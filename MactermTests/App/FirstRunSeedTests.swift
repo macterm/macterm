@@ -129,7 +129,7 @@ struct FirstRunSeedTests {
         }
         Preferences.shared.hasSeededFirstRun = false
 
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-firstrun-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
@@ -180,7 +180,7 @@ struct FirstRunSeedTests {
         }
         Preferences.shared.hasSeededFirstRun = false
 
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-firstrun-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
@@ -220,7 +220,7 @@ struct FirstRunSeedTests {
         defer { Preferences.shared.hasSeededFirstRun = prior }
         Preferences.shared.hasSeededFirstRun = false
 
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-firstrun-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }

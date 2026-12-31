@@ -8,7 +8,7 @@ import Testing
 @MainActor
 struct NewProjectInputTests {
     private func makeContext() -> (PaletteContext, WindowState) {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(
                 directoryURL: tmp.appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
@@ -23,7 +23,7 @@ struct NewProjectInputTests {
     }
 
     private func makeFolder(_ name: String) throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-new-project-\(UUID().uuidString)", isDirectory: true)
         let folder = root.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -7,7 +7,7 @@ struct CommandSourceTests {
     // MARK: - Helpers
 
     private func makeContext(seedProject: Bool = true) -> (PaletteContext, AppState) {
-        let filesDir = FileManager.default.temporaryDirectory
+        let filesDir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)

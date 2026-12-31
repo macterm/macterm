@@ -5,7 +5,7 @@ import Testing
 /// Each case of "Two writers" in design 022.
 @MainActor
 struct SettingsFileStoreTests {
-    private let folder = FileManager.default.temporaryDirectory
+    private let folder = TestRunFolder.url
         .appendingPathComponent("macterm-tests-settings-\(UUID().uuidString)", isDirectory: true)
     private let location: SettingsFileLocation
     private let fontSize: SettingsKey

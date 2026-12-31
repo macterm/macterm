@@ -82,8 +82,7 @@ struct LocalSessionsTests {
     /// runtime directory under `/tmp`, removed with its sessions after.
     private func withServer(_ body: (LocalServer) async throws -> Void) async throws {
         let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
-        let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
-            .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         var server = bundled
@@ -104,7 +103,7 @@ struct LocalSessionsTests {
     private static func args(id: String, command: [String]) -> MactermProtocol.SessionCreate.Args {
         .init(
             id: id,
-            cwd: ProtocolBin(Data(NSTemporaryDirectory().utf8)),
+            cwd: ProtocolBin(Data(TestRunFolder.path.utf8)),
             command: command.map { ProtocolBin(Data($0.utf8)) },
             cols: 80,
             rows: 24

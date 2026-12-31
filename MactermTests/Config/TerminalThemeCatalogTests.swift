@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct TerminalThemeCatalogTests {
-    private let root = FileManager.default.temporaryDirectory
+    private let root = TestRunFolder.url
         .appendingPathComponent("macterm-themes-\(UUID().uuidString)", isDirectory: true)
 
     private func folder(_ name: String, _ files: [String: String]) throws -> String {

@@ -54,7 +54,7 @@ struct ProcessInspectorTests {
         // The kernel reports the fully symlink-resolved cwd (e.g. /var/folders
         // → /private/var/folders on macOS), so compare against realpath of the
         // launch dir rather than the raw path.
-        let launchDir = FileManager.default.temporaryDirectory.path
+        let launchDir = TestRunFolder.url.path
         let resolved = try #require(launchDir.withCString { realpath($0, nil) })
         defer { free(resolved) }
         let expected = String(cString: resolved)
@@ -285,7 +285,7 @@ struct ProcessInspectorTests {
 
     @Test
     func a_binary_the_user_could_replace_is_not_protected() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pi-\(UUID().uuidString)")
+        let dir = TestRunFolder.url.appendingPathComponent("pi-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let fake = dir.appendingPathComponent("sudo")
@@ -366,7 +366,7 @@ struct ProcessInspectorTests {
     /// alone, which is also the entry of a key's passphrase.
     @Test
     func a_program_that_names_itself_a_shell_gets_no_entry_of_the_prompt_alone() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         // `cat` with no argument has the arguments of an idle shell, and
@@ -397,7 +397,7 @@ struct ProcessInspectorTests {
 
     @Test
     func a_real_shell_asks_as_the_shell() async throws {
-        let input = FileManager.default.temporaryDirectory.appending(path: "pi-\(UUID().uuidString)").path
+        let input = TestRunFolder.url.appending(path: "pi-\(UUID().uuidString)").path
         try #require(mkfifo(input, 0o600) == 0)
         defer { unlink(input) }
         let pid = try spawnGroupLeader(["/bin/zsh", "-f"], argv0: "-zsh", input: input)
@@ -480,7 +480,7 @@ struct ProcessInspectorTests {
         #expect(await becomesTrue { !ProcessInspector.isAloneInFront(pid: script) })
         #expect(ProcessInspector.sshTool(inGroup: script) == nil)
 
-        let folder = FileManager.default.temporaryDirectory.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let named = folder.appending(path: "ssh")
@@ -535,7 +535,7 @@ struct ProcessInspectorTests {
     func a_process_whose_file_was_deleted_is_detected() throws {
         // The case of a session process after an update deleted the old
         // bundle.
-        let folder = FileManager.default.temporaryDirectory.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let copy = folder.appending(path: "sleep")

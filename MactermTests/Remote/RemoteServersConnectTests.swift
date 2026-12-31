@@ -11,7 +11,7 @@ struct RemoteServersConnectTests {
     func concurrent_connects_to_one_host_all_end() async {
         let servers = RemoteServers(
             connections: SSHConnections(configuration: .init(
-                controlDirectory: URL(fileURLWithPath: NSTemporaryDirectory())
+                controlDirectory: TestRunFolder.short
             )),
             configuration: .init(
                 scripts: nil,

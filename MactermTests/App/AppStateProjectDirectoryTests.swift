@@ -14,7 +14,7 @@ struct AppStateProjectDirectoryTests {
     }
 
     private func makeFolder() throws -> String {
-        let url = FileManager.default.temporaryDirectory
+        let url = TestRunFolder.url
             .appendingPathComponent("macterm-dir-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: url.appendingPathComponent("sub"), withIntermediateDirectories: true)
         return ProjectPath.normalizedForStorage(url.path(percentEncoded: false))

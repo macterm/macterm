@@ -220,7 +220,7 @@ struct UntrustedURLTests {
     }
 
     private func makeTemporaryDirectory() throws -> URL {
-        let result = FileManager.default.temporaryDirectory
+        let result = TestRunFolder.url
             .appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: result, withIntermediateDirectories: false)
         return result

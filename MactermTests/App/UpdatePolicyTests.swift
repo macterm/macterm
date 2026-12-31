@@ -63,7 +63,7 @@ private struct TemporaryHostBundle {
 
     init() throws {
         identifier = IsolatedDefaults.makeSuiteName()
-        url = FileManager.default.temporaryDirectory
+        url = TestRunFolder.url
             .appendingPathComponent("\(identifier).app", isDirectory: true)
         let contents = url.appendingPathComponent("Contents", isDirectory: true)
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)

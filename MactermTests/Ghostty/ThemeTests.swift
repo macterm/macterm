@@ -128,7 +128,7 @@ struct ThemeTests {
     func theSplitDimUsesTheFillOfTheSideInUse(light: String?, dark: String?) throws {
         let app = GhosttyApp.shared
         let preferences = Preferences.shared
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-split-fill-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appendingPathComponent("macterm-split-fill-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let saved = (preferences.terminalLightTheme, preferences.terminalDarkTheme, app.resolvedColors)
         defer {

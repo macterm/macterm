@@ -33,7 +33,7 @@ struct MoveToProjectPaletteScopeTests {
     }
 
     private func makeFixture() throws -> Fixture {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(
                 directoryURL: tmp.appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)

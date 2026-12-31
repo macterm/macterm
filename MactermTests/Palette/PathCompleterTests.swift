@@ -8,7 +8,7 @@ struct PathCompleterTests {
     /// A directory with `api`, `App`, `apps`, `docs`, `.config`, `.cache`
     /// and a file `apple.txt`.
     private func makeTree() throws -> String {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-path-completer-\(UUID().uuidString)", isDirectory: true)
         for name in ["api", "App", "apps", "docs", ".config", ".cache"] {
             try FileManager.default.createDirectory(

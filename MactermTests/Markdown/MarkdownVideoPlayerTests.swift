@@ -6,7 +6,7 @@ import Testing
 /// `MarkdownMediaTests.makeClip`.
 @MainActor
 struct MarkdownVideoPlayerTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let folder = TestRunFolder.url.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
     @Test
     func a_video_with_autoplay_plays_muted_in_a_loop_only_while_it_is_on_screen() async throws {

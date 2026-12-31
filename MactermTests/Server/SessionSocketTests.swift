@@ -18,7 +18,7 @@ struct SessionSocketTests {
             let session = PaneSession(
                 name: "ss-kill-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "while read l; do printf 'got-%s.' \"$l\"; done"],
                     env: []
                 ),
@@ -62,7 +62,7 @@ struct SessionSocketTests {
             let first = RecordingPaneHost()
             let a = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
                 wantsForeground: false,
                 host: first,
                 endpoint: sessions
@@ -91,7 +91,7 @@ struct SessionSocketTests {
             let name = "ss-exit-\(UInt32.random(in: 0 ... .max))"
             let session = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "read l; exit 5"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "read l; exit 5"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: sessions
@@ -120,7 +120,7 @@ struct SessionSocketTests {
             let name = "ss-end-\(UInt32.random(in: 0 ... .max))"
             let session = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: sessions
@@ -144,8 +144,7 @@ struct SessionSocketTests {
 
     private func withServer(_ body: (LocalServer) async throws -> Void) async throws {
         let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
-        let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
-            .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         var server = bundled

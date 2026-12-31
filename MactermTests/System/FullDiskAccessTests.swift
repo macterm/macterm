@@ -40,7 +40,7 @@ struct FullDiskAccessTests {
 
     @Test
     func probeMapsAnAbsentPathToMissing() {
-        let absent = FileManager.default.temporaryDirectory
+        let absent = TestRunFolder.url
             .appendingPathComponent("fda-probe-\(UUID().uuidString)").path
         #expect(FullDiskAccess.probe(absent) == .missing)
     }

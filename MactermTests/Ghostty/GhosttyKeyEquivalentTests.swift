@@ -8,7 +8,7 @@ import Testing
 struct GhosttyKeyEquivalentTests {
     /// A finalized config from `lines`, read as the app reads the user's files.
     private func config(_ lines: String) throws -> ghostty_config_t {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-key-equivalent-\(UUID().uuidString).conf")
         try lines.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
