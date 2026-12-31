@@ -496,6 +496,7 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
     c.send(s.gpa, frame.control_channel, .msg, out.written()) catch return fail(s, f, out_of_memory);
 }
 
+const not_on_host: Failure = .{ .code = .starting, .message = "The host has no session for the pane. If the pane connects now, try again when it shows its shell." };
 const no_ssh: Failure = .{ .code = .start_failed, .message = "The server cannot run ssh." };
 const out_of_memory: Failure = .{ .code = .unavailable, .message = "The server is out of memory." };
 const older: Failure = .{ .code = .unavailable, .message = "The host runs an older server. Open Macterm to update it." };
@@ -515,6 +516,10 @@ fn answer(s: *Server, f: *Forward, res: m.Response) void {
         .inspect => |view| return answerInspect(s, f, res, view),
         .input, .wait, .info, .kill, .seen => {},
     };
+    // The host has no session yet while the app connects the pane: the app
+    // makes it after the connection (issue 1542).
+    if (f.request == .input) if (res.err) |e| if (std.mem.eql(u8, e.code, @tagName(m.ErrorCode.not_found)))
+        return fail(s, f, not_on_host);
     if (peers.findPeer(s, f.peer)) |p| peers.sendControl(s, p, m.Response{ .re = f.re, .ok = res.ok, .err = res.err });
     finish(s, f);
 }

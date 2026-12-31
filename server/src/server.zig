@@ -553,6 +553,9 @@ pub const Server = struct {
                 registry.cancelWaits(s, p.id);
                 app_relay.peerGone(s, p.id);
                 forward.peerGone(s, p.id);
+                // When the app left, nothing makes the sessions that early
+                // input waits for: it fails now, not at its deadline.
+                registry.expireEarlyInput(s, s.now());
                 // Nobody waits for its commands: they end now, and free
                 // their places (`max_runs`).
                 for (s.runs.items) |r| if (r.peer == p.id and !r.timed_out) {

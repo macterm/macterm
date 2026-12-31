@@ -824,12 +824,20 @@ pub fn send(s: *Server, p: *Peer, re: u64, args: m.SessionSend.Args) void {
 }
 
 /// The session `id` is not ready, and it will be: it starts now, or a local
-/// pane of the model names it and the app has not made it yet.
+/// pane of the model names it and an app serves, which makes it. With no
+/// app nothing makes it, so the input fails at once, as before.
 fn startsSoon(s: *Server, id: []const u8) bool {
+    if (starting(s, id)) return true;
+    if (findEntry(s, id) != null) return false;
+    const pane = forward.modelPane(s, id) orelse return false;
+    return pane.host == null and s.app.app != null;
+}
+
+/// The session `id` starts now: its process does not answer yet.
+fn starting(s: *Server, id: []const u8) bool {
     if (findEntry(s, id)) |e| return !e.listed();
     for (s.spawns.items) |sp| if (std.mem.eql(u8, sp.id, id)) return true;
-    const pane = forward.modelPane(s, id) orelse return false;
-    return pane.host == null;
+    return false;
 }
 
 /// Holds input for a session that is not ready (`EarlyInput`), else asks
@@ -874,12 +882,14 @@ fn releaseEarlyInput(s: *Server, id: []const u8) void {
 }
 
 /// Early input whose session did not start in `start_wait_ms` gets an
-/// error, and so does each later input of the same session.
+/// error, and so does each later input of the same session. So does early
+/// input when the app left before it made the session: nothing makes it
+/// then. The input is never typed after its error.
 pub fn expireEarlyInput(s: *Server, now: i64) void {
     var i: usize = 0;
     while (i < s.early_input.items.len) {
         const e = s.early_input.items[i];
-        if (now < e.deadline) {
+        if (now < e.deadline and (s.app.app != null or starting(s, e.id))) {
             i += 1;
             continue;
         }

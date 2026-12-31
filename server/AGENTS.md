@@ -98,6 +98,12 @@ The CLI is in `src/cli/`. One binary is the server and the CLI: the app ships it
     - `session.key` gives the session the app's Option as Alt (`Key.option_as_alt`). `session.inspect` has the view in `surface`.
     - An app that does not answer in `ask_ms` (2 s), or that gives an error, refuses the input (fail closed). An inspect then has no view.
     - With no app, or when no pane of the app shows the session (`not_found`), the request goes as before: Option is Alt, and `pane inspect` prints `-` for the view. A request of the app itself does not wait for the app.
+  - **A pane's start command reaches the shell before `pane run` and `pane key`** (issue 1542). The app holds the start command until the server asks for the pane's view, and writes it before it answers (`PaneSession.flushHeldInput`).
+    - Input for a local pane of the model whose session is not ready waits for the session's state, at most `registry.start_wait_ms` (`registry.EarlyInput`). Then it goes to the app as other input. Later input of the same session waits behind it.
+    - The wait has an end. A session that does not start in that time gives `starting`, with a text that does not name zmx. When the app leaves first, the input fails at once. The input is never typed after its error.
+    - With no app, nothing makes the session, so the input fails at once with `not_found`, as before.
+    - Before the session reads the input of a client that does not show the pane (the server), it reads what its other clients sent already (`Session.readOthersFirst`). It does not wait for them. So the app's start command goes first also when one poll shows both sockets.
+    - A remote pane has the session rule on the host, but not the hold: its start command and the forwarded input go to the host on two paths. Input for a remote pane whose session is not on the host yet gives `starting` (`forward.not_on_host`).
   - **Every session method of a remote pane goes through the host's server** (`src/forward.zig`, design/011 §8). When no local session has the id and a pane of the model names it with a `host`, the server sends `session.send` or `session.key` (after the gate above), `session.history`, `session.inspect`, `session.wait`, `session.info`, `session.kill` or `pane.seen` over one ssh channel on the host's master. No app carries them.
     - The local server cuts the text for `tail_lines` again, because a host of an older build ignores the field.
     - The local server adds the app's view to the host's `session.inspect` reply, because the host's server has no app.

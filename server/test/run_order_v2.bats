@@ -59,3 +59,42 @@ PY
   [[ "$output" == *'no session named "order-none"'* ]]
   [[ "$output" != *zmx* ]]
 }
+
+@test "run order: with no app, input for a pane with no session fails at once, as before" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("project.create", id="p1", name="One", path="/tmp")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "order-noapp"}})
+PY
+  local start=$SECONDS
+  run "$ZMX" pane run --session order-noapp -- "echo B"
+  [ "$status" -eq 1 ]
+  [ $((SECONDS - start)) -lt 3 ]
+  [[ "$output" == *'no session named "order-noapp"'* ]]
+}
+
+@test "run order: when the app leaves before it made the session, the input fails at once and is never typed later" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import time
+from v2client import ServerClient
+from run_order import App, pane_run, finished
+app = App()
+app.pane("order-gone")
+proc = pane_run("order-gone", "echo LATE_B")
+app.pump_for(0.3)
+start = time.monotonic()
+app.app.close()
+code, _, err = finished(proc)
+assert code == 1, (code, err)
+assert time.monotonic() - start < 2, time.monotonic() - start
+assert "The session of the pane did not start." in err, err
+# A session of that name that starts later gets no input.
+c = ServerClient(level=3)
+c.call("session.create", id="order-gone", command=[b"/bin/sh"])
+time.sleep(0.5)
+assert b"LATE_B" not in c.call("session.history", id="order-gone")["text"]
+PY
+}
