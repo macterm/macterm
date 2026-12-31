@@ -387,9 +387,11 @@ struct ProcessInspectorTests {
                 == PasswordEntryID(command: path, prompt: prompt))
         }
 
-        // With no file, nobody can say what it is.
-        try FileManager.default.removeItem(at: fake)
-        #expect(ProcessInspector.passwordAsker(pid: pid) == .unknown)
+        // The shell of the session can be a file with the name of a shell
+        // that is not in the list, as an update leaves the old version.
+        // The test does not remove the file to check the case with no file
+        // (`the_shell_of_the_session_survives_an_update_of_its_file` checks
+        // that rule): see `copySigned`.
         #expect(ProcessInspector.passwordAsker(pid: pid, sessionShell: pid) == .shell)
     }
 
@@ -415,6 +417,13 @@ struct ProcessInspectorTests {
 
     /// Copies a program of the system. The kernel kills a copy of a platform
     /// binary at launch, so the copy gets an ad-hoc signature.
+    ///
+    /// syspolicyd checks a program outside the system volume after it starts.
+    /// When the file is gone before the check ends, syspolicyd kills the
+    /// process ("Terminating process due to Gatekeeper rejection"). Under
+    /// load, the check can end 100 ms or more after the start, and nothing
+    /// tells a test when it ended. So a test that removes the file of a
+    /// process that it started can find the process dead (issue 1443).
     private func copySigned(_ program: String, to copy: URL) throws {
         try FileManager.default.copyItem(at: URL(fileURLWithPath: program), to: copy)
         let sign = Process()
