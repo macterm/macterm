@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct GUIStateStoreTests {
     private func tempURL() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("macterm-tests-gui-\(UUID().uuidString).json")
+        TestRunFolder.url.appendingPathComponent("macterm-tests-gui-\(UUID().uuidString).json")
     }
 
     @Test

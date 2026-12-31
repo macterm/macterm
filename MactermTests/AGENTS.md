@@ -9,6 +9,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
 - Swift Testing suites run in parallel. Anything that touches shared state (preferences, stores) is injected. Tests that need `AppState` or `V1TabsStore` inject a file in a temp directory.
 - Helpers are in `Support/`: the DSL `TreeBuilder` (`H(pane("a"), V(pane("b"), pane("c")))`), `TreeRenderer` and `LayoutFixture`.
 - A test that needs a defaults suite gets it from `IsolatedDefaults`. Do not put a `UUID` in a suite name.
+- **A test puts its temporary files in the folder of its run** (`TestRunFolder`, issue 1511), never in the temp folder of macOS or in `/tmp` itself. A server or an sshd gets a short path for its sockets (`TestRunFolder.newShortPath`). The end of the run removes the folders, and the next run removes those of a run that was killed. The SwiftLint rule `test_temp_folder` refuses `temporaryDirectory` in tests.
 - The app's data folder (`FileStorage.appSupportDirectory`) is a temporary folder of the run, not the folder of the Debug app. Two runs at the same time each have their own (`Preferences.testRunSlot`).
 - The coverage targets the model, persistence, palette and hotkey logic, and pure helpers. Nothing unit-tests SwiftUI views and the bindings of libghostty.
   - Another exception: `GhosttyTerminalNSViewDebugProbesTests` reads a selection from a manual surface (`GhosttyTerminalNSView.makeManualSurfaceForTesting`, Debug only), with no pty and no session. The test feeds the text.

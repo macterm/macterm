@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct SettingsFileWatcherTests {
-    private let folder = FileManager.default.temporaryDirectory
+    private let folder = TestRunFolder.url
         .appendingPathComponent("macterm-tests-settings-\(UUID().uuidString)", isDirectory: true)
 
     private final class Counter {

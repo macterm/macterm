@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct TerminalThemeFilesTests {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("theme-files-\(UUID().uuidString)")
+    private let root = TestRunFolder.url.appendingPathComponent("theme-files-\(UUID().uuidString)")
 
     private func files(_ themes: [String: String]) throws -> TerminalThemeFiles {
         let folder = root.appendingPathComponent("own", isDirectory: true)

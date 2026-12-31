@@ -131,7 +131,7 @@ struct AppActionsWindowsTests {
     @Test
     func layout_save_then_apply_round_trips() async throws {
         let (actions, appState) = makeActions()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-layout-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let project = try #require(actions.projectStore.add(Project(name: "roundtrip", path: dir.path)))
@@ -158,7 +158,7 @@ struct AppActionsWindowsTests {
     @Test
     func layout_save_refuses_to_drop_a_run_line() async throws {
         let (actions, appState) = makeActions()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-layout-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let project = try #require(actions.projectStore.add(Project(name: "lossy", path: dir.path)))

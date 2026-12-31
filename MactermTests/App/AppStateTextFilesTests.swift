@@ -16,7 +16,7 @@ struct AppStateTextFilesTests {
     /// A real directory holding `src/main.rs`, since a click only opens a file
     /// that exists.
     private func makeProjectDirectory() throws -> String {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-textfiles-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("src"), withIntermediateDirectories: true)
         try Data("fn main() {}\n".utf8).write(to: dir.appendingPathComponent("src/main.rs"))

@@ -107,7 +107,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
     /// A finalized config with `background`, which the probe's surface can
     /// take as a change of the theme. The caller frees it.
     private func config(background: String) throws -> ghostty_config_t {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-program-color-\(UUID().uuidString).conf")
         try "background = \(background)\n".write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }

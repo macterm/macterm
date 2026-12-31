@@ -12,7 +12,7 @@ struct SSHConfigHostsTests {
         var config: URL { ssh.appendingPathComponent("config") }
 
         init() throws {
-            home = FileManager.default.temporaryDirectory
+            home = TestRunFolder.url
                 .appendingPathComponent("macterm-ssh-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: home.appendingPathComponent(".ssh"), withIntermediateDirectories: true)
         }
@@ -226,7 +226,7 @@ struct SSHConfigHostsTests {
         let options = SSHConfigHosts.sshOptions(home: folder.home.path, accountHome: "/Users/someone")
         #expect(options == ["-F", folder.config.path])
         let connections = SSHConnections(configuration: .init(
-            options: options, controlDirectory: URL(fileURLWithPath: NSTemporaryDirectory())
+            options: options, controlDirectory: TestRunFolder.short
         ))
         let route = SSHConnections.Route(controlPath: "/tmp/cm/abc", isUsersOwn: false)
         let argv = connections.ttyArguments(route, "demo-box", "true")

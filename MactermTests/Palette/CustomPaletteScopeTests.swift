@@ -11,7 +11,7 @@ struct CustomPaletteScopeTests {
     private func makeContext(files: [String: String], hotkeys: PaletteHotkeys = .isolated()) throws
         -> (PaletteContext, CustomPaletteStore, URL)
     {
-        let base = FileManager.default.temporaryDirectory
+        let base = TestRunFolder.url
             .appendingPathComponent("macterm-palette-tests-\(UUID().uuidString)", isDirectory: true)
         let config = base.appendingPathComponent("config", isDirectory: true)
         // One test extension, `t`: its palettes have the ids `t/<file stem>`.
@@ -671,7 +671,8 @@ struct CustomPaletteScopeTests {
         let (context, _, _) = try makeContext(files: [:])
         let state = context.appState
         let project = try #require(context.projectStore.projects.first)
-        let name = "macterm-cwd-\(UUID().uuidString)"
+        // A folder of the run under `/tmp`, the folder of the project.
+        let name = "\(TestRunFolder.short.lastPathComponent)/macterm-cwd-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: "/tmp/\(name)", withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: "/tmp/\(name)") }
         let perform = { (action: CustomPaletteAction, operand: String?) in

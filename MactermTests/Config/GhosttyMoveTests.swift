@@ -9,7 +9,7 @@ import Testing
 struct GhosttyMoveTests {
     /// The folders of one user.
     private struct Home {
-        let folder = FileManager.default.temporaryDirectory
+        let folder = TestRunFolder.url
             .appendingPathComponent("macterm-tests-move-\(UUID().uuidString)", isDirectory: true)
         let defaults = IsolatedDefaults.make()
 

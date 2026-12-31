@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct MarkdownFileTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let folder = TestRunFolder.url.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
     private func write(_ data: Data) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -36,7 +36,7 @@ struct MarkdownFileTests {
 
 @MainActor
 struct MarkdownFileWatcherTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let folder = TestRunFolder.url.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
     @Test
     func tellsOfEachChangeOfTheFileOnly() async throws {
