@@ -1,5 +1,6 @@
 import AppKit
 @testable import Macterm
+import SwiftUI
 import Testing
 
 @MainActor
@@ -25,6 +26,61 @@ struct WindowAppearanceTests {
         let moved = saved.frame.offsetBy(dx: 25, dy: 15)
         window.setFrame(moved, display: false)
         #expect(window.frame == moved)
+    }
+
+    /// With a transparent title bar, AppKit does not record where the user
+    /// moves the window (issue 1428). So only a full screen has it, from the
+    /// start of the change to its end, and also after a change that failed.
+    @Test
+    func the_title_bar_is_transparent_in_full_screen_only() {
+        guard #available(macOS 26.0, *) else { return }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let coordinator = WindowStyler.Coordinator(initialSidebarVisible: .constant(nil))
+        let note = { Notification(name: $0, object: window) }
+
+        window.titlebarAppearsTransparent = true
+        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
+        #expect(!window.titlebarAppearsTransparent)
+
+        coordinator.windowWillEnterFullScreen(note(NSWindow.willEnterFullScreenNotification))
+        #expect(window.titlebarAppearsTransparent)
+        coordinator.windowDidFailToEnterFullScreen(window)
+        #expect(!window.titlebarAppearsTransparent)
+
+        coordinator.windowWillEnterFullScreen(note(NSWindow.willEnterFullScreenNotification))
+        coordinator.windowDidEnterFullScreen(note(NSWindow.didEnterFullScreenNotification))
+        #expect(window.titlebarAppearsTransparent)
+        coordinator.windowDidExitFullScreen(note(NSWindow.didExitFullScreenNotification))
+        #expect(!window.titlebarAppearsTransparent)
+    }
+
+    /// The first layout of the toolbar needs the flag, so a window that is
+    /// still hidden has it until it shows (issue 1428).
+    @Test
+    func a_hidden_window_has_a_transparent_title_bar_until_it_shows() {
+        guard #available(macOS 26.0, *) else { return }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        WindowAppearance.holdUntilRestored(window)
+        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
+        #expect(window.titlebarAppearsTransparent)
+        // The close of a hidden window releases it, as its restore does.
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(window.alphaValue == 1)
+        #expect(!window.titlebarAppearsTransparent)
     }
 
     /// A window made off the screen, and a frame for it on the screen.

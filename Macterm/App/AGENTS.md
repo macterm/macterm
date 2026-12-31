@@ -163,7 +163,7 @@ A pane that asks for a password gets a native `NSPopover` at the cursor (`Passwo
   - Prompts of a host's session (`sudo` on a host) are seen through `tty_mode` (see "Prompts on a host"). Prompts inside an `ssh` that you typed by hand stay invisible, because the local ssh client is raw. The own ssh login of a remote project asks in a sheet (`SSHLoginPrompts`), not in the pane.
 - **The identity is the command and the prompt line** (`PasswordEntryID`). The command is the foreground command, named by the **real path of its executable** (`ProcessInspector.passwordAsker`: `proc_pidpath` and argv without argv[0]). The prompt line is the last viewport line that is not empty.
   - Never use argv[0]. A process sets it for itself. `exec -a ssh ./fake prod` would collect the password that Macterm saved for the real ssh.
-  - `runningCommand` (the capture of `run:` for a layout) still uses argv. Do not change it.
+  - `runningCommand` uses argv. A layout file takes its `run:` from a `LayoutPaneReading`, not from it (`Macterm/Persistence/AGENTS.md`).
   - The prompt line separates the two passwords of `ssh -J bastion prod`.
   - There are three exceptions. `sudo …` is filed under `sudo` (one login password). Key passphrases are filed under the prompt alone, while a protected ssh tool is in front. The login of a remote project is filed under `ssh user@host` (the login sheet offers it).
   - **Those two shared entries answer only a program that the user cannot have replaced** (`PasswordAsker.isProtected` and `ProcessInspector.isProtectedExecutable`). The executable and every directory above it must belong to root, and we must not be able to write them. This is true of `/usr/bin`. It is false of Homebrew and `~`.

@@ -1697,7 +1697,7 @@ private struct FlatPillChrome: ViewModifier {
     }
 }
 
-private struct WindowStyler: NSViewRepresentable {
+struct WindowStyler: NSViewRepresentable {
     /// Mirrors `Preferences.hideTitleBar`. The toolbar hide is SwiftUI-side
     /// (`.toolbar(.hidden, for: .windowToolbar)` in `MainWindow`); the title
     /// text is an `NSWindow` property, so it's applied here.
@@ -1748,7 +1748,7 @@ private struct WindowStyler: NSViewRepresentable {
 
     private func style(window: NSWindow, coordinator: Coordinator) {
         styleLogger.debug("WindowStyler: attached to window \(window.windowNumber, privacy: .public)")
-        window.titlebarAppearsTransparent = true
+        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
         window.titlebarSeparatorStyle = .none
         window.tabbingMode = .disallowed
         // Let the content view extend under the titlebar so the sidebar
@@ -1858,6 +1858,17 @@ private struct WindowStyler: NSViewRepresentable {
             swiftuiDelegate?.windowDidBecomeMain?(notification)
         }
 
+        func windowWillEnterFullScreen(_ notification: Notification) {
+            guard let window = notification.object as? NSWindow else { return }
+            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: true)
+            swiftuiDelegate?.windowWillEnterFullScreen?(notification)
+        }
+
+        func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
+            swiftuiDelegate?.windowDidFailToEnterFullScreen?(window)
+        }
+
         func windowDidEnterFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
             WindowAppearance.sync(window: window)
@@ -1866,6 +1877,7 @@ private struct WindowStyler: NSViewRepresentable {
 
         func windowDidExitFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
+            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
             WindowAppearance.sync(window: window)
             swiftuiDelegate?.windowDidExitFullScreen?(notification)
         }
