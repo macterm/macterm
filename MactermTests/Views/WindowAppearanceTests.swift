@@ -1,11 +1,115 @@
 import AppKit
 @testable import Macterm
+import SwiftUI
 import Testing
 
 @MainActor
 struct WindowAppearanceTests {
     private let dark = NSColor(srgbRed: 0.07, green: 0.07, blue: 0.08, alpha: 1)
     private let light = NSColor(srgbRed: 0.98, green: 0.98, blue: 0.97, alpha: 1)
+
+    /// A restored window has its saved frame before it shows, and SwiftUI's
+    /// cascade does not move it from there (issue 1428). AppKit puts the
+    /// window back at the frame of its first show when a window goes to full
+    /// screen. The window is never ordered front.
+    @Test
+    func the_first_frame_stays_through_the_cascade() async throws {
+        let (window, saved) = try unshownWindow()
+        defer { window.close() }
+        WindowAppearance.setFirstFrame(saved.descriptor, window: window)
+        #expect(window.frame == saved.frame)
+        window.cascadeTopLeft(from: NSPoint(x: saved.frame.minX + 90, y: saved.frame.maxY + 40))
+        #expect(window.frame == saved.frame)
+
+        // After this turn, a move is one of the user or of the app.
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        let moved = saved.frame.offsetBy(dx: 25, dy: 15)
+        window.setFrame(moved, display: false)
+        #expect(window.frame == moved)
+    }
+
+    /// AppKit moves a window that reaches under the Dock up when it shows for
+    /// the first time. The end of the hold puts it back at its saved frame.
+    @Test
+    func the_end_of_the_hold_sets_the_first_frame_again() throws {
+        let (window, saved) = try unshownWindow()
+        defer { window.close() }
+        WindowAppearance.holdUntilRestored(window)
+        WindowAppearance.setFirstFrame(saved.descriptor, window: window)
+        window.setFrame(saved.frame.offsetBy(dx: 0, dy: 40), display: false)
+        // The cascade guard still acts in this turn, so change the size too.
+        window.setContentSize(NSSize(width: 500, height: 300))
+        #expect(window.frame != saved.frame)
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(window.frame == saved.frame)
+        #expect(window.alphaValue == 1)
+    }
+
+    /// With a transparent title bar, AppKit does not record where the user
+    /// moves the window (issue 1428). So the bar is not transparent while
+    /// AppKit handles a press in it, and it is again after that.
+    @Test
+    func the_title_bar_is_not_transparent_during_a_press_only() async {
+        guard #available(macOS 26.0, *) else { return }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.titlebarAppearsTransparent = true
+
+        let bar = window.contentLayoutRect.maxY
+        WindowAppearance.suspendTitleBarTransparency(in: window, forPressAt: NSPoint(x: 200, y: bar - 1))
+        #expect(window.titlebarAppearsTransparent)
+        WindowAppearance.suspendTitleBarTransparency(in: window, forPressAt: NSPoint(x: 200, y: bar + 5))
+        #expect(!window.titlebarAppearsTransparent)
+        await withCheckedContinuation { done in RunLoop.main.perform(inModes: [.default]) { done.resume() } }
+        #expect(window.titlebarAppearsTransparent)
+    }
+
+    /// A window made off the screen, and a frame for it on the screen.
+    private func unshownWindow() throws -> (NSWindow, saved: (frame: NSRect, descriptor: String)) {
+        let visible = try #require(NSScreen.main).visibleFrame
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.keepOffTiling()
+        window.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 640, height: 420), display: false)
+        let saved = (window.frame, window.frameDescriptor)
+        window.setFrame(NSRect(x: visible.minX, y: visible.minY, width: 900, height: 500), display: false)
+        return (window, saved)
+    }
+
+    /// The scene makes a window at the frame that `restoreFrame` then gives
+    /// it, also when a window manager parked the window or its display is
+    /// gone. If the two differ, AppKit records the wrong one (issue 1428).
+    @Test
+    func the_scene_and_the_restore_agree_on_the_frame() throws {
+        let (window, saved) = try unshownWindow()
+        defer { window.close() }
+        let screen = try #require(NSScreen.main).frame
+        let tail = "\(Int(screen.minX)) \(Int(screen.minY)) \(Int(screen.width)) \(Int(screen.height)) "
+        let parked = "\(Int(screen.maxX) - 1) \(Int(screen.minY) - 419) 640 420 \(tail)"
+        for descriptor in [saved.descriptor, parked, "5000 100 640 420 4000 0 1920 1080 "] {
+            WindowAppearance.restoreFrame(descriptor, window: window)
+            #expect(WindowAppearance.restoredFrame(of: descriptor) == window.frame, "\(descriptor)")
+        }
+        #expect(WindowAppearance.restoredFrame(of: "") == nil)
+    }
+
+    /// A window saved on a wider display is not wider than the displays that
+    /// are there now.
+    @Test
+    func a_frame_from_a_wider_display_gets_the_width_of_the_displays() throws {
+        let displays = NSScreen.screens.map(\.visibleFrame).reduce(CGRect.null) { $0.union($1) }
+        let width = Int(displays.width) + 900
+        let descriptor = "\(Int(displays.minX)) \(Int(displays.minY)) \(width) 420 0 0 \(width) 1300 "
+        let frame = try #require(WindowAppearance.restoredFrame(of: descriptor))
+        #expect(frame.minX == displays.minX)
+        #expect(frame.width == displays.width)
+    }
 
     /// A window that waits for its sidebar stays hidden for
     /// `restoreHoldLimit` at most, and then shows with the alpha that it

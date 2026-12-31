@@ -167,10 +167,16 @@ final class AppState {
         if hasRestoredWindows, pendingWindowRestores.isEmpty {
             return SavedSidebar(visible: true, width: Preferences.defaultSidebarWidth)
         }
-        let next = hasRestoredWindows
-            ? pendingWindowRestores.first
-            : windows.isEmpty ? launchWindowSnapshots.first : nil
-        return next.map { SavedSidebar(visible: $0.sidebarVisible ?? true, width: $0.sidebarWidth) }
+        return nextWindowSnapshot.map { SavedSidebar(visible: $0.sidebarVisible ?? true, width: $0.sidebarWidth) }
+    }
+
+    /// The frame at the last quit of the next window that opens. Nil when no
+    /// saved window waits: the next window then gets the default frame.
+    var frameOfNextWindow: String? { nextWindowSnapshot?.frame }
+
+    private var nextWindowSnapshot: WindowSnapshot? {
+        if hasRestoredWindows { return pendingWindowRestores.first }
+        return windows.isEmpty ? launchWindowSnapshots.first : nil
     }
 
     /// The saved windows, read once from `gui-state.json` before the restore
@@ -503,9 +509,10 @@ final class AppState {
     /// Put a restored window at the frame it was saved with. A no-op until
     /// the window has attached (and so always under tests); both callers run
     /// again once it has — `registerWindow` is called at attachment, and
-    /// `restoreWindows` for a window that attached first.
+    /// `restoreWindows` for a window that attached first. Also a no-op for a
+    /// window that opened at this frame (`WindowState.openingFrame`).
     private func applyRestoredFrame(of window: WindowState) {
-        guard let frame = window.frame, let nsWindow = nsWindow(for: window) else { return }
+        guard let frame = window.frame, frame != window.openingFrame, let nsWindow = nsWindow(for: window) else { return }
         WindowAppearance.restoreFrame(frame, window: nsWindow)
     }
 

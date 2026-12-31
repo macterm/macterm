@@ -288,6 +288,23 @@ private extension NSView {
     func superview<V: NSView>(of _: V.Type) -> V? {
         sequence(first: self) { $0.superview }.lazy.compactMap { $0 as? V }.first
     }
+
+    /// Gives the keys to the text around the view, as a press on the text.
+    func giveKeysToText() {
+        guard let text = superview(of: MarkdownTextView.self) else { return }
+        window?.makeFirstResponder(text)
+    }
+}
+
+/// Gives the keys to the text at each press on a video or on its controls, so
+/// that the pane gets the focus (issue 1494). It is a recognizer because the
+/// views of AVPlayerView keep a click on the picture, and no `mouseDown` comes.
+/// It fails at once, so AVPlayerView gets each press as before.
+private final class MarkdownVideoPress: NSGestureRecognizer {
+    override func mouseDown(with _: NSEvent) {
+        view?.giveKeysToText()
+        state = .failed
+    }
 }
 
 /// The view of a video, with round corners.
@@ -304,6 +321,7 @@ final class MarkdownPlayerView: AVPlayerView {
         wantsLayer = true
         layer?.cornerRadius = Self.cornerRadius
         layer?.masksToBounds = true
+        addGestureRecognizer(MarkdownVideoPress())
         // A new still is a new picture of the document (`MarkdownView.picture`).
         video.onStill = { [weak self] in
             guard let self, let textView else { return }
@@ -359,7 +377,7 @@ final class MarkdownPlayerView: AVPlayerView {
         return !isHiddenOrHasHiddenAncestor && frame.contains(point) ? self : nil
     }
 
-    /// A press on the picture of a video with controls comes here after the
+    /// A drag on the picture of a video with controls comes here after the
     /// controls had it. It must end here: AVPlayerView gives it to the text
     /// view, and a drag then selects the video and the text (issue 1288).
     override func mouseDown(with _: NSEvent) {
@@ -451,8 +469,7 @@ final class MarkdownVideoBox: NSBox {
     /// A press on the box ends here. The text view would start a selection at
     /// it (issue 1292). It gives the keys to the text, as a press on the text.
     override func mouseDown(with _: NSEvent) {
-        guard let text = superview(of: MarkdownTextView.self) else { return }
-        window?.makeFirstResponder(text)
+        giveKeysToText()
     }
 
     @objc

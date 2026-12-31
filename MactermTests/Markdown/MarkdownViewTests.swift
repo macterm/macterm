@@ -2557,12 +2557,12 @@ struct MarkdownViewTests {
 
     /// The app of the tests is not active, and AppKit drops the first press in
     /// a window of such an app. This makes the text take it.
-    private static let textTakesTheFirstPress: Void = {
+    private static let textTakesTheFirstPress: Void = takeFirstPresses(MarkdownTextView.self)
+
+    private static func takeFirstPresses(_ view: AnyClass) {
         let answer: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
-        class_addMethod(
-            MarkdownTextView.self, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@"
-        )
-    }()
+        class_addMethod(view, #selector(NSView.acceptsFirstMouse(for:)), imp_implementationWithBlock(answer), "c@:@")
+    }
 
     /// The same for one view. It gets a class of its own, so no other view of
     /// AppKit changes.
@@ -2703,6 +2703,48 @@ struct MarkdownViewTests {
         // A drag from the text goes over the video.
         try drag(text, from: NSPoint(x: first.minX + 1, y: first.midY), to: NSPoint(x: last.maxX - 1, y: last.midY))
         #expect(selected(text).hasPrefix("First line.\n") && selected(text).hasSuffix("Last line."))
+    }
+
+    /// A click on the picture of a video focuses the pane, as a click on the
+    /// text does (issue 1494).
+    @Test(arguments: ["controls", "autoplay loop"])
+    func aClickOnAVideoGivesTheKeysToTheText(attributes: String) async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180))
+        let view = try await view("<video src=\"clip.mp4\" \(attributes)></video>")
+        defer { close() }
+        showOffScreen()
+        let text = view.textView
+        let cell = try #require(text.mediaCells.first)
+        await wait {
+            text.placeMedia()
+            return cell.view is MarkdownPlayerView && cell.view?.superview === text
+        }
+        let video = try #require(cell.view as? MarkdownPlayerView)
+        #expect(video.video.showsControls == (attributes == "controls"))
+        var focused = 0
+        view.onFocus = { focused += 1 }
+        let picture = video.convert(NSPoint(x: video.bounds.midX, y: video.bounds.midY), to: nil)
+        // AVKit puts its views in the video after a moment, and they get the
+        // press first.
+        await wait { window.contentView?.hitTest(picture) !== video || !video.video.showsControls }
+        let pressed = try #require(window.contentView?.hitTest(picture))
+        #expect((pressed === video) == !video.video.showsControls)
+        // For the whole class: a view of AVKit crashes with a class of its own.
+        Self.takeFirstPresses(type(of: pressed))
+        for click in 1 ... 2 {
+            #expect(window.makeFirstResponder(neighbor))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                try window.sendEvent(#require(NSEvent.mouseEvent(
+                    with: type, location: picture, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                )))
+            }
+            await wait { focused == click }
+            #expect(focused == click)
+            #expect(window.firstResponder === text)
+            #expect(text.selectedRange().length == 0)
+        }
     }
 
     /// The box of a video that does not play in the pane keeps a press, and

@@ -33,8 +33,11 @@ struct MainWindowTests {
     /// opens before the restore ends shows its sidebar.
     @Test
     func a_window_the_user_opens_before_the_restore_does_not_take_the_saved_sidebar() {
-        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: false)]))
+        let state = TestModel.appState(guiStateStore: savedStore([
+            WindowSnapshot(sidebarVisible: false, frame: "20 100 600 500 0 0 1440 870 "),
+        ]))
         #expect(state.sidebarOfNextWindow?.visible == false)
+        #expect(state.frameOfNextWindow == "20 100 600 500 0 0 1440 870 ")
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
             styleMask: [.borderless], backing: .buffered, defer: false
@@ -46,6 +49,7 @@ struct MainWindowTests {
         }
         _ = state.canonicalWindowState(for: window, proposed: WindowState())
         #expect(state.sidebarOfNextWindow == nil)
+        #expect(state.frameOfNextWindow == nil)
     }
 
     /// The window shows first with its sidebar at the last quit: hidden, or
@@ -117,6 +121,53 @@ struct MainWindowTests {
         state.restoreSelection(projects: [])
         state.restoreWindows(adopting: model)
         #expect(window.frame == moved)
+    }
+
+    /// The window has its saved frame as soon as its view is in it, before
+    /// AppKit can show it, and a move before the show does not change it
+    /// (issue 1428). The window is never ordered front.
+    @Test
+    func a_restored_window_has_its_saved_frame_before_it_shows() async throws {
+        let visible = try #require(NSScreen.main).visibleFrame
+        let saved = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        saved.isReleasedWhenClosed = false
+        saved.keepOffTiling()
+        saved.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 900, height: 560), display: false)
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: saved.frameDescriptor)]))
+        TestModel.project(state)
+        let window = hostedWindow(state, alpha: 0)
+        defer { close(window, state) }
+        window.layoutIfNeeded()
+        window.setFrameOrigin(NSPoint(x: saved.frame.minX + 90, y: saved.frame.minY + 60))
+        #expect(!window.isVisible)
+        #expect(window.frame == saved.frame)
+        // The window registers a turn later. Closed before that, it would
+        // register after its close.
+        try await waitUntil { !state.windows.isEmpty }
+    }
+
+    /// A window that opened at its saved frame does not get it again when it
+    /// registers: AppKit keeps its record of the first frame (issue 1428).
+    @Test
+    func a_window_that_opened_at_its_saved_frame_is_not_moved_again() throws {
+        let visible = try #require(NSScreen.main).visibleFrame
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.keepOffTiling()
+        window.setFrame(NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 640, height: 420), display: false)
+        let descriptor = window.frameDescriptor
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(frame: descriptor)]))
+        defer {
+            state.forgetWindowState(for: window)
+            window.close()
+        }
+        let fitted = window.frame.offsetBy(dx: 25, dy: 15)
+        window.setFrame(fitted, display: false)
+        let proposed = WindowState()
+        proposed.openingFrame = descriptor
+        let model = state.canonicalWindowState(for: window, proposed: proposed)
+        #expect(model.frame == descriptor)
+        #expect(window.frame == fitted)
     }
 
     /// The window stays hidden while its sidebar is in place and its project
@@ -204,13 +255,17 @@ struct MainWindowTests {
     func restored_windows_open_one_after_the_other_each_with_its_own_sidebar() async throws {
         let widths: [Double] = [300, 400, 200, 350]
         let saved = widths.map { width in
-            var window = WindowSnapshot(sidebarVisible: false)
+            var window = WindowSnapshot(sidebarVisible: false, frame: "\(Int(width)) 100 600 500 0 0 1440 870 ")
             window.sidebarWidth = width
             return window
         }
         let state = TestModel.appState(guiStateStore: savedStore(saved))
         var built: [Double?] = [state.sidebarOfNextWindow?.width]
-        state.openNewWindow = { built.append(state.sidebarOfNextWindow?.width) }
+        var frames = [state.frameOfNextWindow]
+        state.openNewWindow = {
+            built.append(state.sidebarOfNextWindow?.width)
+            frames.append(state.frameOfNextWindow)
+        }
         defer { state.openNewWindow = nil }
         let first = WindowState()
         state.registerWindow(first)
@@ -231,6 +286,9 @@ struct MainWindowTests {
             windows.append(window)
         }
         #expect(built == widths)
+        #expect(frames == saved.map(\.frame))
+        // The next window is the user's own.
+        #expect(state.frameOfNextWindow == nil)
         #expect(windows.map(\.sidebarWidth) == widths)
         #expect(state.showsRestoredWindows)
     }
@@ -431,7 +489,7 @@ struct MainWindowTests {
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
     /// window off the screen at `alpha`.
     private func hostedWindow(_ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self) -> NSWindow {
-        let root = MainWindow(savedSidebar: state.sidebarOfNextWindow)
+        let root = MainWindow(savedSidebar: state.sidebarOfNextWindow, savedFrame: state.frameOfNextWindow)
             .environment(state)
             .environment(TestModel.projectStore(state))
         let window = type.init(
