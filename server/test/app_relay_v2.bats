@@ -169,7 +169,7 @@ t.wait_text(b"TYPED_2")
 assert b"REFUSED_MARK" not in t.history()
 
 t.cli.send_msg(CONTROL, {"id": 53, "m": "session.inspect", "a": {"id": "s1"}})
-t.answer(cell_width_px=16, cell_height_px=34, width_px=1920, height_px=1360, content_scale=2.0)
+t.answer(input=False, cell_width_px=16, cell_height_px=34, width_px=1920, height_px=1360, content_scale=2.0)
 res = t.reply(53)["ok"]
 assert res["surface"]["cell_width_px"] == 16 and res["surface"]["content_scale"] == 2.0, res
 assert res["terminal"]["cols"] > 0, res

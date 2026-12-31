@@ -2044,9 +2044,14 @@ pub const PaneSurface = struct {
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
-        pub const field_doc = .{ .id = "The id of the session." };
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .input = "The server types into the session after the answer. The app first sends the input that it holds for a new shell.",
+        };
+        pub const field_since = .{ .input = 7 };
 
         id: []const u8,
+        input: ?bool = null,
     };
     pub const Result = struct {
         pub const field_doc = .{ .surface = "The state of the view of the pane." };

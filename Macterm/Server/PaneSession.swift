@@ -229,7 +229,8 @@ actor PaneSession: PaneInputRoute {
     /// shows before the login lines and the prompt, and again after them.
     /// It therefore waits until the shell reads input: an OSC 133 mark after
     /// the prompt, or a run, which the session parses (`events.zig`). With
-    /// no sign it goes after `startWait`. It goes once.
+    /// no sign it goes after `startWait`. Input of another client also sends
+    /// it (`flushHeldInput`). It goes once.
     ///
     /// All input of the pane keeps one order: keys, pastes and IME text that
     /// come while input waits here wait behind it, or the first letters of a
@@ -306,9 +307,9 @@ actor PaneSession: PaneInputRoute {
     }
 
     /// Sends the input that waits for the shell now, and returns when it is
-    /// written. Input of another client (`pane run`), which does not pass
-    /// through this session, can then go behind it. Before the first attach
-    /// it waits for it, at most `flushWait`.
+    /// written, so that input of another client (`pane run`), which does not
+    /// pass through this session, goes behind it. Before the first attach it
+    /// waits for it, at most `flushWait`.
     nonisolated func flushHeldInput() async {
         await withCheckedContinuation { commands.yield(.flush($0)) }
     }

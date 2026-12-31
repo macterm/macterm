@@ -17,11 +17,11 @@ class Steps:
         return [v for v in self.app.control()
                 if isinstance(v, dict) and v.get("m") == "pane.surface" and v["id"] not in self.done]
 
-    def answer(self, **surface):
+    def answer(self, input=True, **surface):
         self.app.wait(self.asked, what="the server's pane.surface")
         req = self.asked()[0]
         self.done.add(req["id"])
-        assert req["a"] == {"id": "s1"}, req
+        assert req["a"] == {"id": "s1", "input": input}, req
         view = dict(read_only=False, option_as_alt="true")
         view.update(surface)
         self.app.send_msg(CONTROL, {"re": req["id"], "ok": {"surface": view}})
