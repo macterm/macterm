@@ -274,5 +274,29 @@ struct GhosttyTerminalNSViewProgramColorTests {
 
         #expect(Self.near(probe.pixel(), before))
     }
+
+    /// A program resets the foreground (OSC 110) or a palette color (OSC
+    /// 104) and prints nothing after it, as a pane that replays output after
+    /// a reconnect can do (issue 1524). The rows on the screen get no new
+    /// output, but they draw in the default color again.
+    @Test(arguments: [
+        (set: "\u{1B}]10;rgb:20/40/e0\u{1B}\\", reset: "\u{1B}]110\u{1B}\\", prefix: ""),
+        (set: "\u{1B}]4;1;rgb:20/40/e0\u{1B}\\", reset: "\u{1B}]104;1\u{1B}\\", prefix: "\u{1B}[31m"),
+    ])
+    func a_color_reset_with_no_output_redraws_the_rows(set: String, reset: String, prefix: String) async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        func isSet(_ pixel: Pixel?) -> Bool {
+            pixel.map { $0.b > $0.r + 60 && $0.b > $0.g + 60 } == true
+        }
+        probe.feed(set + Self.blocks(prefix))
+        try await probe.wait { isSet(probe.pixel()) }
+        #expect(isSet(probe.pixel()))
+
+        probe.feed(reset)
+        try await probe.wait { !isSet(probe.pixel()) }
+
+        #expect(!isSet(probe.pixel()))
+    }
 }
 #endif
