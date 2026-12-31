@@ -46,6 +46,9 @@ final class AdaptiveTerminalChrome {
     /// The claims on the tint of `lastPaintRegionWindow`, by pane, in the
     /// coordinates of the window.
     private var claims: [UUID: TerminalPaintRegion] = [:]
+    /// The `fillAlpha(for:)` of the last sample. A close can leave a lone pane,
+    /// which has its fill until the next sample gives its color to the window.
+    private var claimFillAlpha: CGFloat?
     /// The panes that fade in after a zoom. They claim no tint until the
     /// animation ends (`layoutVisibilityDidChange`).
     private var revealingPanes: Set<UUID> = []
@@ -333,6 +336,7 @@ final class AdaptiveTerminalChrome {
         // the pane is alone and gives its color to the whole window.
         let tintsWindow = candidates.count == 1 && !isOverlayPanel
         let fillAlpha = fillAlpha(for: views)
+        claimFillAlpha = fillAlpha
         let presentations = zip(views, candidates).map { view, color in
             presentation(of: view, color: color, fillAlpha: fillAlpha)
         }
@@ -371,8 +375,8 @@ final class AdaptiveTerminalChrome {
     /// change, and do not wait for the next sample. At an unzoom, the hole
     /// kept the size of the zoomed pane, and the panes that came back showed
     /// the bare material.
-    func paneDidResize(_ view: GhosttyTerminalNSView) {
-        guard !claims.isEmpty, let window = view.window, window === lastPaintRegionWindow else { return }
+    func paneDidResize(in window: NSWindow?) {
+        guard !claims.isEmpty, let window, window === lastPaintRegionWindow else { return }
         WindowAppearance.setNeedsPaintRegionLayout(in: window)
     }
 
@@ -386,11 +390,10 @@ final class AdaptiveTerminalChrome {
         else { return }
         let views = monitoredViews().filter { $0.window === window }
         guard !views.isEmpty else { return }
-        let fillAlpha = fillAlpha(for: views)
         var moved: [UUID: TerminalPaintRegion] = [:]
         for view in views {
             guard let claim = claims[view.paneID],
-                  let region = presentation(of: view, color: currentCandidate(for: view), fillAlpha: fillAlpha).region
+                  let region = presentation(of: view, color: currentCandidate(for: view), fillAlpha: claimFillAlpha).region
             else { continue }
             let now = region.inWindow(of: view)
             // The fill of a pane has its new size at once. The cells do not:
@@ -414,7 +417,9 @@ final class AdaptiveTerminalChrome {
     private func presentation(of view: GhosttyTerminalNSView, color: NSColor?, fillAlpha: CGFloat?) -> Presentation {
         Self.presentation(
             of: color,
-            frame: view.bounds,
+            // The scroll view has the size of the pane. The terminal gets it
+            // in a later layout pass.
+            frame: view.enclosingScrollView.map { view.convert($0.bounds, from: $0) } ?? view.bounds,
             paintedRect: view.sampledPaintedRect,
             hiddenInLayout: view.hiddenInLayout || revealingPanes.contains(view.paneID),
             fillAlpha: fillAlpha

@@ -228,6 +228,12 @@ final class SurfaceScrollView: NSScrollView {
 
     // MARK: - Layout
 
+    override func setFrameSize(_ newSize: NSSize) {
+        let resizes = newSize != frame.size
+        super.setFrameSize(newSize)
+        if resizes { AdaptiveTerminalChrome.shared.paneDidResize(in: window) }
+    }
+
     override func layout() {
         super.layout()
         synchronize()
