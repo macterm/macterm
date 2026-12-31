@@ -29,7 +29,10 @@ final class FakeKeyWindow: NSWindow {
         onFront()
     }
 
+    /// AppKit also sends its own events to a window, and `characters` raises for
+    /// them. The exception ended the test driver, so the test host never quit.
     override func sendEvent(_ event: NSEvent) {
+        guard event.type == .keyDown else { return }
         typed += event.characters ?? ""
     }
 }
@@ -236,6 +239,15 @@ struct RestoredWindowKeysTests {
         openTakingTheKeys()
         #expect(!keys.finish(opening))
         keys.giveKeys()
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func the_fake_window_takes_an_event_with_no_characters() throws {
+        try launch.sendEvent(#require(NSEvent.otherEvent(
+            with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0
+        )))
         #expect(launch.typed.isEmpty)
     }
 
