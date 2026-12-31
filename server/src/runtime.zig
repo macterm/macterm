@@ -43,7 +43,7 @@ pub const DirError = error{
     NotADirectory,
     /// Another user owns the directory.
     WrongOwner,
-    /// The mode is not 0700.
+    /// The mode is not 0700 (`checkDir`).
     WrongMode,
     /// `lstat` or `mkdir` failed.
     Unreadable,
@@ -51,8 +51,8 @@ pub const DirError = error{
 
 /// Makes the directory if it is not there (its parents too, 0700), then
 /// checks it with `lstat`: a directory, not a symbolic link, owned by this
-/// uid, mode exactly 0700. An existing directory is never changed: a wrong
-/// one is an error that names it.
+/// uid, mode 0700 (`checkDir`). An existing directory is never changed: a
+/// wrong one is an error that names it.
 pub fn ensureDir(path: []const u8) DirError!void {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     if (path.len == 0 or path.len >= buf.len) return error.Unreadable;
@@ -85,6 +85,7 @@ const Lstat = struct { mode: u32, uid: u32 };
 const s_ifmt = 0o170000;
 const s_ifdir = 0o040000;
 const s_iflnk = 0o120000;
+const s_isgid = 0o2000;
 
 /// `lstat`: the file itself, not what a link points to. Linux's std.c has no
 /// `fstatat`, and translate-c leaves musl's `struct stat` opaque, so Linux
@@ -128,13 +129,15 @@ pub fn socketFile(path: [:0]const u8) SocketFile {
 }
 
 /// The check alone. `uid` is the owner that the directory must have.
+/// The setgid bit does not count: on Linux, a new directory takes it from
+/// its parent (a home folder of Alpine has it), and it gives nobody access.
 pub fn checkDir(path: [:0]const u8, uid: std.c.uid_t) DirError!void {
     const st = lstat(path) orelse return error.Unreadable;
     const kind = st.mode & s_ifmt;
     if (kind == s_iflnk) return error.IsSymlink;
     if (kind != s_ifdir) return error.NotADirectory;
     if (st.uid != uid) return error.WrongOwner;
-    if (st.mode & 0o7777 != 0o700) return error.WrongMode;
+    if (st.mode & 0o7777 & ~@as(u32, s_isgid) != 0o700) return error.WrongMode;
 }
 
 /// The text for a refusal, for people.
@@ -252,6 +255,39 @@ test "the directory check refuses a symlink, a file, and a mode other than 0700"
     const file = try std.fmt.bufPrintSentinel(&file_buf, "{s}/file", .{base}, 0);
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "file", .data = "" });
     try testing.expectError(error.NotADirectory, ensureDir(file));
+}
+
+test "the directory check accepts the setgid bit, and no other bit" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base_len = try tmp.dir.realPath(testing.io, &base_buf);
+    base_buf[base_len] = 0;
+    const base = base_buf[0..base_len :0];
+
+    // Linux gives the bit of the parent to each new directory.
+    try chmodExactly(base, 0o2700);
+    var path_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const run = try std.fmt.bufPrintSentinel(&path_buf, "{s}/a/run", .{base}, 0);
+    try ensureDir(run);
+    if (builtin.os.tag == .linux) try testing.expectEqual(0o2700, lstat(run).?.mode & 0o7777);
+
+    try chmodExactly(run, 0o2700);
+    try ensureDir(run);
+    try testing.expectError(error.WrongOwner, checkDir(run, std.c.getuid() +% 1));
+
+    for ([_]std.c.mode_t{ 0o2740, 0o2720, 0o2710, 0o2704, 0o2702, 0o2701, 0o2770, 0o2755, 0o2600, 0o2500, 0o1700, 0o4700 }) |mode| {
+        try chmodExactly(run, mode);
+        try testing.expectError(error.WrongMode, ensureDir(run));
+    }
+    try chmodExactly(run, 0o700);
+}
+
+/// Linux drops the setgid bit with no error when the group of the directory
+/// is not a group of this process, so the test reads the mode back.
+fn chmodExactly(path: [:0]const u8, mode: std.c.mode_t) !void {
+    try testing.expectEqual(0, std.c.chmod(path.ptr, mode));
+    try testing.expectEqual(@as(u32, mode), lstat(path).?.mode & 0o7777);
 }
 
 test "the directory comes from MACTERM_RUNTIME_DIR first" {
