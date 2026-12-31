@@ -226,9 +226,25 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     /// The most recent OSC 11 background reported by this surface. It is
-    /// stronger evidence than pixel inference and stays active until the
-    /// surface config changes or the terminal restores its configured color.
+    /// stronger evidence than pixel inference. A color that a program set
+    /// stays over a reload of the config, as the terminal keeps it (issue
+    /// 1463); the report of a reset goes when the config has another
+    /// background (`surfaceConfigDidChange`).
     private(set) var reportedBackgroundColor: NSColor?
+
+    /// Whether `reportedBackgroundColor` is the config's own background, the
+    /// report that libghostty gives for an OSC 111 reset. libghostty sends
+    /// no report after a reload: the terminal keeps a color that a program
+    /// set, and draws the new config's background where none is set. So
+    /// only such a report follows the config. A program that sets the
+    /// config's own color is read as a reset: after a reload with another
+    /// background, the chrome samples the frames for it.
+    private(set) var reportFollowsConfig = false
+
+    /// The background of this surface's config, from its last
+    /// `GHOSTTY_ACTION_CONFIG_CHANGE` (libghostty sends none at the start:
+    /// the app's color stands in until then).
+    private var configBackgroundColor: NSColor?
     var sampledDominantBackgroundColor: NSColor?
 
     /// Whether the finished frame carries something the *viewer* drew over the
@@ -308,15 +324,37 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     func surfaceDidChangeBackgroundColor(_ color: NSColor) {
         reportedBackgroundColor = color
+        reportFollowsConfig = Self.sameNumbers(color, configBackgroundColor ?? GhosttyApp.shared.backgroundColor)
         onBackgroundColorChange?(color)
     }
 
+    /// The surface has a new config. Drops a reported color only when it is
+    /// the old config's background (the report of a reset) and the new
+    /// config has another one. Ghostty.app drops every reported color that
+    /// is not the new background, and its window then loses a program's
+    /// color that the terminal still draws.
     func surfaceConfigDidChange(backgroundColor: NSColor?) {
-        guard let reportedBackgroundColor,
-              backgroundColor?.isVisuallyEqual(to: reportedBackgroundColor) != true
+        configBackgroundColor = backgroundColor
+        guard let reportedBackgroundColor, reportFollowsConfig,
+              backgroundColor.map({ Self.sameNumbers($0, reportedBackgroundColor) }) != true
         else { return }
         self.reportedBackgroundColor = nil
+        reportFollowsConfig = false
         AdaptiveTerminalChrome.shared.terminalBackgroundDidReset(in: self)
+    }
+
+    /// Whether two colors have the same 8-bit numbers, whatever their color
+    /// spaces: libghostty reports a reset with the numbers of the config,
+    /// and the report is read in the space of programs.
+    static func sameNumbers(_ lhs: NSColor, _ rhs: NSColor) -> Bool {
+        func bytes(_ color: NSColor) -> [Int]? {
+            guard color.numberOfComponents == 4 else { return nil }
+            var components = [CGFloat](repeating: 0, count: 4)
+            color.getComponents(&components)
+            return components.prefix(3).map { Int(($0 * 255).rounded()) }
+        }
+        guard let left = bytes(lhs), let right = bytes(rhs) else { return false }
+        return left == right
     }
 
     /// Deliver a throttled (~500ms) output heartbeat from the pty IO path
