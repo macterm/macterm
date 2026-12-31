@@ -114,6 +114,14 @@ final class AppState {
     /// was frontmost.
     private var pendingWindowRestores: [PendingWindow] = []
 
+    /// The saved windows that AppKit never opened (`windowRestoreTimeout`).
+    /// Each save keeps them, so that the next launch tries again.
+    private var windowsThatNeverOpened: [PendingWindow] = []
+
+    /// Whether the launch still opens saved windows
+    /// (`AppDelegate.hidesInsteadOfClosing`).
+    var opensMoreRestoredWindows: Bool { !pendingWindowRestores.isEmpty }
+
     /// The windows that the user asked for during the restore. They open at
     /// its end, so that none takes the entry of a restored window.
     private var newWindowsAfterRestore = 0
@@ -326,12 +334,12 @@ final class AppState {
             guard let self, pendingWindowRestores.count == waiting else { return }
             openWindow()
             // An entry that still waits belongs to a window that AppKit never
-            // opened. Drop it, or a window that the user opens later would
-            // adopt a stale project and width.
+            // opened. Take it out of the queue, or a window that the user
+            // opens later would adopt a stale project and width.
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.windowRestoreTimeout) { [weak self] in
                 guard let self, pendingWindowRestores.count == waiting else { return }
                 logger.warning("restoreWindows: a window never opened, \(waiting - 1, privacy: .public) left")
-                pendingWindowRestores.removeFirst()
+                windowsThatNeverOpened.append(pendingWindowRestores.removeFirst())
                 restoredWindowKeys.cancel()
                 openNextRestoredWindow()
             }
@@ -1981,10 +1989,10 @@ final class AppState {
         // The retired value is read (and removed) only when a window can
         // take it.
         let windows = gui?.windows ?? []
-        lastSavedWindows = windows.isEmpty ? nil : windows
         savedWindowSnapshots = windows.isEmpty
             ? []
             : WindowSnapshot.adoptingLegacyPanelVisibility(windows, legacyVisible: legacyPanelVisible())
+        lastSavedWindows = windows.isEmpty ? nil : savedWindowSnapshots
         // Pinned tabs: records first, then the launch reconcile against
         // `pinned.yaml` (the file is authoritative for membership — see
         // AppState+PinnedTabs). Tabs whose sessions died rebuild from their
@@ -2017,7 +2025,8 @@ final class AppState {
     }
 
     /// The windows of the last save that had any: a save while no window
-    /// is registered (launch, quit) keeps them.
+    /// is registered (launch, quit), or before the launch window has its
+    /// entry, keeps them.
     @ObservationIgnored
     private var lastSavedWindows: [WindowSnapshot]?
 
@@ -2037,25 +2046,8 @@ final class AppState {
         // Before the restore, and with no model, the GUI state is not known:
         // a write would lose it.
         guard hasRestoredSelection, model.data != nil else { return }
-        let snapshots: [WindowSnapshot]? = windows.isEmpty
-            ? lastSavedWindows
-            : windows.map { window in
-                WindowSnapshot(
-                    activeProjectID: window.activeProjectID,
-                    sidebarWidth: window.sidebarWidth,
-                    isKey: window.id == keyWindowID,
-                    // On the project screen: the tab that the screen replaced.
-                    activeTabID: window.activeProjectID.flatMap {
-                        selectedTab(for: $0, in: window)?.id ?? window.activeTabIDs[$0]
-                    },
-                    sidebarVisible: window.sidebarVisible,
-                    projectMemoryPanelVisible: window.projectMemoryPanelVisible,
-                    frame: window.frame,
-                    expandedProjectIDs: window.expandedRows.sorted { $0.uuidString < $1.uuidString },
-                    showsProjectScreen: window.showsProjectScreen ? true : nil
-                )
-            }
-        if !windows.isEmpty { lastSavedWindows = snapshots }
+        let snapshots = windowSnapshots()
+        lastSavedWindows = snapshots
         guiStateStore.save(GUIStateFile(
             version: GUIStateStore.currentVersion,
             windows: snapshots,
@@ -2063,6 +2055,46 @@ final class AppState {
             desktopWidgets: desktopWidgetStates(),
             scratchTabsUnusedSince: scratchTabCloser.saved
         ))
+    }
+
+    /// The windows for the next launch: the open ones, and the saved ones that
+    /// this launch did not open yet, each at the place that it gets when it
+    /// opens (`registerWindow`). Without them, a quit, a crash or a kill
+    /// during a launch loses those windows (issue 1517).
+    private func windowSnapshots() -> [WindowSnapshot]? {
+        // The launch window has no saved entry yet, or it has one and is not
+        // in the list.
+        if !savedWindowSnapshots.isEmpty || windowAdoptedBeforeRegistration != nil { return lastSavedWindows }
+        let unopened = windowsThatNeverOpened + pendingWindowRestores
+        guard !(windows.isEmpty && unopened.isEmpty) else { return lastSavedWindows }
+        var snapshots = windows.map { snapshot(of: $0) }
+        var launchIndex = windows.firstIndex { $0 === launchWindow }
+        for window in unopened {
+            if window.precedesLaunchWindow, let index = launchIndex {
+                snapshots.insert(window.snapshot, at: index)
+                launchIndex = index + 1
+            } else {
+                snapshots.append(window.snapshot)
+            }
+        }
+        return snapshots
+    }
+
+    private func snapshot(of window: WindowState) -> WindowSnapshot {
+        WindowSnapshot(
+            activeProjectID: window.activeProjectID,
+            sidebarWidth: window.sidebarWidth,
+            isKey: window.id == keyWindowID,
+            // On the project screen: the tab that the screen replaced.
+            activeTabID: window.activeProjectID.flatMap {
+                selectedTab(for: $0, in: window)?.id ?? window.activeTabIDs[$0]
+            },
+            sidebarVisible: window.sidebarVisible,
+            projectMemoryPanelVisible: window.projectMemoryPanelVisible,
+            frame: window.frame,
+            expandedProjectIDs: window.expandedRows.sorted { $0.uuidString < $1.uuidString },
+            showsProjectScreen: window.showsProjectScreen ? true : nil
+        )
     }
 
     /// Gives the server each pane's folder where it differs from the

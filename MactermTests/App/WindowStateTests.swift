@@ -652,6 +652,147 @@ struct WindowStateTests {
         #expect(reader.windows.last === opened)
     }
 
+    /// The projects p, q, r and s with one saved window each, `key` in front,
+    /// and a fresh `AppState` that has read them back (issue 1517).
+    private func relaunchWithFourSavedWindows(key: Int) -> (state: AppState, projects: [Project], gui: URL, files: ProjectFileStore) {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
+        let files = ProjectFileStore(directoryURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true))
+        let all = ["p", "q", "r", "s"].enumerated().map { Project(name: $1, path: "/tmp/\($1)", sortOrder: $0) }
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel(all, writer)
+        writer.restoreSelection(projects: all)
+        let windows = all.enumerated().map { index, project in
+            let window = WindowState(activeProjectID: project.id, sidebarWidth: 300 + Double(index))
+            window.frame = "\(100 + index) 100 800 600 0 0 1440 870 "
+            writer.registerWindow(window)
+            return window
+        }
+        writer.noteKeyWindow(windows[key])
+        writer.persistState()
+        let reader = relaunch(writer, gui: tmp, files: files)
+        reader.restoreSelection(projects: all)
+        return (reader, all, tmp, files)
+    }
+
+    /// A quit, a crash or a kill at any moment of a launch keeps the windows
+    /// that did not open yet, in their order (issue 1517).
+    @Test(arguments: 0 ..< 4, [false, true])
+    func a_save_during_a_launch_keeps_each_saved_window(key: Int, adoptedFirst: Bool) {
+        let (state, all, gui, files) = relaunchWithFourSavedWindows(key: key)
+        func expectAllSaved(_ state: AppState, _ moment: String) {
+            state.persistState()
+            let saved = GUIStateStore(fileURL: gui).load()?.windows ?? []
+            #expect(saved.map(\.activeProjectID) == all.map(\.id), "\(moment)")
+            #expect(saved.map(\.sidebarWidth) == [300, 301, 302, 303], "\(moment)")
+            #expect(saved.map(\.frame) == (0 ..< 4).map { "\(100 + $0) 100 800 600 0 0 1440 870 " }, "\(moment)")
+            #expect(saved.map { $0.isKey ?? false } == (0 ..< 4).map { $0 == key }, "\(moment)")
+        }
+        func open(_ state: AppState, windows count: Int) {
+            expectAllSaved(state, "before the launch window")
+            let launch = WindowState()
+            if adoptedFirst {
+                state.restoreWindows(adopting: launch)
+                expectAllSaved(state, "adopted, not registered")
+            }
+            state.registerWindow(launch)
+            state.noteKeyWindow(launch)
+            expectAllSaved(state, "registered")
+            if !adoptedFirst { state.restoreWindows(adopting: launch) }
+            expectAllSaved(state, "restored")
+            for number in 1 ..< count {
+                state.registerWindow(WindowState())
+                expectAllSaved(state, "window \(number)")
+            }
+        }
+
+        open(state, windows: 2)
+        // The next launch quits early too, and the one after it opens all.
+        let second = relaunch(state, gui: gui, files: files)
+        second.restoreSelection(projects: all)
+        open(second, windows: 1)
+        let third = relaunch(second, gui: gui, files: files)
+        third.restoreSelection(projects: all)
+        open(third, windows: 4)
+        #expect(third.windows.map(\.activeProjectID) == all.map(\.id))
+    }
+
+    @Test
+    func a_window_that_the_user_closes_during_a_launch_stays_closed() {
+        let (state, all, gui, _) = relaunchWithFourSavedWindows(key: 1)
+        func savedProjects() -> [UUID?] {
+            state.persistState()
+            return GUIStateStore(fileURL: gui).load()?.windows?.map(\.activeProjectID) ?? []
+        }
+        let launch = WindowState()
+        state.registerWindow(launch)
+        state.noteKeyWindow(launch)
+        state.restoreWindows(adopting: launch)
+        let second = WindowState()
+        state.registerWindow(second)
+        #expect(second.activeProjectID == all[2].id)
+
+        state.unregisterWindow(second)
+        #expect(savedProjects() == [all[0].id, all[1].id, all[3].id])
+
+        // The launch window too, with no other window open.
+        state.unregisterWindow(launch)
+        #expect(state.windows.isEmpty)
+        #expect(Set(savedProjects()) == [all[0].id, all[3].id])
+    }
+
+    /// A window that AppKit does not open in time is not lost: the next
+    /// launch tries again.
+    @Test
+    func a_saved_window_that_never_opens_stays_saved() async throws {
+        let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
+        store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [
+            WindowSnapshot(sidebarWidth: 301, isKey: true), WindowSnapshot(sidebarWidth: 302),
+        ]))
+        let state = TestModel.appState(guiStateStore: store)
+        state.openNewWindow = {}
+        let launch = WindowState()
+        state.registerWindow(launch)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: launch)
+        #expect(state.opensMoreRestoredWindows)
+        let start = Date()
+        while state.opensMoreRestoredWindows, Date().timeIntervalSince(start) < 20 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!state.opensMoreRestoredWindows)
+
+        // A window that the user opens does not take its entry.
+        let users = WindowState()
+        state.registerWindow(users)
+        #expect(users.sidebarWidth == Preferences.defaultSidebarWidth)
+        state.unregisterWindow(users)
+        state.persistState()
+        #expect(store.load()?.windows?.map(\.sidebarWidth) == [301, 302])
+    }
+
+    /// The launch window closes while the other saved windows still open. If
+    /// it only hid, it would come back at the next launch.
+    @Test
+    func the_launch_window_hides_only_when_no_saved_window_still_opens() {
+        let (state, _, _, _) = relaunchWithFourSavedWindows(key: 0)
+        let delegate = AppDelegate()
+        delegate.appState = state
+        let window = NSWindow()
+        delegate.registerTerminalWindow(window)
+        let launch = WindowState()
+        state.registerWindow(launch)
+        #expect(delegate.hidesInsteadOfClosing(window))
+        state.restoreWindows(adopting: launch)
+        for _ in 1 ..< 4 {
+            #expect(!delegate.hidesInsteadOfClosing(window))
+            state.registerWindow(WindowState())
+        }
+        #expect(delegate.hidesInsteadOfClosing(window))
+    }
+
     /// SwiftUI makes a restored window key as it opens. The app does not
     /// follow it, and a click on it later counts.
     @Test
