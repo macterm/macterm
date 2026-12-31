@@ -1129,7 +1129,8 @@ enum WindowAppearance {
     /// mask sets to that same corner (`DesktopWidgetPanel.cornerMask`).
     static func syncDesktopWidget(_ panel: NSPanel) {
         let opacity = Preferences.shared.windowOpacity
-        let bg = MactermTheme.nsConfiguredBg
+        // The color of its program, as in a terminal window with one pane.
+        let bg = GhosttyApp.shared.effectiveBackgroundColor(for: panel)
         let radius = DesktopWidgetMetrics.cornerRadius
         let isTransparent = opacity < 1.0
         panel.isOpaque = false
