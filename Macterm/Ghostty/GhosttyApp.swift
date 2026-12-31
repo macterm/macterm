@@ -543,9 +543,13 @@ final class GhosttyApp {
     /// The color of that overlay (`unfocused-split-fill`). The key is unset by
     /// default and Ghostty falls back to the theme background, so the dim
     /// reads as the pane fading toward the background — correct on light and
-    /// dark themes alike.
+    /// dark themes alike. The fill is of the side in use, as the background
+    /// is. A side that does not set it never gets the fill of the other side.
     var unfocusedSplitFill: NSColor {
-        read(Keys.unfocusedSplitFill) ?? backgroundColor
+        if let colors = resolvedColors ?? splitThemeColors(terminalScheme) {
+            return colors.unfocusedSplitFill.map(nsColor) ?? backgroundColor
+        }
+        return read(Keys.unfocusedSplitFill) ?? backgroundColor
     }
 
     // MARK: - Config keys
@@ -890,6 +894,8 @@ final class GhosttyApp {
 
         var background: RGB?
         var foreground: RGB?
+        /// Nil when the config does not set it.
+        var unfocusedSplitFill: RGB?
         var palette: [RGB?]
     }
 
@@ -950,7 +956,12 @@ final class GhosttyApp {
                 }
             }
         }
-        return ResolvedColors(background: color("background"), foreground: color("foreground"), palette: palette)
+        return ResolvedColors(
+            background: color("background"),
+            foreground: color("foreground"),
+            unfocusedSplitFill: color("unfocused-split-fill"),
+            palette: palette
+        )
     }
 
     /// Adopt the colors libghostty resolved for a live surface (delivered via
