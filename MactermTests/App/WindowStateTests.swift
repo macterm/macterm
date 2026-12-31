@@ -740,6 +740,8 @@ struct WindowStateTests {
         state.unregisterWindow(launch)
         #expect(state.windows.isEmpty)
         #expect(savedProjects() == [all[0].id, all[3].id])
+        // The next window to open is in front, not the first of the list.
+        #expect(GUIStateStore(fileURL: gui).load()?.windows?.map { $0.isKey ?? false } == [false, true])
 
         // The others open in the saved order, and a new one goes last.
         let others = (0 ..< 3).map { _ in WindowState() }
@@ -1421,6 +1423,28 @@ struct WindowStateTests {
         #expect(forB.isLeader)
         #expect(!forA.isLeader)
         #expect(state.isLedFromAnotherWindow(pane, window: a.id))
+    }
+
+    /// At a launch, the first window can show the project that was active
+    /// before it gets its own. It keeps the surface of that pane.
+    @Test
+    func a_window_that_shows_another_tab_now_does_not_hold_the_pane() throws {
+        let state = makeAppState()
+        let (project, ws) = try seedProject(state, tabs: 1)
+        let (own, _) = try seedProject(state, tabs: 1)
+        let pane = try #require(ws.activeTab?.splitRoot.allPanes().first)
+        let first = WindowState(activeProjectID: project.id)
+        let second = WindowState(activeProjectID: project.id)
+        state.registerWindow(first)
+        state.noteKeyWindow(first)
+        #expect(SurfaceRegistry.shared.surface(for: pane, in: .window(first.id)).isLeader)
+        state.registerWindow(second)
+        #expect(state.isLedFromAnotherWindow(pane, window: second.id))
+
+        state.selectProject(own.id, in: first)
+
+        #expect(SurfaceRegistry.shared.existingSurface(for: pane, in: .window(first.id)) != nil)
+        #expect(!state.isLedFromAnotherWindow(pane, window: second.id))
     }
 
     @Test
