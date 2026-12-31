@@ -50,8 +50,13 @@ enum TestRunFolder {
         return run.short.appending(path: "\(number)", directoryHint: .isDirectory)
     }
 
+    /// The temp folder of macOS, where the app keeps the files of a test run
+    /// (`FileStorage.appSupportDirectory`, `Preferences.testRunSlot`). Only a
+    /// test of those paths reads it. A test never makes a file in it.
+    static let systemTemporaryDirectory = FileManager.default.temporaryDirectory
+
     /// The folder that holds the folders for files and the lock files.
-    static let parent = FileManager.default.temporaryDirectory
+    static let parent = systemTemporaryDirectory
         .appendingPathComponent("macterm-test-runs", isDirectory: true)
 
     /// The folder that holds the short folders.
@@ -100,7 +105,7 @@ enum TestRunFolder {
         // Only the temporary data folder of a test run, never a real one.
         let data = FileStorage.appSupportDirectory()
         if Preferences.isTestRun,
-           data.deletingLastPathComponent().standardizedFileURL == fileManager.temporaryDirectory.standardizedFileURL,
+           data.deletingLastPathComponent().standardizedFileURL == systemTemporaryDirectory.standardizedFileURL,
            data.lastPathComponent.hasPrefix("macterm-tests-")
         {
             try? fileManager.removeItem(at: data)
