@@ -69,7 +69,9 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
 
         /// A pixel of the first rows of the last frame, which the test fills
-        /// with full blocks.
+        /// with full blocks. It is the same point at 1x and 2x, in the second
+        /// of five rows of one color, so no edge between two colors is near
+        /// it.
         func pixel() -> Pixel? {
             guard let frame = view.layer?.contents as? IOSurface else { return nil }
             frame.lock(options: .readOnly, seed: nil)
