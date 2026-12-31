@@ -32,6 +32,24 @@ struct TerminalThemePopUpTests {
         #expect(items["Named"]?.image == nil)
     }
 
+    /// The menu gives its color space to the swatches.
+    @Test
+    func the_swatches_take_the_color_space_of_the_menu() throws {
+        let ocean = TerminalThemeCatalog.Theme(name: "Ocean", themeText: "background = #224fbc\n")
+        func tile(_ space: NSColorSpace) throws -> Data {
+            let popUp = TerminalThemePopUp(
+                isLightSide: true, selection: .constant("Ocean"), catalog: .init(themes: [ocean]), colorSpace: space
+            )
+            let button = NSPopUpButton(frame: .zero, pullsDown: false)
+            TerminalThemePopUp.Coordinator(parent: popUp).fill(button)
+            return try #require(themeItems(button)["Ocean"]?.image?.tiffRepresentation)
+        }
+        let plain = try tile(.sRGB)
+        let again = try tile(.sRGB)
+        #expect(plain == again)
+        #expect(try plain != tile(.displayP3))
+    }
+
     /// A selected theme path that is in no folder has the swatch of its file.
     @Test
     func a_theme_path_shows_the_swatch_of_its_file() throws {
