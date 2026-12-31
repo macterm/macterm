@@ -89,7 +89,7 @@ struct AdaptiveTerminalChromeTests {
         tintsWindow: Bool = false
     ) -> AdaptiveTerminalChrome.Presentation {
         AdaptiveTerminalChrome.presentation(
-            of: color, frame: frame, paintedRect: painted, hiddenInLayout: hidden, tintsWindow: tintsWindow, fillAlpha: 0.8
+            of: color, frame: frame, paintedRect: painted, hiddenInLayout: hidden, fillAlpha: tintsWindow ? nil : 0.8
         )
     }
 

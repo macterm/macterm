@@ -1179,8 +1179,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        if newSize != frame.size { pictureZoom.viewWillResize() }
+        let resizes = newSize != frame.size
+        if resizes { pictureZoom.viewWillResize() }
         super.setFrameSize(newSize)
+        if resizes { AdaptiveTerminalChrome.shared.paneDidResize(self) }
         if pendingSurfaceCreation { createSurface() }
         updateMetalLayerSize()
         pictureZoom.viewDidResize()

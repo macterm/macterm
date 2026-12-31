@@ -43,6 +43,9 @@ final class AdaptiveTerminalChrome {
     /// The window the paint regions were last published to, so a window that
     /// stops carrying painted panes gets its tint back.
     private weak var lastPaintRegionWindow: NSWindow?
+    /// The panes with a claim on the window tint (`TerminalPaintRegion`).
+    private var claimingPanes: Set<UUID> = []
+    private var isResizeRefreshScheduled = false
 
     private init() {}
 
@@ -63,6 +66,7 @@ final class AdaptiveTerminalChrome {
         stabilizers.removeAll()
         lastOutputAt.removeAll()
         restyledPanes.removeAll()
+        claimingPanes.removeAll()
         let windows = Set(GhosttyTerminalNSView.allLiveViews().compactMap(\.window))
         for view in GhosttyTerminalNSView.allLiveViews() {
             clearPresentation(of: view)
@@ -333,10 +337,10 @@ final class AdaptiveTerminalChrome {
                 frame: view.bounds,
                 paintedRect: view.sampledPaintedRect,
                 hiddenInLayout: view.hiddenInLayout,
-                tintsWindow: tintsWindow,
-                fillAlpha: fillAlpha
+                fillAlpha: tintsWindow ? nil : fillAlpha
             )
         }
+        claimingPanes = Set(zip(views, presentations).filter { $1.region != nil }.map(\.0.paneID))
         for ((view, color), presentation) in zip(zip(views, candidates), presentations) {
             view.presentProgramBackground(color, fill: presentation.fill)
         }
@@ -368,6 +372,22 @@ final class AdaptiveTerminalChrome {
         )
     }
 
+    /// The size of a pane changed: a zoom, a split, a close or a drag of a
+    /// divider. A claim on the tint follows the pane in each step of the
+    /// change, and does not wait for the next sample. At an unzoom, the hole
+    /// kept the size of the zoomed pane, and the panes that came back showed
+    /// the bare material. The refresh waits for the end of the layout pass,
+    /// because the parents of the view can still move.
+    func paneDidResize(_ view: GhosttyTerminalNSView) {
+        guard claimingPanes.contains(view.paneID), !isResizeRefreshScheduled else { return }
+        isResizeRefreshScheduled = true
+        DispatchQueue.main.async { [self] in
+            isResizeRefreshScheduled = false
+            guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+            refreshPresentation(for: monitoredViews())
+        }
+    }
+
     /// What a pane and its window draw for the background of its program.
     struct Presentation {
         /// The color that the pane draws behind its terminal.
@@ -385,8 +405,8 @@ final class AdaptiveTerminalChrome {
     /// color. In a split the pane then draws it at `fillAlpha`, and the
     /// window tint goes from under the whole pane. The pane draws it, and not
     /// the refill of `TintCutout`, because a fill moves, fades and changes its
-    /// size together with the pane. A lone pane gives its color to the window
-    /// (`tintsWindow`) and needs no fill.
+    /// size together with the pane. `fillAlpha` is nil for a lone pane: it
+    /// gives its color to the window tint and needs no fill.
     ///
     /// When the program paints its cells, the next sample finds them, the
     /// fill goes and the region leaves the paint bare. Until then the cells
@@ -396,11 +416,10 @@ final class AdaptiveTerminalChrome {
         frame: CGRect,
         paintedRect: CGRect?,
         hiddenInLayout: Bool,
-        tintsWindow: Bool,
-        fillAlpha: CGFloat
+        fillAlpha: CGFloat?
     ) -> Presentation {
         guard let color else { return Presentation() }
-        if paneFill(color) == nil, paintedRect == nil, !tintsWindow {
+        if paneFill(color) == nil, paintedRect == nil, let fillAlpha {
             return Presentation(
                 fill: color.withAlphaComponent(fillAlpha),
                 region: paintRegion(color: color, frame: frame, paintedRect: frame, hiddenInLayout: hiddenInLayout)
