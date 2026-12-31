@@ -121,6 +121,11 @@ final class WindowState: Identifiable {
     @ObservationIgnored
     var frame: String?
 
+    /// The place of the window's entry in the saved list, for a window that
+    /// the launch restored. The list of windows keeps that order.
+    @ObservationIgnored
+    var savedPlace: Int?
+
     /// The saved frame that the window got before it showed
     /// (`WindowAppearance.setFirstFrame`). The restore does not set it again:
     /// AppKit can fit the same frame to another place when the window shows,
