@@ -525,6 +525,8 @@ enum WindowAppearance {
         /// The alpha of the window while the restore holds it hidden
         /// (`holdUntilRestored`). Nil when it holds nothing.
         var heldAlpha: CGFloat?
+        /// The saved frame that the window opened at (`setFirstFrame`).
+        var firstFrame: String?
     }
 
     /// The longest time that a window waits hidden for its restore
@@ -622,7 +624,10 @@ enum WindowAppearance {
     private static func release(_ window: NSWindow, record: SidebarRecord) {
         guard let alpha = record.heldAlpha else { return }
         record.heldAlpha = nil
-        syncTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
+        // AppKit moves a window that did not show yet out from under the Dock.
+        // A window that shows keeps the frame that it gets (issue 1428).
+        if let frame = record.firstFrame { restoreFrame(frame, window: window) }
+        record.firstFrame = nil
         keepKeysForPane(in: window)
         window.alphaValue = alpha
         if window.ignoresMouseEvents { window.ignoresMouseEvents = false }
@@ -958,9 +963,12 @@ enum WindowAppearance {
     /// attach is too late, because AppKit shows the window first.
     ///
     /// SwiftUI cascades a new window after its view is in it and before it
-    /// shows, in the same turn, so each move in this turn is undone.
+    /// shows, in the same turn, so each move in this turn is undone. The end
+    /// of the hold sets the frame again, for a window that reaches under the
+    /// Dock (`release`).
     static func setFirstFrame(_ descriptor: String, window: NSWindow) {
         guard !window.isVisible else { return }
+        sidebarRecord(for: window).firstFrame = descriptor
         restoreFrame(descriptor, window: window)
         let frame = window.frame
         let token = NotificationCenter.default.addObserver(
@@ -1253,8 +1261,8 @@ enum WindowAppearance {
         return window.contentView?.superview?.layer?.cornerRadius
     }
 
-    /// Make AppKit's title bar transparent in full screen only (issue 1428),
-    /// and while a new window is still hidden (`holdUntilRestored`).
+    /// Turn the transparent title bar of a main window off while AppKit
+    /// handles a press in it (issue 1428).
     ///
     /// While `titlebarAppearsTransparent` is on, `NSWindow.mouseDown` calls
     /// `performDrag` for each press in the title bar, also when the window
@@ -1263,23 +1271,22 @@ enum WindowAppearance {
     /// the window back at that record when a full screen starts or ends, so a
     /// window that the user moved went back to its old place.
     ///
-    /// On macOS 26 and later, a title bar over a `.fullSizeContentView`
-    /// draws no background of its own (compared by pixel, opaque and
-    /// translucent), so a window looks the same without the flag. The bar of a
-    /// full screen does draw one, and AppKit starts no such drag there. A
-    /// macOS older than 26 draws the background in a window too, so it keeps
-    /// the flag, and with it the fault.
+    /// AppKit waits for the first move of the pointer in a run loop of its
+    /// own (`eventTracking`), and reads the flag then. So the flag is on again
+    /// in the default mode, when the window starts to move or the press ends.
+    /// Never leave it off: a project screen then has a band under the title
+    /// bar, and a toolbar that is laid out without it puts the title of a
+    /// window with a hidden sidebar 4 pt too far left.
     ///
-    /// The first layout of the toolbar needs the flag: without it, the sidebar
-    /// button and the title of a window with a hidden sidebar are about 4 pt
-    /// too far left until the first full screen. The user cannot move a hidden
-    /// window, so the flag goes off when the window shows (`release`).
-    static func syncTitleBarTransparency(window: NSWindow, fullScreen: Bool) {
-        if #available(macOS 26.0, *) {
-            let isHeld = sidebarRecords.object(forKey: window)?.heldAlpha != nil
-            window.titlebarAppearsTransparent = fullScreen || isHeld
-        } else {
-            window.titlebarAppearsTransparent = true
+    /// AppKit starts no such drag in full screen. Not checked on a macOS older
+    /// than 26, which keeps the fault.
+    static func suspendTitleBarTransparency(in window: NSWindow, forPressAt point: NSPoint) {
+        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent,
+              !window.styleMask.contains(.fullScreen), point.y >= window.contentLayoutRect.maxY
+        else { return }
+        window.titlebarAppearsTransparent = false
+        RunLoop.main.perform(inModes: [.default]) { [weak window] in
+            MainActor.assumeIsolated { window?.titlebarAppearsTransparent = true }
         }
     }
 

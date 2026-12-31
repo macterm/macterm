@@ -1701,7 +1701,7 @@ private struct FlatPillChrome: ViewModifier {
     }
 }
 
-struct WindowStyler: NSViewRepresentable {
+private struct WindowStyler: NSViewRepresentable {
     /// Mirrors `Preferences.hideTitleBar`. The toolbar hide is SwiftUI-side
     /// (`.toolbar(.hidden, for: .windowToolbar)` in `MainWindow`); the title
     /// text is an `NSWindow` property, so it's applied here.
@@ -1755,7 +1755,8 @@ struct WindowStyler: NSViewRepresentable {
 
     private func style(window: NSWindow, coordinator: Coordinator) {
         styleLogger.debug("WindowStyler: attached to window \(window.windowNumber, privacy: .public)")
-        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
+        window.titlebarAppearsTransparent = true
+        Coordinator.watchPresses()
         window.titlebarSeparatorStyle = .none
         window.tabbingMode = .disallowed
         // Let the content view extend under the titlebar so the sidebar
@@ -1808,6 +1809,22 @@ struct WindowStyler: NSViewRepresentable {
 
         init(initialSidebarVisible: Binding<Bool?>) {
             self.initialSidebarVisible = initialSidebarVisible
+        }
+
+        @MainActor
+        private static var pressMonitor: Any?
+
+        /// A local monitor sees a press before AppKit's own drag starts. One
+        /// serves all main windows, for the life of the app.
+        @MainActor
+        static func watchPresses() {
+            guard pressMonitor == nil else { return }
+            pressMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+                if let window = event.window, window.delegate is Coordinator {
+                    WindowAppearance.suspendTitleBarTransparency(in: window, forPressAt: event.locationInWindow)
+                }
+                return event
+            }
         }
 
         @MainActor
@@ -1865,17 +1882,6 @@ struct WindowStyler: NSViewRepresentable {
             swiftuiDelegate?.windowDidBecomeMain?(notification)
         }
 
-        func windowWillEnterFullScreen(_ notification: Notification) {
-            guard let window = notification.object as? NSWindow else { return }
-            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: true)
-            swiftuiDelegate?.windowWillEnterFullScreen?(notification)
-        }
-
-        func windowDidFailToEnterFullScreen(_ window: NSWindow) {
-            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
-            swiftuiDelegate?.windowDidFailToEnterFullScreen?(window)
-        }
-
         func windowDidEnterFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
             WindowAppearance.sync(window: window)
@@ -1884,7 +1890,6 @@ struct WindowStyler: NSViewRepresentable {
 
         func windowDidExitFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
-            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
             WindowAppearance.sync(window: window)
             swiftuiDelegate?.windowDidExitFullScreen?(notification)
         }
