@@ -65,7 +65,8 @@ struct RestoredWindowKeysTests {
         keys = RestoredWindowKeys(
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
-            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane }
+            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            cycleDelay: .zero
         )
         launch.shows = true
         desk.key = launch
@@ -79,13 +80,16 @@ struct RestoredWindowKeysTests {
         #expect(try condition())
     }
 
-    private func press(_ characters: String = "a", _ flags: NSEvent.ModifierFlags = [], in window: NSWindow? = nil) throws -> Bool {
+    private func press(
+        _ characters: String = "a", _ flags: NSEvent.ModifierFlags = [], in window: NSWindow? = nil,
+        to other: RestoredWindowKeys? = nil
+    ) throws -> Bool {
         let event = try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
             windowNumber: window?.windowNumber ?? 0, context: nil,
             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0
         ))
-        return keys.handle(event) == .handled
+        return (other ?? keys).handle(event) == .handled
     }
 
     private func openTakingTheKeys() {
@@ -201,6 +205,34 @@ struct RestoredWindowKeysTests {
         #expect(!keys.finish(opening))
         keys.giveKeys()
         #expect(launch.typed.isEmpty)
+    }
+
+    /// AppKit ignores Command-backtick right after a window got the keys back.
+    /// The text after it waits with it. Any other chord goes on at once.
+    @Test
+    func command_backtick_waits_after_a_window_opened() async throws {
+        let desk = desk
+        let keys = RestoredWindowKeys(
+            keyWindow: { desk.key },
+            sendChord: { desk.chords.append($0) },
+            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            cycleDelay: .milliseconds(200)
+        )
+        #expect(try !press("`", .command, to: keys))
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        keys.begin(opening, fallback: nil)
+        desk.key = opening
+        #expect(!keys.finish(opening))
+        #expect(try !press("w", .command, to: keys))
+        #expect(try press("`", .command, to: keys))
+        #expect(try press("a", to: keys))
+        #expect(desk.chords.isEmpty)
+        try await waitUntil { desk.chords.count == 1 }
+        let next = FakeKeyWindow()
+        desk.key = next
+        try await waitUntil { next.typed == "a" }
+        #expect(launch.typed.isEmpty)
+        #expect(try !press("`", .command, to: keys))
     }
 
     /// A window with a project screen has no pane.

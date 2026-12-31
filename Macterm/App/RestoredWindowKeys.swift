@@ -44,6 +44,11 @@ final class RestoredWindowKeys: KeyResponder {
     /// The focus did not move yet after a chord. The text is for no view.
     private var dropsText = false
     private static let checkInterval: Duration = .milliseconds(2)
+    /// When the last window that opened gave the keys back.
+    private var finishedAt: ContinuousClock.Instant?
+    /// AppKit ignores Command-backtick for about 0.1 s after a window got the
+    /// keys back, also the real key press. The chord waits for this time.
+    static let cycleDelay: Duration = .milliseconds(150)
     /// AppKit changes no key window when there is no other window.
     private static let cycleLimit: Duration = .milliseconds(500)
     /// A chord that moves no focus (Command-C) drops the text for this time.
@@ -60,15 +65,18 @@ final class RestoredWindowKeys: KeyResponder {
     /// The view of the window that has the focus. Without one, AppKit gives
     /// the keys to the window itself, and they are lost.
     private let focusedView: (NSWindow) -> NSResponder?
+    private let cycleDelay: Duration
 
     init(
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
         sendChord: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
-        focusedView: @escaping (NSWindow) -> NSResponder? = { $0.firstResponder === $0 ? nil : $0.firstResponder }
+        focusedView: @escaping (NSWindow) -> NSResponder? = { $0.firstResponder === $0 ? nil : $0.firstResponder },
+        cycleDelay: Duration = RestoredWindowKeys.cycleDelay
     ) {
         self.keyWindow = keyWindow
         self.sendChord = sendChord
         self.focusedView = focusedView
+        self.cycleDelay = cycleDelay
     }
 
     private func takesText(_ window: NSWindow) -> Bool {
@@ -106,6 +114,7 @@ final class RestoredWindowKeys: KeyResponder {
         let events = events
         cancel()
         opened = window
+        finishedAt = .now
         guard let owner else { return window.isKeyWindow }
         let key = keyWindow()
         // An inactive app has no key window. AppKit then gives the keys to
@@ -122,6 +131,9 @@ final class RestoredWindowKeys: KeyResponder {
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
         while let event = givingKeys.first {
+            if Self.isWindowCycle(event), cycleWait > .zero {
+                return giveKeys(after: { $0.cycleWait <= .zero }, limit: cycleWait, then: { _ in })
+            }
             if Self.isChord(event) {
                 givingKeys.removeFirst()
                 let before = keyWindow()
@@ -165,6 +177,11 @@ final class RestoredWindowKeys: KeyResponder {
             if router?.dispatch(event) != true { target.sendEvent(event) }
             isSending = false
         }
+    }
+
+    /// How long Command-backtick waits from now.
+    private var cycleWait: Duration {
+        finishedAt.map { cycleDelay - $0.duration(to: .now) } ?? .zero
     }
 
     private func dropText() {
@@ -219,7 +236,9 @@ final class RestoredWindowKeys: KeyResponder {
             givingKeys.append(event)
             return .handled
         }
-        guard let opened, event.window === opened, let key = keyWindow(), key !== opened else { return .passThrough }
+        let isEarlyCycle = Self.isWindowCycle(event) && cycleWait > .zero
+        guard let key = keyWindow(), isEarlyCycle || (opened.map { event.window === $0 && key !== $0 } ?? false)
+        else { return .passThrough }
         target = key
         givingKeys.append(event)
         giveKeys()
