@@ -15,7 +15,8 @@ import AppKit
 ///
 /// Command-backtick waits too, and the text after it goes to the window that
 /// it chose. AppKit changes the key window some milliseconds after it got the
-/// chord, so the text waits for that change. Any other chord with Command goes nowhere: AppKit can give it to
+/// chord, and the pane of that window takes the focus later still. The text
+/// waits for both. Any other chord with Command goes nowhere: AppKit can give it to
 /// the window that the event names, which is the one that opens.
 ///
 /// Only one window opens at a time (`AppState.openNextRestoredWindow`). After
@@ -33,22 +34,29 @@ final class RestoredWindowKeys: KeyResponder {
     private var giving: Task<Void, Never>?
     /// AppKit gets Command-backtick from here, and `handle` sees it again.
     private var isCyclingWindows = false
-    private static let cycleCheckInterval: Duration = .milliseconds(2)
+    private static let checkInterval: Duration = .milliseconds(2)
     /// AppKit changes no key window when there is no other window.
     private static let cycleLimit: Duration = .milliseconds(500)
+    /// A window with a project screen has no pane, and its text goes nowhere.
+    private static let paneLimit: Duration = .seconds(2)
     /// The router that has this responder.
     weak var router: KeyRouter?
     private let keyWindow: () -> NSWindow?
     /// Gives Command-backtick to AppKit. It cycles only for the event of the
     /// real key press, not for a copy of it.
     private let cycleWindows: (NSEvent) -> Void
+    /// Whether a view of the window has the focus. Without one, AppKit gives
+    /// the keys to the window itself, and they are lost.
+    private let takesText: (NSWindow) -> Bool
 
     init(
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
-        cycleWindows: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) }
+        cycleWindows: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
+        takesText: @escaping (NSWindow) -> Bool = { $0.firstResponder !== $0 }
     ) {
         self.keyWindow = keyWindow
         self.cycleWindows = cycleWindows
+        self.takesText = takesText
     }
 
     /// `window` opens, and AppKit did not show it yet. The keys stay in the
@@ -95,28 +103,49 @@ final class RestoredWindowKeys: KeyResponder {
     /// Sends the kept keys to the owner. It is after `finish`, because
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
-        while !givingKeys.isEmpty {
-            let event = givingKeys.removeFirst()
-            guard Self.isWindowCycle(event) else {
-                if router?.dispatch(event) != true { target?.sendEvent(event) }
-                continue
+        while let event = givingKeys.first {
+            if Self.isWindowCycle(event) {
+                givingKeys.removeFirst()
+                let before = keyWindow()
+                isCyclingWindows = true
+                cycleWindows(event)
+                isCyclingWindows = false
+                return giveKeys(
+                    after: { $0.keyWindow() !== before },
+                    limit: Self.cycleLimit,
+                    then: { $0.target = $0.keyWindow() ?? $0.target }
+                )
             }
-            let before = keyWindow()
-            isCyclingWindows = true
-            cycleWindows(event)
-            isCyclingWindows = false
-            giving = Task { [weak self] in
-                let deadline = ContinuousClock.now + Self.cycleLimit
-                while let self, keyWindow() === before, ContinuousClock.now < deadline {
-                    try? await Task.sleep(for: Self.cycleCheckInterval)
-                    if Task.isCancelled { return }
-                }
-                guard let self, !Task.isCancelled else { return }
-                giving = nil
-                target = keyWindow() ?? target
-                giveKeys()
+            guard let target else { return givingKeys = [] }
+            guard takesText(target) else {
+                // A click on another window ends the wait.
+                return giveKeys(
+                    after: { $0.takesText(target) || $0.keyWindow() !== target },
+                    limit: Self.paneLimit,
+                    then: { if !$0.takesText(target) { $0.givingKeys = [] } }
+                )
             }
-            return
+            givingKeys.removeFirst()
+            if router?.dispatch(event) != true { target.sendEvent(event) }
+        }
+    }
+
+    /// Goes on with `giveKeys` when `isReady` is true, or at the limit.
+    private func giveKeys(
+        after isReady: @escaping (RestoredWindowKeys) -> Bool,
+        limit: Duration,
+        then: @escaping (RestoredWindowKeys) -> Void
+    ) {
+        giving = Task { [weak self] in
+            let deadline = ContinuousClock.now + limit
+            while let self, !isReady(self), ContinuousClock.now < deadline {
+                try? await Task.sleep(for: Self.checkInterval)
+                if Task.isCancelled { return }
+            }
+            guard let self, !Task.isCancelled else { return }
+            giving = nil
+            then(self)
+            giveKeys()
         }
     }
 

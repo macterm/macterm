@@ -6,6 +6,7 @@ import Testing
 final class FakeKeyWindow: NSWindow {
     var shows = false
     var hasKeys = false
+    var hasFocusedPane = true
     private(set) var fronted = 0
     var onFront: () -> Void = {}
     private(set) var typed = ""
@@ -41,7 +42,11 @@ struct RestoredWindowKeysTests {
 
     init() {
         let desk = desk
-        keys = RestoredWindowKeys(keyWindow: { desk.key }, cycleWindows: { _ in desk.cycles += 1 })
+        keys = RestoredWindowKeys(
+            keyWindow: { desk.key },
+            cycleWindows: { _ in desk.cycles += 1 },
+            takesText: { ($0 as? FakeKeyWindow)?.hasFocusedPane == true }
+        )
         launch.shows = true
         desk.key = launch
     }
@@ -83,6 +88,7 @@ struct RestoredWindowKeysTests {
     @Test
     func the_text_after_command_backtick_waits_for_its_window() async throws {
         let next = FakeKeyWindow()
+        next.hasFocusedPane = false
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a"))
@@ -96,14 +102,38 @@ struct RestoredWindowKeysTests {
         #expect(try press("c"))
         #expect(launch.typed == "a")
         desk.key = next
+        // Its pane has no focus yet.
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(next.typed.isEmpty)
+        #expect(try press("d"))
+        next.hasFocusedPane = true
         let start = Date()
         while next.typed.isEmpty, Date().timeIntervalSince(start) < 10 {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(next.typed == "bc")
+        #expect(next.typed == "bcd")
         #expect(launch.typed == "a")
         #expect(opening.typed.isEmpty)
         #expect(try !press())
+    }
+
+    @Test
+    func a_click_ends_the_wait_for_a_pane() async throws {
+        launch.hasFocusedPane = false
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("a"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        let clicked = FakeKeyWindow()
+        desk.key = clicked
+        let start = Date()
+        while try press("b"), Date().timeIntervalSince(start) < 1.5 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(try !press("c"))
+        #expect(launch.typed.isEmpty)
+        #expect(clicked.typed.isEmpty)
     }
 
     /// The next window opens before AppKit changed the key window.
