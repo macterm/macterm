@@ -655,9 +655,9 @@ struct WindowStateTests {
     /// The projects p, q, r and s with one saved window each, `key` in front,
     /// and a fresh `AppState` that has read them back (issue 1517).
     private func relaunchWithFourSavedWindows(key: Int) -> (state: AppState, projects: [Project], gui: URL, files: ProjectFileStore) {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let files = ProjectFileStore(directoryURL: FileManager.default.temporaryDirectory
+        let files = ProjectFileStore(directoryURL: TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true))
         let all = ["p", "q", "r", "s"].enumerated().map { Project(name: $1, path: "/tmp/\($1)", sortOrder: $0) }
         let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
@@ -808,7 +808,7 @@ struct WindowStateTests {
     /// launch tries again.
     @Test
     func a_saved_window_that_never_opens_stays_saved() async throws {
-        let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory
+        let store = GUIStateStore(fileURL: TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
         store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [
             WindowSnapshot(sidebarWidth: 301, isKey: true), WindowSnapshot(sidebarWidth: 302), WindowSnapshot(sidebarWidth: 303),
