@@ -135,16 +135,23 @@ struct AdaptiveTerminalChromeTests {
         }
     }
 
-    /// Between two samples, the hole under the cells of a program can only get
-    /// smaller: the renderer has not painted the new part of the pane.
+    /// Between two samples, the paint of a program moves with the top left
+    /// corner of its pane. It never gets larger, and in a smaller pane it ends
+    /// one cell before the old margin.
     @Test
-    func a_hole_does_not_grow_past_its_last_sample() {
+    func the_paint_of_a_pane_moves_with_its_top_left_corner() {
+        // Margins: 4 left, 16 right, 6 at the bottom, 14 at the top.
         let claim = TerminalPaintRegion(frame: frame, painted: paint, color: translucent.cgColor)
-        let half = CGRect(x: 160, y: 0, width: 320, height: 220)
-        let shown = claim.clipped(to: half)
-        #expect(shown.frame == CGRect(x: 160, y: 0, width: 160, height: 220))
-        #expect(shown.painted == CGRect(x: 160, y: 6, width: 144, height: 200))
-        #expect(claim.clipped(to: frame.insetBy(dx: -50, dy: -50)) == claim)
+        #expect(claim.moved(to: frame, cellSize: 10) == claim)
+
+        let larger = claim.moved(to: CGRect(x: -100, y: -50, width: 420, height: 270), cellSize: 10)
+        #expect(larger.frame == CGRect(x: -100, y: -50, width: 420, height: 270))
+        #expect(larger.painted == CGRect(x: -96, y: 6, width: 300, height: 200))
+
+        let smaller = claim.moved(to: CGRect(x: 160, y: 100, width: 160, height: 120), cellSize: 10)
+        #expect(smaller.painted == CGRect(x: 164, y: 116, width: 130, height: 90))
+
+        #expect(claim.moved(to: CGRect(x: 0, y: 200, width: 12, height: 20), cellSize: 10).painted.isEmpty)
     }
 
     /// A pane behind a zoomed one keeps its fill, which fades with it, and

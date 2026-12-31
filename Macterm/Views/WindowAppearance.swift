@@ -113,9 +113,24 @@ struct TerminalPaintRegion: Equatable {
         TerminalPaintRegion(frame: view.convert(frame, to: nil), painted: view.convert(painted, to: nil), color: color)
     }
 
-    /// This region with nothing outside `bounds`.
-    func clipped(to bounds: CGRect) -> TerminalPaintRegion {
-        TerminalPaintRegion(frame: frame.intersection(bounds), painted: painted.intersection(bounds), color: color)
+    /// This region (in the coordinates of the window) for the new `frame` of
+    /// its pane, before a sample finds the new paint. The cells stay at the
+    /// top left corner. A smaller pane can lose its last column or row, which
+    /// is not a full cell any more, so the paint ends one cell earlier: a
+    /// second layer there is less visible than the bare material.
+    func moved(to frame: CGRect, cellSize: CGFloat) -> TerminalPaintRegion {
+        var paint = painted.offsetBy(dx: frame.minX - self.frame.minX, dy: frame.maxY - self.frame.maxY)
+        if frame.width < self.frame.width {
+            let end = frame.maxX - (self.frame.maxX - painted.maxX) - cellSize
+            paint.size.width = max(0, min(paint.maxX, end) - paint.minX)
+        }
+        if frame.height < self.frame.height {
+            let end = frame.minY + (painted.minY - self.frame.minY) + cellSize
+            let top = paint.maxY
+            paint.origin.y = min(top, max(paint.minY, end))
+            paint.size.height = top - paint.minY
+        }
+        return TerminalPaintRegion(frame: frame, painted: paint, color: color)
     }
 
     /// This region, given in window coordinates, in `view`'s.

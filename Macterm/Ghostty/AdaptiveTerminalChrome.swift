@@ -43,8 +43,8 @@ final class AdaptiveTerminalChrome {
     /// The window the paint regions were last published to, so a window that
     /// stops carrying painted panes gets its tint back.
     private weak var lastPaintRegionWindow: NSWindow?
-    /// The claims on the tint of `lastPaintRegionWindow`, by pane, in the
-    /// coordinates of the window.
+    /// The claims on the tint of `lastPaintRegionWindow` at the last sample,
+    /// by pane, in the coordinates of the window.
     private var claims: [UUID: TerminalPaintRegion] = [:]
     /// The `fillAlpha(for:)` of the last sample. A close can leave a lone pane,
     /// which has its fill until the next sample gives its color to the window.
@@ -143,6 +143,15 @@ final class AdaptiveTerminalChrome {
         guard shouldHandleEvent(from: view) else { return }
         refreshPresentation(for: monitoredViews())
         requestSamplingBurst(delay: 0, retries: 2)
+    }
+
+    /// The window tint has its new opacity at once, so a fill takes it too.
+    /// The burst reads the window again after its style changed
+    /// (`NSWindow.isOpaque`).
+    func windowOpacityDidChange() {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        refreshPresentation(for: monitoredViews())
+        requestSamplingBurst(delay: 0.12, retries: 2)
     }
 
     /// The color space of the theme and of programs changed (Settings →
@@ -397,11 +406,10 @@ final class AdaptiveTerminalChrome {
             else { continue }
             let now = region.inWindow(of: view)
             // The fill of a pane has its new size at once. The cells do not:
-            // the renderer paints them later, so their hole does not grow
-            // before a sample finds the paint.
-            moved[view.paneID] = view.sampledPaintedRect == nil ? now : now.clipped(to: claim.frame)
+            // the renderer paints them later.
+            moved[view.paneID] = view.sampledPaintedRect == nil ? now
+                : claim.moved(to: now.frame, cellSize: view.cellHeightPoints)
         }
-        claims = moved
         WindowAppearance.updateTerminalPaintRegions(in: window, regions: views.compactMap { moved[$0.paneID] })
     }
 
