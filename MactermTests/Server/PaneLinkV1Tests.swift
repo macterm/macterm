@@ -307,8 +307,7 @@ struct PaneLinkV1Tests {
 
     private func withClient(_ body: (V1Client) async throws -> Void) async throws {
         var client = try #require(V1Client.bundled, "v1/macterm-v1 missing from the built bundle. Run `mise run setup`.")
-        let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
-            .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         client.directory = root.path

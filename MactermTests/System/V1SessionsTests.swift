@@ -118,7 +118,7 @@ struct V1SessionsTests {
     /// The scan must not fail for it (issue 1050).
     @Test
     func the_scan_skips_a_zmx_that_exited() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "v1-zombie-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appending(path: "v1-zombie-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
         let zmx = folder.appending(path: "zmx").path

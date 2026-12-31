@@ -10,7 +10,7 @@ struct FileStorageTests {
     func a_test_run_has_a_data_folder_of_its_own() throws {
         let folder = FileStorage.appSupportDirectory()
         #expect(folder.lastPathComponent == "macterm-tests-\(Preferences.testRunSlot)")
-        #expect(folder.deletingLastPathComponent().path == FileManager.default.temporaryDirectory.path)
+        #expect(folder.deletingLastPathComponent().path == TestRunFolder.url.path)
         #expect(FileManager.default.fileExists(atPath: folder.path))
 
         #expect(FileStorage.fileURL(filename: "gui-state.json").path == folder.path + "/gui-state.json")

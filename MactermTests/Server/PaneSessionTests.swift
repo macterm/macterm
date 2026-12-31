@@ -13,7 +13,7 @@ struct PaneSessionTests {
             let session = PaneSession(
                 name: "ps-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; exit 5"],
                     env: []
                 ),
@@ -38,7 +38,7 @@ struct PaneSessionTests {
             let host = RecordingPaneHost(grid: PaneGrid(cols: 91, rows: 17))
             let session = PaneSession(
                 name: "ps-size-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "sleep 1; stty size; sleep 30"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "sleep 1; stty size; sleep 30"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: TestServerEndpoint(server)
@@ -57,7 +57,7 @@ struct PaneSessionTests {
             let first = RecordingPaneHost()
             let a = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
                 wantsForeground: false,
                 host: first,
                 endpoint: TestServerEndpoint(server)
@@ -87,7 +87,7 @@ struct PaneSessionTests {
             let session = PaneSession(
                 name: "ps-lost-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "printf before-%s lost; read l; printf after-%s \"$l\"; sleep 60"],
                     env: []
                 ),
@@ -119,7 +119,7 @@ struct PaneSessionTests {
             let connections = TestServerEndpoint(server, once: true)
             let session = PaneSession(
                 name: "ps-keep-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: connections
@@ -146,7 +146,7 @@ struct PaneSessionTests {
             let connections = TestServerEndpoint(server, once: true)
             let session = PaneSession(
                 name: "ps-nolead-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf up-%s ok; sleep 60"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: connections
@@ -170,7 +170,7 @@ struct PaneSessionTests {
             let first = RecordingPaneHost()
             let a = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "read l; printf '\\a'; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "read l; printf '\\a'; sleep 60"], env: []),
                 wantsForeground: false,
                 host: first,
                 endpoint: TestServerEndpoint(server)
@@ -204,7 +204,7 @@ struct PaneSessionTests {
             let connections = TestServerEndpoint(server, once: true)
             let session = PaneSession(
                 name: "ps-flags-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf '\\a'; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf '\\a'; sleep 60"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: connections
@@ -225,7 +225,7 @@ struct PaneSessionTests {
             let name = "ps-kill-\(UInt32.random(in: 0 ... .max))"
             let session = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", "printf alive-%s ok; sleep 60"], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", "printf alive-%s ok; sleep 60"], env: []),
                 wantsForeground: false,
                 host: host,
                 endpoint: TestServerEndpoint(server)
@@ -254,7 +254,7 @@ struct PaneSessionTests {
             let a = PaneSession(
                 name: name,
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "printf '%060d\\n' 0; printf END; sleep 60"],
                     env: []
                 ),
@@ -296,7 +296,7 @@ struct PaneSessionTests {
             let host = RecordingPaneHost()
             let session = PaneSession(
                 name: "ps-mark-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", Self.markedShell], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.markedShell], env: []),
                 wantsForeground: false,
                 startWait: .seconds(30),
                 host: host,
@@ -324,7 +324,7 @@ struct PaneSessionTests {
             let first = RecordingPaneHost()
             let a = PaneSession(
                 name: name,
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", Self.markedShell], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.markedShell], env: []),
                 wantsForeground: false,
                 host: first,
                 endpoint: TestServerEndpoint(server)
@@ -356,7 +356,7 @@ struct PaneSessionTests {
             let session = PaneSession(
                 name: "ps-nomark-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"],
                     env: []
                 ),
@@ -381,7 +381,7 @@ struct PaneSessionTests {
             let session = PaneSession(
                 name: "ps-reply-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"],
                     env: []
                 ),
@@ -406,7 +406,7 @@ struct PaneSessionTests {
             let host = RecordingPaneHost()
             let session = PaneSession(
                 name: "ps-once-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(cwd: NSTemporaryDirectory(), argv: ["/bin/sh", "-c", Self.markedShell], env: []),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.markedShell], env: []),
                 wantsForeground: false,
                 startWait: .milliseconds(1500),
                 host: host,
@@ -429,7 +429,7 @@ struct PaneSessionTests {
             let session = PaneSession(
                 name: name,
                 launch: .init(
-                    cwd: NSTemporaryDirectory(),
+                    cwd: TestRunFolder.path,
                     argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"],
                     env: []
                 ),
@@ -458,8 +458,7 @@ struct PaneSessionTests {
 
     private func withServer(_ body: (LocalServer) async throws -> Void) async throws {
         let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
-        let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
-            .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         var server = bundled

@@ -3,35 +3,18 @@ import Foundation
 @testable import Macterm
 
 /// The model of a test: a server of the bundled build in a folder of its own
-/// under `/tmp` (a socket path has at most 103 bytes), with a model, and the
-/// app's objects over it. The server is the model's one owner, as in the app
+/// with a short path (`TestRunFolder.newShortPath`: a socket path has at most
+/// 103 bytes), with a model, and the app's objects over it. The server is the model's one owner, as in the app
 /// (design/010): a test changes the model with the app's requests and reads
 /// the mirror. The server exits when the test's connection ends.
 @MainActor
 enum TestModel {
-    /// The folder of this test process. A run removes the folders of earlier
-    /// runs whose process is gone.
-    private static let processRoot: URL = {
-        let tmp = URL(fileURLWithPath: "/tmp", isDirectory: true)
-        let prefix = "mtt-"
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix(prefix) {
-            guard let pid = Int32(name.dropFirst(prefix.count)), kill(pid, 0) != 0, errno == ESRCH else { continue }
-            try? FileManager.default.removeItem(at: tmp.appending(path: name))
-        }
-        let root = tmp.appending(path: "\(prefix)\(getpid())", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return root
-    }()
-
-    private static var count = 0
-
     /// A new server and a connection to it, with the model installed.
     static func connection() -> ModelConnection {
         guard let bundled = LocalServer.bundled else {
             preconditionFailure("bin/macterm missing from the built bundle. Run `mise run setup`.")
         }
-        count += 1
-        let root = processRoot.appending(path: "\(count)", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var server = bundled
         server.directory = root.appending(path: "r", directoryHint: .isDirectory)
@@ -78,7 +61,7 @@ enum TestModel {
 
     /// A temp folder of its own.
     static func folder(_ name: String = "dir") -> URL {
-        let url = FileManager.default.temporaryDirectory
+        let url = TestRunFolder.url
             .appendingPathComponent("macterm-tests-\(name)-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url

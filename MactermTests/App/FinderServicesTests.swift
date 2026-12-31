@@ -38,7 +38,7 @@ struct FinderServicesTests {
     func a_folder_is_recognised_without_a_trailing_slash() throws {
         // An NSURL read off the pasteboard carries no trailing slash, so the
         // default check has to ask the file system, not the URL.
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-finder-dir-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -92,7 +92,7 @@ struct FinderServicesTests {
 
     @Test
     func the_service_entry_point_reads_folders_off_the_pasteboard() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-finder-pb-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

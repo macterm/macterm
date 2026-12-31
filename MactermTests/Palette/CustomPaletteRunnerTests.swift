@@ -18,7 +18,7 @@ struct CustomPaletteRunnerTests {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: loginShell)
         process.arguments = ["-c", invocation.line]
-        process.environment = ["PATH": "/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory()]
+        process.environment = ["PATH": "/usr/bin:/bin", "TMPDIR": TestRunFolder.path]
             .merging(environment) { _, new in new }
             .merging(invocation.environment) { _, new in new }
         let output = Pipe()
@@ -276,7 +276,7 @@ struct CustomPaletteRunnerTests {
     /// an alias of `printf`, put `bin/` on the PATH, and print at logout:
     /// what a check and a listing must look past.
     private static func noisyHome() throws -> URL {
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-rc-\(UUID().uuidString)")
+        let home = TestRunFolder.url.appendingPathComponent("macterm-rc-\(UUID().uuidString)")
         let bin = home.appendingPathComponent("bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let tool = bin.appendingPathComponent("macterm-rc-tool")

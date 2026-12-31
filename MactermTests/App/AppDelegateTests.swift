@@ -55,7 +55,7 @@ struct AppDelegateTests {
     /// Issue 1491: a merge removed both calls, and no test failed.
     @Test
     func the_launch_follows_the_settings_file_and_the_quit_writes_the_last_change() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-tests-\(UUID().uuidString)", isDirectory: true)
+        let folder = TestRunFolder.url.appendingPathComponent("macterm-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("settings.yaml")

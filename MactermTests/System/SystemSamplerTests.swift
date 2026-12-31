@@ -386,7 +386,7 @@ struct SystemSamplerTests {
 
     @Test
     func it_follows_the_arrangement_of_the_cards() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = TestRunFolder.url.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let layout = CardLayout(store: CardLayoutStore(directoryURL: directory))

@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct EditMenuKeysTests {
     private func config(_ lines: String) throws -> ghostty_config_t {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-edit-menu-keys-\(UUID().uuidString).conf")
         try lines.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }

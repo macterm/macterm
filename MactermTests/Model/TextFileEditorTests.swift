@@ -64,7 +64,7 @@ struct TextFileEditorTests {
     func the_script_runs_the_editor_with_the_line_and_file() throws {
         // Run the real line through /bin/sh with a stand-in editor that
         // prints its arguments, so the script itself is exercised.
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-editor-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

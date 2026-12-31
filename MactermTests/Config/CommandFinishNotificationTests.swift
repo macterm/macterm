@@ -8,7 +8,7 @@ struct CommandFinishNotificationTests {
     /// The keys of a real, finalized config that loads Macterm's defaults
     /// and then `userConfig`.
     private func load(_ userConfig: String = "", macterm: Bool = true) throws -> CommandFinishNotification {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-command-finish-\(UUID().uuidString).conf")
         let text = (macterm ? MactermConfig.defaultsBody : "") + userConfig + "\n"
         try text.write(to: file, atomically: true, encoding: .utf8)

@@ -8,7 +8,7 @@ import Testing
 struct SidebarFolderDropTests {
     @Test
     func a_drag_names_its_folders_and_ignores_its_files() throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-tests-folder-drop-\(UUID().uuidString)", isDirectory: true)
         let folder = root.appendingPathComponent("proj", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -32,7 +32,7 @@ struct SidebarFolderDropTests {
     /// do not take file URLs, and the drop adds the folder as a project.
     @Test
     func a_folder_drag_over_the_sidebar_goes_to_the_folder_target() async throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-tests-folder-drop-\(UUID().uuidString)", isDirectory: true)
         let folder = root.appendingPathComponent("proj", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

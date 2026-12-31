@@ -10,7 +10,7 @@ struct CardLayoutTests {
     private let directory: URL
 
     init() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("CardLayoutTests-\(UUID().uuidString)")
+        directory = TestRunFolder.url.appendingPathComponent("CardLayoutTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 

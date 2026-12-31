@@ -27,7 +27,7 @@ struct LocalSSHD {
     /// `sshdOptions` are more lines of the sshd config (`SetEnv HOME=…`).
     init(passphrase: String = "", sshdOptions: [String] = []) throws {
         // A short path: control sockets live under it.
-        directory = URL(fileURLWithPath: "/tmp").appendingPathComponent("mt-sshd-\(UInt32.random(in: 0 ... .max))")
+        directory = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Self.keygen(directory.appendingPathComponent("host_key").path, passphrase: "")
         try Self.keygen(directory.appendingPathComponent("user_key").path, passphrase: passphrase)

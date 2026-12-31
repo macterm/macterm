@@ -31,7 +31,7 @@ struct ConfirmCloseSurfaceTests {
     /// own shape.
     @Test(arguments: ["false", "true", "always"])
     func the_key_reads_from_a_loaded_config(value: String) throws {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-confirm-close-\(UUID().uuidString).conf")
         try "confirm-close-surface = \(value)\n".write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }

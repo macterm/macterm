@@ -6,7 +6,7 @@ import Testing
 /// the writes of Settings, and an edit of the file.
 @MainActor
 struct KeybindsTests {
-    private let folder = FileManager.default.temporaryDirectory
+    private let folder = TestRunFolder.url
         .appendingPathComponent("macterm-tests-keybinds-\(UUID().uuidString)", isDirectory: true)
     private let location: SettingsFileLocation
     private let defaults = IsolatedDefaults.make()

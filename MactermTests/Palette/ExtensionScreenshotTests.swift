@@ -98,7 +98,7 @@ struct ExtensionScreenshotTests {
             path: "screenshots/kubernetes.png"
         )))
 
-        let config = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-shots-\(UUID().uuidString)", isDirectory: true)
+        let config = TestRunFolder.url.appendingPathComponent("macterm-shots-\(UUID().uuidString)", isDirectory: true)
         let store = CustomPaletteStore(configDirectoryURL: config, hotkeys: .isolated())
         let folder = store.extensionsURL.appendingPathComponent("kubernetes", isDirectory: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("screenshots"), withIntermediateDirectories: true)

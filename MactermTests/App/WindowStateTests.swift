@@ -231,9 +231,9 @@ struct WindowStateTests {
 
     @Test
     func the_key_window_is_recorded_in_the_snapshot() {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let store = GUIStateStore(fileURL: tmp)
         let state = TestModel.appState(guiStateStore: store, projectFiles: ProjectFileStore(directoryURL: projects))
@@ -596,9 +596,9 @@ struct WindowStateTests {
     func restored_windows_take_their_entries_in_order() {
         // The FIFO: each restored window pops its own snapshot entry as it
         // registers, so the second window gets the second project and so on.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -636,9 +636,9 @@ struct WindowStateTests {
     func each_window_keeps_its_own_insights_panel_across_a_restart() {
         // The panel is open or closed per window. The toggle acts on the key
         // window only, and a restore gives each window its own value back.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -680,9 +680,9 @@ struct WindowStateTests {
         // A file from a build where the panel was one toggle for the app has
         // no per-window value. With that toggle on, each restored window
         // shows the panel; the reader is asked once.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -740,9 +740,9 @@ struct WindowStateTests {
         // every launch, so windows always came back at the default size. It
         // is the window's own snapshot entry now — the first window adopts
         // entry 0's frame, and each restored window its own.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -786,9 +786,9 @@ struct WindowStateTests {
         // own window attaches. Its registration then looked like a window the
         // user opened, which reset the restored sidebar to the defaults, and
         // it took the pending entry meant for the second restored window.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -827,9 +827,9 @@ struct WindowStateTests {
     /// A store with one project and one saved window on it, and a fresh
     /// `AppState` that has read it back — the launch, up to `restoreWindows`.
     private func relaunchWithOneSavedWindow() -> (AppState, Project) {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -884,9 +884,9 @@ struct WindowStateTests {
         // The sections were view state, rebuilt empty at every launch: every
         // project but the active one came back closed. A closed active
         // project must stay closed too, although activation opens it.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -1339,9 +1339,9 @@ struct WindowStateTests {
         // The pinned selection is the server's active tab of the pinned
         // project; the window snapshot's copy of it must not become a stale
         // per-window record.
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
@@ -1611,9 +1611,9 @@ struct WindowStateTests {
 
     @Test
     func the_project_screen_and_the_tab_behind_it_survive_a_relaunch() throws {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
@@ -1727,9 +1727,9 @@ struct WindowStateTests {
     /// `restoreSelection` warmed the other tabs.
     @Test(arguments: [false, true])
     func a_relaunch_warms_the_active_tab_only_behind_the_project_screen(onProjectScreen: Bool) throws {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
+        let projects = TestRunFolder.url
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
         let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)

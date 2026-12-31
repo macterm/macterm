@@ -47,7 +47,7 @@ struct OpenFolderTests {
 
     @Test
     func a_folder_is_recognised_without_a_trailing_slash() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-open-dir-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -65,7 +65,7 @@ struct OpenFolderTests {
 
     @Test
     func the_delegate_creates_a_project_for_a_folder_and_opens_a_file_in_it() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-open-delegate-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

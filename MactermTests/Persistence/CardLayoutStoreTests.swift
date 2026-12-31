@@ -6,7 +6,7 @@ import Testing
 @MainActor
 struct CardLayoutStoreTests {
     private func makeStore() -> (store: CardLayoutStore, dir: URL) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-cards-\(UUID().uuidString)", isDirectory: true)
         return (CardLayoutStore(directoryURL: dir), dir)
     }
