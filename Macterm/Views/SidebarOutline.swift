@@ -1083,6 +1083,16 @@ final class SidebarOutlineView: NSOutlineView {
     /// info comes with an exit, not with the end of a drag.
     var onDropOver: ((Bool, (any NSDraggingInfo)?) -> Void)?
 
+    /// Only Tab gives the keys to the rows as the next key view. AppKit asks
+    /// also at each order front of a window whose keys no view has, and gives
+    /// them to its first key view. Text that the user typed at a launch then
+    /// went to type-select, which opened the project screen of another
+    /// project (issue 1536). A click and `SidebarKeyFocus` do not ask.
+    override var canBecomeKeyView: Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 48 else { return false }
+        return super.canBecomeKeyView
+    }
+
     override func mouseDown(with event: NSEvent) {
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)

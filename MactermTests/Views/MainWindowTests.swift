@@ -394,9 +394,10 @@ struct MainWindowTests {
     }
 
     /// At launch the window has no pane when it first orders front, so
-    /// AppKit gives its keys to its first key view: the sidebar's outline
-    /// view, whose selected row showed in the accent color (UI review 1376),
-    /// or with the sidebar hidden, the sidebar button, with a focus ring (UI
+    /// AppKit gives its keys to its first key view. That was the sidebar's
+    /// outline view, whose selected row showed in the accent color (UI review
+    /// 1376), until `SidebarOutlineView.canBecomeKeyView` refused it. With
+    /// the sidebar hidden, it is the sidebar button, with a focus ring (UI
     /// review 1399). The window says that it is key, because the test host
     /// is not the active app and AppKit draws the emphasis and the ring only
     /// in a key window.
@@ -415,13 +416,10 @@ struct MainWindowTests {
         // The test host is not the active app, so AppKit does not call
         // `becomeKey`.
         window.becomeKey()
-        // The fault needs AppKit's choice: the outline view has the keys
-        // while the window is hidden.
-        #expect(window.alphaValue == 0 && window.firstResponder is NSOutlineView, "AppKit gave the outline view no keys")
+        #expect(window.alphaValue == 0)
         if !sidebarVisible {
-            // With keyboard navigation on, AppKit moves the keys from the
-            // outline view of the sidebar that collapses to the next key
-            // view, the sidebar button of the title bar. The test host has
+            // With keyboard navigation on, AppKit gives the keys to the
+            // sidebar button of the title bar. The test host has
             // keyboard navigation off, so no button of its title bar takes
             // the keys: a view of the test in the title bar takes them.
             let button = KeyTakingView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
@@ -450,6 +448,52 @@ struct MainWindowTests {
         if sidebarVisible { #expect(selectedRows > 0, "the sidebar shows the selected row of the project") }
         #expect(keyViews.isEmpty, "the keys were in \(chosen); a shown frame has them in \(keyViews)")
         #expect(emphasizedRows == 0, "a shown frame has an emphasized selected row")
+    }
+
+    /// Text that the user types never goes to a sidebar that the user did not
+    /// choose: its type-select opens the project screen of another project
+    /// (issue 1536). AppKit gives the keys of a window to its first key view
+    /// at each order front: at the launch, while the window is hidden, and
+    /// when a hidden window comes back.
+    @Test
+    func typed_text_does_not_open_another_project_from_the_sidebar() async throws {
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: true)]))
+        // No folder, so no tab: no pane takes the keys.
+        let north = TestModel.project(state, name: "north", path: "", select: false)
+        let south = TestModel.project(state, name: "south", path: "")
+        state.paneAreas.schedule = { _, _ in }
+        let window = hostedWindow(state, alpha: 1, makes: KeyWindow.self)
+        defer { close(window, state) }
+        window.makeKeyAndOrderFront(nil)
+        #expect(window.alphaValue == 0 && !(window.firstResponder is NSOutlineView), "the sidebar of a hidden window has the keys")
+        let start = Date()
+        while window.alphaValue == 0 || state.windows.isEmpty, Date().timeIntervalSince(start) < 5 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        window.orderOut(nil)
+        window.makeKeyAndOrderFront(nil)
+        try window.sendEvent(keyDown("n", 45, in: window))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.windows.first?.activeProjectID == south.id)
+
+        // The keyboard still gets to the sidebar: Tab gives it the keys, and
+        // a letter then selects a row. The window of the test does not pass
+        // the Tab event on to `selectNextKeyView`.
+        try NSApp.postEvent(keyDown("\t", 48, in: window), atStart: true)
+        _ = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true)
+        window.selectNextKeyView(nil)
+        #expect(window.firstResponder is NSOutlineView, "Tab gives the sidebar the keys")
+        try window.sendEvent(keyDown("n", 45, in: window))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.windows.first?.activeProjectID == north.id)
+    }
+
+    private func keyDown(_ character: String, _ code: UInt16, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: false, keyCode: code
+        ))
     }
 
     /// A view that takes the keys, as a button does with keyboard
