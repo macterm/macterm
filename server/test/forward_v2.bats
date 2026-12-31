@@ -187,7 +187,7 @@ json_py() {
   start_local
   run "$ZMX" pane run --session s1 -- "echo hi"
   [ "$status" -eq 1 ]
-  [[ "$output" == *"The host has no session for the pane. If the pane connects now, try again when it shows its shell."* ]]
+  [[ "$output" == *"The host has no session for the pane. If the pane did not connect yet, try again when it shows its shell."* ]]
   [[ "$output" != *zmx* ]]
   run "$ZMX" pane key --session s1 ctrl+c
   [ "$status" -eq 1 ]
@@ -210,7 +210,7 @@ json_py() {
   run "$ZMX" pane dump --session s1
   [ "$status" -eq 0 ]
   [[ "$output" == *"DUMP-1"* && "$output" == *"DUMP-4"* ]]
-  [[ "$output" != *"no zmx session"* ]]
+  [[ "$output" != *"no session named"* ]]
   run "$ZMX" pane dump --scrollback --json --session s1
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | json_py 'r["dump"]["session"] == "s1" and "DUMP-4" in r["dump"]["text"]')" = "True" ]

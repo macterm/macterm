@@ -496,7 +496,7 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
     c.send(s.gpa, frame.control_channel, .msg, out.written()) catch return fail(s, f, out_of_memory);
 }
 
-const not_on_host: Failure = .{ .code = .starting, .message = "The host has no session for the pane. If the pane connects now, try again when it shows its shell." };
+const not_on_host: Failure = .{ .code = .starting, .message = "The host has no session for the pane. If the pane did not connect yet, try again when it shows its shell." };
 const no_ssh: Failure = .{ .code = .start_failed, .message = "The server cannot run ssh." };
 const out_of_memory: Failure = .{ .code = .unavailable, .message = "The server is out of memory." };
 const older: Failure = .{ .code = .unavailable, .message = "The host runs an older server. Open Macterm to update it." };

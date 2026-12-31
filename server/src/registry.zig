@@ -102,6 +102,9 @@ pub const EarlyInput = struct {
 /// waits for a reply, so the CLI shows the error.
 pub const start_wait_ms = 5_000;
 
+/// The most early input that waits, for all sessions.
+const max_early_input = 256;
+
 /// The time after a wait's timeout that the server gives the session to
 /// answer. A session of an older build does not know `wait`: its waiter gets
 /// an error when this time ends.
@@ -486,6 +489,8 @@ pub fn entryGone(s: *Server, e: *Entry) void {
         },
     };
     e.waiters.clearRetainingCapacity();
+    // A session that ended before its state gets none of its early input.
+    if (e.state == null) expireSession(s, e.id);
     answerLists(s);
     startReplacements(s, e);
 }
@@ -678,6 +683,7 @@ pub fn spawnDone(s: *Server, sp: *Spawn) void {
     const text = if (ready) errorText("") else errorText(sp.answer.items);
     std.log.warn("server: session {s} did not start: {s}", .{ sp.id, text });
     for (sp.waiters.items) |w| peers.replyError(s, w.peer, w.re, .start_failed, text);
+    expireSession(s, sp.id);
 }
 
 pub fn create(s: *Server, p: *Peer, re: u64, args: m.SessionCreate.Args) void {
@@ -850,6 +856,10 @@ fn holdUntilStarted(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input)
         waits = true;
     };
     if (!waits) return hold(s, p, re, id, input);
+    if (s.early_input.items.len >= max_early_input) {
+        input.deinit(s.gpa);
+        return peers.replyError(s, p.id, re, .busy, "Too much input waits for sessions that start.");
+    }
     const owned = s.gpa.dupe(u8, id) catch {
         input.deinit(s.gpa);
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
@@ -897,13 +907,17 @@ pub fn expireEarlyInput(s: *Server, now: i64) void {
     }
 }
 
-fn expireSession(s: *Server, id: []const u8) void {
-    const name = s.gpa.dupe(u8, id) catch return;
-    defer s.gpa.free(name);
+pub fn expireSession(s: *Server, id: []const u8) void {
     var i: usize = 0;
+    while (i < s.early_input.items.len and !std.mem.eql(u8, s.early_input.items[i].id, id)) i += 1;
+    if (i == s.early_input.items.len) return;
+    // The first item's id is the key: it is freed after the others.
+    const first = s.early_input.orderedRemove(i);
+    defer first.deinit(s.gpa);
+    peers.replyErrorHint(s, first.peer, first.re, .starting, early_refusal, early_hint);
     while (i < s.early_input.items.len) {
         const e = s.early_input.items[i];
-        if (!std.mem.eql(u8, e.id, name)) {
+        if (!std.mem.eql(u8, e.id, first.id)) {
             i += 1;
             continue;
         }
@@ -915,7 +929,7 @@ fn expireSession(s: *Server, id: []const u8) void {
 
 /// The error of input for a pane whose session did not start.
 pub const early_refusal = "The session of the pane did not start.";
-pub const early_hint = "Make sure that the Macterm app runs, then try again.";
+pub const early_hint = "Show the tab of the pane in Macterm, then try again.";
 
 /// The first deadline of early input, or null.
 pub fn earlyDeadline(s: *const Server) ?i64 {

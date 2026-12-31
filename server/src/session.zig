@@ -773,10 +773,6 @@ const Session = struct {
         // A message of a later level: ignored.
     }
 
-    /// Input from the leader goes to the pty. Input from another client that
-    /// shows the pane makes it the leader when it is a keystroke, and is
-    /// dropped when it is a terminal's reply (v1's rule). A client that does
-    /// not show the pane (a script) sends input with no effect on leadership.
     /// Before the input of `c`, a client that does not show the pane (the
     /// server, which types `session.send` and `session.key`), reads what
     /// the other clients sent already. The server types only after the app
@@ -804,6 +800,10 @@ const Session = struct {
         return n > 0 and fds[0].revents & lib_posix.POLL.IN != 0;
     }
 
+    /// Input from the leader goes to the pty. Input from another client that
+    /// shows the pane makes it the leader when it is a keystroke, and is
+    /// dropped when it is a terminal's reply (v1's rule). A client that does
+    /// not show the pane (a script) sends input with no effect on leadership.
     fn handleInput(s: *Session, c: *Client, data: []const u8) void {
         if (!c.attached or s.leader == c) return s.queueUserInput(data);
         if (util.isUserInput(data)) {
