@@ -29,6 +29,15 @@ struct GhosttyMoveRecord: Codable, Equatable, Identifiable {
         let themes: [String: String]
         let settings: [Setting]
         let items: [GhosttyMoveItem]
+        /// nil in a record of an older build.
+        var colorThemes: ColorThemes?
+    }
+
+    /// The new themes that have the user's color lines, by the mode that
+    /// uses them.
+    struct ColorThemes: Codable, Equatable {
+        var light: String?
+        var dark: String?
     }
 
     var outcome = Outcome.started
@@ -37,6 +46,8 @@ struct GhosttyMoveRecord: Codable, Equatable, Identifiable {
     /// The paths of the settings that the move wrote.
     var copied: [String] = []
     var items: [GhosttyMoveItem] = []
+    /// nil in a record of an older build.
+    var colorThemes: ColorThemes?
     /// What a start of the move does, until it is done.
     var plan: Plan?
     /// The Ghostty config had at least one line.
@@ -170,6 +181,7 @@ struct GhosttyMoveRun {
         state.outcome = .done
         state.copied = plan.settings.map(\.path)
         state.items = plan.items
+        state.colorThemes = plan.colorThemes
         state.plan = nil
         save(state)
         // Never a value or a line: a config can hold a secret.
@@ -194,7 +206,8 @@ struct GhosttyMoveRun {
         let plan = GhosttyMoveRecord.Plan(
             themes: move.themeFiles,
             settings: move.settings.map { .init(path: $0.key.path, value: $0.value, replaces: move.replaced.contains($0.key.path)) },
-            items: move.items
+            items: move.items,
+            colorThemes: move.colorThemes
         )
         state.plan = plan
         return save(state) ? plan : nil

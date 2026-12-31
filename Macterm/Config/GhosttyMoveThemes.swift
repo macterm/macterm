@@ -44,6 +44,47 @@ struct GhosttyMoveThemes {
         return nil
     }
 
+    /// The background of the window in light mode in 1.33.2, when it was not
+    /// the `background` that libghostty has. Nil when it was.
+    ///
+    /// The window paints the background, not libghostty. 1.33.2 took the color
+    /// that a surface reported, and a surface reports only after a change of
+    /// its scheme or its config. A surface starts as light, so in dark mode it
+    /// reported at once, and in light mode it did not. Then 1.33.2 read the
+    /// color itself (`GhosttyApp.computeResolvedThemeColors` there): from the
+    /// theme file of the light side, when the last `theme` line of the root
+    /// files is a `light:` and `dark:` pair. So a `background` line did not
+    /// show. With one theme, with no theme line, or with a file or a color
+    /// that it could not read, it took the color of libghostty, where the line
+    /// wins. All the other colors came from libghostty in both modes.
+    ///
+    /// The look is that of a start. After a switch of macOS from dark to
+    /// light, or a reload of the config, 1.33.2 showed the line until it quit.
+    func lightWindowBackground(rootLines: [GhosttyMoveLine]) -> String? {
+        guard let value = rootLines.last(where: { $0.key == "theme" && $0.value?.isEmpty == false })?.value else { return nil }
+        var sides: [String: String] = [:]
+        for part in value.split(separator: ",") {
+            let pair = part.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count == 2, !pair[1].isEmpty { sides[pair[0].lowercased()] = pair[1] }
+        }
+        guard let side = sides["light"] ?? sides["dark"] else { return nil }
+        // Never the user's themes folder: 1.33.2 looked in the bundle only.
+        let path: String? = side.hasPrefix("/") || side.hasPrefix("~")
+            ? (side as NSString).expandingTildeInPath
+            : bundledDirectory.map { "\($0)/\(side)" }
+        guard let path, let text = read(path) else { return nil }
+        return Self.background(of: GhosttyMoveLine.parse(text, file: path))
+    }
+
+    /// The last `background` of the lines, as `#rrggbb`. Nil for a color in
+    /// another form, which 1.33.2 did not read.
+    static func background(of lines: [GhosttyMoveLine]) -> String? {
+        guard let value = lines.last(where: { $0.key == "background" && !$0.isRejected })?.value else { return nil }
+        let hex = value.hasPrefix("#") ? String(value.dropFirst()) : value
+        guard hex.count == 6, hex.allSatisfy(\.isHexDigit) else { return nil }
+        return "#\(hex.lowercased())"
+    }
+
     /// The text of a theme file: the lines that are colors.
     static func text(of lines: [GhosttyMoveLine]) -> String {
         lines.filter { !$0.isRejected && GhosttyMoveKeys.colors.contains($0.key) }.map { $0.text + "\n" }.joined()

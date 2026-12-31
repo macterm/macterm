@@ -35,9 +35,9 @@ struct SettingsFileSection: View {
             .onAppear { move = GhosttyMoveRecord.read(from: GhosttyMoveRecord.url()).flatMap { $0.hasNews ? $0 : nil } }
             .task(id: contents.values) { missing = await Self.missing(in: contents) }
 
-            if let move {
+            if let move, !move.items.isEmpty {
                 HStack {
-                    Text("What Macterm copied from your Ghostty config, and what it could not copy.")
+                    Text("Ghostty settings that Macterm could not copy")
                     Spacer(minLength: 8)
                     Button("Show List") { showsMove = true }
                 }

@@ -55,6 +55,41 @@ struct GhosttyMoveSheetTests {
         #expect(try shown { $0.foundConfig = true } == nil)
     }
 
+    private func reason(_ line: String, _ reason: GhosttyMoveItem.Reason) throws -> String {
+        try GhosttyMoveText.reason(of: GhosttyMoveItem(#require(GhosttyMoveLine.parse(line, file: "/c").first), reason: reason))
+    }
+
+    @Test
+    func a_reason_names_the_setting_and_its_range() throws {
+        #expect(try reason("font-size = 300", .nearest(used: "128")) == "“Font size” can be 4 to 128. Macterm uses 128.")
+        #expect(try reason("window-padding-x = 99", .nearest(used: "40")) == "“Horizontal padding” can be 0 to 40. Macterm uses 40.")
+        #expect(try reason("adjust-cell-height = 3", .nearest(used: "100%")) == "“Line height” can be 80% to 200%. Macterm uses 100%.")
+        #expect(try reason("mouse-scroll-multiplier = 50", .nearest(used: "")).contains("0.1 to 10"))
+    }
+
+    @Test
+    func a_shortcut_says_that_it_does_not_work() throws {
+        let stopped = "This shortcut does not work now."
+        #expect(try reason("keybind = ctrl+shift+g=text:git status", .noSetting) == stopped)
+        #expect(try reason("keybind = ctrl+g=unbind", .noSetting) != stopped)
+        #expect(try reason("keybind = clear", .noSetting) != stopped)
+        #expect(try reason("title = a", .noSetting) != stopped)
+    }
+
+    @Test
+    func the_sheet_names_the_themes_with_the_users_colors() {
+        func text(_ light: String?, _ dark: String?) -> String? {
+            var record = GhosttyMoveRecord()
+            record.colorThemes = .init(light: light, dark: dark)
+            return GhosttyMoveText.colorThemes(of: record)
+        }
+        #expect(GhosttyMoveText.colorThemes(of: GhosttyMoveRecord()) == nil)
+        #expect(text(nil, nil) == nil)
+        #expect(text("A", "A") == "Your colors are in a new theme: “A”.")
+        #expect(text("A", "B") == "Your colors are in two new themes: “A” for light mode and “B” for dark mode.")
+        #expect(text(nil, "B") == "Your colors are in a new theme: “B” for dark mode.")
+    }
+
     /// The value of a line that can hold a secret is not in the list, and
     /// the row does not invent one.
     @Test

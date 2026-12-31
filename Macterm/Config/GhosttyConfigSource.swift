@@ -52,6 +52,9 @@ struct GhosttyConfigSource {
         /// The user names the file and does not say that it can be missing
         /// (`?`): a custom file or an include.
         let isExpected: Bool
+        /// No other file includes it. 1.33.2 read the theme of its window from
+        /// these files only.
+        var isRoot = false
     }
 
     /// Every file that the config names, in libghostty's load order.
@@ -71,7 +74,7 @@ struct GhosttyConfigSource {
         let customPaths = Set(selection.customPaths.map { ($0 as NSString).expandingTildeInPath })
         for path in pathsForRawInspection {
             let text = try? read(path)
-            files.append(File(path: path, text: text, isExpected: customPaths.contains(path)))
+            files.append(File(path: path, text: text, isExpected: customPaths.contains(path), isRoot: true))
             if let text { Self.addIncludes(of: text, in: path, to: &includes) }
         }
         var loaded: Set<String> = []

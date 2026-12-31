@@ -24,8 +24,13 @@ struct GhosttyMoveItem: Codable, Equatable {
         case noTheme
         /// A theme file gives colors only.
         case notAColor
-        /// Settings had a theme, and the colors showed over it. They are in
-        /// a new theme file now, and Settings has that theme.
+        /// The new theme of light mode does not have this `background`,
+        /// because 1.33.2 did not show it there
+        /// (`GhosttyMoveThemes.lightWindowBackground`).
+        case darkModeOnly
+        /// Only in a record of the first build with the move. Now
+        /// `GhosttyMoveRecord.colorThemes` names the new themes. Without this
+        /// case the old record does not read, and the move runs again.
         case newTheme(name: String)
     }
 

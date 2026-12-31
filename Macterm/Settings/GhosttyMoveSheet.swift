@@ -8,15 +8,21 @@ struct GhosttyMoveSheet: View {
     let openSettingsFile: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isDoneFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Macterm no longer reads your Ghostty config")
+                Text("Macterm now keeps its own settings")
                     .font(.headline)
                 Text(GhosttyMoveText.summary(of: record))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let themes = GhosttyMoveText.colorThemes(of: record) {
+                    Text(themes)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(20)
 
@@ -46,10 +52,14 @@ struct GhosttyMoveSheet: View {
                 Spacer()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .focused($isDoneFocused)
             }
             .padding(20)
         }
         .frame(width: 560)
+        // With no list, the first button would have the focus ring, beside
+        // the blue Done.
+        .defaultFocus($isDoneFocused, record.items.isEmpty)
         // Escape too.
         .onExitCommand { dismiss() }
     }
@@ -91,36 +101,49 @@ private struct GhosttyMoveRow: View {
     }
 }
 
-/// The words of the sheet.
+/// The words of the sheet, for a user who does not know what a config file is.
 enum GhosttyMoveText {
     static func summary(of record: GhosttyMoveRecord) -> String {
         switch record.outcome {
         case .settingsFromElsewhere:
             String(localized: """
-            Your Macterm settings file was there before, so Macterm uses it and copied nothing from your Ghostty config. \
-            Macterm did not change your Ghostty files.
+            Macterm no longer reads Ghostty’s settings. Macterm had settings of its own already, so it copied nothing.
             """)
         case .gaveUp:
             String(localized: """
-            Macterm tried two times to copy your settings from it, and could not. Macterm uses its own settings now. \
-            Macterm did not change your Ghostty files.
+            Macterm no longer reads Ghostty’s settings. It tried to copy yours two times, and could not. \
+            It uses its own settings now.
             """)
         case .started,
              .done:
             if record.items.isEmpty {
-                String(localized: """
-                Macterm copied your settings from it to the Macterm settings file. Macterm did not change your Ghostty files.
-                """)
+                String(localized: "Macterm no longer reads Ghostty’s settings. It copied yours.")
             } else if record.copied.isEmpty {
                 String(localized: """
-                These lines are not in your Macterm settings. Macterm did not change your Ghostty files.
+                Macterm no longer reads Ghostty’s settings. The items below could not be copied, so they can work \
+                differently now. You can see this list again in Settings → General.
                 """)
             } else {
                 String(localized: """
-                Macterm copied your settings from it to the Macterm settings file. \
-                Macterm could not copy these lines as they were. Macterm did not change your Ghostty files.
+                Macterm no longer reads Ghostty’s settings. It copied yours. The items below could not be copied, \
+                so they can work differently now. You can see this list again in Settings → General.
                 """)
             }
+        }
+    }
+
+    /// Where the user's colors are now. Nil when there were none.
+    static func colorThemes(of record: GhosttyMoveRecord) -> String? {
+        switch (record.colorThemes?.light, record.colorThemes?.dark) {
+        case (nil, nil): nil
+        case let (light?, nil):
+            String(localized: "Your colors are in a new theme: “\(light)” for light mode.")
+        case let (nil, dark?):
+            String(localized: "Your colors are in a new theme: “\(dark)” for dark mode.")
+        case let (light?, dark?):
+            light == dark
+                ? String(localized: "Your colors are in a new theme: “\(light)”.")
+                : String(localized: "Your colors are in two new themes: “\(light)” for light mode and “\(dark)” for dark mode.")
         }
     }
 
@@ -138,17 +161,19 @@ enum GhosttyMoveText {
     static func reason(of item: GhosttyMoveItem) -> String {
         switch item.reason {
         case .noSetting:
-            String(localized: "Macterm has no setting for this key.")
+            isShortcut(item)
+                ? String(localized: "This shortcut does not work now.")
+                : String(localized: "Macterm has no setting for this.")
         case .shortcutsAsk:
-            String(localized: "Macterm has no setting for this key. It asks you when Shortcuts first controls it after each start.")
+            String(localized: "Macterm has no setting for this. It asks you when Shortcuts first controls it after each start.")
         case .noEffect:
-            String(localized: "This key never had an effect in Macterm.")
+            String(localized: "This never had an effect in Macterm.")
         case .rejected:
-            String(localized: "This line is not correct. It had no effect.")
+            String(localized: "This line has an error. It never had an effect.")
         case let .nearest(used):
-            String(localized: "The setting cannot have this value. Macterm uses \(used).")
+            nearest(item, used: used)
         case .onlyPart:
-            String(localized: "Macterm has a setting for one part of this value only.")
+            onlyPart(item)
         case .settingStays:
             String(localized: "Your Macterm settings have a different value, and it stays.")
         case .fileNotRead:
@@ -156,11 +181,70 @@ enum GhosttyMoveText {
         case .noTheme:
             String(localized: "Macterm did not find this theme. It shows its default theme.")
         case .notAColor:
-            String(localized: "A theme gives only colors in Macterm.")
-        case let .newTheme(name):
+            String(localized: "A theme can change only colors in Macterm.")
+        case .darkModeOnly:
             String(localized: """
-            Your colors showed over your theme. They are in the new theme “\(name)” now, and Macterm uses it.
+            This color is in your dark mode theme only. In light mode, Macterm showed the background of your theme, and it still does.
             """)
+        case let .newTheme(name):
+            String(localized: "Your colors are in a new theme: “\(name)”.")
+        }
+    }
+
+    /// A line that turns a shortcut off is not a shortcut that stopped.
+    private static func isShortcut(_ item: GhosttyMoveItem) -> Bool {
+        guard item.key == "keybind", let value = item.value else { return false }
+        return value != "clear" && !["=unbind", "=ignore"].contains { value.hasSuffix($0) }
+    }
+
+    /// The name of the setting, the values that it takes, and the one that
+    /// Macterm uses.
+    private static func nearest(_ item: GhosttyMoveItem, used: String) -> String {
+        func range(_ setting: String, _ lowest: String, _ highest: String) -> String {
+            String(
+                localized: "“\(setting)” can be \(lowest) to \(highest). Macterm uses \(used).",
+                comment: "The arguments are the name of a setting, its lowest and highest value, and the value in use."
+            )
+        }
+        let padding = TerminalSettings.paddingRange
+        switch item.key.map({ GhosttyMoveKeys.newNames[$0] ?? $0 }) {
+        case "font-size":
+            let sizes = TerminalSettings.fontSizeRange
+            return range(
+                String(localized: "Font size"), TerminalSettings.format(sizes.lowerBound), TerminalSettings.format(sizes.upperBound)
+            )
+        case "window-padding-x":
+            return range(String(localized: "Horizontal padding"), "\(padding.lowerBound)", "\(padding.upperBound)")
+        case "window-padding-y":
+            return range(String(localized: "Vertical padding"), "\(padding.lowerBound)", "\(padding.upperBound)")
+        case "adjust-cell-height":
+            let heights = TerminalBehavior.lineHeightRange
+            return range(String(localized: "Line height"), "\(heights.lowerBound)%", "\(heights.upperBound)%")
+        case MouseScrollMultiplier.key:
+            let speeds = TerminalBehavior.trackpadScrollRange
+            let lowest = TerminalSettings.format(speeds.lowerBound), highest = TerminalSettings.format(speeds.upperBound)
+            return String(localized: """
+            “Trackpad speed” and “Mouse wheel speed” can be \(lowest) to \(highest). Macterm uses the nearest speed.
+            """)
+        case "unfocused-split-opacity":
+            return String(localized: "“Dim unfocused splits” can only be on or off. Macterm dims them by its own amount.")
+        case "cursor-style":
+            return String(localized: "The cursor cannot be a hollow block. Macterm uses a block.")
+        default:
+            return String(localized: "The setting cannot have this value. Macterm uses \(used).")
+        }
+    }
+
+    private static func onlyPart(_ item: GhosttyMoveItem) -> String {
+        switch item.key {
+        case "cursor-style":
+            String(localized: "The cursor has this shape at the prompt too now. It was a bar there before.")
+        case "font-feature":
+            String(localized: "“Font ligatures” can only turn ligatures on or off.")
+        case "bell-features":
+            String(localized: "The “Bell” settings have only a part of this.")
+        default:
+            String(localized: "Macterm has a setting for only a part of this.")
         }
     }
 }

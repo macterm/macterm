@@ -31,9 +31,11 @@ struct GhosttyMove {
     private(set) var settings: [(key: SettingsKey, value: SettingsValue)] = []
     /// The paths of the settings that win over a value in the file: an
     /// animation (`Before.isFromVersion1`), and a theme with the user's
-    /// colors (`GhosttyMoveItem.Reason.newTheme`).
+    /// colors (`colorThemes`).
     private(set) var replaced: Set<String> = []
     private(set) var items: [GhosttyMoveItem] = []
+    /// The new themes with the user's color lines.
+    private(set) var colorThemes = GhosttyMoveRecord.ColorThemes()
     /// The theme files to make, by name.
     var themeFiles: [String: String] { themes.made }
 
@@ -42,6 +44,9 @@ struct GhosttyMove {
     /// Every line that libghostty takes, in its load order.
     private let lines: [GhosttyMoveLine]
     private let text: String
+    /// The background that 1.33.2 showed in light mode, when it was not the
+    /// one of the lines (`GhosttyMoveThemes.lightWindowBackground`).
+    private let lightBackground: String?
     /// The place of each line, for the order of the list.
     private let order: [String: Int]
 
@@ -54,10 +59,15 @@ struct GhosttyMove {
         self.before = before
         self.themes = themes
         var all: [GhosttyMoveLine] = []
+        var rootLines: [GhosttyMoveLine] = []
         for file in files {
             guard let text = file.text else { continue }
-            all += GhosttyMoveLine.parse(text, file: file.path, rejected: themes.rejectedLines(file.path))
+            let lines = GhosttyMoveLine.parse(text, file: file.path, rejected: themes.rejectedLines(file.path))
+            all += lines
+            if file.isRoot { rootLines += lines }
         }
+        // A build of version 2 showed the lines in both modes.
+        lightBackground = before.isFromVersion1 ? themes.lightWindowBackground(rootLines: rootLines) : nil
         lines = all.filter { !$0.isRejected }
         text = lines.map(\.text).joined(separator: "\n")
         var order: [String: Int] = [:]
@@ -149,10 +159,21 @@ struct GhosttyMove {
             items += source.lines.filter { !$0.isRejected && !GhosttyMoveKeys.colors.contains($0.key) }
                 .map { GhosttyMoveItem($0, reason: .notAColor) }
         }
+        var colors = colors
+        if path == "terminal.light-theme", !isWritten, let lightBackground {
+            let line = last("background")
+            colors.removeAll { $0.key == "background" }
+            if let line, GhosttyMoveThemes.background(of: [line]) != lightBackground { add(line, .darkModeOnly) }
+            // A theme of the user can have the name of one in the bundle.
+            if GhosttyMoveThemes.background(of: source?.lines ?? []) != lightBackground {
+                colors.append(GhosttyMoveLine(file: "", number: 0, key: "background", value: lightBackground, isRejected: false))
+            }
+        }
         var name = (theme as NSString).lastPathComponent
         if !colors.isEmpty {
             let baseName = (base as NSString).lastPathComponent
             name = themes.add(GhosttyMoveThemes.text(of: (source?.lines ?? []) + colors), name: "\(baseName) (my colors)")
+            if path == "terminal.light-theme" { colorThemes.light = name } else { colorThemes.dark = name }
         } else if let source, source.isUsers, !source.isOwn, base == theme {
             name = themes.add(GhosttyMoveThemes.text(of: source.lines), name: name)
         }
@@ -162,11 +183,10 @@ struct GhosttyMove {
         }
         // The terminal must look the same after the move, and the color
         // lines showed over the theme of Settings. So the new theme takes its
-        // place, and the list says so.
+        // place, and the sheet names it.
         guard name != theme else { return }
         settings.append((key, .text(name)))
         replaced.insert(path)
-        add(colors.last ?? line, .newTheme(name: name))
     }
 
     /// The two sides of a `theme` value (`Theme.parseCLI`). One name gives
@@ -381,7 +401,7 @@ struct GhosttyMove {
         }
         if !changed.contains("adjust-cell-height"), let line = last("adjust-cell-height"), let value = line.value {
             let percent = value.hasSuffix("%") ? Double(value.dropLast().trimmingCharacters(in: .whitespaces)) : nil
-            if percent != Double(copied.lineHeight - 100) { add(line, .nearest(used: "\(copied.lineHeight - 100)%")) }
+            if percent != Double(copied.lineHeight - 100) { add(line, .nearest(used: "\(copied.lineHeight)%")) }
         }
         for line in list("font-feature") where !Self.onlyNamesLigatures(line.value ?? "") {
             add(line, .onlyPart)
