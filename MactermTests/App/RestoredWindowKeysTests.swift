@@ -7,6 +7,8 @@ final class FakeKeyWindow: NSWindow {
     var shows = false
     var hasKeys = false
     var focusedPane: NSResponder? = NSView()
+    /// nil while the window is hidden or has no project yet.
+    var showsPane: Bool? = true
     private(set) var fronted = 0
     var onFront: () -> Void = {}
     private(set) var typed = ""
@@ -76,6 +78,8 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .zero
         )
@@ -262,6 +266,8 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .milliseconds(200)
         )
@@ -518,9 +524,17 @@ struct RestoredWindowKeysTests {
         #expect(opening.typed.isEmpty)
         opening.focusedPane = NSView()
         try await waitUntil { opening.typed == "ab" }
-        opening.focusedPane = nil
-        // It had its pane: no key waits any more.
         #expect(try !press("c"))
+        // SwiftUI moves the view of the pane, and AppKit takes its keys.
+        opening.focusedPane = nil
+        #expect(try press("d"))
+        opening.focusedPane = NSView()
+        try await waitUntil { opening.typed == "abd" }
+        // It had its pane for a time: no key waits any more.
+        try await Task.sleep(for: .milliseconds(1100))
+        #expect(try !press("e"))
+        opening.focusedPane = nil
+        #expect(try !press("f"))
     }
 
     @Test
@@ -567,6 +581,8 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in true },
             cycleDelay: delay,
             paneLimit: paneLimit
@@ -734,7 +750,8 @@ struct RestoredWindowKeysTests {
     func a_window_with_a_project_screen_holds_no_key() throws {
         openTakingTheKeys()
         opening.focusedPane = nil
-        _ = keys.finish(opening, hasPane: false)
+        opening.showsPane = false
+        _ = keys.finish(opening)
         keys.giveKeys()
         #expect(try !press("\u{1B}"))
         #expect(try !press("q", .command))
@@ -764,5 +781,155 @@ struct RestoredWindowKeysTests {
         #expect(!keys.finish(opening))
         keys.giveKeys()
         #expect(launch.fronted == 1)
+    }
+
+    // MARK: - Each key of a launch (issue 1536)
+
+    /// Tab, Return, the arrows, Escape, Space and a letter.
+    static let controlKeys = ["\t", "\u{19}", "\r", "\u{F700}", "\u{F701}", "\u{F702}", "\u{F703}", "\u{1B}", " ", "n"]
+
+    enum Phase: CaseIterable {
+        /// The app has no window yet.
+        case noWindow
+        /// The launch window waits for its restore, and the sidebar or nothing has its keys.
+        case hidden
+        /// It shows, and its pane has no view yet.
+        case showsWithNoPane
+        /// AppKit gave the keys to the sidebar.
+        case sidebarHasKeys
+        /// The pane had the keys, and AppKit took them.
+        case paneMoves
+    }
+
+    private func enter(_ phase: Phase) throws {
+        launch.focusedPane = nil
+        launch.showsPane = nil
+        desk.key = nil
+        keys.awaitLaunchWindow()
+        if phase == .noWindow { return }
+        keys.launchWindowOpens(launch)
+        desk.key = launch
+        if phase == .hidden { return }
+        launch.showsPane = true
+        if phase == .sidebarHasKeys { launch.focusedPane = NSOutlineView() }
+        if phase == .paneMoves {
+            launch.focusedPane = NSView()
+            #expect(try !press("x"))
+            launch.focusedPane = nil
+        }
+    }
+
+    /// Every key waits, whatever has the keys of the window, and all go to the
+    /// pane in their order.
+    @Test(arguments: Phase.allCases)
+    func each_key_of_a_launch_waits_for_the_pane(phase: Phase) async throws {
+        try enter(phase)
+        for key in Self.controlKeys {
+            #expect(try press(key), "a control of the window got a key")
+        }
+        #expect(launch.typed.isEmpty)
+        if phase == .noWindow {
+            keys.launchWindowOpens(launch)
+            desk.key = launch
+        }
+        launch.showsPane = true
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(launch.typed.isEmpty)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == Self.controlKeys.joined() }
+        #expect(try !press("c"))
+    }
+
+    /// The pane never comes: the keys go nowhere, also after the wait. The
+    /// chords go on.
+    @Test
+    func a_key_that_no_pane_takes_is_dropped() async throws {
+        let desk = desk
+        let keys = RestoredWindowKeys(
+            keyWindow: { desk.key },
+            sendChord: { desk.chords.append($0) },
+            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            canCycle: { _ in true },
+            cycleDelay: .zero,
+            paneLimit: .milliseconds(20)
+        )
+        launch.focusedPane = nil
+        keys.launchWindowOpens(launch)
+        for _ in 0 ..< 3 {
+            for key in Self.controlKeys {
+                #expect(try press(key, to: keys))
+            }
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        #expect(launch.typed.isEmpty)
+        #expect(try !press("q", .command, to: keys))
+        launch.focusedPane = NSView()
+        #expect(try !press("a", to: keys))
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The window shows a project screen: the keys from before are dropped,
+    /// and Tab, the arrows and Return act in it.
+    @Test
+    func a_launch_window_with_a_project_screen_takes_its_keys_when_it_shows() async throws {
+        try enter(.hidden)
+        for key in Self.controlKeys {
+            #expect(try press(key))
+        }
+        launch.showsPane = false
+        try await waitUntil { try !press("\t") }
+        for key in Self.controlKeys {
+            #expect(try !press(key))
+        }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The user clicked the sidebar before the pane was there.
+    @Test
+    func a_click_ends_the_hold_of_its_window() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        keys.clicked(in: opening)
+        #expect(try press("b"))
+        keys.clicked(in: launch)
+        launch.focusedPane = NSOutlineView()
+        try await waitUntil { try !press("\r") }
+        #expect(try !press("\u{F701}"))
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// A click on the pane keeps the text from before it.
+    @Test
+    func a_click_on_the_pane_keeps_the_text() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        keys.clicked(in: launch)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == "a" }
+    }
+
+    /// The other saved windows open while the launch window has no pane.
+    @Test
+    func the_keys_wait_for_the_launch_window_while_another_opens() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        openTakingTheKeys()
+        #expect(try press("\t"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try press("b"))
+        #expect(launch.typed.isEmpty)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == "a\tb" }
+        #expect(opening.typed.isEmpty)
+    }
+
+    @Test
+    func command_q_goes_on_before_the_first_window() throws {
+        try enter(.noWindow)
+        #expect(try press("a"))
+        #expect(try !press("q", .command))
     }
 }

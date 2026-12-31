@@ -367,8 +367,16 @@ final class AppState {
     /// AppKit is about to show `nsWindow` for the first time. A window that
     /// the restore asked for opens without the keys.
     func windowWillFirstShow(_ nsWindow: NSWindow) {
+        if !hasRestoredWindows { restoredWindowKeys.launchWindowOpens(nsWindow) }
         guard !pendingWindowRestores.isEmpty, windowAdoptedBeforeRegistration == nil else { return }
         restoredWindowKeys.begin(nsWindow, fallback: (keyWindow ?? launchWindow).flatMap { self.nsWindow(for: $0) })
+    }
+
+    /// Whether `nsWindow` shows a tab. nil while it is hidden or has no
+    /// project yet (`RestoredWindowKeys`).
+    private func showsPane(_ nsWindow: NSWindow) -> Bool? {
+        guard hasRestoredWindows, nsWindow.alphaValue > 0, let window = windowRegistry.state(for: nsWindow) else { return nil }
+        return window.activeProjectID.flatMap { selectedTab(for: $0, in: window) } != nil
     }
 
     /// Whether `nsWindow` has the project that it shows, and is behind the
@@ -383,8 +391,7 @@ final class AppState {
     private func finishOpening(_ window: WindowState) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let nsWindow = nsWindow(for: window) else { return }
-            let showsTab = window.activeProjectID.flatMap { selectedTab(for: $0, in: window) } != nil
-            if restoredWindowKeys.finish(nsWindow, hasPane: showsTab) {
+            if restoredWindowKeys.finish(nsWindow) {
                 noteKeyWindow(window)
             } else {
                 warmTabBehindProjectScreen(of: window.activeProjectID)
@@ -1729,6 +1736,7 @@ final class AppState {
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
         cardLayout = CardLayout(store: CardLayoutStore(directoryURL: projectFiles.configDirectoryURL))
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
+        restoredWindowKeys.showsPane = { [weak self] in self?.showsPane($0) }
         writer.onError = { [weak self] reason in
             self?.presentToast(String(localized: "The change did not apply"), subtitle: reason)
         }
