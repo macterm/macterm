@@ -291,8 +291,12 @@ struct GhosttyTerminalNSViewProgramColorTests {
         func isSet(_ pixel: Pixel?) -> Bool {
             pixel.map { $0.b > $0.r + 60 && $0.b > $0.g + 60 } == true
         }
+        try await probe.wait { probe.pixel() != nil }
+        let background = probe.pixel()
         probe.feed(Self.blocks(prefix))
-        try await probe.wait { probe.pixel().map { !isSet($0) } == true }
+        try await probe.wait {
+            probe.pixel().map { !isSet($0) && !Self.near($0, background) } == true
+        }
         let before = try #require(probe.pixel())
         probe.feed(set + Self.blocks(prefix))
         try await probe.wait { isSet(probe.pixel()) }
