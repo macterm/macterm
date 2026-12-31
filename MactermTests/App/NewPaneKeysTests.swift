@@ -263,19 +263,30 @@ struct NewPaneKeysTests {
         )
         let scratch = try #require(appState.ensureScratchProject())
         _ = try #require(appState.createTab(projectID: scratch, projects: []))
-        appState.newPaneKeys.clicked()
         let first = try #require(appState.focusedPane(for: scratch))
         appState.autoSplitPane(projectID: scratch, projects: [])
+        // The split armed the keys again, for the pane that it made.
         shown = try #require(appState.focusedPane(for: scratch)).id
         #expect(shown != first.id)
         #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("a", in: window)) == .handled)
     }
 
     @Test
-    func a_click_before_the_first_key_ends_the_wait() {
+    func a_field_that_the_user_clicks_keeps_its_keys() {
         split()
         keys.clicked()
+        desk.focus(nil, in: window)
+        desk.fieldHasKeys = true
         #expect(type("a") == [.passThrough])
+    }
+
+    @Test
+    func a_click_that_moves_no_focus_keeps_the_wait() async throws {
+        split()
+        keys.clicked()
+        #expect(type("a") == [.handled])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["a"] }
     }
 
     @Test

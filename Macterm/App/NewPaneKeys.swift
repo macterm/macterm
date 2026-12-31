@@ -8,7 +8,7 @@ import AppKit
 /// It keeps the events, in their order, and sends each one again when the new
 /// view has the keys: a chord does its normal thing there, and an input method
 /// composes. It keeps no key for a pane that the window no longer shows.
-/// A click ends it, because the user then says where the keys go.
+/// After a click, a field that has the keys keeps them.
 @MainActor
 final class NewPaneKeys: KeyResponder {
     private enum Destination {
@@ -84,7 +84,7 @@ final class NewPaneKeys: KeyResponder {
         checks = 0
     }
 
-    /// Ends the destination at a click in the app.
+    /// Tells the responder about each click in the app.
     func watchClicks() {
         guard clicks == nil else { return }
         clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
@@ -93,12 +93,14 @@ final class NewPaneKeys: KeyResponder {
         }
     }
 
-    /// With keys waiting for a pane, `giveKeys` sees where the click went.
+    /// A click can give the keys to a field (the find bar, the sidebar), which
+    /// keeps them. A click that moves no focus changes nothing, also while a
+    /// split moves. A click before a new window shows chose an old one.
     func clicked() {
-        if events.isEmpty {
-            destination = nil
-        } else if case .newWindow = destination {
+        if case .newWindow = destination {
             clear()
+        } else {
+            hadKeys = true
         }
     }
 
