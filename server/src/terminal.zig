@@ -90,10 +90,8 @@ fn writePwd(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal) void {
 /// The color that a program set (OSC 10, 11 or 12), else its reset (OSC
 /// 110, 111 or 112). A client that connects again, or that missed output,
 /// can still have a color that the program reset while the client was away.
-/// The app's terminal reports a background reset with the config's color,
-/// and the app's chrome keeps its sampled color for such a report. In a
-/// terminal that `connect` runs in, the reset also resets that terminal's
-/// own color until `connect` exits.
+/// In a terminal that `connect` runs in, the reset also removes a color
+/// that a program of that terminal set before `connect`.
 fn writeDynamicColor(
     writer: *std.Io.Writer,
     kind: ghostty_vt.color.Dynamic,
@@ -123,8 +121,8 @@ fn writeColorOverrides(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal)
 /// theme, so the formatter's `palette` extra, which writes all 256, stays
 /// off. An OSC 104 goes first: a client that connects again can have an
 /// entry that the program reset while the client was away. In a terminal
-/// that `connect` runs in, the OSC 104 also resets that terminal's own
-/// entries until `connect` exits.
+/// that `connect` runs in, the OSC 104 also removes the entries that a
+/// program of that terminal set before `connect`.
 fn writePalette(writer: *std.Io.Writer, term: *const ghostty_vt.Terminal) void {
     const palette = &term.colors.palette;
     writer.writeAll("\x1b]104\x1b\\") catch |err| {

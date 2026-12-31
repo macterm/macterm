@@ -112,8 +112,8 @@ assert b"\x1b]4;9;" not in q.output, q.output[:300]
 PY
 }
 
-# A dynamic color that the program reset while no client was there
-# (OSC 111) comes as its reset at a reattach, not as the old color.
+# A dynamic color that the program reset (OSC 111) comes as its reset at
+# the next reattach, not as the old color.
 @test "connect: a reattach gives the reset of a dynamic color that the program reset" {
   "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
