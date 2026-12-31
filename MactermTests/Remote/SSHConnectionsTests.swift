@@ -343,7 +343,7 @@ struct SSHConnectionsTests {
         try sshd.addToConfig("HostName localhost")
 
         #expect(try await connections.connect("box") == .init(controlPath: userPath, isUsersOwn: true))
-        #expect(!FileManager.default.fileExists(atPath: own.controlPath))
+        try await expectSocketGoes(own.controlPath)
         await connections.endStaleConnections()
         await connections.disconnect("box")
         #expect(user.isRunning)
@@ -366,7 +366,7 @@ struct SSHConnectionsTests {
         #expect(sshd.acceptedLogins() == 1)
 
         await connections.disconnect(other)
-        #expect(!FileManager.default.fileExists(atPath: route.controlPath))
+        try await expectSocketGoes(route.controlPath)
     }
 
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(1)))
@@ -448,7 +448,7 @@ struct SSHConnectionsTests {
         #expect(second.logins["box"] == 1)
         #expect(sshd.acceptedLogins() == 2)
         // The old master is Macterm's, so it ends.
-        #expect(!FileManager.default.fileExists(atPath: old.controlPath))
+        try await expectSocketGoes(old.controlPath)
     }
 
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(1)))
@@ -462,7 +462,7 @@ struct SSHConnectionsTests {
         let new = try await connections.connect("box")
         #expect(new.controlPath != old.controlPath)
         #expect(connections.logins["box"] == 2)
-        #expect(!FileManager.default.fileExists(atPath: old.controlPath))
+        try await expectSocketGoes(old.controlPath)
         #expect(try await connections.run("box", "echo new").stdout == "new\n")
         #expect(sshd.acceptedLogins() == 2)
     }
@@ -478,7 +478,7 @@ struct SSHConnectionsTests {
         try sshd.addToConfig("HostName localhost")
         let second = SSHConnections(configuration: sshd.configuration)
         await second.endStaleConnections()
-        #expect(!FileManager.default.fileExists(atPath: old.controlPath))
+        try await expectSocketGoes(old.controlPath)
         #expect(second.logins["box"] == nil)
         #expect(sshd.acceptedLogins() == 1)
     }
@@ -509,7 +509,7 @@ struct SSHConnectionsTests {
         try sshd.addToConfig("Port not-a-number")
         let second = SSHConnections(configuration: sshd.configuration)
         await second.endStaleConnections()
-        #expect(!FileManager.default.fileExists(atPath: route.controlPath))
+        try await expectSocketGoes(route.controlPath)
     }
 
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(1)))
@@ -520,11 +520,7 @@ struct SSHConnectionsTests {
         let route = try await connections.connect("box")
 
         sshd.dropConnections()
-        let deadline = ContinuousClock.now + .seconds(10)
-        while FileManager.default.fileExists(atPath: route.controlPath), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        #expect(!FileManager.default.fileExists(atPath: route.controlPath))
+        try await expectSocketGoes(route.controlPath)
         #expect(try await connections.run("box", "echo back").stdout == "back\n")
         #expect(connections.logins["box"] == 2)
         #expect(sshd.acceptedLogins() == 2)
@@ -537,7 +533,7 @@ struct SSHConnectionsTests {
         let connections = SSHConnections(configuration: sshd.configuration)
         let route = try await connections.connect("box")
         await connections.disconnect("box")
-        #expect(!FileManager.default.fileExists(atPath: route.controlPath))
+        try await expectSocketGoes(route.controlPath)
         _ = try await connections.connect("box")
         #expect(connections.logins["box"] == 2)
     }
@@ -611,5 +607,19 @@ struct SSHConnectionsTests {
         #expect(SSHControlPath.directHostname(fromConfig: "hostname box\nproxyjump bastion\n") == nil)
         #expect(SSHControlPath.directHostname(fromConfig: "hostname box\nproxycommand nc %h %p\n") == nil)
         #expect(SSHControlPath.directHostname(fromConfig: "user bob\nport 22\n") == nil)
+    }
+
+    /// Waits until the socket of an ended master is gone. `ssh -O exit` can
+    /// return some milliseconds before the master removes it.
+    private func expectSocketGoes(_ path: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while FileManager.default.fileExists(atPath: path), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(
+            !FileManager.default.fileExists(atPath: path),
+            "The control socket is still there after 10 s.",
+            sourceLocation: sourceLocation
+        )
     }
 }
