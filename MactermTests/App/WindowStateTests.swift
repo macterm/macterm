@@ -740,6 +740,8 @@ struct WindowStateTests {
         state.unregisterWindow(launch)
         #expect(state.windows.isEmpty)
         #expect(savedProjects() == [all[0].id, all[3].id])
+        // The next window to open is in front, not the first of the list.
+        #expect(GUIStateStore(fileURL: gui).load()?.windows?.map { $0.isKey ?? false } == [false, true])
 
         // The others open in the saved order, and a new one goes last.
         let others = (0 ..< 3).map { _ in WindowState() }

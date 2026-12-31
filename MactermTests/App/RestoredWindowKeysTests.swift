@@ -447,6 +447,21 @@ struct RestoredWindowKeysTests {
         keys.giveKeys()
         #expect(launch.fronted == 0)
         #expect(opening.typed.isEmpty)
+        #expect(desk.chords.isEmpty)
+    }
+
+    /// Command-Q right after the user closed the only window.
+    @Test
+    func command_q_goes_on_with_no_owner_of_the_keys() throws {
+        openTakingTheKeys()
+        for (key, flags) in [("a", []), ("w", .command), ("q", .command), ("q", [.command, .option])] as [(String, NSEvent.ModifierFlags)] {
+            #expect(try press(key, flags))
+        }
+        launch.shows = false
+        #expect(keys.finish(opening))
+        keys.giveKeys()
+        #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["q"])
+        #expect(opening.typed.isEmpty)
     }
 
     @Test

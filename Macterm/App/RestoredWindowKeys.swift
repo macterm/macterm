@@ -116,7 +116,12 @@ final class RestoredWindowKeys: KeyResponder {
         cancel()
         opened = window
         finishedAt = .now
-        guard let owner else { return window.isKeyWindow }
+        guard let owner else {
+            // The user closed the window that had the keys. Command-Q is for
+            // the app, and the other keys were not for `window`.
+            givingKeys = events.filter(Self.isQuit)
+            return window.isKeyWindow
+        }
         let key = keyWindow()
         // An inactive app has no key window. AppKit then gives the keys to
         // the last window that asked, when the app becomes active.
@@ -255,6 +260,11 @@ final class RestoredWindowKeys: KeyResponder {
             characters: event.characters ?? "", charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
             isARepeat: event.isARepeat, keyCode: event.keyCode
         ) ?? event
+    }
+
+    private static func isQuit(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+            && (HotkeyRegistry.commandKeyCharacter(for: event) ?? event.charactersIgnoringModifiers) == "q"
     }
 
     /// Command-backtick, or with Shift for the other direction. The key types

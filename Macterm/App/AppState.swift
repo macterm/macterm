@@ -2088,6 +2088,10 @@ final class AppState {
             snapshots.insert(window.snapshot, at: index)
             places.insert(window.place, at: index)
         }
+        // The user closed each open window: the next one to open is in front.
+        if windows.isEmpty, let next = pendingWindowRestores.first, let index = places.firstIndex(of: next.place) {
+            snapshots[index].isKey = true
+        }
         return snapshots
     }
 
