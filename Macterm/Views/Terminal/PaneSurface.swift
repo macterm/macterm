@@ -59,7 +59,8 @@ final class PaneSurface: Identifiable {
     var contentView: NSView? { content.view }
 
     /// Temporary full-pane fill used when a TUI owns this leaf's background in
-    /// a split. Presentation only, never persisted, and a CGColor so the model
+    /// a split. It has the window opacity when the program only reported its
+    /// color (`AdaptiveTerminalChrome.presentation`). Presentation only, never persisted, and a CGColor so the model
     /// stays independent of AppKit and SwiftUI.
     var adaptiveBackgroundColor: CGColor?
     /// The background of the program in the pane, with no transparency. Unlike

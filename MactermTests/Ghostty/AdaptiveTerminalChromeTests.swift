@@ -81,4 +81,67 @@ struct AdaptiveTerminalChromeTests {
         #expect(AdaptiveTerminalChrome.reportedPaintAlpha(backgroundOpacityCells: true, windowOpacity: 1) == 1)
         #expect(AdaptiveTerminalChrome.reportedPaintAlpha(backgroundOpacityCells: true, windowOpacity: 1.5) == 1)
     }
+
+    private func presentation(
+        _ color: NSColor?,
+        painted: CGRect? = nil,
+        hidden: Bool = false,
+        tintsWindow: Bool = false
+    ) -> AdaptiveTerminalChrome.Presentation {
+        AdaptiveTerminalChrome.presentation(
+            of: color, frame: frame, paintedRect: painted, hiddenInLayout: hidden, tintsWindow: tintsWindow, fillAlpha: 0.8
+        )
+    }
+
+    /// `printf` with OSC 11 below full opacity: no cell carries the color, so
+    /// a pane of a split draws it at the window opacity, and no tint stays
+    /// under it. That is the one layer that a lone pane has too.
+    @Test
+    func a_reported_color_with_no_paint_fills_its_split_at_the_window_opacity() {
+        let shown = presentation(translucent)
+        #expect(shown.fill == translucent.withAlphaComponent(0.8))
+        #expect(shown.region?.frame == frame)
+        // No refill: the fill of the pane is the layer.
+        #expect(shown.region?.painted == frame)
+    }
+
+    /// A lone pane gives its color to the window tint. A fill would be a
+    /// second layer.
+    @Test
+    func a_reported_color_of_a_lone_pane_is_the_window_tint_only() {
+        let shown = presentation(translucent, tintsWindow: true)
+        #expect(shown.fill == nil)
+        #expect(shown.region == nil)
+    }
+
+    /// The program paints its cells: the fill goes, and the region leaves the
+    /// paint bare, as for a color that Macterm sampled.
+    @Test
+    func the_paint_of_the_program_takes_the_place_of_the_fill() {
+        for lone in [true, false] {
+            let shown = presentation(translucent, painted: paint, tintsWindow: lone)
+            #expect(shown.fill == nil)
+            #expect(shown.region == region(translucent))
+        }
+    }
+
+    /// At full opacity each pane has its opaque fill and no region.
+    @Test
+    func an_opaque_color_fills_its_pane_in_each_layout() {
+        for (painted, lone) in [(nil, true), (nil, false), (paint, true), (paint, false)] as [(CGRect?, Bool)] {
+            let shown = presentation(opaque, painted: painted, tintsWindow: lone)
+            #expect(shown.fill == opaque)
+            #expect(shown.region == nil)
+        }
+    }
+
+    /// A pane behind a zoomed one keeps its fill, which fades with it, and
+    /// has no hole in the tint. No color has neither.
+    @Test
+    func a_hidden_pane_keeps_its_fill_and_claims_no_tint() {
+        #expect(presentation(translucent, hidden: true).fill != nil)
+        #expect(presentation(translucent, hidden: true).region == nil)
+        #expect(presentation(nil).fill == nil)
+        #expect(presentation(nil).region == nil)
+    }
 }

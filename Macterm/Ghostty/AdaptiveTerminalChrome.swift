@@ -171,7 +171,8 @@ final class AdaptiveTerminalChrome {
         guard Preferences.shared.adaptiveTerminalChromeEnabled, restyledPanes[id] != nil else { return }
         _ = sample(view)
         guard restyledPanes[id] == nil else { return }
-        view.presentProgramBackground(currentCandidate(for: view))
+        let color = currentCandidate(for: view)
+        view.presentProgramBackground(color, fill: color.flatMap(Self.paneFill))
     }
 
     private func scheduleSample(delay: TimeInterval) {
@@ -320,9 +321,24 @@ final class AdaptiveTerminalChrome {
         // A color the TUI itself painted translucently (the user's
         // `background-opacity-cells`) needs no fill — it is already carrying
         // the window opacity, and backing it with a solid slab would make the
-        // pane the one opaque thing in a translucent window.
-        for (view, color) in zip(views, candidates) {
-            view.presentProgramBackground(color)
+        // pane the one opaque thing in a translucent window. A color that no
+        // cell carries (OSC 11 alone) gets a fill at the window opacity, unless
+        // the pane is alone and gives its color to the whole window.
+        let tintsWindow = candidates.count == 1 && !isOverlayPanel
+        // An opaque window (full screen) has no tint that the fill must match.
+        let fillAlpha = window?.isOpaque == true ? 1 : rendererQuantizedAlpha(Preferences.shared.windowOpacity)
+        let presentations = zip(views, candidates).map { view, color in
+            Self.presentation(
+                of: color,
+                frame: view.bounds,
+                paintedRect: view.sampledPaintedRect,
+                hiddenInLayout: view.hiddenInLayout,
+                tintsWindow: tintsWindow,
+                fillAlpha: fillAlpha
+            )
+        }
+        for ((view, color), presentation) in zip(zip(views, candidates), presentations) {
+            view.presentProgramBackground(color, fill: presentation.fill)
         }
         // Where a terminal paints its own translucent background, the window's
         // tinted backdrop under it is a second layer of the same color: the
@@ -337,13 +353,8 @@ final class AdaptiveTerminalChrome {
         }
         WindowAppearance.updateTerminalPaintRegions(
             in: window,
-            regions: zip(views, candidates).compactMap { view, color in
-                Self.paintRegion(
-                    color: color,
-                    frame: view.bounds,
-                    paintedRect: view.sampledPaintedRect,
-                    hiddenInLayout: view.hiddenInLayout
-                ).map { $0.inWindow(of: view) }
+            regions: zip(views, presentations).compactMap { view, presentation in
+                presentation.region.map { $0.inWindow(of: view) }
             }
         )
         // A lone pane can lend its color to the whole window. In a split, each
@@ -352,8 +363,52 @@ final class AdaptiveTerminalChrome {
         // window opacity itself.
         guard !isOverlayPanel else { return }
         GhosttyApp.shared.adoptAdaptiveBackgroundColor(
-            candidates.count == 1 ? candidates[0]?.withAlphaComponent(1) : nil,
+            tintsWindow ? candidates[0]?.withAlphaComponent(1) : nil,
             for: window
+        )
+    }
+
+    /// What a pane and its window draw for the background of its program.
+    struct Presentation {
+        /// The color that the pane draws behind its terminal.
+        var fill: NSColor?
+        /// The claim of the pane on the window tint.
+        var region: TerminalPaintRegion?
+    }
+
+    /// The fill and the region of one pane, decided together, so that each
+    /// place has one layer of the color and no more.
+    ///
+    /// A program can report a translucent color and paint no cell with it
+    /// (`printf` with OSC 11). The renderer does not draw the default
+    /// background (`background-default-transparent`), so nothing shows the
+    /// color. In a split the pane then draws it at `fillAlpha`, and the
+    /// window tint goes from under the whole pane. The pane draws it, and not
+    /// the refill of `TintCutout`, because a fill moves, fades and changes its
+    /// size together with the pane. A lone pane gives its color to the window
+    /// (`tintsWindow`) and needs no fill.
+    ///
+    /// When the program paints its cells, the next sample finds them, the
+    /// fill goes and the region leaves the paint bare. Until then the cells
+    /// are over the fill, as they are over the window tint in each other pane.
+    static func presentation(
+        of color: NSColor?,
+        frame: CGRect,
+        paintedRect: CGRect?,
+        hiddenInLayout: Bool,
+        tintsWindow: Bool,
+        fillAlpha: CGFloat
+    ) -> Presentation {
+        guard let color else { return Presentation() }
+        if paneFill(color) == nil, paintedRect == nil, !tintsWindow {
+            return Presentation(
+                fill: color.withAlphaComponent(fillAlpha),
+                region: paintRegion(color: color, frame: frame, paintedRect: frame, hiddenInLayout: hiddenInLayout)
+            )
+        }
+        return Presentation(
+            fill: paneFill(color),
+            region: paintRegion(color: color, frame: frame, paintedRect: paintedRect, hiddenInLayout: hiddenInLayout)
         )
     }
 
@@ -531,7 +586,7 @@ final class AdaptiveTerminalChrome {
     private func clearPresentation(of view: GhosttyTerminalNSView) {
         view.sampledDominantBackgroundColor = nil
         view.sampledPaintedUnitBounds = nil
-        view.presentProgramBackground(nil)
+        view.presentProgramBackground(nil, fill: nil)
     }
 
     private func cancelTimers() {

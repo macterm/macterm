@@ -526,10 +526,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     /// Gives the pane the background of its program: the color, and the fill
-    /// that the pane needs for it (`AdaptiveTerminalChrome.paneFill`).
-    func presentProgramBackground(_ color: NSColor?) {
+    /// that the pane draws for it (`AdaptiveTerminalChrome.presentation`).
+    func presentProgramBackground(_ color: NSColor?, fill: NSColor?) {
         onProgramBackgroundChange?(color?.withAlphaComponent(1))
-        onAdaptiveBackgroundChange?(color.flatMap(AdaptiveTerminalChrome.paneFill))
+        onAdaptiveBackgroundChange?(fill)
     }
 
     var currentPwd: String?
