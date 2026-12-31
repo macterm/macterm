@@ -874,6 +874,76 @@ struct PinnedTabsTests {
         #expect(text.contains("renamed"))
     }
 
+    // MARK: - Capture (issue 1479)
+
+    /// The record of a pinned pane that declares `old`, after a capture that
+    /// reads `reading`.
+    private func captured(old: String, reading: LayoutPaneReading) throws -> String? {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let previous = LayoutTab(layout: .pane(LayoutPane(cwd: "/tmp", run: old)))
+        let declaration = fx.state.capturedDeclaration(for: tab, previous: previous) { _ in reading }
+        return declaration.layout.leaves.first?.run
+    }
+
+    @Test
+    func a_command_with_a_line_takes_the_place_of_the_old_run() throws {
+        #expect(try captured(old: "npm start", reading: LayoutPaneReading(command: "tail -f a.log | grep x"))
+            == "tail -f a.log | grep x")
+    }
+
+    @Test
+    func a_command_with_no_line_takes_the_old_run_out() throws {
+        let reading = LayoutPaneReading(command: "curl -H tok_Fake123", unwritten: "curl -H …", typedLine: "curl -H $TOKEN")
+        #expect(try captured(old: "npm start", reading: reading) == nil)
+        let root = LayoutPaneReading(hidden: "sudo", typedLine: "sudo htop")
+        #expect(try captured(old: "npm start", reading: root) == nil)
+        #expect(try captured(old: "sudo htop", reading: root) == "sudo htop")
+    }
+
+    @Test
+    func a_run_that_is_the_typed_line_stays() throws {
+        let reading = LayoutPaneReading(command: "curl -H tok_Fake123", unwritten: "curl -H …", typedLine: "curl -H $TOKEN")
+        #expect(try captured(old: "curl -H $TOKEN", reading: reading) == "curl -H $TOKEN")
+    }
+
+    @Test
+    func a_reading_with_no_typed_line_keeps_the_old_run() throws {
+        let reading = LayoutPaneReading(command: "tail -f a.log", unwritten: "tail -f a.log")
+        #expect(try captured(old: "tail -f a.log | grep x", reading: reading) == "tail -f a.log | grep x")
+    }
+
+    /// A hand-written alias is the line that the shell ran, so the arguments
+    /// of its program do not take its place.
+    @Test
+    func a_written_run_that_the_shell_ran_stays_over_the_arguments() throws {
+        #expect(try captured(old: "ll", reading: LayoutPaneReading(command: "ls -l", typedLine: "ll")) == "ll")
+    }
+
+    /// A pin and a quit write no command that the server did not read.
+    @Test
+    func a_capture_with_no_read_of_the_server_writes_no_command() throws {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        pane.foregroundProcessName = "mytool"
+        #expect(fx.state.captureReading(of: pane) == nil)
+        // A read of another command does not count.
+        fx.state.captureReadings[pane.id] = CapturedReading(key: "0", reading: LayoutPaneReading(command: "make"))
+        #expect(fx.state.captureReading(of: pane) == nil)
+    }
+
+    @Test
+    func only_the_leaf_with_no_line_loses_its_run() {
+        let leaf = { LayoutNode.pane(LayoutPane(run: $0)) }
+        let branch = { LayoutNode.split(LayoutBranch(direction: .horizontal, ratio: 0.5, first: $0, second: $1)) }
+        let tree = branch(branch(leaf("a"), leaf("b")), leaf("c"))
+        #expect(tree.removingRuns(at: [1]).leaves.map(\.run) == ["a", nil, "c"])
+        #expect(tree.removingRuns(at: [2]).leaves.map(\.run) == ["a", "b", nil])
+    }
+
     // MARK: - Audit regressions
 
     @Test
