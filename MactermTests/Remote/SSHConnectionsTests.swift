@@ -182,7 +182,7 @@ struct SSHConnectionsTests {
 
     @Test(.timeLimit(.minutes(1)))
     func a_login_that_waits_on_a_link_reports_it_until_it_ends() async throws {
-        let directory = URL(fileURLWithPath: "/tmp").appendingPathComponent("mt-notice-\(UInt32.random(in: 0 ... .max))")
+        let directory = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         // A stand-in ssh: no config, no master, and a login that writes a

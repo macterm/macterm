@@ -19,9 +19,11 @@ import Foundation
 /// A run that is alive holds its lock, so another run never removes its
 /// folders.
 ///
-/// A run takes its lock before it makes its folders, and a sweep removes the
-/// folders before the lock file. A folder with no lock file is therefore never
-/// a folder of a live run.
+/// A run sweeps, takes its lock and makes its folders while it holds a lock
+/// on `macterm-test-runs` itself, so no sweep runs between these steps of
+/// another run. A lock file therefore exists, and its run holds it, before its
+/// folders exist. A sweep removes the folders before the lock file. A folder
+/// with no lock file is therefore never a folder of a live run.
 enum TestRunFolder {
     /// The folder for files. It exists from the first use to the end of the run.
     static var url: URL {
@@ -75,9 +77,17 @@ enum TestRunFolder {
     private static func start() -> Run {
         let fileManager = FileManager.default
         try? fileManager.createDirectory(at: parent, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let sweep = open(parent.path, O_RDONLY | O_CLOEXEC)
+        guard sweep >= 0, flock(sweep, LOCK_EX) == 0 else {
+            preconditionFailure("no lock on \(parent.path): errno \(errno)")
+        }
+        defer { close(sweep) }
         removeEndedRuns()
         let name = "\(getpid())-\(UUID().uuidString.prefix(8).lowercased())"
-        let lock = open(lockPath(name), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC | O_EXLOCK, 0o600)
+        let lock = open(lockPath(name), O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0o600)
+        guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
+            preconditionFailure("no lock for the test run \(name): errno \(errno)")
+        }
         let files = parent.appendingPathComponent(name, isDirectory: true)
         let short = shortParent.appendingPathComponent(shortPrefix + name, isDirectory: true)
         for folder in [files, short] {
@@ -101,11 +111,11 @@ enum TestRunFolder {
         try? fileManager.removeItem(at: run.files)
         try? fileManager.removeItem(at: run.short)
         unlink(lockPath(run.files.lastPathComponent))
-        if run.lock >= 0 { close(run.lock) }
+        close(run.lock)
         // Only the temporary data folder of a test run, never a real one.
+        guard Preferences.isTestRun else { return }
         let data = FileStorage.appSupportDirectory()
-        if Preferences.isTestRun,
-           data.deletingLastPathComponent().standardizedFileURL == systemTemporaryDirectory.standardizedFileURL,
+        if data.deletingLastPathComponent().standardizedFileURL == systemTemporaryDirectory.standardizedFileURL,
            data.lastPathComponent.hasPrefix("macterm-tests-")
         {
             try? fileManager.removeItem(at: data)
@@ -113,7 +123,8 @@ enum TestRunFolder {
     }
 
     /// Removes the folders of each run that ended: a lock file that is not
-    /// there, or whose lock this process gets. The name of a run has a dash,
+    /// there, or whose lock this process gets. The caller holds the lock on
+    /// `parent`. The name of a run has a dash,
     /// so the folders of older builds (`/tmp/mtt-<pid>`) stay.
     private static func removeEndedRuns() {
         let fileManager = FileManager.default
@@ -132,15 +143,12 @@ enum TestRunFolder {
         }
     }
 
-    /// True when no process holds the lock of the run `name`. A run makes its
-    /// lock file locked (`O_EXLOCK`), so a lock file is never there unlocked
-    /// while its run is alive.
+    /// True when no process holds the lock of the run `name`, or its lock
+    /// file is not there.
     private static func hasEnded(_ name: String) -> Bool {
-        let lock = open(lockPath(name), O_RDWR | O_CLOEXEC | O_EXLOCK | O_NONBLOCK)
-        if lock >= 0 {
-            close(lock)
-            return true
-        }
-        return errno == ENOENT
+        let lock = open(lockPath(name), O_RDWR | O_CLOEXEC)
+        guard lock >= 0 else { return errno == ENOENT }
+        defer { close(lock) }
+        return flock(lock, LOCK_EX | LOCK_NB) == 0
     }
 }

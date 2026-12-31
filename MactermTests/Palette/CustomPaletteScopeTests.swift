@@ -671,7 +671,8 @@ struct CustomPaletteScopeTests {
         let (context, _, _) = try makeContext(files: [:])
         let state = context.appState
         let project = try #require(context.projectStore.projects.first)
-        let name = "macterm-cwd-\(UUID().uuidString)"
+        // A folder of the run under `/tmp`, the folder of the project.
+        let name = "\(TestRunFolder.short.lastPathComponent)/macterm-cwd-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: "/tmp/\(name)", withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: "/tmp/\(name)") }
         let perform = { (action: CustomPaletteAction, operand: String?) in

@@ -4,9 +4,10 @@ import Foundation
 
 /// The model of a test: a server of the bundled build in a folder of its own
 /// with a short path (`TestRunFolder.newShortPath`: a socket path has at most
-/// 103 bytes), with a model, and the app's objects over it. The server is the model's one owner, as in the app
-/// (design/010): a test changes the model with the app's requests and reads
-/// the mirror. The server exits when the test's connection ends.
+/// 103 bytes), with a model, and the app's objects over it. The server is the
+/// model's one owner, as in the app (design/010): a test changes the model
+/// with the app's requests and reads the mirror. The server exits when the
+/// test's connection ends.
 @MainActor
 enum TestModel {
     /// A new server and a connection to it, with the model installed.
