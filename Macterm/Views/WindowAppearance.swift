@@ -654,13 +654,7 @@ enum WindowAppearance {
         record.heldAlpha = nil
         // AppKit moves a window that did not show yet out from under the Dock.
         // A window that shows keeps the frame that it gets (issue 1428).
-        if let frame = record.firstFrame {
-            // SwiftUI asks for too much space until the restored sidebar is
-            // laid out, and AppKit gives no frame under that limit (issue
-            // 1427).
-            window.layoutIfNeeded()
-            restoreFrame(frame, window: window)
-        }
+        if let frame = record.firstFrame { restoreFrame(frame, window: window) }
         record.firstFrame = nil
         keepKeysForPane(in: window)
         window.alphaValue = alpha

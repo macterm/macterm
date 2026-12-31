@@ -45,40 +45,6 @@ struct WindowAppearanceTests {
         #expect(window.alphaValue == 1)
     }
 
-    /// SwiftUI gives a window that opens a smallest size that is too wide for
-    /// a moment, and makes the window that wide. The layout after the restore
-    /// of the sidebar takes that limit away. The end of the hold can come
-    /// before that layout, and the window then stayed wider (issue 1427).
-    @Test
-    func the_first_frame_is_not_held_wider_by_a_limit_that_the_next_layout_removes() async throws {
-        let (window, saved) = try unshownWindow()
-        defer { window.close() }
-        WindowAppearance.holdUntilRestored(window)
-        WindowAppearance.setFirstFrame(saved.descriptor, window: window)
-        // The cascade guard acts in this turn only.
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-        let content = LimitRemovingView()
-        window.contentView = content
-        window.contentMinSize = NSSize(width: saved.frame.width + 74, height: 100)
-        window.setContentSize(NSSize(width: saved.frame.width + 74, height: 300))
-        window.layoutIfNeeded()
-        #expect(window.frame.width == saved.frame.width + 74)
-        content.removesLimit = true
-        content.needsLayout = true
-        WindowAppearance.forgetSidebarWidthRestore(for: window)
-        #expect(window.frame == saved.frame)
-    }
-
-    /// Takes the smallest size of its window away in its next layout.
-    private final class LimitRemovingView: NSView {
-        var removesLimit = false
-
-        override func layout() {
-            super.layout()
-            if removesLimit { window?.contentMinSize = .zero }
-        }
-    }
-
     /// With a transparent title bar, AppKit does not record where the user
     /// moves the window (issue 1428). So the bar is not transparent while
     /// AppKit handles a press in it, and it is again after that.

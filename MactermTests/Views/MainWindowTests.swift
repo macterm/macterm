@@ -340,47 +340,70 @@ struct MainWindowTests {
     }
 
     /// A window whose sidebar leaves little space for its panes comes back at
-    /// its saved size, also behind the key window (issue 1427).
-    @Test(arguments: [false, true], [false, true])
-    func a_narrow_window_with_a_wide_sidebar_keeps_its_saved_size(behind: Bool, sidebarVisible: Bool) async throws {
+    /// its saved size, also behind the key window, and gives its panes one
+    /// size (issue 1427).
+    @Test(arguments: [false, true], [(560, 400, true), (560, 400, false), (480, 300, true), (480, 400, true)])
+    func a_narrow_window_with_a_wide_sidebar_keeps_its_saved_size(
+        behind: Bool, sizes: (width: Int, sidebar: Int, sidebarVisible: Bool)
+    ) async throws {
         let screen = try #require(NSScreen.main).visibleFrame
         let sized = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         sized.isReleasedWhenClosed = false
-        sized.setFrame(NSRect(x: screen.minX + 40, y: screen.minY + 30, width: 560, height: 420), display: false)
-        var saved = WindowSnapshot(sidebarVisible: sidebarVisible, frame: sized.frameDescriptor)
-        saved.sidebarWidth = 400
+        sized.setFrame(NSRect(x: screen.minX + 40, y: screen.minY + 30, width: CGFloat(sizes.width), height: 420), display: false)
+        var saved = WindowSnapshot(sidebarVisible: sizes.sidebarVisible, frame: sized.frameDescriptor)
+        saved.sidebarWidth = Double(sizes.sidebar)
         let key = WindowSnapshot(isKey: true, sidebarVisible: false)
         let state = TestModel.appState(guiStateStore: savedStore(behind ? [key, saved] : [saved]))
         TestModel.project(state)
-        state.paneAreas.schedule = { _, _ in }
+        let count = behind ? 2 : 1
+        var waits: [DispatchWorkItem] = []
+        var paneWidths: [CGFloat] = []
+        /// Each new size of a window asks for a settle.
+        func notePaneWidth() {
+            guard state.windows.count == count, let id = state.windows.last?.id,
+                  let width = state.paneAreas.current(in: id)?.width, paneWidths.last != width
+            else { return }
+            paneWidths.append(width)
+        }
+        state.paneAreas.schedule = { _, work in
+            waits.append(work)
+            notePaneWidth()
+        }
+        let sidebarWidth = Preferences.shared.sidebarWidth
         var hosted: NSWindow?
         func open() {
             hosted = hostedWindow(state, alpha: 0)
             hosted?.orderFrontRegardless()
         }
         defer {
+            waits.forEach { $0.cancel() }
             state.openNewWindow = nil
             if let hosted { close(hosted, state) }
+            Preferences.shared.sidebarWidth = sidebarWidth
         }
         if behind {
             state.openNewWindow = open
             let first = WindowState()
             state.registerWindow(first)
+            // With an area that settled, each size of the next window waits.
+            state.paneAreas.report(sized.frame.size, project: nil, window: first.id) {}
             state.restoreSelection(projects: [])
             state.restoreWindows(adopting: first)
         } else {
             open()
         }
         try await waitUntil {
-            state.showsRestoredWindows && hosted.map { !WindowAppearance.isAwaitingSidebarWidthRestore(for: $0) } == true
+            notePaneWidth()
+            return !paneWidths.isEmpty
         }
-        // The end of the hold and the last layouts come after the sidebar.
-        try await Task.sleep(for: .milliseconds(700))
+        // A second size comes at the end of the hold.
+        try await Task.sleep(for: .milliseconds(400))
         let window = try #require(hosted)
         #expect(window.frame.size == sized.frame.size)
         #expect(state.windows.last?.frame == window.frameDescriptor)
-        #expect(sidebar(of: window).collapsed == !sidebarVisible)
-        if sidebarVisible { #expect(sidebar(of: window).width == 400) }
+        #expect(sidebar(of: window).collapsed == !sizes.sidebarVisible)
+        if sizes.sidebarVisible { #expect(sidebar(of: window).width == CGFloat(sizes.sidebar)) }
+        #expect(paneWidths.count == 1, "pane widths \(paneWidths)")
     }
 
     /// A launch with the pointer at the window's edge started a peek before

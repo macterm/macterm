@@ -1127,9 +1127,12 @@ struct WindowContentView: View {
                     EmptyProjectView(project: project)
                         .id(project.id)
                 }
-            } else if appState.hasRestoredWindows {
-                // Before the restore, the window's project is not known. A
-                // slow launch shows an empty area, never "No project selected".
+            } else if appState.hasRestoredWindows, appState.windowDraws(windowState) {
+                // Before the restore, and before a window registers, its
+                // project is not known. A slow launch shows an empty area,
+                // never "No project selected". The text also gives the window
+                // a smallest width, so a narrow restored window got wider
+                // (issue 1427).
                 WelcomeView()
             }
         }
