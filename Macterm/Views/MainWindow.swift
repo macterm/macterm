@@ -944,6 +944,8 @@ struct MainWindow: View {
     }
 }
 
+/// What a window with no project shows. In a narrow pane area it gets
+/// tighter, then it drops the hints.
 struct WelcomeView: View {
     private func shortcutLabel(for action: HotkeyAction) -> String {
         HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
@@ -959,37 +961,55 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-
-            VStack(spacing: 6) {
-                Text(appDisplayName)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text("No project selected")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+        // An overlay gives its container no smallest size, so the view never
+        // makes the window wider (issue 1543).
+        Color.clear.overlay {
+            ViewThatFits {
+                VStack(spacing: 24) {
+                    heading(size: 22)
+                    hints(labelWidth: 160)
+                }
+                .padding(32)
+                VStack(spacing: 16) {
+                    heading(size: 15)
+                    hints(labelWidth: nil)
+                }
+                .padding(12)
+                // The last one shows where nothing fits: its lines wrap.
+                heading(size: 15)
+                    .multilineTextAlignment(.center)
+                    .padding(8)
             }
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(shortcuts, id: \.0) { action, label in
-                    HStack(spacing: 10) {
-                        Text(label)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 160, alignment: .leading)
-                        Text(shortcutLabel(for: action))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
+    private func heading(size: CGFloat) -> some View {
+        VStack(spacing: 6) {
+            Text(appDisplayName)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(.primary)
+            Text("No project selected")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// The hints, all or none. With no `labelWidth`, the labels are as wide
+    /// as the longest one.
+    private func hints(labelWidth: CGFloat?) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+            ForEach(shortcuts, id: \.0) { action, label in
+                GridRow {
+                    Text(label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: labelWidth, alignment: .leading)
+                    Text(shortcutLabel(for: action))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.top, 4)
-
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(32)
     }
 }
 
@@ -1130,9 +1150,7 @@ struct WindowContentView: View {
             } else if appState.hasRestoredWindows, appState.windowDraws(windowState) {
                 // Before the restore, and before a window registers, its
                 // project is not known. A slow launch shows an empty area,
-                // never "No project selected". The welcome view also has a
-                // smallest width, which would make a narrow restored window
-                // wider (issue 1427).
+                // never "No project selected".
                 WelcomeView()
             }
         }

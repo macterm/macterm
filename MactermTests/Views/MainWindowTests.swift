@@ -407,19 +407,34 @@ struct MainWindowTests {
         #expect(paneWidths.count == 1, "pane widths \(paneWidths)")
     }
 
-    /// A registered window with no project shows the welcome view, which has a
-    /// smallest width.
-    @Test
-    func a_window_with_no_project_shows_the_welcome_view() async throws {
-        let state = TestModel.appState(guiStateStore: savedStore([]))
+    /// The welcome view of a window with no project made a narrow window
+    /// wider, for good (issue 1543).
+    @Test(arguments: [(480, 400), (480, 300), (560, 400), (560, 300)])
+    func a_narrow_window_with_no_project_keeps_its_size(width: Int, sidebarWidth: Int) async throws {
+        let screen = try #require(NSScreen.main).visibleFrame
+        let sized = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        sized.isReleasedWhenClosed = false
+        sized.setFrame(NSRect(x: screen.minX + 40, y: screen.minY + 30, width: CGFloat(width), height: 420), display: false)
+        var saved = WindowSnapshot(sidebarVisible: true, frame: sized.frameDescriptor)
+        saved.sidebarWidth = Double(sidebarWidth)
+        let state = TestModel.appState(guiStateStore: savedStore([saved]))
         state.paneAreas.schedule = { _, _ in }
-        state.restoreSelection(projects: [])
+        let defaultWidth = Preferences.shared.sidebarWidth
         let window = hostedWindow(state, alpha: 0)
-        defer { close(window, state) }
+        defer {
+            close(window, state)
+            Preferences.shared.sidebarWidth = defaultWidth
+        }
         window.orderFrontRegardless()
-        try await waitUntil { !state.windows.isEmpty && window.contentMinSize.width > 200 }
+        state.restoreSelection(projects: [])
+        try await waitUntil {
+            state.hasRestoredWindows && !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window)
+        }
+        // The window got wider at a layout after the restore.
+        try await Task.sleep(for: .milliseconds(400))
         #expect(state.windows.first?.activeProjectID == nil)
-        #expect(window.contentMinSize.width > 200)
+        #expect(window.frame.size == sized.frame.size)
+        #expect(sidebar(of: window).width == CGFloat(sidebarWidth))
     }
 
     /// A launch with the pointer at the window's edge started a peek before
