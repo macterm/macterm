@@ -2588,6 +2588,13 @@
           "optional": true,
           "since": 7,
           "doc": "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all."
+        },
+        {
+          "name": "foreground_forked",
+          "type": "bool",
+          "optional": true,
+          "since": 7,
+          "doc": "The leader of that group did not `exec` after its `fork`, so it is a copy of its parent, such as a subshell or a shell loop. Null when `busy` is not true, or the session cannot read it."
         }
       ],
       "cases": [],
