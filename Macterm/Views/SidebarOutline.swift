@@ -1088,9 +1088,16 @@ final class SidebarOutlineView: NSOutlineView {
     /// them to its first key view. Text that the user typed at a launch then
     /// went to type-select, which opened the project screen of another
     /// project (issue 1536). A click and `SidebarKeyFocus` do not ask.
+    ///
+    /// AppKit can pick the scroll view, which passes the keys on to the rows,
+    /// so `SidebarOutlineScrollView` has the same rule.
+    static var isKeyViewNow: Bool {
+        guard let event = NSApp.currentEvent else { return false }
+        return event.type == .keyDown && event.keyCode == 48
+    }
+
     override var canBecomeKeyView: Bool {
-        guard let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 48 else { return false }
-        return super.canBecomeKeyView
+        Self.isKeyViewNow && super.canBecomeKeyView
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1146,6 +1153,11 @@ final class SidebarOutlineView: NSOutlineView {
 /// 0732), and a drag from the strip to the rows is one drag: the rows keep
 /// their hold, and AppKit's drop state stays in one view.
 final class SidebarOutlineScrollView: NSScrollView {
+    /// See `SidebarOutlineView.isKeyViewNow`.
+    override var canBecomeKeyView: Bool {
+        SidebarOutlineView.isKeyViewNow && super.canBecomeKeyView
+    }
+
     private var outline: NSOutlineView? {
         documentView as? NSOutlineView
     }

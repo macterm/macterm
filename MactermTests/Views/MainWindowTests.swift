@@ -470,6 +470,14 @@ struct MainWindowTests {
         while window.alphaValue == 0 || state.windows.isEmpty, Date().timeIntervalSince(start) < 5 {
             try await Task.sleep(for: .milliseconds(5))
         }
+        // Which of these views AppKit picks depends on the Mac: in the VM it
+        // was the scroll view, which passes the keys on to the rows.
+        var views: [NSView] = []
+        window.contentView?.forEachDescendant(withClassName: "SidebarOutlineView") { outline in
+            views = [outline, outline.enclosingScrollView?.contentView, outline.enclosingScrollView].compactMap(\.self)
+        }
+        #expect(views.count == 3)
+        #expect(!views.contains { $0.canBecomeKeyView }, "AppKit can give the keys to the sidebar")
         window.orderOut(nil)
         window.makeKeyAndOrderFront(nil)
         try window.sendEvent(keyDown("n", 45, in: window))
