@@ -302,9 +302,7 @@ pub const Server = struct {
             if (s.idleExpired()) return;
             reactor.clear();
             try reactor.add(s.gpa, signal.sig_pipe[0], lib_posix.POLL.IN, .signal);
-            // At the limit of clients, a new client waits in the backlog
-            // until one leaves: no client is closed (issue 1554).
-            if (peers.hasRoom(s)) try reactor.add(s.gpa, s.listen_fd, lib_posix.POLL.IN, .listen);
+            try reactor.add(s.gpa, s.listen_fd, lib_posix.POLL.IN, .listen);
             for (s.peers.items) |p| try reactor.add(s.gpa, p.conn.fd, p.conn.events(p.pending() > 0), .{ .peer = p });
             for (s.entries.items) |e| try reactor.add(s.gpa, e.conn.fd, e.conn.events(false), .{ .entry = e });
             for (s.peers.items) |p| for (p.channels.items) |ch| if (ch.conn.fd >= 0) {

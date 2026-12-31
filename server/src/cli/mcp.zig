@@ -394,7 +394,6 @@ fn resourceRead(arena: std.mem.Allocator, r: Resource) error{OutOfMemory}!Value 
 // ── tools/call ──────────────────────────────────────────────────────────────
 
 pub const not_running = "Macterm is not running. Start Macterm and try again.";
-pub const busy = "Too many commands use the Macterm server now. Wait, then try again.";
 
 /// The result of `tools/call` for a tool of `tools`. A fault of the call is
 /// a tool error (`isError`), so that the model can read it and try again.
@@ -422,10 +421,7 @@ fn callMethod(arena: std.mem.Allocator, options: Options, comptime M: type, argu
     const paths = try client.candidates(arena, options.env, options.socket);
     var conn = switch (try client.connectAs(arena, paths, .mcp)) {
         .ok => |c| c,
-        .no_server => |attempts| {
-            for (attempts) |a| if (a.reason.ptr == client.busy_reason.ptr) return toolError(arena, busy);
-            return toolError(arena, not_running);
-        },
+        .no_server => return toolError(arena, not_running),
         .failed => |message| return toolError(arena, message),
     };
     defer conn.close();

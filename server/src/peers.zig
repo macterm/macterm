@@ -123,15 +123,10 @@ pub const Channel = struct {
     }
 };
 
-/// Accepts the clients in the backlog, up to the limit. The others stay in
-/// the backlog until a client leaves (`hasRoom`).
+/// Accepts every client in the backlog.
 pub fn accept(s: *Server) void {
-    while (hasRoom(s) and acceptOne(s)) {}
-}
-
-/// The server can take one more client.
-pub fn hasRoom(s: *const Server) bool {
-    return s.peers.items.len < max_clients;
+    var n: usize = 0;
+    while (n < max_clients and acceptOne(s)) : (n += 1) {}
 }
 
 /// False when the backlog is empty.
