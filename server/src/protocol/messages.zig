@@ -739,12 +739,13 @@ pub const TerminalState = struct {
         .foreground_pid = "The process group that holds the pty. Null when the session cannot read it.",
         .foreground_argv = "The arguments of the leader of that group, cut at 1 KiB in all. Null when the session cannot read them.",
         .busy = "A program other than the shell holds the pty. Null when the session cannot read it.",
+        .foreground_forked = "The leader of that group did not `exec` after its `fork`, so it is a copy of its parent, such as a subshell or a shell loop. Null when `busy` is not true, or the session cannot read it.",
         .exited = "The shell exited.",
         .command = "The command line that the shell ran and that goes on, from its OSC 133 marks. Null with no such mark. A program in the pane can write those marks, so check it against `job`.",
         .home = "The home folder of the server's user, which `~` and `$HOME` in `command` stand for. Null when the server has none.",
         .job = "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all.",
     };
-    pub const field_since = .{ .command = 7, .home = 7, .job = 7 };
+    pub const field_since = .{ .command = 7, .home = 7, .job = 7, .foreground_forked = 7 };
 
     cols: u16,
     rows: u16,
@@ -760,6 +761,7 @@ pub const TerminalState = struct {
     command: ?msgpack.Bin = null,
     home: ?msgpack.Bin = null,
     job: ?[]const JobProcess = null,
+    foreground_forked: ?bool = null,
 };
 
 /// One process of a foreground job.

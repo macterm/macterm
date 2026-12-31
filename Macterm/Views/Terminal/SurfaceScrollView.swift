@@ -117,8 +117,14 @@ final class SurfaceScrollView: NSScrollView {
         }
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow !== window { AdaptiveTerminalChrome.shared.panesDidMove(in: window) }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let window { AdaptiveTerminalChrome.shared.paneDidEnter(window) }
         // Surface creation must not depend on WHICH path put this view on
         // screen. `TerminalSurface` creates it from make/update, but the
         // healing paths above can be the ones that actually land the view in
@@ -227,6 +233,12 @@ final class SurfaceScrollView: NSScrollView {
     }
 
     // MARK: - Layout
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let resizes = newSize != frame.size
+        super.setFrameSize(newSize)
+        if resizes { AdaptiveTerminalChrome.shared.panesDidMove(in: window) }
+    }
 
     override func layout() {
         super.layout()

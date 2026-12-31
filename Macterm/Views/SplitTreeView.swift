@@ -131,11 +131,10 @@ struct SplitLeafView: View {
     private var host
 
     /// Whether the dim applies: an unfocused split. A zoomed or single pane
-    /// is not "a split", and a pane painting its own adaptive background is
-    /// left color-accurate. A remote pane whose connection is lost does not
+    /// is not "a split". A remote pane whose connection is lost does not
     /// dim: its cursor and its badge say so (`Pane.looksRemoteLinkLost`).
     private var isSplitDimmed: Bool {
-        !isFocused && isSplit && SurfaceRegistry.shared.surface(for: pane, in: host).adaptiveBackgroundColor == nil
+        !isFocused && isSplit
     }
 
     var body: some View {
@@ -188,8 +187,9 @@ struct SplitLeafView: View {
             } else {
                 // Driven by `unfocused-split-opacity` (the Dim unfocused
                 // splits setting) and the user's `unfocused-split-fill`, same as Ghostty.app's split dim. A
-                // pane whose TUI supplies its own adaptive background stays
-                // color-accurate even while unfocused.
+                // pane whose program has its own background fades toward that
+                // color, so its background stays color-accurate (with adaptive
+                // background on, and no `unfocused-split-fill` in the theme).
                 //
                 // Always mounted, at opacity 0 when it doesn't apply, so the
                 // dim is a VALUE: a split or a close changes it in the same
@@ -198,7 +198,7 @@ struct SplitLeafView: View {
                 // the instant a pane was added, then slid. (The mirror's blur
                 // above stays structural: it is an expensive effect view, and
                 // nothing animates into or out of it.)
-                MactermTheme.dimOverlay
+                MactermTheme.dimOverlay(programBackground: surface.programBackgroundColor)
                     .opacity(isSplitDimmed ? 1 : 0)
                     .allowsHitTesting(false)
             }

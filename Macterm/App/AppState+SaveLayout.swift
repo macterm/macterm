@@ -180,8 +180,11 @@ struct LayoutPaneReading: Equatable {
     /// answer (`state` nil) the pane does not read: a lost host can run
     /// something else than it last reported. A session of an older build gives
     /// no job, so nothing shows that its command has no pipe: the command is
-    /// then not written. Where one word names a shell, it is a shell at its
-    /// prompt, unless the typed line does not name a shell. A host with no
+    /// then not written. A host says whether a shell is a copy (`foregroundForked`):
+    /// a copy is a command, and another shell with its job on the terminal is
+    /// at its prompt. Where the host does not say, or a process of the job does
+    /// not read, one word that names a shell is a shell at its prompt, unless
+    /// the typed line does not name a shell. A host of an older build with no
     /// marks gives no typed line, and its subshell reads as idle. Arguments
     /// that the host cut are not a command. nil when nothing says what runs.
     static func remote(_ state: MactermProtocol.TerminalState?, reported: String?) -> LayoutPaneReading? {
@@ -189,12 +192,18 @@ struct LayoutPaneReading: Equatable {
         if state.exited || state.busy == false { return LayoutPaneReading() }
         let words = state.foregroundArgv?.map { String(decoding: $0.bytes, as: UTF8.self) } ?? []
         let isOneShell = state.busy == true && words.count == 1 && ProcessInspector.isShellProcessName(words[0])
-        // A host gives no sign of a copy of the shell (`(while …; done)`, a
-        // piped loop with a process of root). So a busy shell is at its prompt
-        // only when its typed line is the name of a shell. Another line that
-        // starts a shell (`cd a && bash`) also counts as a command: the save
-        // then keeps the file.
-        let isSubshell = isSubshell(state) || isOneShell && typed(state).map { !namesShell($0) } == true
+        let isShell = state.busy == true && ProcessInspector.isIdleShellInvocation(words)
+        let isCopy = isShell && state.foregroundForked == true
+        // A shell that did `exec` and has the terminal is at its prompt.
+        if isShell, state.foregroundForked == false, state.job != nil, !isSubshell(state) { return LayoutPaneReading() }
+        // With no answer of the host, a busy shell is at its prompt only when
+        // its typed line is the name of a shell: another one can be a copy
+        // (`(while …; done)`, a piped loop with a process of root). A line that
+        // starts a shell (`cd a && bash`) then also counts as a command, and
+        // the save keeps the file. With a job that does not read, the shell
+        // can have no terminal (`bash < setup.sh`), so the same rule holds.
+        let isOtherLine = isOneShell && typed(state).map { !namesShell($0) } == true
+        let isSubshell = isSubshell(state) || isCopy || isOtherLine
         if reported == nil, isOneShell, !isSubshell { return LayoutPaneReading() }
         let job = state.job.flatMap(processes) ?? []
         let joined = words.joined(separator: " ")

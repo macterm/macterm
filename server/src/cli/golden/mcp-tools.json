@@ -524,6 +524,10 @@
                   "$ref": "#/$defs/JobProcess"
                 },
                 "description": "The processes of the foreground job: those of the group that holds the pty whose parent is not in it. Null when the session cannot read them all."
+              },
+              "foreground_forked": {
+                "type": "boolean",
+                "description": "The leader of that group did not `exec` after its `fork`, so it is a copy of its parent, such as a subshell or a shell loop. Null when `busy` is not true, or the session cannot read it."
               }
             },
             "required": [

@@ -50,7 +50,8 @@ struct AppStateSaveLayoutTests {
         busy: Bool?,
         argv: [String]? = nil,
         job: Bool = true,
-        command: String? = nil
+        command: String? = nil,
+        forked: Bool? = nil
     ) -> MactermProtocol.TerminalState {
         let words = argv?.map { ProtocolBin(Data($0.utf8)) }
         return MactermProtocol.TerminalState(
@@ -63,7 +64,8 @@ struct AppStateSaveLayoutTests {
             foregroundArgv: words,
             busy: busy,
             command: command.map { ProtocolBin(Data($0.utf8)) },
-            job: job ? words.map { [MactermProtocol.JobProcess(argv: $0, onTerminal: true)] } : nil
+            job: job ? words.map { [MactermProtocol.JobProcess(argv: $0, onTerminal: true)] } : nil,
+            foregroundForked: forked
         )
     }
 
@@ -349,7 +351,26 @@ struct AppStateSaveLayoutTests {
         #expect(LayoutPaneReading.local(front: shell.processIdentifier, state: nested)?.unwritten != nil)
     }
 
-    /// A host does not say that a shell is a copy, so the typed line does.
+    @Test
+    func a_hosts_copy_of_a_shell_is_a_command_and_a_nested_shell_is_a_prompt() {
+        func reading(_ line: String?, forked: Bool, job: Bool = true, reported: String? = nil) -> LayoutPaneReading? {
+            .remote(terminal(busy: true, argv: ["-bash"], job: job, command: line, forked: forked), reported: reported)
+        }
+        // A host with no marks.
+        #expect(reading(nil, forked: true, job: false)?.unwritten == "-bash")
+        #expect(reading("(while :; do date; done)", forked: true)?.unwritten == "(while :; do date; done)")
+        #expect(reading("watch_log", forked: true)?.command == "watch_log")
+        #expect(reading("cd a && bash", forked: false) == LayoutPaneReading())
+        #expect(reading("cd a && bash", forked: false, reported: "bash") == LayoutPaneReading())
+        // With a process that does not read, the shell can have no terminal.
+        #expect(reading("bash < setup.sh", forked: false, job: false)?.unwritten == "bash < setup.sh")
+        var piped = terminal(busy: true, argv: ["bash"], command: "bash < setup.sh", forked: false)
+        piped.job?[0].onTerminal = false
+        #expect(LayoutPaneReading.remote(piped, reported: nil)?.unwritten == "bash < setup.sh")
+    }
+
+    /// A host of an older build does not say that a shell is a copy, so the
+    /// typed line does.
     @Test
     func a_busy_shell_of_a_host_is_a_prompt_only_when_its_name_was_typed() {
         func reading(_ line: String?, job: Bool = true) -> LayoutPaneReading? {

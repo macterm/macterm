@@ -51,6 +51,17 @@ pub fn pids(pgrp: lib_posix.pid_t, out: []i32) ?[]i32 {
     return roots(members, out);
 }
 
+/// Whether `pid` did not `exec` after its `fork`, so it is a copy of its
+/// parent: the shell of `(while …; done)` has the arguments of the shell.
+/// null when the process does not read.
+pub fn forked(pid: i32) ?bool {
+    return switch (builtin.os.tag) {
+        .macos => macos.forked(pid),
+        .linux => linux.forked(pid),
+        else => null,
+    };
+}
+
 /// Whether the standard input and output of `pid` are a terminal, so that no
 /// pipe and no redirect is on them.
 pub fn onTerminal(pid: i32) bool {
@@ -82,6 +93,14 @@ const macos = struct {
     /// `struct vnode_fdinfowithpath`, and where its path is.
     const vnode_size = 1200;
     const path_at = 176;
+    /// `PROC_FLAG_EXEC` of `pbi_flags`, the first member of `proc_bsdinfo`.
+    const PROC_FLAG_EXEC: u32 = 0x4000;
+
+    fn forked(pid: i32) ?bool {
+        var info: [bsdinfo_size]u8 = undefined;
+        if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, info.len) != info.len) return null;
+        return std.mem.readInt(u32, info[0..4], .native) & PROC_FLAG_EXEC == 0;
+    }
 
     fn group(pgrp: lib_posix.pid_t, out: []Process) ?[]Process {
         var list: [group_max]c_int = undefined;
@@ -113,6 +132,26 @@ const macos = struct {
 };
 
 const linux = struct {
+    /// `PF_FORKNOEXEC` of the flags in `/proc/<pid>/stat`.
+    const PF_FORKNOEXEC: u32 = 0x40;
+
+    fn forked(pid: i32) ?bool {
+        var buf: [512]u8 = undefined;
+        const stat = parseStat(readStat(pid, &buf) orelse return null) orelse return null;
+        return stat.flags & PF_FORKNOEXEC != 0;
+    }
+
+    /// `/proc/<pid>/stat` in `buf`.
+    fn readStat(pid: i32, buf: []u8) ?[]const u8 {
+        var path: [32]u8 = undefined;
+        const z = std.fmt.bufPrintSentinel(&path, "/proc/{d}/stat", .{pid}, 0) catch return null;
+        const fd = std.c.open(z, .{ .ACCMODE = .RDONLY, .CLOEXEC = true });
+        if (fd < 0) return null;
+        defer _ = std.c.close(fd);
+        const len = lib_posix.read(fd, buf) catch return null;
+        return buf[0..len];
+    }
+
     fn group(pgrp: lib_posix.pid_t, out: []Process) ?[]Process {
         const dir = std.c.opendir("/proc") orelse return null;
         defer _ = std.c.closedir(dir);
@@ -120,14 +159,8 @@ const linux = struct {
         while (std.c.readdir(dir)) |entry| {
             const name = std.mem.sliceTo(&entry.name, 0);
             const pid = std.fmt.parseInt(i32, name, 10) catch continue;
-            var path: [32]u8 = undefined;
-            const z = std.fmt.bufPrintSentinel(&path, "/proc/{d}/stat", .{pid}, 0) catch continue;
             var buf: [512]u8 = undefined;
-            const fd = std.c.open(z, .{ .ACCMODE = .RDONLY, .CLOEXEC = true });
-            if (fd < 0) continue;
-            defer _ = std.c.close(fd);
-            const len = lib_posix.read(fd, &buf) catch continue;
-            const stat = parseStat(buf[0..len]) orelse continue;
+            const stat = parseStat(readStat(pid, &buf) orelse continue) orelse continue;
             if (stat.group != pgrp) continue;
             if (n == out.len) return null;
             out[n] = .{ .pid = pid, .parent = stat.parent };
@@ -146,15 +179,19 @@ const linux = struct {
     }
 };
 
-/// The parent and the group in `/proc/<pid>/stat`: the second and third
-/// fields after the name, which can hold spaces and parentheses.
-pub fn parseStat(text: []const u8) ?struct { parent: i32, group: i32 } {
+/// The parent, the group and the flags in `/proc/<pid>/stat`: the second,
+/// third and seventh fields after the name, which can hold spaces and
+/// parentheses.
+pub fn parseStat(text: []const u8) ?struct { parent: i32, group: i32, flags: u32 } {
     const end = std.mem.findScalarLast(u8, text, ')') orelse return null;
     var words = std.mem.tokenizeScalar(u8, text[end + 1 ..], ' ');
     _ = words.next() orelse return null;
     const parent = std.fmt.parseInt(i32, words.next() orelse return null, 10) catch return null;
     const group = std.fmt.parseInt(i32, words.next() orelse return null, 10) catch return null;
-    return .{ .parent = parent, .group = group };
+    // The session, the terminal and its group are between.
+    for (0..3) |_| _ = words.next() orelse return null;
+    const flags = std.fmt.parseInt(u32, words.next() orelse return null, 10) catch return null;
+    return .{ .parent = parent, .group = group, .flags = flags };
 }
 
 const testing = std.testing;
@@ -174,9 +211,10 @@ test "job: the processes whose parent is not in the group" {
 }
 
 test "job: the stat line gives the parent and the group" {
-    const stat = parseStat("42 (a ) b) S 7 40 40 34816").?;
+    const stat = parseStat("42 (a ) b) S 7 40 40 34816 40 4194368 0").?;
     try testing.expectEqual(7, stat.parent);
     try testing.expectEqual(40, stat.group);
+    try testing.expectEqual(4194368, stat.flags);
 }
 
 test "job: only a terminal device is a terminal" {
@@ -187,6 +225,24 @@ test "job: only a terminal device is a terminal" {
 }
 
 extern "c" fn getpgrp() c_int;
+extern "c" fn pause() c_int;
+
+test "job: a child that did not exec is a copy" {
+    if (builtin.os.tag != .macos and builtin.os.tag != .linux) return;
+    // The test runner did exec.
+    try testing.expectEqual(false, forked(std.c.getpid()));
+    const child = std.c.fork();
+    try testing.expect(child >= 0);
+    if (child == 0) {
+        _ = pause();
+        std.c._exit(0);
+    }
+    defer {
+        _ = std.c.kill(child, .KILL);
+        _ = std.c.waitpid(child, null, 0);
+    }
+    try testing.expectEqual(true, forked(child));
+}
 
 test "job: the group of this process has a root" {
     if (builtin.os.tag != .macos and builtin.os.tag != .linux) return;

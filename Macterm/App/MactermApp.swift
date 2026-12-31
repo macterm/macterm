@@ -673,9 +673,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// window was a zombie: still registered (no `onDisappear` on `orderOut`),
     /// still persisted and reopened at the next launch, absent from the Window
     /// menu, and unreachable by Show Window and `reopenIfNeeded`, which both
-    /// stop at `mainWindow`.
+    /// stop at `mainWindow`. The launch window is not the last one while the
+    /// other saved windows still open: it closes, so it does not come back.
     func hidesInsteadOfClosing(_ window: NSWindow) -> Bool {
-        !terminalWindows.contains { $0.isVisible && $0 !== window }
+        appState?.opensMoreRestoredWindows != true && !terminalWindows.contains { $0.isVisible && $0 !== window }
     }
 
     func closeTerminalWindow(_ window: NSWindow) {
