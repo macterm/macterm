@@ -1031,7 +1031,7 @@ private struct SidebarProjectRow: View {
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
                 .onChange(of: focused) { _, focused in
-                    if focused { presentation.renameFieldTookFocus() }
+                    if focused { presentation.renameFieldTookFocus(renameTarget) }
                     if !focused, isInteractive { commit(restoresFocus: false) }
                 }
                 .onAppear {
@@ -1141,7 +1141,7 @@ private struct SidebarTabRow: View {
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
                 .onChange(of: focused) { _, focused in
-                    if focused { presentation.renameFieldTookFocus() }
+                    if focused { presentation.renameFieldTookFocus(renameTarget) }
                     if !focused, isInteractive { commit(restoresFocus: false) }
                 }
                 .onAppear {

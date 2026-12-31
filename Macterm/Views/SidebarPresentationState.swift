@@ -50,11 +50,11 @@ final class SidebarPresentationState {
     /// takes it when it is in the sidebar, and opens its field.
     private(set) var renameRequest: SidebarRenameTarget?
     private(set) var renameTarget: SidebarRenameTarget?
-    /// SwiftUI knows that the open field has the focus. Before that, the field
-    /// can be the first responder already, but SwiftUI does not write what the
-    /// user types to `renameText` (issue 1495).
+    /// The row whose field has the focus, as SwiftUI knows it. Before that,
+    /// the field can be the first responder already, but SwiftUI does not
+    /// write what the user types to `renameText` (issue 1495).
     @ObservationIgnored
-    private(set) var renameFieldHasFocus = false
+    private(set) var focusedRenameField: SidebarRenameTarget?
     private(set) var originalCustomTitle: String?
     /// Ends the open rename with its text. The row of the rename sets it.
     @ObservationIgnored
@@ -117,11 +117,11 @@ final class SidebarPresentationState {
     /// A new field, also one that a rebuild of the rows makes for the same
     /// rename.
     func renameFieldAppeared() {
-        renameFieldHasFocus = false
+        focusedRenameField = nil
     }
 
-    func renameFieldTookFocus() {
-        renameFieldHasFocus = true
+    func renameFieldTookFocus(_ target: SidebarRenameTarget) {
+        focusedRenameField = target
     }
 
     func isRenaming(_ target: SidebarRenameTarget) -> Bool {

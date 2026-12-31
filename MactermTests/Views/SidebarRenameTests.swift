@@ -214,6 +214,18 @@ struct SidebarRenameTests {
         #expect(fixture.name(of: .tab) == "again")
     }
 
+    @Test(arguments: Row.allCases)
+    func a_rename_after_a_rename_that_ended_gets_its_keys(row: Row) async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        for name in ["first", "second"] {
+            fixture.request(row)
+            try fixture.type(name + "\r")
+            try await wait { fixture.name(of: row) == name }
+            #expect(fixture.name(of: row) == name)
+        }
+    }
+
     /// A new field can be the first responder before SwiftUI writes its text
     /// to the model (issue 1495). The field here is AppKit's own, so that the
     /// test decides when SwiftUI reports the focus. The limit of the hold is
@@ -233,7 +245,7 @@ struct SidebarRenameTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(field.stringValue.isEmpty)
 
-        fixture.sidebar.renameFieldTookFocus()
+        fixture.sidebar.renameFieldTookFocus(target)
         try await wait { field.stringValue == "ab" }
         #expect(field.stringValue == "ab")
         fixture.sidebar.discardRename()

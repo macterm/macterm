@@ -24,9 +24,9 @@ final class RenameKeyHold: KeyResponder {
         }
 
         /// The field is the first responder, and SwiftUI knows it. The first fact
-        /// alone is too early (`SidebarPresentationState.renameFieldHasFocus`).
+        /// alone is too early (`SidebarPresentationState.focusedRenameField`).
         @MainActor var fieldHasKeys: Bool {
-            guard let sidebar, sidebar.isRenaming(target), sidebar.renameFieldHasFocus,
+            guard let sidebar, sidebar.isRenaming(target), sidebar.focusedRenameField == target,
                   let field = RenameKeyHold.field(in: window)
             else { return false }
             return field !== otherField
