@@ -164,6 +164,16 @@ struct NewPaneKeysTests {
     }
 
     @Test
+    func keys_typed_before_a_click_moves_the_focus_go_to_the_clicked_pane() async throws {
+        split()
+        keys.clicked()
+        #expect(type("ls") == [.handled, .handled])
+        desk.show(old, in: window)
+        try await waitUntil { desk.sent.count == 2 }
+        #expect(desk.sentTo == [old, old])
+    }
+
+    @Test
     func a_chord_waits_and_the_keys_after_it_go_where_it_takes_them() async throws {
         split()
         desk.onSend = { [desk, window] text in
