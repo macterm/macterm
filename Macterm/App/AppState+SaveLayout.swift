@@ -59,9 +59,15 @@ struct LayoutPaneReading: Equatable {
             process: ProcessInspector.runningProcessName(pid: pid)
         )
         // The session knows its own shell, whatever its name is.
-        guard state?.busy != false, !ProcessInspector.isIdleShellInvocation(args) else { return reading }
         // The job of another group is of another moment.
         let current = state?.foregroundPid == Int64(pid) ? state : nil
+        let isShell = ProcessInspector.isIdleShellInvocation(args)
+        // A job with a process of root has no list, so its leader is read here.
+        let isSubshell = isSubshell(current)
+            || isShell && state?.busy == true && current?.job == nil && !ProcessInspector.isOnTerminal(pid: pid)
+        guard state?.busy != false, isSubshell || !isShell else { return reading }
+        // A subshell is a part of a command, and no `shell:`.
+        if isSubshell { reading.shell = nil }
         let job = current?.job.flatMap(processes)
             ?? [RunLine.Process(argv: args, onTerminal: ProcessInspector.isOnTerminal(pid: pid))]
         let shell = shell(current, folder: reading.folder)
@@ -69,9 +75,29 @@ struct LayoutPaneReading: Equatable {
         // An apply compares this with the file, also when a save leaves it out.
         reading.command = line ?? alone(job) ?? args.joined(separator: " ")
         if line != typed(current) { reading.typedLine = typed(current) }
-        reading.argumentsLine = ProcessInspector.displayCommand(args).flatMap { $0 == reading.command ? nil : $0 }
-        if line == nil { reading.unwritten = label(typed: typed(current), argv: args, shell: shell) }
+        // An earlier version wrote no shell as `run:`.
+        let joined = isSubshell ? nil : ProcessInspector.displayCommand(args)
+        reading.argumentsLine = joined == reading.command ? nil : joined
+        if line == nil { reading.unwritten = label(
+            typed: typed(current),
+            argv: loopName(current, isSubshell: isSubshell) ?? args,
+            shell: shell
+        ) }
         return reading
+    }
+
+    /// Whether the leader of the job is a shell that runs a part of a command,
+    /// such as the loop of `while …; done | tee log`. Its output or input is
+    /// not the terminal, so it is at no prompt.
+    static func isSubshell(_ state: MactermProtocol.TerminalState?) -> Bool {
+        guard state?.busy == true, let leader = state?.job?.first, !leader.onTerminal else { return false }
+        return ProcessInspector.isIdleShellInvocation(leader.argv.map { String(decoding: $0.bytes, as: UTF8.self) })
+    }
+
+    /// The first word of the typed line of a subshell, so that a message names
+    /// the loop and not the shell.
+    private static func loopName(_ state: MactermProtocol.TerminalState?, isSubshell: Bool) -> [String]? {
+        isSubshell ? typed(state)?.split(separator: " ").first.map { [String($0)] } : nil
     }
 
     private static func shell(_ state: MactermProtocol.TerminalState?, folder: String?) -> RunLine.Shell {
@@ -150,7 +176,7 @@ struct LayoutPaneReading: Equatable {
         guard let state else { return nil }
         if state.exited || state.busy == false { return LayoutPaneReading() }
         let words = state.foregroundArgv?.map { String(decoding: $0.bytes, as: UTF8.self) } ?? []
-        if reported == nil, state.busy == true, words.count == 1, ProcessInspector.isShellProcessName(words[0]) {
+        if reported == nil, state.busy == true, words.count == 1, ProcessInspector.isShellProcessName(words[0]), !isSubshell(state) {
             return LayoutPaneReading()
         }
         let job = state.job.flatMap(processes) ?? []
@@ -163,7 +189,8 @@ struct LayoutPaneReading: Equatable {
             return LayoutPaneReading(command: line, typedLine: typedLine, argumentsLine: earlier == line ? nil : earlier)
         }
         guard let command = alone(job) ?? reported ?? arguments else { return nil }
-        let argv = words.isEmpty ? command.split(separator: " ").map(String.init) : words
+        let argv = loopName(state, isSubshell: isSubshell(state)) ??
+            (words.isEmpty ? command.split(separator: " ").map(String.init) : words)
         let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
         let argumentsLine = earlier == command ? nil : earlier
         return LayoutPaneReading(command: command, unwritten: label, typedLine: typed(state), argumentsLine: argumentsLine)
