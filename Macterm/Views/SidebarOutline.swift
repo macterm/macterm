@@ -1083,21 +1083,16 @@ final class SidebarOutlineView: NSOutlineView {
     /// info comes with an exit, not with the end of a drag.
     var onDropOver: ((Bool, (any NSDraggingInfo)?) -> Void)?
 
-    /// Only Tab gives the keys to the rows as the next key view. AppKit asks
-    /// also at each order front of a window whose keys no view has, and gives
-    /// them to its first key view. Text that the user typed at a launch then
-    /// went to type-select, which opened the project screen of another
-    /// project (issue 1536). A click and `SidebarKeyFocus` do not ask.
-    ///
-    /// AppKit can pick the scroll view, which passes the keys on to the rows,
-    /// so `SidebarOutlineScrollView` has the same rule.
-    static var isKeyViewNow: Bool {
-        guard let event = NSApp.currentEvent else { return false }
-        return event.type == .keyDown && event.keyCode == 48
-    }
-
-    override var canBecomeKeyView: Bool {
-        Self.isKeyViewNow && super.canBecomeKeyView
+    /// Refuses the keys in a window that is not on the screen, because no
+    /// user chose the sidebar there. At each order front, right before the
+    /// window shows, AppKit gives the keys of a window with no key view to
+    /// its first key view: these rows, or their scroll view or clip view,
+    /// which pass the keys on to the rows. Text that the user typed at a
+    /// launch then went to type-select, which opened the project screen of
+    /// another project (issue 1536).
+    override func becomeFirstResponder() -> Bool {
+        guard window?.isVisible == true else { return false }
+        return super.becomeFirstResponder()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1153,11 +1148,6 @@ final class SidebarOutlineView: NSOutlineView {
 /// 0732), and a drag from the strip to the rows is one drag: the rows keep
 /// their hold, and AppKit's drop state stays in one view.
 final class SidebarOutlineScrollView: NSScrollView {
-    /// See `SidebarOutlineView.isKeyViewNow`.
-    override var canBecomeKeyView: Bool {
-        SidebarOutlineView.isKeyViewNow && super.canBecomeKeyView
-    }
-
     private var outline: NSOutlineView? {
         documentView as? NSOutlineView
     }

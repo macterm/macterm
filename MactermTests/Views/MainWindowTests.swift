@@ -396,7 +396,7 @@ struct MainWindowTests {
     /// At launch the window has no pane when it first orders front, so
     /// AppKit gives its keys to its first key view. That was the sidebar's
     /// outline view, whose selected row showed in the accent color (UI review
-    /// 1376), until `SidebarOutlineView.canBecomeKeyView` refused it. With
+    /// 1376), until `SidebarOutlineView.becomeFirstResponder` refused it. With
     /// the sidebar hidden, it is the sidebar button, with a focus ring (UI
     /// review 1399). The window says that it is key, because the test host
     /// is not the active app and AppKit draws the emphasis and the ring only
@@ -470,25 +470,26 @@ struct MainWindowTests {
         while window.alphaValue == 0 || state.windows.isEmpty, Date().timeIntervalSince(start) < 5 {
             try await Task.sleep(for: .milliseconds(5))
         }
+        window.orderOut(nil)
         // Which of these views AppKit picks depends on the Mac: in the VM it
-        // was the scroll view, which passes the keys on to the rows.
+        // was the scroll view or the clip view, which pass the keys on.
         var views: [NSView] = []
         window.contentView?.forEachDescendant(withClassName: "SidebarOutlineView") { outline in
             views = [outline, outline.enclosingScrollView?.contentView, outline.enclosingScrollView].compactMap(\.self)
         }
         #expect(views.count == 3)
-        #expect(!views.contains { $0.canBecomeKeyView }, "AppKit can give the keys to the sidebar")
-        window.orderOut(nil)
+        for view in views {
+            window.makeFirstResponder(view)
+            #expect(!(window.firstResponder is NSOutlineView), "\(type(of: view)) gives the rows the keys")
+            window.makeFirstResponder(nil)
+        }
         window.makeKeyAndOrderFront(nil)
         try window.sendEvent(keyDown("n", 45, in: window))
         try await Task.sleep(for: .milliseconds(300))
         #expect(state.windows.first?.activeProjectID == south.id)
 
         // The keyboard still gets to the sidebar: Tab gives it the keys, and
-        // a letter then selects a row. The window of the test does not pass
-        // the Tab event on to `selectNextKeyView`.
-        try NSApp.postEvent(keyDown("\t", 48, in: window), atStart: true)
-        _ = NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true)
+        // a letter then selects a row.
         window.selectNextKeyView(nil)
         #expect(window.firstResponder is NSOutlineView, "Tab gives the sidebar the keys")
         try window.sendEvent(keyDown("n", 45, in: window))
