@@ -1586,13 +1586,18 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// binds nothing to it. `performKeyEquivalent` asks first; the Edit menu
     /// gives a chord that reaches its Copy or Paste back to it.
     func performBinding(for event: NSEvent) -> Bool {
+        isGhosttyBinding(event, performs: true)
+    }
+
+    /// Whether ghostty binds the chord, and with `performs` runs its action.
+    func isGhosttyBinding(_ event: NSEvent, performs: Bool = false) -> Bool {
         guard event.type == .keyDown, let surface else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) || flags.contains(.control) || flags.contains(.option) else { return false }
         var ke = buildKeyEvent(from: event, action: event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS)
         func performIfBinding(_ ke: ghostty_input_key_s) -> Bool {
             guard ghostty_surface_key_is_binding(surface, ke, nil) else { return false }
-            _ = ghostty_surface_key(surface, ke)
+            if performs { _ = ghostty_surface_key(surface, ke) }
             return true
         }
         // libghostty resolves a unicode binding (`super+c`) from the key's text
