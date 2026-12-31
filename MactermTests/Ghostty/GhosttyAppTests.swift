@@ -11,7 +11,7 @@ import Testing
 /// layer.
 @MainActor
 struct GhosttyAppTests {
-    private let directory = FileManager.default.temporaryDirectory
+    private let directory = TestRunFolder.url
         .appendingPathComponent("macterm-theme-side-\(UUID().uuidString)", isDirectory: true)
 
     /// Writes `text` to `name` in the test's directory and gives its path.

@@ -18,7 +18,7 @@ private final class KeyWindow: NSWindow {
 /// that can take the keys.
 @MainActor
 struct MarkdownViewTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let folder = TestRunFolder.url.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     private let window: KeyWindow = {
         let window = KeyWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),

@@ -12,7 +12,7 @@ struct ProjectStoreTests {
     }
 
     private func tempURL(_ label: String) -> URL {
-        FileManager.default.temporaryDirectory
+        TestRunFolder.url
             .appendingPathComponent("macterm-project-store-\(label)-\(UUID().uuidString).json")
     }
 
@@ -27,7 +27,7 @@ struct ProjectStoreTests {
     @Test
     func find_or_create_reuses_canonical_local_path() throws {
         let store = makeStore()
-        let base = FileManager.default.temporaryDirectory
+        let base = TestRunFolder.url
             .appendingPathComponent("macterm-project-\(UUID().uuidString)", isDirectory: true)
             .path
         let existing = try #require(store.add(Project(name: "existing", path: base + "/./", sortOrder: 0)))
@@ -127,7 +127,7 @@ struct ProjectStoreTests {
         // `create` never dedups, so the same directory can back several
         // independent projects.
         let store = makeStore()
-        let base = FileManager.default.temporaryDirectory
+        let base = TestRunFolder.url
             .appendingPathComponent("macterm-project-\(UUID().uuidString)", isDirectory: true)
             .path
         let first = try #require(store.create(name: "one", path: base))

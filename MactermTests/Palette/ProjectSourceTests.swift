@@ -9,7 +9,7 @@ struct ProjectSourceTests {
     /// A PaletteContext backed entirely by tempdirs (never the developer's real
     /// projects.json or ~/.config/macterm/projects/), with `projects` seeded.
     private func makeContext(_ projects: [Project]) -> (PaletteContext, AppState, ProjectStore) {
-        let filesDir = FileManager.default.temporaryDirectory
+        let filesDir = TestRunFolder.url
             .appendingPathComponent("macterm-ps-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)

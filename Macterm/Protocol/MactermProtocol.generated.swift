@@ -2201,6 +2201,7 @@ extension MactermProtocol {
         var command: ProtocolBin?
         var home: ProtocolBin?
         var job: [MactermProtocol.JobProcess]?
+        var foregroundForked: Bool?
     }
 }
 
@@ -2219,6 +2220,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         var command: ProtocolBin?
         var home: ProtocolBin?
         var job: [MactermProtocol.JobProcess]?
+        var foregroundForked: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "cols": cols = try UInt16(from: &reader)
@@ -2234,6 +2236,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
             case "command": command = try reader.readOptional(ProtocolBin.self)
             case "home": home = try reader.readOptional(ProtocolBin.self)
             case "job": job = try reader.readOptional([MactermProtocol.JobProcess].self)
+            case "foreground_forked": foregroundForked = try reader.readOptional(Bool.self)
             default: return false
             }
             return true
@@ -2251,6 +2254,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         self.command = command
         self.home = home
         self.job = job
+        self.foregroundForked = foregroundForked
     }
 
     func encode(to writer: inout MessagePackWriter) {
@@ -2261,6 +2265,7 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         if command != nil { keyCount += 1 }
         if home != nil { keyCount += 1 }
         if job != nil { keyCount += 1 }
+        if foregroundForked != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("cols")
         cols.encode(to: &writer)
@@ -2299,6 +2304,10 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         if let job {
             writer.writeString("job")
             job.encode(to: &writer)
+        }
+        if let foregroundForked {
+            writer.writeString("foreground_forked")
+            foregroundForked.encode(to: &writer)
         }
     }
 }

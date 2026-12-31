@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct ProjectMemoryStoreTests {
     private func makeDirectory() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("macterm-memory-\(UUID().uuidString)", isDirectory: true)
+        TestRunFolder.url.appendingPathComponent("macterm-memory-\(UUID().uuidString)", isDirectory: true)
     }
 
     private func entry(_ command: String, exit: Int? = 0) -> MemoryEntry {

@@ -25,7 +25,7 @@ struct AppStateSidebarKeysTests {
         let pinned: UUID
 
         init() throws {
-            let tmp = FileManager.default.temporaryDirectory
+            let tmp = TestRunFolder.url
             state = TestModel.appState(
                 projectFiles: ProjectFileStore(
                     directoryURL: tmp.appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)

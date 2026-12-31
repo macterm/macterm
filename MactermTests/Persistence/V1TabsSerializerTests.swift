@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct V1TabsSerializerTests {
     private func tempFile(_ name: String = "ws") -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("macterm-tests-\(name)-\(UUID().uuidString).json")
+        TestRunFolder.url.appendingPathComponent("macterm-tests-\(name)-\(UUID().uuidString).json")
     }
 
     private func paneSnapshot(_ path: String = "/tmp", session: String? = nil) -> PaneSnapshot {
@@ -262,7 +262,7 @@ struct V1TabsSerializerTests {
 
     @Test
     func v4_file_without_pinned_section_loads_with_empty_pinned() throws {
-        let tmp = FileManager.default.temporaryDirectory
+        let tmp = TestRunFolder.url
             .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: tmp) }
         let json = """

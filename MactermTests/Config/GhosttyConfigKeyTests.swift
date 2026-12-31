@@ -11,7 +11,7 @@ import Testing
 struct GhosttyConfigKeyTests {
     /// A finalized config loaded from `text`.
     private func makeConfig(_ text: String) throws -> ghostty_config_t {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-config-key-\(UUID().uuidString).conf")
         try text.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }

@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct PinnedLayoutStoreTests {
     private func makeStore() -> (store: PinnedLayoutStore, dir: URL) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-pinned-\(UUID().uuidString)", isDirectory: true)
         return (PinnedLayoutStore(directoryURL: dir), dir)
     }

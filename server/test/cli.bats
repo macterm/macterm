@@ -195,7 +195,8 @@ import json, sys
 state = json.load(sys.stdin)["terminal"]
 for p in state.get("job") or []:
     print("|".join(p["argv"]), p["on_terminal"])
-print("command", state.get("command"))'
+print("command", state.get("command"))
+print("forked", state.get("foreground_forked"))'
 }
 
 @test "session.inspect gives the processes of the job and the shell's command line" {
@@ -221,6 +222,18 @@ print("command", state.get("command"))'
   done
   [[ "$out" == *"sleep|31 True"* ]]
   [[ "$out" == *"command sleep 31"* ]]
+  # A program that did exec is no copy.
+  [[ "$out" == *"forked False"* ]]
+  "$ZMX" pane key ctrl+c --session job1
+
+  # A subshell has the arguments of the shell, and did no exec.
+  "$ZMX" pane run --session job1 -- '(while :; do sleep 1; done)'
+  for i in $(seq 100); do
+    out=$(job_of job1)
+    [[ "$out" == *"forked True"* ]] && break
+    sleep 0.1
+  done
+  [[ "$out" == *"forked True"* ]]
 }
 
 @test "session list, info and kill" {

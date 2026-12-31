@@ -69,7 +69,7 @@ struct GhosttyConfigSourceTests {
 
     @Test
     func a_symlinked_default_file_loads() throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-ghostty-config-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let xdgDirectory = root.appendingPathComponent("xdg", isDirectory: true)
@@ -329,7 +329,7 @@ struct GhosttyConfigSourceIncludesTests {
 
     @Test(arguments: trees)
     func mergedTextLoadsTheFilesThatLibghosttyLoadsInTheSameOrder(tree: Tree) throws {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-includes-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let names = tree.files.keys.sorted()
@@ -352,7 +352,7 @@ struct GhosttyConfigSourceIncludesTests {
     /// file.
     @Test
     func aFileThatIsNotUTF8Loads() throws {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-includes-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let text = Data("# caf".utf8) + [0xE9] + Data("\n\(Self.marker(name: "root", index: 0, count: 1))".utf8)

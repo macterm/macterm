@@ -97,6 +97,16 @@ vertical_whitespace:
   max_empty_lines: 1
 
 custom_rules:
+  # A test puts its temporary files in the folder of its run, which the end
+  # of the run removes (issue 1511). `TestRunFolder` is the one place that
+  # reads the temp folder of macOS.
+  test_temp_folder:
+    name: "Test temp folder"
+    included: "(^|/)MactermTests/.*\\.swift"
+    excluded: "(^|/)MactermTests/Support/TestRunFolder\\.swift"
+    regex: "temporaryDirectory|NSTemporaryDirectory\\(\\)"
+    message: "Use TestRunFolder.url or TestRunFolder.path (MactermTests/Support/TestRunFolder.swift, issue 1511)."
+    severity: error
   # SwiftUI's `.help` does not show at the app's tooltip delay when the
   # pointer comes from inside the window (issue 1198). `appKitHelp` shows.
   no_swiftui_help:

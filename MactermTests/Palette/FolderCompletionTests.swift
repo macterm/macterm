@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct FolderCompletionTests {
     private func makeTree() throws -> String {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-folder-rows-\(UUID().uuidString)", isDirectory: true)
         for name in ["src/app", "scripts", "Samples", ".swiftpm", "docs"] {
             try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)

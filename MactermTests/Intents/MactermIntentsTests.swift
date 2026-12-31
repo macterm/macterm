@@ -95,7 +95,7 @@ struct MactermIntentsTests {
     func new_project_creates_and_selects_it() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("intent-new-project-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -115,7 +115,7 @@ struct MactermIntentsTests {
     func new_project_takes_an_explicit_name_over_the_folder_basename() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("intent-named-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -134,7 +134,7 @@ struct MactermIntentsTests {
     func new_project_refuses_a_typed_reserved_name_but_suffixes_the_folders() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
-        let parent = FileManager.default.temporaryDirectory
+        let parent = TestRunFolder.url
             .appendingPathComponent("intent-pinned-\(UUID().uuidString)", isDirectory: true)
         let dir = parent.appendingPathComponent("Pinned", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -164,7 +164,7 @@ struct MactermIntentsTests {
     func new_project_refuses_a_typed_name_with_a_separator() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("intent-separator-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -186,7 +186,7 @@ struct MactermIntentsTests {
     func new_project_on_a_missing_folder_is_bad_input() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
-        let missing = FileManager.default.temporaryDirectory
+        let missing = TestRunFolder.url
             .appendingPathComponent("intent-absent-\(UUID().uuidString)", isDirectory: true)
 
         let intent = NewMactermProjectIntent()
@@ -666,7 +666,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let store = ProjectMemoryStore(directory: FileManager.default.temporaryDirectory
+        let store = ProjectMemoryStore(directory: TestRunFolder.url
             .appendingPathComponent("macterm-intent-tests-memory-\(UUID().uuidString)", isDirectory: true))
         let memory = ProjectMemory(store: store)
         MactermIntentHost.shared.projectMemory = { memory }

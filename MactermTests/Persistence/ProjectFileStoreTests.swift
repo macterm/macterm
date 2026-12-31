@@ -7,7 +7,7 @@ struct ProjectFileStoreTests {
     /// Fresh store rooted in a unique tempdir; the directory is created lazily
     /// by the first write, mirroring production.
     private func makeStore() -> ProjectFileStore {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-projectfiles-\(UUID().uuidString)", isDirectory: true)
         return ProjectFileStore(directoryURL: dir)
     }
@@ -154,7 +154,7 @@ struct ProjectFileStoreTests {
     func delete_refuses_a_path_outside_the_projects_directory() throws {
         let store = makeStore()
         try writeRaw(store, filename: "a.yaml", yaml: "path: /a")
-        let outside = FileManager.default.temporaryDirectory
+        let outside = TestRunFolder.url
             .appendingPathComponent("macterm-outside-\(UUID().uuidString).yaml")
         try "path: /elsewhere".write(to: outside, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: outside) }

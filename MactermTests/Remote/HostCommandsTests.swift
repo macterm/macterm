@@ -42,7 +42,7 @@ struct HostCommandsTests {
         let shell: String
 
         init() throws {
-            let base = FileManager.default.temporaryDirectory.appendingPathComponent("hc-\(UUID().uuidString)")
+            let base = TestRunFolder.url.appendingPathComponent("hc-\(UUID().uuidString)")
             let home = base.appendingPathComponent("home", isDirectory: true)
             for folder in HostCommandsTests.folders.compactMap(\.made) {
                 try FileManager.default.createDirectory(at: home.appendingPathComponent(folder), withIntermediateDirectories: true)

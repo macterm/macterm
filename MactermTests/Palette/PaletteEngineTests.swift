@@ -31,7 +31,7 @@ struct PaletteEngineTests {
     /// `~/.config/macterm/projects/` or `projects.json` (a real project file
     /// declaring `/tmp` would otherwise change results).
     private func makeContext() -> PaletteContext {
-        let filesDir = FileManager.default.temporaryDirectory
+        let filesDir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)

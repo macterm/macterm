@@ -8,7 +8,7 @@ import Testing
 @MainActor
 struct MarkdownMediaTests {
     private let document = URL(filePath: "/tmp/docs/README.md")
-    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let folder = TestRunFolder.url.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
     private func source(_ src: String) -> MarkdownMedia.Source? {
         MarkdownMedia.Source(src, from: document)

@@ -10,7 +10,7 @@ struct SSHConnectionsTests {
     @Test
     func a_pane_is_a_tty_channel_over_the_connection_that_never_logs_in() {
         let connections = SSHConnections(configuration: .init(
-            options: ["-F", "/tmp/config"], controlDirectory: URL(fileURLWithPath: NSTemporaryDirectory())
+            options: ["-F", "/tmp/config"], controlDirectory: TestRunFolder.short
         ))
         let route = SSHConnections.Route(controlPath: "/tmp/Macterm Debug/cm/abc", isUsersOwn: false)
         let argv = connections.ttyArguments(route, "deploy@10.0.0.5", "sh -c 'x'")
@@ -182,7 +182,7 @@ struct SSHConnectionsTests {
 
     @Test(.timeLimit(.minutes(1)))
     func a_login_that_waits_on_a_link_reports_it_until_it_ends() async throws {
-        let directory = URL(fileURLWithPath: "/tmp").appendingPathComponent("mt-notice-\(UInt32.random(in: 0 ... .max))")
+        let directory = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         // A stand-in ssh: no config, no master, and a login that writes a
@@ -237,7 +237,7 @@ struct SSHConnectionsTests {
 
     @Test
     func an_askpass_that_no_connection_started_gets_no_answer() {
-        let connections = SSHConnections(configuration: .init(controlDirectory: URL(fileURLWithPath: NSTemporaryDirectory())))
+        let connections = SSHConnections(configuration: .init(controlDirectory: TestRunFolder.short))
         // This test process and its parent are no connections of Macterm.
         #expect(connections.askpassOwner(forPeer: getpid()) == nil)
         #expect(connections.askpassOwner(forPeer: getppid()) == nil)

@@ -9,7 +9,7 @@ import Testing
 @MainActor
 struct RenameInputsTests {
     private func makeState() -> (AppState, ProjectStore, Project) {
-        let filesDir = FileManager.default.temporaryDirectory
+        let filesDir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)

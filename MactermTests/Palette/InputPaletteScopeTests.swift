@@ -36,7 +36,7 @@ struct InputPaletteScopeTests {
     }
 
     private func makeAppState() -> AppState {
-        let filesDir = FileManager.default.temporaryDirectory
+        let filesDir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         return TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)

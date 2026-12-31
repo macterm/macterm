@@ -42,11 +42,20 @@ final class WindowRegistry {
         windows.contains { $0.id == window.id }
     }
 
-    /// Add `window` before `next`, or as the last one when `next` is nil or
-    /// not in the list.
-    func insert(_ window: WindowState, before next: WindowState? = nil) {
+    /// Add `window` at its saved place (`WindowState.savedPlace`), or as the
+    /// last one when it has none.
+    func insert(_ window: WindowState) {
         guard !contains(window) else { return }
-        windows.insert(window, at: windows.firstIndex { $0 === next } ?? windows.endIndex)
+        windows.insert(window, at: Self.index(forSavedPlace: window.savedPlace, among: windows.map(\.savedPlace)))
+    }
+
+    /// Where a window with the saved place `place` goes in a list whose
+    /// windows have `places`: before the first one that comes later, else
+    /// after the last restored one.
+    static func index(forSavedPlace place: Int?, among places: [Int?]) -> Int {
+        guard let place else { return places.endIndex }
+        if let next = places.firstIndex(where: { $0.map { $0 > place } ?? false }) { return next }
+        return places.lastIndex { $0 != nil }.map { $0 + 1 } ?? places.endIndex
     }
 
     func remove(_ window: WindowState) {

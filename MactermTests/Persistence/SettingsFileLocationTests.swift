@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct SettingsFileLocationTests {
-    private let folder = FileManager.default.temporaryDirectory
+    private let folder = TestRunFolder.url
         .appendingPathComponent("macterm-tests-settings-\(UUID().uuidString)", isDirectory: true)
     private let data = URL(fileURLWithPath: "/data", isDirectory: true)
 

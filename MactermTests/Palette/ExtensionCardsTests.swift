@@ -13,7 +13,7 @@ struct ExtensionCardsTests {
 
     /// A store over one test extension `t` with `manifest` and `palettes`.
     private func makeStore(manifest: String, palettes: [String: String]) throws -> CustomPaletteStore {
-        let extensions = FileManager.default.temporaryDirectory
+        let extensions = TestRunFolder.url
             .appendingPathComponent("macterm-card-tests-\(UUID().uuidString)/extensions", isDirectory: true)
         let folder = extensions.appendingPathComponent("t", isDirectory: true)
         let palettesFolder = folder.appendingPathComponent("palettes", isDirectory: true)
@@ -517,7 +517,7 @@ struct ExtensionCardsTests {
 
     /// A folder with one program in it, a script of `body`.
     private static func stubBin(_ name: String, body: String) throws -> URL {
-        let bin = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-card-stub-\(UUID().uuidString)")
+        let bin = TestRunFolder.url.appendingPathComponent("macterm-card-stub-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let file = bin.appendingPathComponent(name)
         try "#!/bin/sh\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
@@ -544,7 +544,7 @@ struct ExtensionCardsTests {
 
     /// A temporary folder where scripts run with a git of no user config.
     private struct GitFolder {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-git-card-\(UUID().uuidString)")
+        let url = TestRunFolder.url.appendingPathComponent("macterm-git-card-\(UUID().uuidString)")
 
         init() throws {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -801,7 +801,7 @@ struct ExtensionCardsTests {
         let palette = try #require(Self.repositoryStore().palette(id: id))
         let node = try #require(palette.nodes["count"])
         let command = try #require(node.listing?.command)
-        let arguments = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-gh-args-\(UUID().uuidString)")
+        let arguments = TestRunFolder.url.appendingPathComponent("macterm-gh-args-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: arguments) }
         let bin = try Self.stubBin("gh", body: "printf '%s\\0' \"$@\" > '\(arguments.path)'")
         defer { try? FileManager.default.removeItem(at: bin) }
@@ -887,7 +887,7 @@ struct ExtensionCardsTests {
     func the_claude_code_when_finds_claude_where_it_is_installed() throws {
         let palette = try #require(Self.repositoryStore().palette(id: "claude-code/claude-code"))
         let command = try #require(palette.condition?.command)
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-claude-when-\(UUID().uuidString)")
+        let root = TestRunFolder.url.appendingPathComponent("macterm-claude-when-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let home = root.appendingPathComponent("home")
         let bin = root.appendingPathComponent("bin")

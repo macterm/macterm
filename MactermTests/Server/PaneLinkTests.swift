@@ -27,7 +27,7 @@ struct PaneLinkTests {
             // The title, then an OSC 9 notification and a bell after the
             // input, when both channels attached.
             let launch = PaneSession.Launch(
-                cwd: NSTemporaryDirectory(),
+                cwd: TestRunFolder.path,
                 argv: [
                     "/bin/sh",
                     "-c",
@@ -81,7 +81,7 @@ struct PaneLinkTests {
                 }
             }
             let launch = PaneSession.Launch(
-                cwd: NSTemporaryDirectory(),
+                cwd: TestRunFolder.path,
                 argv: ["/bin/sh", "-c", "while read l; do printf '\\033]2;%s\\007' \"$l\"; done"],
                 env: []
             )
@@ -155,8 +155,7 @@ struct PaneLinkTests {
 
     private func withServer(_ body: (LocalServer) async throws -> Void) async throws {
         let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
-        let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
-            .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         var server = bundled

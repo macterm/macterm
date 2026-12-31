@@ -531,7 +531,7 @@ struct UpdaterChannelTests {
     /// Runs `script` with the real scripts/_lib.sh sourced, in a new git
     /// repository, and returns its output lines.
     private func runTipVersionScenario(_ scenario: String) throws -> [String] {
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tip-version-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

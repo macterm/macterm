@@ -19,7 +19,7 @@ struct FilesPaletteScopeTests {
     /// A small project tree: files at two depths, a hidden entry, and an
     /// excluded dependency directory.
     private func makeTree() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-files-tests-\(UUID().uuidString)", isDirectory: true)
         let files = [
             "README.md", "Makefile", "src/main.swift", "src/palette/engine.swift", "src/palette/scope.swift",
@@ -34,7 +34,7 @@ struct FilesPaletteScopeTests {
     }
 
     private func makeContext(path: String, remote: Bool = false) -> PaletteContext {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let base = TestRunFolder.url.appendingPathComponent(
             "macterm-files-ctx-\(UUID().uuidString)",
             isDirectory: true
         )
@@ -69,7 +69,7 @@ struct FilesPaletteScopeTests {
     /// met first, leaving later top-level directories out entirely.
     @Test
     func the_cap_keeps_every_shallower_level_whole() throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-files-cap-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         for file in (0 ..< 30).map({ "aaa/deep/f\($0).txt" }) + ["zzz/one.txt", "top.txt"] {
@@ -116,7 +116,7 @@ struct FilesPaletteScopeTests {
     /// A fake home folder under `Users/me`: the folders macOS guards, a
     /// folder it does not guard, and a project.
     private func makeHome() throws -> (users: URL, home: URL) {
-        let users = FileManager.default.temporaryDirectory
+        let users = TestRunFolder.url
             .appendingPathComponent("macterm-files-home-\(UUID().uuidString)/Users", isDirectory: true)
         let home = users.appendingPathComponent("me", isDirectory: true)
         let files = [
@@ -298,7 +298,7 @@ struct FilesPaletteScopeTests {
     /// A tree with a folder of new files and a subfolder of old files, as
     /// the pm folder's `inbox/` (issue 1089).
     private func makeInboxTree() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-files-inbox-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("empty"), withIntermediateDirectories: true)
         let files = [
@@ -468,7 +468,7 @@ struct FilesPaletteScopeTests {
     /// A file where the folder was is the same notice.
     @Test
     func a_file_in_place_of_the_project_folder_shows_the_notice() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-files-file-\(UUID().uuidString)")
+        let file = TestRunFolder.url.appendingPathComponent("macterm-files-file-\(UUID().uuidString)")
         try "x".write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         let project = Project(name: "proj", path: file.path, sortOrder: 0)
@@ -479,7 +479,7 @@ struct FilesPaletteScopeTests {
     /// and a project with no folder (design 013) is not a gone folder.
     @Test
     func an_empty_folder_and_a_project_with_no_folder_get_no_notice() async throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-files-empty-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

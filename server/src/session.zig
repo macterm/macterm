@@ -1263,6 +1263,7 @@ const Session = struct {
         if (!foreground.supported) return out;
         out.foreground_argv = s.argumentsOf(arena, pgrp);
         if (out.busy == true) {
+            out.foreground_forked = job.forked(pgrp);
             if (s.watch.command) |command| {
                 if (command.len <= command_max) {
                     if (arena.dupe(u8, command)) |copy| out.command = .{ .bytes = copy } else |_| {}
