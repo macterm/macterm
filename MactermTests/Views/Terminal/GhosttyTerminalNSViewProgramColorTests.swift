@@ -425,18 +425,23 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 guard let frame = probe.view.layer?.contents as? IOSurface else { return nil }
                 return AdaptiveTerminalBackgroundDetector.paintedShare(of: frame, in: bounds, minimumAlpha: 1).map { $0 > 0.5 }
             }
+            var seeded = 0
             let paint = "\u{1B}[48;2;32;96;64m\u{1B}[2J"
             for (text, painted) in [(paint, true), ("\u{1B}[0m\u{1B}[2J\u{1B}[H", false), (paint, true)] {
                 probe.feed(text)
                 try await probe.waitForChrome {
                     let stamp = probe.view.shownFrame
                     let isPainted = paintInFrame()
-                    if probe.view.sampledDominantBackgroundColor == nil {
+                    guard probe.view.sampledDominantBackgroundColor != nil else {
+                        // The next frame decides about the new hole.
                         keepColor()
-                    } else if let isPainted, stamp > 0 {
-                        // Each frame agrees with the hole.
-                        #expect(probe.view.paintIsGone == !isPainted)
+                        probe.feed(text)
+                        seeded = stamp
+                        return false
                     }
+                    guard stamp > seeded else { return false }
+                    // Each frame agrees with the hole.
+                    if let isPainted { #expect(probe.view.paintIsGone == !isPainted) }
                     return isPainted == painted && !backdrop.cutout.regions.isEmpty
                 }
                 let region = try #require(backdrop.cutout.regions.first)
@@ -473,6 +478,12 @@ struct GhosttyTerminalNSViewProgramColorTests {
             let color = tint()
             #expect(!color.isVisuallyEqual(to: theme))
             #expect(GhosttyApp.shared.adaptiveBackgroundColor.map { !$0.isVisuallyEqual(to: color) } ?? true)
+            WindowAppearance.syncDesktopWidget(panel)
+            let backdrop = try #require(
+                probe.view.superview?.subviews.compactMap { $0 as? MactermTintBackdropView }.first
+            )
+            let drawn = try #require(backdrop.subviews.first?.layer?.backgroundColor.flatMap(NSColor.init(cgColor:)))
+            #expect(drawn.withAlphaComponent(1).isVisuallyEqual(to: color))
 
             probe.feed("\u{1B}]111\u{1B}\\")
             try await probe.waitForChrome { tint().isVisuallyEqual(to: theme) }

@@ -163,12 +163,15 @@ final class AdaptiveTerminalChrome {
         guard isGone != view.paintIsGone else { return }
         view.paintIsGone = isGone
         refreshPresentation(for: shownViews(in: window))
-        if isGone { requestSamplingBurst(in: window, delay: 0, retries: 2) }
+        if isGone { requestSamplingBurst(in: window, delay: 0.12, retries: 2) }
     }
 
-    /// Below this share of its last bounds, the paint is gone. A program that
-    /// draws only a part of its screen again stays over it.
-    private static let minimumPaintedShare = 0.25
+    /// Below this share of its last bounds, the paint is gone. A background has
+    /// 0.60 of the frame (`AdaptiveTerminalBackgroundDetector.dominantColor`),
+    /// so a program that runs stays over it. The shell can have some paint of
+    /// its own (a diff in color). The refill is then a second layer under that
+    /// paint, which is less visible than the bare material around it.
+    private static let minimumPaintedShare = 0.5
 
     private static var minimumPaintedAlpha: UInt8 {
         AdaptiveTerminalBackgroundDetector.minimumPaintedAlpha(windowOpacity: Preferences.shared.windowOpacity)
