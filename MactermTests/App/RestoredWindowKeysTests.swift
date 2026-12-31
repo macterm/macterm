@@ -450,6 +450,83 @@ struct RestoredWindowKeysTests {
         #expect(desk.chords.isEmpty)
     }
 
+    /// Another window starts to open before AppKit changed the key window.
+    @Test(arguments: [false, true])
+    func the_text_after_command_backtick_goes_to_its_window_while_another_opens(chordWaits: Bool) throws {
+        let next = FakeKeyWindow()
+        next.shows = true
+        let other = FakeKeyWindow()
+        if chordWaits {
+            launch.onFront = { [desk, launch] in desk.key = launch }
+            openTakingTheKeys()
+            #expect(try press("`", .command))
+            #expect(try press("a"))
+            _ = keys.finish(opening)
+            keys.giveKeys()
+            #expect(desk.chords.count == 1)
+        } else {
+            #expect(try !press("`", .command))
+        }
+        keys.begin(other, fallback: launch)
+        desk.key = other
+        #expect(try press("b"))
+        desk.key = next
+        keys.windowBecameKey(next)
+        keys.windowBecameKey(next)
+        // It waits for the kept ones.
+        #expect(try press("c"))
+        #expect(!keys.finish(other))
+        keys.giveKeys()
+        #expect(next.typed == (chordWaits ? "abc" : "bc"))
+        #expect(launch.typed.isEmpty)
+        #expect(other.typed.isEmpty)
+    }
+
+    @Test
+    func a_click_while_a_window_opens_drops_the_kept_keys_only() throws {
+        openTakingTheKeys()
+        #expect(try press("a"))
+        let clicked = FakeKeyWindow()
+        clicked.shows = true
+        desk.key = clicked
+        keys.windowBecameKey(clicked)
+        #expect(try !press("b"))
+        desk.key = opening
+        #expect(try press("c"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(clicked.fronted == 1)
+        #expect(clicked.typed == "c")
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The pane of a window that just opened comes some frames later.
+    @Test
+    func the_text_waits_for_the_pane_of_a_window_that_just_opened() async throws {
+        openTakingTheKeys()
+        _ = keys.finish(opening)
+        keys.giveKeys()
+        // The user goes to it with Command-backtick.
+        opening.focusedPane = nil
+        #expect(try press("a"))
+        #expect(try press("b"))
+        #expect(opening.typed.isEmpty)
+        opening.focusedPane = NSView()
+        try await waitUntil { opening.typed == "ab" }
+        opening.focusedPane = nil
+        // It had its pane: no key waits any more.
+        #expect(try !press("c"))
+    }
+
+    @Test
+    func a_window_that_never_registers_gives_the_kept_keys_to_the_owner() throws {
+        openTakingTheKeys()
+        #expect(try press("a"))
+        keys.abandon()
+        #expect(launch.fronted == 1)
+        #expect(launch.typed == "a")
+    }
+
     /// Command-Q right after the user closed the only window.
     @Test
     func command_q_goes_on_with_no_owner_of_the_keys() throws {

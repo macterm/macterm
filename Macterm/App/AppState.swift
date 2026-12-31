@@ -353,7 +353,7 @@ final class AppState {
                 guard let self, pendingWindowRestores.count == waiting else { return }
                 logger.warning("restoreWindows: a window never opened, \(waiting - 1, privacy: .public) left")
                 windowsThatNeverOpened.append(pendingWindowRestores.removeFirst())
-                restoredWindowKeys.cancel()
+                restoredWindowKeys.abandon()
                 openNextRestoredWindow()
             }
         }
@@ -420,6 +420,7 @@ final class AppState {
         // The user brought it back.
         if windowHiddenBeforeRestore === nsWindow { windowHiddenBeforeRestore = nil }
         guard !restoredWindowKeys.isOpening(nsWindow) else { return }
+        restoredWindowKeys.windowBecameKey(nsWindow)
         noteKeyWindow(window)
     }
 
