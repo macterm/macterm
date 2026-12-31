@@ -876,6 +876,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.restoredWindowKeys.router = .shared
         KeyRouter.shared.register(appState.restoredWindowKeys)
         KeyRouter.shared.register(appState.renameKeys)
+        appState.newPaneKeys.app = .live(appState)
+        KeyRouter.shared.register(appState.newPaneKeys)
         KeyRouter.shared.register(PaletteResponder(appState: appState, projectStore: projectStore))
         KeyRouter.shared.register(QuickTerminalResponder())
         let mainResponder = MainAppResponder(appState: appState, projectStore: projectStore)

@@ -429,6 +429,7 @@ final class AppState {
             newWindowsAfterRestore += 1
             return
         }
+        newPaneKeys.expectWindow(besides: NSApp.windows)
         openWindow()
     }
 
@@ -1322,6 +1323,10 @@ final class AppState {
     /// Keeps the keys of a window while the field of a rename opens.
     @ObservationIgnored
     let renameKeys = RenameKeyHold()
+
+    /// Keeps the keys for a new pane until its view has them.
+    @ObservationIgnored
+    let newPaneKeys = NewPaneKeys()
 
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
@@ -3287,6 +3292,7 @@ final class AppState {
         guard model.project(projectID) != nil else { return nil }
         let pane = Pane(projectPath: projectPath, projectID: projectID, sessionSlug: sessionSlug, start: command, env: env)
         guard let tab = writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) else { return nil }
+        if focus { newPaneKeys.expect(pane: pane.id) }
         // The focus does not show the tab: it can be in a project that no
         // window shows (issue 1286).
         for pane in tab.splitRoot.allPanes() where warms {
@@ -3928,6 +3934,7 @@ final class AppState {
         // The focus does not show the tab: it can be a tab that no window
         // shows (issue 1286).
         if newID != nil {
+            if focus { newPaneKeys.expect(pane: pane.id) }
             warmNewPanes([pane], in: tab)
         }
         persistState()

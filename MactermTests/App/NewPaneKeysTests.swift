@@ -1,0 +1,245 @@
+import AppKit
+@testable import Macterm
+import Testing
+
+private final class PaneKeyEvent: NSEvent {
+    private var named: NSWindow?
+    private var text = ""
+    private var flags: NSEvent.ModifierFlags = []
+
+    static func press(_ text: String, in window: NSWindow, _ flags: NSEvent.ModifierFlags = []) -> PaneKeyEvent {
+        let event = PaneKeyEvent()
+        event.named = window
+        event.text = text
+        event.flags = flags
+        return event
+    }
+
+    override var type: NSEvent.EventType { .keyDown }
+    override var window: NSWindow? { named }
+    override var modifierFlags: NSEvent.ModifierFlags { flags }
+    override var characters: String? { text }
+    override var charactersIgnoringModifiers: String? { text }
+    override var keyCode: UInt16 { 0 }
+    // A copy for another window reads these. AppKit raises for them on an
+    // event that it did not make.
+    override var isARepeat: Bool { false }
+    override var timestamp: TimeInterval { 0 }
+    override var locationInWindow: NSPoint { .zero }
+}
+
+@MainActor
+struct NewPaneKeysTests {
+    /// A window that no test shows: the fake app says what it holds.
+    private static func makeWindow() -> NSWindow {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    private final class Desk {
+        var key: NSWindow?
+        var ready: Set<ObjectIdentifier> = []
+        /// The pane that each window shows.
+        var pane: [ObjectIdentifier: UUID] = [:]
+        /// The pane whose view has the keys of each window.
+        var view: [ObjectIdentifier: UUID] = [:]
+        var fieldHasKeys = false
+        /// What went on, with the pane that had the keys then.
+        var sent: [String] = []
+        var sentTo: [UUID?] = []
+        var onSend: (String) -> Void = { _ in }
+
+        func show(_ pane: UUID?, in window: NSWindow) {
+            self.pane[ObjectIdentifier(window)] = pane
+            ready.insert(ObjectIdentifier(window))
+        }
+
+        func focus(_ pane: UUID?, in window: NSWindow) {
+            view[ObjectIdentifier(window)] = pane
+        }
+    }
+
+    private let desk = Desk()
+    private let keys = NewPaneKeys()
+    private let window = Self.makeWindow()
+    private let old = UUID()
+    private let new = UUID()
+
+    init() {
+        let desk = desk
+        keys.app = NewPaneKeys.App(
+            keyWindow: { desk.key },
+            isReady: { desk.ready.contains(ObjectIdentifier($0)) },
+            pane: { desk.pane[ObjectIdentifier($0)] },
+            hasKeys: { desk.view[ObjectIdentifier($0)] == $1 },
+            keysAreLoose: { _ in !desk.fieldHasKeys },
+            send: { event in
+                desk.sent.append(event.characters ?? "")
+                desk.sentTo.append(desk.key.flatMap { desk.view[ObjectIdentifier($0)] })
+                desk.onSend(event.characters ?? "")
+            }
+        )
+        desk.key = window
+        desk.show(old, in: window)
+        desk.focus(old, in: window)
+    }
+
+    /// The app made the new pane, and the old view still has the keys.
+    private func split() {
+        desk.show(new, in: window)
+        keys.expect(pane: new)
+    }
+
+    private func type(_ text: String, in target: NSWindow? = nil, _ flags: NSEvent.ModifierFlags = []) -> [KeyDisposition] {
+        text.map { keys.handle(PaneKeyEvent.press(String($0), in: target ?? window, flags)) }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let start = Date()
+        while !condition(), Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(condition())
+    }
+
+    @Test
+    func keys_for_a_new_pane_wait_for_its_view_and_arrive_in_order() async throws {
+        split()
+        #expect(type("echo") == [.handled, .handled, .handled, .handled])
+        #expect(desk.sent.isEmpty)
+
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent.count == 4 }
+        #expect(desk.sent.joined() == "echo")
+        #expect(desk.sentTo == [new, new, new, new])
+        #expect(type("x") == [.passThrough])
+    }
+
+    @Test
+    func a_view_that_has_the_keys_takes_them_at_once() {
+        split()
+        desk.focus(new, in: window)
+        #expect(type("ls") == [.passThrough, .passThrough])
+        #expect(desk.sent.isEmpty)
+    }
+
+    @Test
+    func a_view_that_loses_the_keys_gets_the_next_ones_later() async throws {
+        split()
+        desk.focus(new, in: window)
+        #expect(type("a") == [.passThrough])
+        desk.focus(nil, in: window)
+        #expect(type("b") == [.handled])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["b"] }
+    }
+
+    @Test
+    func with_no_new_pane_each_key_passes() {
+        #expect(type("ls") == [.passThrough, .passThrough])
+    }
+
+    @Test
+    func a_window_with_no_pane_for_the_keys_keeps_them_from_no_field() {
+        split()
+        desk.show(nil, in: window)
+        #expect(type("a") == [.passThrough])
+    }
+
+    @Test
+    func a_click_on_another_pane_drops_the_keys_that_waited() async throws {
+        split()
+        #expect(type("ab") == [.handled, .handled])
+        desk.show(old, in: window)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(desk.sent.isEmpty)
+        #expect(type("c") == [.passThrough])
+    }
+
+    @Test
+    func a_chord_waits_and_the_keys_after_it_go_where_it_takes_them() async throws {
+        split()
+        desk.onSend = { [desk, window] text in
+            // The chord opens a field: no pane has the keys.
+            if text == "p" { desk.show(nil, in: window) }
+        }
+        #expect(type("p", in: window, .command) == [.handled])
+        #expect(type("tab") == [.handled, .handled, .handled])
+
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent.count == 4 }
+        #expect(desk.sent.joined() == "ptab")
+    }
+
+    @Test
+    func a_chord_that_makes_a_pane_holds_the_keys_after_it_for_that_pane() async throws {
+        split()
+        let third = UUID()
+        desk.onSend = { [desk, keys, window] text in
+            guard text == "d" else { return }
+            desk.show(third, in: window)
+            keys.expect(pane: third)
+        }
+        #expect(type("d", in: window, .command) == [.handled])
+        #expect(type("ls") == [.handled, .handled])
+
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["d"] }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(desk.sent == ["d"])
+
+        desk.focus(third, in: window)
+        try await waitUntil { desk.sent.count == 3 }
+        #expect(desk.sentTo == [new, third, third])
+    }
+
+    @Test
+    func quit_and_window_cycle_do_not_wait() {
+        split()
+        #expect(type("a") == [.handled])
+        #expect(type("`", in: window, .command) == [.passThrough])
+        desk.focus(new, in: window)
+        keys.giveKeys()
+        #expect(desk.sent.isEmpty)
+    }
+
+    @Test
+    func keys_wait_for_the_pane_of_a_new_window() async throws {
+        let opened = Self.makeWindow()
+        keys.expectWindow(besides: [window])
+        #expect(type("a") == [.handled])
+
+        desk.key = opened
+        #expect(type("b", in: opened) == [.handled])
+        desk.show(new, in: opened)
+        #expect(desk.sent.isEmpty)
+        desk.focus(new, in: opened)
+        try await waitUntil { desk.sent.count == 2 }
+        #expect(desk.sent.joined() == "ab")
+        #expect(desk.sentTo == [new, new])
+    }
+
+    @Test
+    func a_split_and_a_tab_arm_the_keys_for_their_pane() throws {
+        let appState = TestModel.appState()
+        var shown: UUID?
+        appState.newPaneKeys.app = NewPaneKeys.App(
+            keyWindow: { [window] in window },
+            isReady: { _ in true },
+            pane: { _ in shown },
+            hasKeys: { _, _ in false },
+            keysAreLoose: { _ in true },
+            send: { _ in }
+        )
+        let scratch = try #require(appState.ensureScratchProject())
+        _ = try #require(appState.createTab(projectID: scratch, projects: []))
+        let first = try #require(appState.focusedPane(for: scratch))
+        shown = first.id
+        #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("a", in: window)) == .handled)
+
+        let split = try #require(appState.splitPane(first.id, direction: .horizontal, projectID: scratch))
+        shown = split
+        #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("b", in: window)) == .handled)
+    }
+}

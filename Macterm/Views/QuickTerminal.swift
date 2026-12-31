@@ -442,7 +442,10 @@ final class QuickTerminalSplitState {
 
     func split(paneID: UUID, direction: SplitDirection, position: SplitPosition = .second) {
         guard let app, let tab, let source = tab.splitRoot.findPane(id: paneID) else { return }
-        app.writer.paneSplit(tab: tab.id, target: paneID, new: app.newSplitPane(of: source), direction: direction, position: position)
+        let pane = app.newSplitPane(of: source)
+        if app.writer.paneSplit(tab: tab.id, target: paneID, new: pane, direction: direction, position: position) != nil {
+            app.newPaneKeys.expect(pane: pane.id)
+        }
         app.persistState()
     }
 
@@ -458,6 +461,7 @@ final class QuickTerminalSplitState {
             new: app.newSplitPane(of: source, command: command, env: env),
             direction: SplitDirection.auto(for: size ?? .zero)
         )
+        if let newID { app.newPaneKeys.expect(pane: newID) }
         app.persistState()
         return newID
     }
