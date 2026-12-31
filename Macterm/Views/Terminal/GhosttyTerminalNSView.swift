@@ -477,6 +477,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     var onTerminalRender: (() -> Void)?
     var onBackgroundColorChange: ((NSColor) -> Void)?
     var onAdaptiveBackgroundChange: ((NSColor?) -> Void)?
+    /// The background of the program in the pane, with no transparency.
+    var onProgramBackgroundChange: ((NSColor?) -> Void)?
     /// libghostty pushes scrollback geometry (all values in rows) whenever the
     /// viewport, scrollback size, or visible row count changes.
     /// `(total, offset, len)`: total rows including scrollback, the first
@@ -523,8 +525,11 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
     }
 
-    func presentAdaptivePaneBackground(_ color: NSColor?) {
-        onAdaptiveBackgroundChange?(color)
+    /// Gives the pane the background of its program: the color, and the fill
+    /// that the pane needs for it (`AdaptiveTerminalChrome.paneFill`).
+    func presentProgramBackground(_ color: NSColor?) {
+        onProgramBackgroundChange?(color?.withAlphaComponent(1))
+        onAdaptiveBackgroundChange?(color.flatMap(AdaptiveTerminalChrome.paneFill))
     }
 
     var currentPwd: String?

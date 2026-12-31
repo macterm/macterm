@@ -62,6 +62,11 @@ final class PaneSurface: Identifiable {
     /// a split. Presentation only, never persisted, and a CGColor so the model
     /// stays independent of AppKit and SwiftUI.
     var adaptiveBackgroundColor: CGColor?
+    /// The background of the program in the pane, with no transparency. Unlike
+    /// `adaptiveBackgroundColor`, it is there also when the program paints at
+    /// the window opacity and the pane gets no fill. The dim of an unfocused
+    /// split fades toward it.
+    var programBackgroundColor: CGColor?
     /// What the session's last `lead` message said about this surface's
     /// client: true when its size is the pty's. Nil until the session says,
     /// and again after the channel ended. The session decides leadership

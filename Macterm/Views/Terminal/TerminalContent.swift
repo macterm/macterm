@@ -216,6 +216,7 @@ final class TerminalContent: PaneContent {
         view.onTerminalRender = nil
         view.onBackgroundColorChange = nil
         view.onAdaptiveBackgroundChange = nil
+        view.onProgramBackgroundChange = nil
         view.onOutputActivity = nil
         view.onScrollbarUpdate = nil
         view.onLinkHover = nil

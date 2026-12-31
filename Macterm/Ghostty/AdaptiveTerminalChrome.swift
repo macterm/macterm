@@ -171,7 +171,7 @@ final class AdaptiveTerminalChrome {
         guard Preferences.shared.adaptiveTerminalChromeEnabled, restyledPanes[id] != nil else { return }
         _ = sample(view)
         guard restyledPanes[id] == nil else { return }
-        view.presentAdaptivePaneBackground(currentCandidate(for: view).flatMap(Self.paneFill))
+        view.presentProgramBackground(currentCandidate(for: view))
     }
 
     private func scheduleSample(delay: TimeInterval) {
@@ -322,7 +322,7 @@ final class AdaptiveTerminalChrome {
         // the window opacity, and backing it with a solid slab would make the
         // pane the one opaque thing in a translucent window.
         for (view, color) in zip(views, candidates) {
-            view.presentAdaptivePaneBackground(color.flatMap(Self.paneFill))
+            view.presentProgramBackground(color)
         }
         // Where a terminal paints its own translucent background, the window's
         // tinted backdrop under it is a second layer of the same color: the
@@ -531,7 +531,7 @@ final class AdaptiveTerminalChrome {
     private func clearPresentation(of view: GhosttyTerminalNSView) {
         view.sampledDominantBackgroundColor = nil
         view.sampledPaintedUnitBounds = nil
-        view.presentAdaptivePaneBackground(nil)
+        view.presentProgramBackground(nil)
     }
 
     private func cancelTimers() {

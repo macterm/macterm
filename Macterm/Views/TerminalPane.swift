@@ -611,5 +611,10 @@ private struct TerminalSurface: NSViewRepresentable {
             let resolved = color?.usingColorSpace(.sRGB)?.cgColor
             onAdaptiveBackgroundChange(resolved)
         }
+        view.onProgramBackgroundChange = { [weak surface] color in
+            let resolved = color?.usingColorSpace(.sRGB)?.cgColor
+            guard let surface, surface.programBackgroundColor != resolved else { return }
+            surface.programBackgroundColor = resolved
+        }
     }
 }
