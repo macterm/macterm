@@ -19,10 +19,14 @@ import AppKit
 /// one that opened. The text after a chord is dropped until the focus moved,
 /// because the chord can change the pane (Command-T, Command-P) some frames
 /// later, and the text must not run in the old one. The next chord waits for
-/// that too, because Command-V can paste a command. Only the text after Command-backtick goes on, to the window that it
-/// chose. AppKit changes the key window some milliseconds after it got the
-/// chord, and the pane of that window takes the focus later still. The text
-/// waits for both.
+/// that too, because Command-V can paste a command. Only the text after
+/// Command-backtick goes on, to the window that it chose. AppKit can change
+/// the key window a second after it got the chord, because the app is busy,
+/// and the pane of that window takes the focus later still. The text waits
+/// for both. When the chord moves nothing, the text goes to the key window.
+///
+/// The pane of a window that just opened takes the focus some tenths of a
+/// second later. The text that the user types in it before that waits too.
 ///
 /// Only one window opens at a time (`AppState.openNextRestoredWindow`). After
 /// `finish`, a window that becomes key is the choice of the user.
@@ -45,18 +49,29 @@ final class RestoredWindowKeys: KeyResponder {
     /// The focus did not move yet after a chord. The text is for no view.
     private var dropsText = false
     private static let checkInterval: Duration = .milliseconds(2)
+    /// The windows that opened, until a view of them has the focus.
+    private let withoutPane = NSHashTable<NSWindow>.weakObjects()
+    /// The key window that got Command-backtick, until AppKit changes it. The
+    /// text after the chord is not for this window.
+    private weak var cycledFrom: NSWindow?
+    private var cycledAt: ContinuousClock.Instant?
     /// When the last window that opened gave the keys back.
     private var finishedAt: ContinuousClock.Instant?
+    /// When a window last got the keys, while the launch opens windows or
+    /// keys wait.
+    private var keyedAt: ContinuousClock.Instant?
     /// AppKit ignores Command-backtick for about 0.1 s after a window got the
-    /// keys back, also the real key press. The chord waits for this time.
+    /// keys, also the real key press. The chord waits for this time, also
+    /// after an earlier Command-backtick.
     static let cycleDelay: Duration = .milliseconds(150)
-    /// AppKit changes no key window when there is no other window.
-    private static let cycleLimit: Duration = .milliseconds(500)
+    /// The longest delay that we measured is 1 s. After this time, the chord
+    /// moved nothing, and the text goes to the key window.
+    private static let cycleLimit: Duration = .milliseconds(1500)
     /// A chord that moves no focus (Command-C) drops the text for this time.
     private static let focusLimit: Duration = .milliseconds(500)
     /// A window with a project screen has no pane, and its text goes nowhere.
     /// The chords still go on.
-    private static let paneLimit: Duration = .seconds(2)
+    static let paneLimit: Duration = .seconds(2)
     /// The router that has this responder.
     weak var router: KeyRouter?
     private let keyWindow: () -> NSWindow?
@@ -66,18 +81,33 @@ final class RestoredWindowKeys: KeyResponder {
     /// The view of the window that has the focus. Without one, AppKit gives
     /// the keys to the window itself, and they are lost.
     private let focusedView: (NSWindow) -> NSResponder?
+    /// Whether Command-backtick has another window to go to.
+    private let canCycle: (NSWindow) -> Bool
     private let cycleDelay: Duration
+    private let paneLimit: Duration
 
     init(
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
         sendChord: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
         focusedView: @escaping (NSWindow) -> NSResponder? = { $0.firstResponder === $0 ? nil : $0.firstResponder },
-        cycleDelay: Duration = RestoredWindowKeys.cycleDelay
+        canCycle: @escaping (NSWindow) -> Bool = { RestoredWindowKeys.hasOtherWindow(than: $0) },
+        cycleDelay: Duration = RestoredWindowKeys.cycleDelay,
+        paneLimit: Duration = RestoredWindowKeys.paneLimit
     ) {
         self.keyWindow = keyWindow
         self.sendChord = sendChord
         self.focusedView = focusedView
+        self.canCycle = canCycle
         self.cycleDelay = cycleDelay
+        self.paneLimit = paneLimit
+    }
+
+    /// A window that still opens is transparent.
+    private static func hasOtherWindow(than window: NSWindow) -> Bool {
+        NSApp.windows.contains {
+            $0 !== window && $0.isVisible && $0.alphaValue > 0 && $0.canBecomeKey && $0.isOnActiveSpace
+                && AppDelegate.isTerminalWindowCandidate($0)
+        }
     }
 
     private func takesText(_ window: NSWindow) -> Bool {
@@ -90,6 +120,8 @@ final class RestoredWindowKeys: KeyResponder {
     /// stay in `fallback`.
     func begin(_ window: NSWindow, fallback: NSWindow?) {
         cancel()
+        let key = keyWindow()
+        if key !== cycledFrom { cycledFrom = nil }
         // The keys that still wait for Command-backtick go with the next ones.
         giving?.cancel()
         giving = nil
@@ -97,8 +129,30 @@ final class RestoredWindowKeys: KeyResponder {
         events = givingKeys
         givingKeys = []
         opening = window
-        owner = keyWindow()
+        owner = key
         self.fallback = fallback
+    }
+
+    /// The user chose `window`. When another one opens, the kept text after
+    /// Command-backtick is for `window`. After a click, the kept keys are for
+    /// no window.
+    func windowBecameKey(_ window: NSWindow) {
+        if opening != nil || giving != nil || justOpened { keyedAt = .now }
+        guard let opening else {
+            if giving == nil, window !== cycledFrom { cycledFrom = nil }
+            return
+        }
+        guard window !== opening, window !== owner else { return }
+        owner = window
+        if cycledFrom == nil || cycleTimeLeft <= .zero { events = [] }
+        cycledFrom = nil
+    }
+
+    /// The window that opens never registered. The kept keys go to the owner.
+    func abandon() {
+        guard let opening else { return cancel() }
+        _ = finish(opening)
+        giveKeys()
     }
 
     func isOpening(_ window: NSWindow) -> Bool {
@@ -108,15 +162,23 @@ final class RestoredWindowKeys: KeyResponder {
     /// `window` is open: make the owner of the keys the key window again. Call
     /// `giveKeys` when `window` is in its place behind it. Returns true when
     /// `window` keeps the keys, because no window is there to take them. A
-    /// window that the user clicked in the meantime stays key.
-    func finish(_ window: NSWindow) -> Bool {
+    /// window that the user clicked in the meantime stays key. `hasPane` is
+    /// false for a project screen, which never takes text.
+    func finish(_ window: NSWindow, hasPane: Bool = true) -> Bool {
         guard opening === window else { return false }
         let owner = [owner, fallback].compactMap(\.self).first { $0 !== window && $0.isVisible }
         let events = events
         cancel()
         opened = window
+        if hasPane { withoutPane.add(window) }
         finishedAt = .now
-        guard let owner else { return window.isKeyWindow }
+        guard let owner else {
+            // The user closed the window that had the keys. Command-Q is for
+            // the app, and the other keys were not for `window`.
+            givingKeys = events.filter(Self.isQuit)
+            cycledFrom = nil
+            return window.isKeyWindow
+        }
         let key = keyWindow()
         // An inactive app has no key window. AppKit then gives the keys to
         // the last window that asked, when the app becomes active.
@@ -131,6 +193,8 @@ final class RestoredWindowKeys: KeyResponder {
     /// Sends the kept keys to the owner. It is after `finish`, because
     /// Command-backtick reads the order of the windows on the screen.
     func giveKeys() {
+        // Also with no key left: the next ones wait too.
+        if waitsForCycle() { return }
         while let event = givingKeys.first {
             if Self.isWindowCycle(event), cycleWait > .zero {
                 return giveKeys(after: { $0.cycleWait <= .zero }, limit: cycleWait, then: { _ in })
@@ -139,6 +203,7 @@ final class RestoredWindowKeys: KeyResponder {
                 givingKeys.removeFirst()
                 let before = keyWindow()
                 let view = (before ?? target).flatMap(focusedView)
+                if Self.isWindowCycle(event) { noteCycle(from: before) }
                 isSending = true
                 // AppKit cycles the windows only for the event of the real key
                 // press, not for a copy of it.
@@ -155,11 +220,9 @@ final class RestoredWindowKeys: KeyResponder {
                         }
                     )
                 }
-                return giveKeys(
-                    after: { $0.keyWindow() !== before },
-                    limit: Self.cycleLimit,
-                    then: { $0.target = $0.keyWindow() ?? $0.target }
-                )
+                target = keyWindow() ?? target
+                if waitsForCycle() { return }
+                continue
             }
             guard let target else {
                 dropText()
@@ -169,10 +232,11 @@ final class RestoredWindowKeys: KeyResponder {
                 // A click on another window ends the wait.
                 return giveKeys(
                     after: { $0.takesText(target) || $0.keyWindow() !== target },
-                    limit: Self.paneLimit,
+                    limit: paneLimit,
                     then: { if !$0.takesText(target) { $0.dropText() } }
                 )
             }
+            withoutPane.remove(target)
             givingKeys.removeFirst()
             isSending = true
             if router?.dispatch(event) != true { target.sendEvent(event) }
@@ -180,9 +244,57 @@ final class RestoredWindowKeys: KeyResponder {
         }
     }
 
+    private func noteCycle(from window: NSWindow?) {
+        cycledFrom = window.flatMap { canCycle($0) ? $0 : nil }
+        cycledAt = .now
+    }
+
+    /// True when `giveKeys` goes on later, in the window that
+    /// Command-backtick chose.
+    private func waitsForCycle() -> Bool {
+        guard let from = cycledFrom else { return false }
+        let key = keyWindow()
+        guard key == nil || key === from, cycleTimeLeft > .zero else {
+            cycledFrom = nil
+            // No key window: the app is not active.
+            if let key { target = key } else { dropText() }
+            return false
+        }
+        giveKeys(
+            after: { $0.keyWindow().map { $0 !== from } ?? false },
+            limit: cycleTimeLeft,
+            then: { _ in }
+        )
+        return true
+    }
+
+    private var cycleTimeLeft: Duration {
+        cycledAt.map { Self.cycleLimit - $0.duration(to: .now) } ?? .zero
+    }
+
+    /// The launch gave Command-backtick to AppKit, and `key` still has the
+    /// keys. The text after the chord is for the next window.
+    private func isCyclePending(_ key: NSWindow) -> Bool {
+        key === cycledFrom && cycleTimeLeft > .zero && (opening != nil || justOpened)
+    }
+
+    private var justOpened: Bool {
+        finishedAt.map { $0.duration(to: .now) <= paneLimit } ?? false
+    }
+
+    /// `window` just opened, and its pane did not take the focus yet.
+    private func waitsForPane(_ window: NSWindow) -> Bool {
+        guard withoutPane.contains(window) else { return false }
+        if takesText(window) || !justOpened {
+            withoutPane.remove(window)
+            return false
+        }
+        return true
+    }
+
     /// How long Command-backtick waits from now.
     private var cycleWait: Duration {
-        finishedAt.map { cycleDelay - $0.duration(to: .now) } ?? .zero
+        [finishedAt, keyedAt].compactMap(\.self).max().map { cycleDelay - $0.duration(to: .now) } ?? .zero
     }
 
     /// Up to the next chord. The text after that one follows its own rule.
@@ -219,9 +331,8 @@ final class RestoredWindowKeys: KeyResponder {
         }
     }
 
-    /// No window opens now, or the window that opens never registered. The
-    /// keys that waited for it are dropped.
-    func cancel() {
+    /// No window opens now. The keys that waited for it are dropped.
+    private func cancel() {
         opening = nil
         owner = nil
         fallback = nil
@@ -230,17 +341,28 @@ final class RestoredWindowKeys: KeyResponder {
 
     func handle(_ event: NSEvent) -> KeyDisposition {
         guard !isSending else { return .passThrough }
-        if let opening, event.window === opening || keyWindow() === opening {
-            events.append(event)
+        let key = keyWindow()
+        // A key for the owner waits with the kept ones, for their order. A key
+        // for a panel goes on.
+        if let opening,
+           event.window === opening || key === opening || (!events.isEmpty && (key == nil || key === owner))
+           || key.map { waitsForPane($0) || isCyclePending($0) } ?? false
+        {
+            if !Self.isCycleRepeat(event) { events.append(event) }
             return .handled
         }
         if giving != nil {
-            givingKeys.append(event)
+            if !Self.isCycleRepeat(event) { givingKeys.append(event) }
             return .handled
         }
         let isEarlyCycle = Self.isWindowCycle(event) && cycleWait > .zero
-        guard let key = keyWindow(), isEarlyCycle || (opened.map { event.window === $0 && key !== $0 } ?? false)
-        else { return .passThrough }
+        guard let key,
+              isEarlyCycle || isCyclePending(key) || (opened.map { event.window === $0 && key !== $0 } ?? false)
+              || (!Self.isChord(event) && waitsForPane(key))
+        else {
+            if Self.isWindowCycle(event) { noteCycle(from: key) }
+            return .passThrough
+        }
         target = key
         givingKeys.append(event)
         giveKeys()
@@ -257,10 +379,21 @@ final class RestoredWindowKeys: KeyResponder {
         ) ?? event
     }
 
+    private static func isQuit(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+            && (HotkeyRegistry.commandKeyCharacter(for: event) ?? event.charactersIgnoringModifiers) == "q"
+    }
+
     /// Command-backtick, or with Shift for the other direction. The key types
     /// another character in some layouts (₩ in a Korean one).
     private static func isWindowCycle(_ event: NSEvent) -> Bool {
         isChord(event)
             && ["`", "~"].contains(HotkeyRegistry.commandKeyCharacter(for: event) ?? event.charactersIgnoringModifiers)
+    }
+
+    /// The chords wait for each other, so the repeats of a held one would keep
+    /// the text for seconds.
+    private static func isCycleRepeat(_ event: NSEvent) -> Bool {
+        isWindowCycle(event) && event.isARepeat
     }
 }

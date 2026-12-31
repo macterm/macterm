@@ -36,7 +36,10 @@ final class KeyRouter {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.keyObservers.forEach { $0() }
-            return self?.dispatch(event) == true ? nil : event
+            if self?.dispatch(event) == true { return nil }
+            // A text field takes its text from the input context too.
+            (NSApp.keyWindow?.firstResponder as? NSView)?.inputContext?.takeOver()
+            return event
         }
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.flagsHandlers.forEach { $0(event) }
@@ -88,5 +91,16 @@ final class KeyRouter {
             }
         }
         return false
+    }
+}
+
+extension NSTextInputContext {
+    /// Makes this context the current one. After a change of the key window,
+    /// AppKit can keep the context of the old window for the first keys.
+    /// `interpretKeyEvents` then gives their text to the old window's view,
+    /// and both views type it.
+    func takeOver(from current: NSTextInputContext? = .current) {
+        guard current !== self else { return }
+        activate()
     }
 }
