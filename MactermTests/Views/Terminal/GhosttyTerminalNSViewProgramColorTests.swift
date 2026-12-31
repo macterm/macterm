@@ -107,8 +107,8 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
     }
 
-    private func probe(height: CGFloat = 200, scale: CGFloat? = nil) throws -> Probe {
-        let frame = NSRect(x: 0, y: 0, width: 300, height: height)
+    private func probe(width: CGFloat = 300, height: CGFloat = 200, scale: CGFloat? = nil) throws -> Probe {
+        let frame = NSRect(x: 0, y: 0, width: width, height: height)
         let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "color-test")
         view.frame = frame
         view.holdSurfaceCreation()
@@ -465,7 +465,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
     /// window is not on the screen.
     @Test(arguments: [1, 2])
     func the_hole_in_the_tint_is_the_paint_of_each_frame(scale: CGFloat) async throws {
-        let probe = try probe(height: 600, scale: scale)
+        let probe = try probe(width: 600, height: 600, scale: scale)
         defer { probe.close() }
         let backdrop = MactermTintBackdropView(topOffset: 0)
         try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
