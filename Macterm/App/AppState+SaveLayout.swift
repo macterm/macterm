@@ -25,6 +25,14 @@ struct LayoutPaneReading: Equatable {
     /// The line that the shell ran, where it is not `command`. Pinned tabs and
     /// widgets keep a `run:` that is this line.
     var typedLine: String?
+    /// The joined arguments, where they are not `command`: what an earlier
+    /// version wrote as `run:`. An apply also matches them.
+    var argumentsLine: String?
+
+    /// The other lines that an apply matches to this pane.
+    var otherLines: Set<String> {
+        Set([typedLine, argumentsLine].compactMap(\.self))
+    }
 
     /// A local pane from the shell of its session: what a pane reads that no
     /// window drew since the launch, so it has no view and no link. nil when
@@ -67,6 +75,9 @@ struct LayoutPaneReading: Equatable {
         // An apply compares this with the file, also when a save leaves it out.
         reading.command = line ?? alone(job) ?? args.joined(separator: " ")
         if line != typed(current) { reading.typedLine = typed(current) }
+        // An earlier version wrote no shell as `run:`.
+        let joined = isSubshell ? nil : ProcessInspector.displayCommand(args)
+        reading.argumentsLine = joined == reading.command ? nil : joined
         if line == nil { reading.unwritten = label(
             typed: typed(current),
             argv: loopName(current, isSubshell: isSubshell) ?? args,
@@ -169,16 +180,20 @@ struct LayoutPaneReading: Equatable {
             return LayoutPaneReading()
         }
         let job = state.job.flatMap(processes) ?? []
-        if let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
-            return LayoutPaneReading(command: line, typedLine: typed(state).flatMap { $0 == line ? nil : $0 })
-        }
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
+        // An earlier version wrote the line that the link gave.
+        let earlier = reported ?? arguments
+        if let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
+            let typedLine = typed(state).flatMap { $0 == line ? nil : $0 }
+            return LayoutPaneReading(command: line, typedLine: typedLine, argumentsLine: earlier == line ? nil : earlier)
+        }
         guard let command = alone(job) ?? reported ?? arguments else { return nil }
         let argv = loopName(state, isSubshell: isSubshell(state)) ??
             (words.isEmpty ? command.split(separator: " ").map(String.init) : words)
         let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
-        return LayoutPaneReading(command: command, unwritten: label, typedLine: typed(state))
+        let argumentsLine = earlier == command ? nil : earlier
+        return LayoutPaneReading(command: command, unwritten: label, typedLine: typed(state), argumentsLine: argumentsLine)
     }
 }
 

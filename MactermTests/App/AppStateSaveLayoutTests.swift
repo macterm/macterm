@@ -249,7 +249,7 @@ struct AppStateSaveLayoutTests {
         // The shell's line keeps what the arguments do not show.
         #expect(
             LayoutPaneReading.remote(terminal(busy: true, argv: ["make"], command: "nice make"), reported: nil)
-                == LayoutPaneReading(command: "nice make")
+                == LayoutPaneReading(command: "nice make", argumentsLine: "make")
         )
         // A session of an older build does not show a pipe, so its command is
         // not written.
