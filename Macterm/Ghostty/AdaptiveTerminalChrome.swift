@@ -64,10 +64,11 @@ final class AdaptiveTerminalChrome {
         }
     }
 
-    /// The samplers of the windows, by the identity of the window. No code here
-    /// makes a weak reference to a window: a pane can leave its window while
-    /// that window is freed (a removed widget), and a weak reference made then
-    /// ends the app. A timer finds its window again (`samplePanes(ofWindow:)`).
+    /// The samplers of the windows, by the identity of the window. A pane can
+    /// leave its window while that window is freed (a removed widget), and a new
+    /// weak reference to the window then ends the app. So `paneDidLeave` and all
+    /// that it calls make no reference that outlives the call. A timer finds its
+    /// window again (`samplePanes(ofWindow:)`).
     private var samplers: [ObjectIdentifier: WindowSampler] = [:]
     /// What the last sample decided for a window.
     private final class TintState {
