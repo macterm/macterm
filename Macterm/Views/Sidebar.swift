@@ -1031,9 +1031,13 @@ private struct SidebarProjectRow: View {
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
                 .onChange(of: focused) { _, focused in
+                    if focused { presentation.renameFieldTookFocus() }
                     if !focused, isInteractive { commit(restoresFocus: false) }
                 }
-                .onAppear { focused = true }
+                .onAppear {
+                    presentation.renameFieldAppeared()
+                    focused = true
+                }
         } else {
             HStack(spacing: 4) {
                 FadingText(project.name)
@@ -1137,9 +1141,13 @@ private struct SidebarTabRow: View {
                 .onSubmit { commit() }
                 .onExitCommand { cancelRename() }
                 .onChange(of: focused) { _, focused in
+                    if focused { presentation.renameFieldTookFocus() }
                     if !focused, isInteractive { commit(restoresFocus: false) }
                 }
-                .onAppear { focused = true }
+                .onAppear {
+                    presentation.renameFieldAppeared()
+                    focused = true
+                }
         } else {
             TabRowTitle(tab: tab)
         }

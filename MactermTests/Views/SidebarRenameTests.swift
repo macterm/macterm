@@ -202,6 +202,42 @@ struct SidebarRenameTests {
         #expect(fixture.name(of: .project) == "admin")
     }
 
+    /// The field can stay open, and SwiftUI then reports no new focus.
+    @Test
+    func a_second_rename_of_the_same_row_gets_its_keys() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        try await fixture.rename(.tab)
+        fixture.request(.tab)
+        try fixture.type("again\r")
+        try await wait { fixture.name(of: .tab) == "again" }
+        #expect(fixture.name(of: .tab) == "again")
+    }
+
+    /// A new field can be the first responder before SwiftUI writes its text
+    /// to the model (issue 1495). The field here is AppKit's own, so that the
+    /// test decides when SwiftUI reports the focus.
+    @Test
+    func the_keys_wait_until_the_field_reports_its_focus() async throws {
+        let fixture = try Fixture()
+        defer { fixture.window.close() }
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        fixture.window.contentView = field
+        let target = SidebarRenameTarget.tab(UUID())
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window)
+        fixture.sidebar.beginRename(target, text: "")
+        fixture.sidebar.renameFieldAppeared()
+        #expect(fixture.window.makeFirstResponder(field))
+        try fixture.type("ab")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(field.stringValue.isEmpty)
+
+        fixture.sidebar.renameFieldTookFocus()
+        try await wait { field.stringValue == "ab" }
+        #expect(field.stringValue == "ab")
+        fixture.sidebar.discardRename()
+    }
+
     /// No field opens: the keys go, and later keys are not kept.
     @Test
     func keys_with_no_field_go_at_the_limit() async throws {
