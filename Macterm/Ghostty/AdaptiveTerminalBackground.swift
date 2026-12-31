@@ -412,6 +412,41 @@ enum AdaptiveTerminalBackgroundDetector {
         return match
     }
 
+    /// The share of a small grid of points in `bounds` (unit coordinates with a
+    /// top-left origin) that `surface` paints. Each new frame of a pane with a
+    /// hole in the tint asks for it, so it reads 64 pixels and no more. Nil
+    /// when the surface is not readable.
+    static func paintedShare(of surface: IOSurface, in bounds: CGRect, minimumAlpha: UInt8) -> Double? {
+        let width = IOSurfaceGetWidth(surface)
+        let height = IOSurfaceGetHeight(surface)
+        let bytesPerRow = IOSurfaceGetBytesPerRow(surface)
+        guard IOSurfaceGetPixelFormat(surface) == kCVPixelFormatType_32BGRA,
+              IOSurfaceGetBytesPerElement(surface) == 4,
+              width > 0, height > 0, bytesPerRow / 4 >= width,
+              IOSurfaceGetAllocSize(surface) / height >= bytesPerRow
+        else { return nil }
+        var seed: UInt32 = 0
+        guard IOSurfaceLock(surface, [.readOnly], &seed) == kIOReturnSuccess else { return nil }
+        defer { IOSurfaceUnlock(surface, [.readOnly], &seed) }
+
+        let reader = PixelReader(
+            base: IOSurfaceGetBaseAddress(surface),
+            bytesPerRow: bytesPerRow,
+            bytesPerElement: 4,
+            width: width,
+            height: height
+        )
+        let side = 8
+        var painted = 0
+        for index in 0 ..< side * side {
+            let x = bounds.minX + bounds.width * (CGFloat(index % side) + 0.5) / CGFloat(side)
+            let y = bounds.minY + bounds.height * (CGFloat(index / side) + 0.5) / CGFloat(side)
+            let alpha = reader.alpha(x: Int(x * CGFloat(width)), y: Int(y * CGFloat(height)))
+            if alpha > 0, alpha >= minimumAlpha { painted += 1 }
+        }
+        return Double(painted) / Double(side * side)
+    }
+
     /// Random access to the locked surface, so the painted region's edge can be
     /// refined pixel by pixel instead of being guessed from the coarse grid.
     private struct PixelReader {
