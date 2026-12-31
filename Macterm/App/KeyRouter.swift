@@ -87,6 +87,19 @@ final class KeyRouter {
             case .passThrough: continue
             }
         }
+        // A text field takes its text from the input context too.
+        (NSApp.keyWindow?.firstResponder as? NSView)?.inputContext?.takeOver()
         return false
+    }
+}
+
+extension NSTextInputContext {
+    /// Makes this context the current one. After a change of the key window,
+    /// AppKit can keep the context of the old window for the first keys.
+    /// `interpretKeyEvents` then gives their text to the old window's view,
+    /// and both views type it.
+    func takeOver(from current: NSTextInputContext? = .current) {
+        guard current !== self else { return }
+        activate()
     }
 }

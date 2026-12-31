@@ -383,7 +383,8 @@ final class AppState {
     private func finishOpening(_ window: WindowState) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let nsWindow = nsWindow(for: window) else { return }
-            if restoredWindowKeys.finish(nsWindow) {
+            let showsTab = window.activeProjectID.flatMap { selectedTab(for: $0, in: window) } != nil
+            if restoredWindowKeys.finish(nsWindow, hasPane: showsTab) {
                 noteKeyWindow(window)
             } else {
                 warmTabBehindProjectScreen(of: window.activeProjectID)

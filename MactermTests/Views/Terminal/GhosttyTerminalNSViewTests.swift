@@ -351,9 +351,9 @@ struct GhosttyTerminalNSViewTests {
         }
         let old = Context(client: makeView())
         let own = Context(client: makeView())
-        GhosttyTerminalNSView.take(own, current: old)
+        own.takeOver(from: old)
         #expect(own.activations == 1)
-        GhosttyTerminalNSView.take(own, current: own)
+        own.takeOver(from: own)
         #expect(own.activations == 1)
         #expect(old.activations == 0)
     }
