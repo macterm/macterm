@@ -62,18 +62,24 @@ struct LayoutPaneReading: Equatable {
         // The job of another group is of another moment.
         let current = state?.foregroundPid == Int64(pid) ? state : nil
         let isShell = ProcessInspector.isIdleShellInvocation(args)
-        // A job with a process of root has no list, so its leader is read here.
-        let isSubshell = isSubshell(current)
-            || isShell && state?.busy == true && current?.job == nil && !ProcessInspector.isOnTerminal(pid: pid)
+        // A shell that did not exec is a copy of the shell, such as the one
+        // of `(while …; done)`: the argv of the two is the same. A shell that
+        // did, with no terminal, is at no prompt also (`bash < setup.sh`). A
+        // job with a process of root has no list, so its leader is read here.
+        let isSubshell = isSubshell(current) || isShell && (
+            ProcessInspector.isForkedCopy(pid: pid)
+                || state?.busy == true && current?.job == nil && !ProcessInspector.isOnTerminal(pid: pid)
+        )
         guard state?.busy != false, isSubshell || !isShell else { return reading }
         // A subshell is a part of a command, and no `shell:`.
         if isSubshell { reading.shell = nil }
         let job = current?.job.flatMap(processes)
             ?? [RunLine.Process(argv: args, onTerminal: ProcessInspector.isOnTerminal(pid: pid))]
         let shell = shell(current, folder: reading.folder)
-        let line = RunLine.line(typed: typed(current), job: job, shell: shell)
+        // The arguments of a subshell are those of the shell, not its line.
+        let line = isSubshell ? nil : RunLine.line(typed: typed(current), job: job, shell: shell)
         // An apply compares this with the file, also when a save leaves it out.
-        reading.command = line ?? alone(job) ?? args.joined(separator: " ")
+        reading.command = (isSubshell ? typed(current) : line ?? alone(job)) ?? args.joined(separator: " ")
         if line != typed(current) { reading.typedLine = typed(current) }
         // An earlier version wrote no shell as `run:`.
         let joined = isSubshell ? nil : ProcessInspector.displayCommand(args)
@@ -92,6 +98,11 @@ struct LayoutPaneReading: Equatable {
     static func isSubshell(_ state: MactermProtocol.TerminalState?) -> Bool {
         guard state?.busy == true, let leader = state?.job?.first, !leader.onTerminal else { return false }
         return ProcessInspector.isIdleShellInvocation(leader.argv.map { String(decoding: $0.bytes, as: UTF8.self) })
+    }
+
+    /// Whether `line` is one word that names a shell.
+    private static func namesShell(_ line: String) -> Bool {
+        line.split(whereSeparator: \.isWhitespace).count == 1 && ProcessInspector.isShellProcessName(line)
     }
 
     /// The first word of the typed line of a subshell, so that a message names
@@ -170,29 +181,35 @@ struct LayoutPaneReading: Equatable {
     /// something else than it last reported. A session of an older build gives
     /// no job, so nothing shows that its command has no pipe: the command is
     /// then not written. Where one word names a shell, it is a shell at its
-    /// prompt. Arguments that the host cut are not a command. nil when nothing
-    /// says what runs.
+    /// prompt, unless the typed line does not name a shell. A host with no
+    /// marks gives no typed line, and its subshell reads as idle. Arguments
+    /// that the host cut are not a command. nil when nothing says what runs.
     static func remote(_ state: MactermProtocol.TerminalState?, reported: String?) -> LayoutPaneReading? {
         guard let state else { return nil }
         if state.exited || state.busy == false { return LayoutPaneReading() }
         let words = state.foregroundArgv?.map { String(decoding: $0.bytes, as: UTF8.self) } ?? []
-        if reported == nil, state.busy == true, words.count == 1, ProcessInspector.isShellProcessName(words[0]), !isSubshell(state) {
-            return LayoutPaneReading()
-        }
+        let isOneShell = state.busy == true && words.count == 1 && ProcessInspector.isShellProcessName(words[0])
+        // A host gives no sign of a copy of the shell (`(while …; done)`, a
+        // piped loop with a process of root). So a busy shell is at its prompt
+        // only when its typed line is the name of a shell. Another line that
+        // starts a shell (`cd a && bash`) also counts as a command: the save
+        // then keeps the file.
+        let isSubshell = isSubshell(state) || isOneShell && typed(state).map { !namesShell($0) } == true
+        if reported == nil, isOneShell, !isSubshell { return LayoutPaneReading() }
         let job = state.job.flatMap(processes) ?? []
         let joined = words.joined(separator: " ")
         let arguments = state.busy == true && !words.isEmpty && joined.utf8.count < argumentsCut ? joined : nil
         // An earlier version wrote the line that the link gave.
         let earlier = reported ?? arguments
-        if let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
+        if !isSubshell, let line = RunLine.line(typed: typed(state), job: job, shell: shell(state, folder: nil)) {
             let typedLine = typed(state).flatMap { $0 == line ? nil : $0 }
             return LayoutPaneReading(command: line, typedLine: typedLine, argumentsLine: earlier == line ? nil : earlier)
         }
-        guard let command = alone(job) ?? reported ?? arguments else { return nil }
-        let argv = loopName(state, isSubshell: isSubshell(state)) ??
+        guard let command = (isSubshell ? typed(state) : alone(job)) ?? reported ?? arguments else { return nil }
+        let argv = loopName(state, isSubshell: isSubshell) ??
             (words.isEmpty ? command.split(separator: " ").map(String.init) : words)
         let label = label(typed: typed(state), argv: argv, shell: shell(state, folder: nil))
-        let argumentsLine = earlier == command ? nil : earlier
+        let argumentsLine = isSubshell || earlier == command ? nil : earlier
         return LayoutPaneReading(command: command, unwritten: label, typedLine: typed(state), argumentsLine: argumentsLine)
     }
 }
