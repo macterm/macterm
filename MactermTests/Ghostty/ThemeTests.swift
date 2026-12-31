@@ -120,4 +120,45 @@ struct ThemeTests {
             #expect(try app.unfocusedSplitFill.isVisuallyEqual(to: BundledTheme.rgb(#require(next.background))))
         }
     }
+
+    /// Each side of a theme pair dims with the `unfocused-split-fill` of its
+    /// own file, or with its own background when the file does not set one,
+    /// before and after a surface reports its colors.
+    @Test(arguments: [("#112233", "#445566"), (nil, "#445566"), ("#112233", nil)] as [(String?, String?)])
+    func theSplitDimUsesTheFillOfTheSideInUse(light: String?, dark: String?) throws {
+        let app = GhosttyApp.shared
+        let preferences = Preferences.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-split-fill-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let saved = (preferences.terminalLightTheme, preferences.terminalDarkTheme, app.resolvedColors)
+        defer {
+            app.setWindowThemeOverride(nil)
+            preferences.terminalLightTheme = saved.0
+            preferences.terminalDarkTheme = saved.1
+            app.reloadConfig()
+            app.resolvedColors = saved.2
+            try? FileManager.default.removeItem(at: folder)
+        }
+        func theme(_ name: String, background: String, fill: String?) throws -> String {
+            let file = folder.appendingPathComponent(name)
+            let lines = ["background = \(background)"] + (fill.map { ["unfocused-split-fill = \($0)"] } ?? [])
+            try lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+            return file.path
+        }
+        preferences.terminalLightTheme = try theme("light", background: "#fafafa", fill: light)
+        preferences.terminalDarkTheme = try theme("dark", background: "#0a0a0a", fill: dark)
+
+        for (override, side, expected) in [
+            (WindowTheme.Override.light, ThemeResolver.Scheme.light, light ?? "#fafafa"),
+            (.dark, .dark, dark ?? "#0a0a0a"),
+        ] {
+            let color = try BundledTheme.rgb(#require(BundledTheme.hex(expected)))
+            app.setWindowThemeOverride(override)
+            app.reloadConfig()
+            app.resolvedColors = nil
+            #expect(app.unfocusedSplitFill.isVisuallyEqual(to: color))
+            try app.adoptResolvedColors(#require(app.splitThemeColors(side)))
+            #expect(app.unfocusedSplitFill.isVisuallyEqual(to: color))
+        }
+    }
 }

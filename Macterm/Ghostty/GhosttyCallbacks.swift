@@ -106,6 +106,12 @@ final class GhosttyCallbacks: @unchecked Sendable {
                   let view = surfaceView(from: target)
             else { return false }
             let change = action.action.color_change
+            // A reset (OSC 111, or a kitty reset) carries the config's
+            // color, not a program's: the pane then has no report.
+            if change.reset {
+                DispatchQueue.main.async { view.surfaceDidResetBackgroundColor() }
+                return true
+            }
             let components = (
                 red: CGFloat(change.r) / 255,
                 green: CGFloat(change.g) / 255,
@@ -165,20 +171,11 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // plain values to the main actor. App-target changes carry no
             // surface conditional state, so only surface targets are useful.
             guard target.tag == GHOSTTY_TARGET_SURFACE,
-                  let view = surfaceView(from: target)
+                  surfaceView(from: target) != nil
             else { return false }
             let cfg = action.action.config_change.config
             let snapshot = GhosttyApp.readColors(from: cfg)
-            let background = snapshot.background.map {
-                NSColor(
-                    srgbRed: CGFloat($0.r) / 255,
-                    green: CGFloat($0.g) / 255,
-                    blue: CGFloat($0.b) / 255,
-                    alpha: 1
-                )
-            }
             DispatchQueue.main.async {
-                view.surfaceConfigDidChange(backgroundColor: background)
                 GhosttyApp.shared.adoptResolvedColors(snapshot)
             }
             return true

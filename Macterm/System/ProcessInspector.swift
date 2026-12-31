@@ -55,6 +55,12 @@ enum ProcessInspector {
         return info.kp_proc.p_pid == pid ? info : nil
     }
 
+    /// Whether `pid` did not `exec` after its `fork`, so it is a copy of its
+    /// parent, such as a subshell.
+    static func isForkedCopy(pid: pid_t) -> Bool {
+        kernelInfo(of: pid).map { $0.kp_proc.p_flag & P_EXEC == 0 } ?? false
+    }
+
     /// The device path of the terminal that controls `pid`, or nil.
     static func controllingTTYPath(pid: pid_t) -> String? {
         guard let info = kernelInfo(of: pid) else { return nil }
