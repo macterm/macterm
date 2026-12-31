@@ -100,8 +100,8 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
     }
 
-    private func probe() throws -> Probe {
-        let frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+    private func probe(height: CGFloat = 200) throws -> Probe {
+        let frame = NSRect(x: 0, y: 0, width: 300, height: height)
         let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "color-test")
         view.frame = frame
         view.holdSurfaceCreation()
@@ -457,7 +457,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
     /// not on the screen.
     @Test
     func the_hole_in_the_tint_is_the_paint_of_each_frame() async throws {
-        let probe = try probe()
+        let probe = try probe(height: 600)
         defer { probe.close() }
         let backdrop = MactermTintBackdropView(topOffset: 0)
         try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
@@ -473,7 +473,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         let part = rows + (1 ... Int(size.rows)).reduce("") { $0 + "\u{1B}[\($1);\(Int(size.columns) * 7 / 10)H\u{1B}[K" }
         // The parts of the cells that have paint: of the rows, and of a row.
         let count = Int(size.rows)
-        try #require(count >= 10)
+        try #require(count >= 20)
         let painted = Double(count - count / 10) / Double(count)
         let width = Double(Int(size.columns) * 7 / 10 - 1) / Double(size.columns)
         try await withAdaptiveBackground([probe]) {
