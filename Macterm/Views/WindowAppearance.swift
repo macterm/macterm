@@ -1443,6 +1443,21 @@ enum WindowAppearance {
         }
     }
 
+    /// How far the title bar covers the content of a full-screen window, in
+    /// points. In full screen, AppKit keeps the title bar in a window of its
+    /// own and moves it down while the menu bar shows, but it does not change
+    /// the safe area of the content. The window buttons were then on the
+    /// first row of the sidebar (issue 1498). 0 out of full screen and with
+    /// the toolbar hidden (`syncTitleBarHidden`).
+    static func titleBarDrop(in window: NSWindow) -> CGFloat {
+        guard window.styleMask.contains(.fullScreen),
+              let titleBar = window.standardWindowButton(.closeButton)?.superview,
+              let host = titleBar.window, host !== window, !titleBar.isHiddenOrHasHiddenAncestor
+        else { return 0 }
+        let bottom = host.convertToScreen(titleBar.convert(titleBar.bounds, to: nil)).minY
+        return max(0, window.convertToScreen(window.contentLayoutRect).maxY - bottom)
+    }
+
     private static func titlebarContainer(in window: NSWindow) -> NSView? {
         // The titlebar container lives on the window's content view's root in
         // normal mode. In native fullscreen AppKit hosts it in a separate

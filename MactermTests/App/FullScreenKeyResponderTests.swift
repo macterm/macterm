@@ -8,7 +8,9 @@ import Testing
 struct FullScreenKeyResponderTests {
     private final class CountingWindow: NSWindow {
         var toggles = 0
-        override func toggleFullScreen(_: Any?) { toggles += 1 }
+        override func toggleFullScreen(_: Any?) {
+            toggles += 1
+        }
     }
 
     private func makeWindow() -> CountingWindow {
