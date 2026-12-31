@@ -357,7 +357,7 @@ struct AppStateSaveLayoutTests {
             .remote(terminal(busy: true, argv: ["-bash"], job: job, command: line, forked: forked), reported: reported)
         }
         // A host with no marks.
-        #expect(reading(nil, forked: true, job: false) == nil)
+        #expect(reading(nil, forked: true, job: false)?.unwritten == "-bash")
         #expect(reading("(while :; do date; done)", forked: true)?.unwritten == "(while :; do date; done)")
         #expect(reading("watch_log", forked: true)?.command == "watch_log")
         #expect(reading("cd a && bash", forked: false) == LayoutPaneReading())

@@ -194,7 +194,7 @@ struct LayoutPaneReading: Equatable {
         let isOneShell = state.busy == true && words.count == 1 && ProcessInspector.isShellProcessName(words[0])
         let isShell = state.busy == true && ProcessInspector.isIdleShellInvocation(words)
         let isCopy = isShell && state.foregroundForked == true
-        // A shell that did `exec`, with its whole job on the terminal.
+        // A shell that did `exec` and has the terminal is at its prompt.
         if isShell, state.foregroundForked == false, state.job != nil, !isSubshell(state) { return LayoutPaneReading() }
         // With no answer of the host, a busy shell is at its prompt only when
         // its typed line is the name of a shell: another one can be a copy
