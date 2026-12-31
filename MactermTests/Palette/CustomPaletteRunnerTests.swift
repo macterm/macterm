@@ -70,22 +70,24 @@ struct CustomPaletteRunnerTests {
     @Test
     func a_command_with_a_shebang_runs_as_a_script_with_that_interpreter_and_leaves_nothing_behind() throws {
         let marker = UUID().uuidString
+        // A folder of its own: the shared temporary folder can hold many
+        // entries, and a list of it is slow.
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "macterm-palette-runner-\(marker)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
         let result = try Self.run(
             """
             #!/bin/zsh
             print -r -- "zsh $ZSH_VERSION[1] \(marker) ${MACTERM_PALETTE_COMMAND:-unset}"
             exit 4
             """,
-            loginShell: "/bin/bash"
+            loginShell: "/bin/bash",
+            environment: ["TMPDIR": folder.path + "/"]
         )
         #expect(result.status == 4, "the script's status is the command's")
         #expect(result.stdout == "zsh 5 \(marker) unset\n", "zsh ran it, and the command isn't passed on")
-        let leftovers = try FileManager.default.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { name in
-            guard name.hasPrefix("macterm-palette.") else { return false }
-            let path = (NSTemporaryDirectory() as NSString).appendingPathComponent(name)
-            return (try? String(contentsOfFile: path, encoding: .utf8))?.contains(marker) == true
-        }
-        #expect(leftovers.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
     }
 
     /// The trampoline runs the interpreter on the file and does not exec the
