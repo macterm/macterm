@@ -179,6 +179,21 @@ json_py() {
   python3 -c "import json, sys; r = json.load(sys.stdin); print($1)"
 }
 
+@test "forward: input for a remote pane whose session is not on the host yet says so, with no zmx in the text" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  cp "$ZMX" "$HOST_BIN"
+  env -u MACTERM_STATE_DIR HOME="$HOST_HOME" MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" _internal server
+  start_local
+  run "$ZMX" pane run --session s1 -- "echo hi"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"The host has no session for the pane. If the pane did not connect yet, try again when it shows its shell."* ]]
+  [[ "$output" != *zmx* ]]
+  run "$ZMX" pane key --session s1 ctrl+c
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"The host has no session for the pane."* ]]
+}
+
 @test "forward: pane dump reads the host's session, and tail_lines gives its last lines" {
   export STUB_CONTROLPATH="$T/user-cm"
   touch "$STUB_CONTROLPATH"
@@ -195,7 +210,7 @@ json_py() {
   run "$ZMX" pane dump --session s1
   [ "$status" -eq 0 ]
   [[ "$output" == *"DUMP-1"* && "$output" == *"DUMP-4"* ]]
-  [[ "$output" != *"no zmx session"* ]]
+  [[ "$output" != *"no session named"* ]]
   run "$ZMX" pane dump --scrollback --json --session s1
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | json_py 'r["dump"]["session"] == "s1" and "DUMP-4" in r["dump"]["text"]')" = "True" ]

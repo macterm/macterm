@@ -1128,7 +1128,7 @@ fn sessionArg(comptime M: type, args: M.Args) ?[]const u8 {
     return if (@hasField(M.Args, "id")) args.id else null;
 }
 
-/// The server's error. `not_found` for a session name gets v1's text.
+/// The server's error. `not_found` for a session name gets v1's hint, and a text with no "zmx".
 fn serverError(ctx: Context, e: m.ErrorInfo, session: ?[]const u8) error{ OutOfMemory, WriteFailed }!u8 {
     if (std.mem.eql(u8, e.code, "not_found")) if (session) |name| {
         try writeNoSession(ctx, name);
@@ -1139,7 +1139,7 @@ fn serverError(ctx: Context, e: m.ErrorInfo, session: ?[]const u8) error{ OutOfM
 }
 
 fn writeNoSession(ctx: Context, name: []const u8) error{ OutOfMemory, WriteFailed }!void {
-    const message = try std.fmt.allocPrint(ctx.arena, "no zmx session named \"{s}\"", .{name});
+    const message = try std.fmt.allocPrint(ctx.arena, "no session named \"{s}\"", .{name});
     try output.writeError(ctx.err, message, "run `macterm session list` to see live sessions");
 }
 
@@ -3938,14 +3938,14 @@ test "pane focus asks the app to reveal the pane, and prints the row of the pane
     try testing.expectEqualStrings("macterm: direction must be left, down, up, or right\n", bad.err);
 }
 
-test "session info and kill name a missing session as v1 did" {
+test "session info and kill name a missing session with v1's hint" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     const missing = try withState(a, try okStub(a, m.Ping, .{}), try testModel(a), &.{});
     const info = try runStub(a, missing, &.{ "session", "info", "macterm-gone" }, &.{});
     try testing.expectEqual(1, info.exit);
-    try testing.expectEqualStrings("macterm: no zmx session named \"macterm-gone\"\n  hint: run `macterm session list` to see live sessions\n", info.err);
+    try testing.expectEqualStrings("macterm: no session named \"macterm-gone\"\n  hint: run `macterm session list` to see live sessions\n", info.err);
 
     const kill = try runStub(a, try okStub(a, m.SessionKill, .{}), &.{ "session", "kill", "macterm-x", "--json" }, &.{});
     try testing.expectEqual(0, kill.exit);
