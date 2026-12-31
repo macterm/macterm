@@ -5,6 +5,13 @@ import IOSurface
 @testable import Macterm
 import Testing
 
+/// A window with a given number of pixels for each point, or that of the
+/// screen. A CI runner has a 1x screen.
+private final class ScaledWindow: NSWindow {
+    var scale: CGFloat?
+    override var backingScaleFactor: CGFloat { scale ?? super.backingScaleFactor }
+}
+
 /// The colors that a program set or reset (OSC 4, 10, 11, 21 and their
 /// resets), over a reload of the config and with no output after a reset, on
 /// a manual surface (`makeManualSurfaceForTesting`) with no pty and no
@@ -100,15 +107,16 @@ struct GhosttyTerminalNSViewProgramColorTests {
         }
     }
 
-    private func probe(height: CGFloat = 200) throws -> Probe {
+    private func probe(height: CGFloat = 200, scale: CGFloat? = nil) throws -> Probe {
         let frame = NSRect(x: 0, y: 0, width: 300, height: height)
         let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "color-test")
         view.frame = frame
         view.holdSurfaceCreation()
-        let window = NSWindow(
+        let window = ScaledWindow(
             contentRect: frame.offsetBy(dx: -10000, dy: -10000),
             styleMask: .borderless, backing: .buffered, defer: false
         )
+        window.scale = scale
         window.isReleasedWhenClosed = false
         window.contentView = view
         // The callbacks give the view the reports of the surface.
@@ -451,33 +459,46 @@ struct GhosttyTerminalNSViewProgramColorTests {
     }
 
     /// The hole in the tint is the paint of the frame that shows, and nothing
-    /// else: with rows of color on 90% of the pane, the empty rows keep a layer
-    /// of color (issue 1549), and when a program ends, its first frame without
-    /// paint closes the hole (issue 1523). No sample runs, because the window is
-    /// not on the screen.
-    @Test
-    func the_hole_in_the_tint_is_the_paint_of_each_frame() async throws {
-        let probe = try probe(height: 600)
+    /// else: with rows of color on 50% or 90% of the pane, the other rows keep
+    /// a layer of color (issue 1549), and when a program ends, its first frame
+    /// without paint closes the hole (issue 1523). No sample runs, because the
+    /// window is not on the screen.
+    @Test(arguments: [1, 2])
+    func the_hole_in_the_tint_is_the_paint_of_each_frame(scale: CGFloat) async throws {
+        let probe = try probe(height: 600, scale: scale)
         defer { probe.close() }
         let backdrop = MactermTintBackdropView(topOffset: 0)
         try #require(probe.view.superview).addSubview(backdrop, positioned: .below, relativeTo: probe.view)
         backdrop.frame = probe.view.frame
         let color = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
         let size = ghostty_surface_size(probe.surface)
+        let (columns, count) = (Int(size.columns), Int(size.rows))
+        try #require(count >= 20 && columns >= 32)
         let clear = "\u{1B}[0m\u{1B}[2J\u{1B}[H"
         let full = "\u{1B}[48;2;32;96;64m\u{1B}[2J"
-        // Each tenth row is empty, or has only text.
-        let rows = (1 ... Int(size.rows)).reduce(clear) {
-            $0 + "\u{1B}[\($1)H" + (!$1.isMultiple(of: 10) ? "\u{1B}[42m\u{1B}[K\u{1B}[0m" : $1.isMultiple(of: 20) ? "+++ HMWB#@ ---" : "")
+        /// Each row has paint, but for each `gap`th one, which is empty or has
+        /// only text.
+        func rows(gap: Int) -> (text: String, share: Double) {
+            let text = (1 ... count).reduce(clear) {
+                $0 + "\u{1B}[\($1)H" +
+                    (!$1.isMultiple(of: gap) ? "\u{1B}[48;2;32;96;64m\u{1B}[K\u{1B}[0m" : $1
+                        .isMultiple(of: 2 * gap) ? "+++ HMWB#@ ---" : "")
+            }
+            return (text, Double(count - count / gap) / Double(count))
         }
-        let part = rows + (1 ... Int(size.rows)).reduce("") { $0 + "\u{1B}[\($1);\(Int(size.columns) * 7 / 10)H\u{1B}[K" }
-        // The parts of the cells that have paint: of the rows, and of a row.
-        let count = Int(size.rows)
-        try #require(count >= 20)
-        let painted = Double(count - count / 10) / Double(count)
-        let width = Double(Int(size.columns) * 7 / 10 - 1) / Double(size.columns)
+        let most = rows(gap: 10)
+        let half = rows(gap: 2)
+        // The paint of the same rows ends at 70% of the width.
+        let end = columns * 7 / 10
+        let part = (1 ... count).reduce(most.text) { $0 + "\u{1B}[\($1);\(end)H\u{1B}[K" }
+        // 133 characters of the diff have a background.
+        let diff = clear + Self.gitDiff.replacingOccurrences(of: "\n", with: "\r\n")
+        let steps: [(text: String, share: Double)] = [
+            (full, 1), most, half, (part, most.share * Double(end - 1) / Double(columns)), (diff, 133 / Double(columns * count)),
+            (clear, 0), (full, 1),
+        ]
         try await withAdaptiveBackground([probe]) {
-            for (text, expected) in [(full, 1), (rows, painted), (part, painted * width), (clear, 0), (full, 1)] {
+            for (text, expected) in steps {
                 probe.feed(text)
                 try await probe.waitForChrome {
                     // Another test turned the setting off, which clears the color.
@@ -485,15 +506,42 @@ struct GhosttyTerminalNSViewProgramColorTests {
                         probe.view.sampledDominantBackgroundColor = color
                         AdaptiveTerminalChrome.shared.refreshPresentation(for: [probe.view])
                     }
-                    return (try? Self.hole(of: backdrop, in: probe)).flatMap(\.self).map { abs($0.share - expected) < 0.02 } == true
+                    return (try? Self.hole(of: backdrop, in: probe)).flatMap(\.self).map { abs($0.share - expected) < 0.01 } == true
                 }
+                let frame = try #require(probe.view.layer?.contents as? IOSurface)
+                #expect(frame.width == Int(probe.view.bounds.width * scale))
                 let hole = try #require(try Self.hole(of: backdrop, in: probe))
-                #expect(abs(hole.share - expected) < 0.02, "the hole is \(hole.share) of the cells, not \(expected)")
+                #expect(abs(hole.share - expected) < 0.01, "the hole is \(hole.share) of the cells, not \(expected)")
                 #expect(hole.bare == 0, "\(hole.bare) points show the desktop")
                 #expect(hole.double == 0, "\(hole.double) points have two layers")
             }
         }
     }
+
+    /// The output of `git diff --color=always` (git 2) with a background for
+    /// `color.diff.new`, `old` and `context`. git paints the characters of a
+    /// line and not the rest of its row, so an added empty line has paint on
+    /// one cell.
+    private static let gitDiff = """
+    \u{1B}[1mdiff --git a/f.swift b/f.swift\u{1B}[m
+    \u{1B}[1mindex 242dfc9..23fea02 100644\u{1B}[m
+    \u{1B}[1m--- a/f.swift\u{1B}[m
+    \u{1B}[1m+++ b/f.swift\u{1B}[m
+    \u{1B}[36m@@ -1,8 +1,10 @@\u{1B}[m
+    \u{1B}[37;44m let a = 1\u{1B}[m
+    \u{1B}[30;41m-let b = 2\u{1B}[m
+    \u{1B}[30;42m+\u{1B}[m\u{1B}[30;42mlet b = 3\u{1B}[m
+    \u{1B}[30;42m+\u{1B}[m\u{1B}[30;42mlet c = 4\u{1B}[m
+    \u{1B}[37;44m func run() {\u{1B}[m
+    \u{1B}[30;41m-    print(a)\u{1B}[m
+    \u{1B}[30;42m+\u{1B}[m\u{1B}[30;42m    print(a + c)\u{1B}[m
+    \u{1B}[30;42m+\u{1B}[m
+    \u{1B}[37;44m     print(b)\u{1B}[m
+    \u{1B}[37;44m }\u{1B}[m
+    \u{1B}[37;44m \u{1B}[m
+    \u{1B}[30;41m-let last = true\u{1B}[m
+    \u{1B}[30;42m+\u{1B}[m\u{1B}[30;42mlet last = false\u{1B}[m
+    """
 
     /// Compares the hole in the tint with the pixels of the frame that shows.
     /// `share` is the hole as a part of the cells, without the padding.
@@ -517,8 +565,9 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 points += 1
                 if isHole { inHole += 1 }
                 if isHole, pixel[3] == 0 { bare += 1 }
-                // A cell background is green. The text is gray.
-                if !isHole, pixel[3] > 0, Int(pixel[1]) > Int(pixel[2]) + 20 { double += 1 }
+                // The background of the rows is green. The text is gray or
+                // cyan.
+                if !isHole, pixel[3] > 0, Int(pixel[1]) > Int(pixel[2]) + 20, Int(pixel[1]) > Int(pixel[0]) + 20 { double += 1 }
             }
         }
         let size = ghostty_surface_size(probe.surface)
