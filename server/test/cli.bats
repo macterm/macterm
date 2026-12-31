@@ -133,7 +133,9 @@ time.sleep(30)
 @test "version names the build" {
   run "$ZMX" version
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == macterm$'\t\t'*+thdxg.* ]]
+  # A plain `zig build` has no build key in the version; `build-server.sh`
+  # adds `+thdxg.<key>`.
+  [[ "${lines[0]}" == macterm$'\t\t'1.0.1* ]]
   [[ "$output" != *zmx* ]]
 }
 

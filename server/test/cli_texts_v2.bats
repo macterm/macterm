@@ -50,10 +50,11 @@ view = Client("many")
 view.attach()
 view.wait_msg("state")
 app.views["many"] = view
-# 300 answers take 6 s: the last clients wait longer than the 5 s of a
-# handshake, in the backlog of the server. 64 answers in a row stay under
-# the 2 s in which the app must answer the server.
-app.delay = 0.02
+# 300 answers take 15 s: the last clients wait in the backlog of the server
+# longer than the 5 s of a handshake. 64 answers in a row take 3.2 s, longer
+# than the 2 s in which the app must answer the server: while the app
+# answers others, a request that waits in its queue does not fail.
+app.delay = 0.05
 # Each client waits while the server asks the app, so more clients than
 # the server takes at once are connected.
 procs = [subprocess.Popen([os.environ["ZMX"], "pane", "run", "--session", "many", "--", "echo %d" % i],
@@ -62,6 +63,28 @@ app.pump(lambda: all(p.poll() is not None for p in procs), timeout=60, what="300
 errors = [p.stderr.read().decode() for p in procs if p.returncode != 0]
 assert not errors, "%d failed: %s" % (len(errors), errors[0])
 PY
+}
+
+@test "cli texts: a command that waits 30 s for a busy server says that it is busy" {
+  "$ZMX" _internal server
+  "$ZMX" _internal create-session busy -- /bin/sh
+  # 64 waits hold each place of the server for 45 s.
+  local pids=()
+  for _ in $(seq 64); do
+    "$ZMX" api call session.wait --args '{"id": "busy", "text": "never-1554", "timeout_ms": 45000}' >/dev/null 2>&1 &
+    pids+=($!)
+  done
+  sleep 2
+  local start=$SECONDS
+  run "$ZMX" status
+  local took=$((SECONDS - start))
+  kill "${pids[@]}" 2>/dev/null || true
+  wait "${pids[@]}" 2>/dev/null || true
+  [ "$status" -eq 2 ]
+  [ "$took" -ge 25 ] && [ "$took" -le 40 ]
+  [[ "$output" == *"the server runs, but too many other commands use it now"* ]]
+  [[ "$output" == *"Wait until fewer commands run at the same time, then try again."* ]]
+  [[ "$output" != *"Is Macterm running?"* ]]
 }
 
 @test "cli texts: a socket that no server holds fails at once" {

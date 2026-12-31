@@ -89,12 +89,16 @@ pub fn connect(arena: std.mem.Allocator, paths: []const []const u8) error{OutOfM
 pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Role) error{OutOfMemory}!Connect {
     var attempts: std.ArrayList(Attempt) = .empty;
     for (paths) |path| {
-        const fd = openWhileFull(path) catch |err| {
+        // The time that this client waited for its turn: the refused
+        // connects and the wait for the hello share `busy_wait_ms`.
+        var waited: u32 = 0;
+        const fd = openWhileFull(path, &waited) catch |err| {
             try attempts.append(arena, .{ .path = path, .reason = switch (err) {
                 error.NoFile => "no socket file",
                 error.NotASocket => "not a socket",
                 error.Unreadable => "cannot read the path",
                 error.Refused => "connection refused",
+                error.Busy => busy_reason,
                 error.Failed => "cannot connect",
             } });
             continue;
@@ -105,7 +109,7 @@ pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Ro
             continue;
         }
         var c: Connection = .{ .arena = arena, .fd = fd, .path = path, .pid = runtime.peerPid(fd), .role = role };
-        switch (try c.handshake()) {
+        switch (try c.handshake(waited)) {
             .ok => return .{ .ok = c },
             .no_answer => {
                 lib_posix.close(fd);
@@ -124,12 +128,12 @@ pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Ro
     return .{ .no_server = attempts.items };
 }
 
-/// How long the CLI tries again while the server's backlog is full.
-const full_wait_ms = handshake_timeout_ms;
-
-/// How long the CLI waits for the server's hello while the server runs. A
-/// client waits in the backlog while the server has the most clients that
-/// it takes (`peers.hasRoom`), until one of them leaves.
+/// How long the CLI waits for its turn while the server runs: in the
+/// server's backlog for the hello, and before that, while the backlog is
+/// full, for a connect that is not refused. The server takes the most
+/// clients that it takes (`peers.hasRoom`), and a client waits until one of
+/// them leaves. This wait is in our own queue, so it does not count as
+/// silence of the server or the app (issue 1554).
 const busy_wait_ms = 30_000;
 
 /// The reason of an attempt whose server runs but did not take the client.
@@ -139,15 +143,15 @@ pub const busy_reason = "the server runs, but too many other commands use it now
 /// because many clients connect at the same time (issue 1554). A refused
 /// socket with no server that holds its lock is a socket that a server left,
 /// and it fails at once, so `until macterm status` still waits as before.
-fn openWhileFull(path: []const u8) error{ NoFile, NotASocket, Unreadable, Refused, Failed }!i32 {
-    var waited: u32 = 0;
+fn openWhileFull(path: []const u8, waited: *u32) error{ NoFile, NotASocket, Unreadable, Refused, Busy, Failed }!i32 {
     var step: u32 = 5;
     while (true) {
         if (open(path)) |fd| return fd else |err| {
-            if (err != error.Refused or waited >= full_wait_ms or !serverRuns(path)) return err;
+            if (err != error.Refused or !serverRuns(path)) return err;
+            if (waited.* >= busy_wait_ms) return error.Busy;
         }
         _ = std.c.poll(undefined, 0, @intCast(step));
-        waited += step;
+        waited.* += step;
         step = @min(step * 2, 100);
     }
 }
@@ -209,10 +213,12 @@ pub const Connection = struct {
 
     const Handshake = union(enum) { ok, no_answer, busy, failed: []const u8 };
 
-    fn handshake(c: *Connection) error{OutOfMemory}!Handshake {
+    /// The hello of both sides. `already` is the time that the client
+    /// waited for its turn before the connect (`busy_wait_ms`).
+    fn handshake(c: *Connection, already: u32) error{OutOfMemory}!Handshake {
         const mine = helloMessage(c.role);
         c.sendControl(mine) catch return .no_answer;
-        var waited: u32 = 0;
+        var waited: u32 = already;
         while (true) {
             const body = (c.nextMessage(handshake_timeout_ms) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
