@@ -144,23 +144,28 @@ struct SplitTreeViewTests {
 
     struct TreeView: View {
         let tree: Tree
-        let projectID: UUID
 
         var body: some View {
-            SplitTreeView(
-                node: tree.node,
+            AnimatedSplitView(
+                root: tree.node,
                 focusedPaneID: nil,
+                zoomedPaneID: nil,
+                resizeGeneration: 0,
                 isActiveProject: true,
-                projectID: projectID,
+                nonLeaderPaneIDs: [],
                 onFocusPane: { _ in },
                 onSplit: { _, _, _ in },
-                onClosePane: { _ in }
+                onClosePane: { _ in },
+                onAdaptiveBackgroundChange: { _, _ in },
+                onToggleZoom: { _ in },
+                paneDrop: nil
             )
         }
     }
 
-    /// A swap of two panes of the same size resizes no view. The hole in the
-    /// window tint goes with its pane, with no new sample.
+    /// A swap of two panes of the same size resizes no view and keeps each
+    /// view in its window. The hole in the window tint goes with its pane in
+    /// each step, with no new sample.
     @Test(arguments: [SplitDirection.horizontal, .vertical])
     func the_hole_of_a_pane_moves_with_it_in_a_swap(direction: SplitDirection) async throws {
         let state = TestModel.appState()
@@ -184,7 +189,7 @@ struct SplitTreeViewTests {
             SurfaceRegistry.shared.destroySurfaces(of: plain)
         }
         let content = NSHostingView(
-            rootView: TreeView(tree: tree, projectID: project.id).environment(state).environment(\.paneHost, host)
+            rootView: TreeView(tree: tree).environment(state).environment(\.paneHost, host)
         )
         window.contentView = content
         let backdrop = MactermTintBackdropView(topOffset: 0)
@@ -200,22 +205,38 @@ struct SplitTreeViewTests {
         window.layoutIfNeeded()
 
         let views = try [green, plain].map { try #require(SurfaceRegistry.shared.surface(for: $0, in: host).terminal?.nsView) }
-        views[0].sampledDominantBackgroundColor = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
-        AdaptiveTerminalChrome.shared.refreshPresentation(for: views)
         func paneFrame() -> CGRect {
             views[0].convert(views[0].bounds, to: nil)
         }
-        let before = paneFrame()
-        #expect(backdrop.cutout.regions.map(\.frame) == [before])
-
-        _ = state.writer.paneSwap(green.id, with: plain.id)
-        tree.node = tab.splitRoot
-        for _ in 0 ..< 100 where paneFrame() == before {
-            try await Task.sleep(for: .milliseconds(10))
-            window.layoutIfNeeded()
+        func hole() -> [CGRect] {
+            backdrop.cutout.regions.map(\.frame)
         }
-        #expect(paneFrame() != before)
-        #expect(paneFrame().size == before.size)
-        #expect(backdrop.cutout.regions.map(\.frame) == [paneFrame()])
+        let color = NSColor(srgbRed: 0.125, green: 0.375, blue: 0.25, alpha: 0.8)
+        // Another test can turn adaptive background off during a sleep, which
+        // clears the color of every pane. Then the swap runs again.
+        for _ in 0 ..< 5 {
+            views[0].sampledDominantBackgroundColor = color
+            AdaptiveTerminalChrome.shared.refreshPresentation(for: views)
+            let start = paneFrame()
+            let target = views[1].convert(views[1].bounds, to: nil)
+            try #require(start != target && start.size == target.size)
+            #expect(hole() == [start])
+
+            _ = state.writer.paneSwap(green.id, with: plain.id)
+            tree.node = tab.splitRoot
+            var steps: [(pane: CGRect, hole: [CGRect])] = []
+            for _ in 0 ..< 200 where paneFrame() != target {
+                try await Task.sleep(for: .milliseconds(10))
+                window.layoutIfNeeded()
+                steps.append((paneFrame(), hole()))
+            }
+            #expect(paneFrame() == target)
+            guard views[0].sampledDominantBackgroundColor != nil else { continue }
+            for step in steps {
+                #expect(step.hole == [step.pane])
+            }
+            return
+        }
+        Issue.record("adaptive background went off in each swap")
     }
 }
