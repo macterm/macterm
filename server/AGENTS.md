@@ -25,6 +25,7 @@ This file loads when you work in `server/`. The root `AGENTS.md` has the build, 
   - The quiet rule (`quiet_ms`) ends a run with a raw program in front. It does not end a run while a report of work goes on.
   - After a quiet end, the run starts again when the same group leaves raw mode before the shell's end mark (`Watch.in_command`).
 - **The session's ghostty-vt is a stable `vt-*` tag that the app's GhosttyKit pin contains** (`build.zig.zon`). A reattach draws the session's screen in the app, so the two terminals must reflow and erase with the same code. A change of the tag changes the build key and the session key.
+- **A snapshot gives the colors that a program set** (`writeColorOverrides` in `src/terminal.zig`): OSC 10, 11 and 12, then an OSC 104 and one OSC 4 for each palette entry that a program changed (`writePalette`). The formatter's `palette` extra stays off.
 - **The leader's terminal answers the terminal queries.** While no client leads, the session's ghostty-vt terminal answers them (`Watch.answers_all`), except the OSC color reports and the kitty graphics replies. The session answers the OSC 7501 support query at all times. No byte scanner answers a query.
 
 ## The model (design/010, `src/model/`, `src/model_ipc.zig`)
