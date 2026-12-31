@@ -1744,7 +1744,7 @@ struct WindowStyler: NSViewRepresentable {
 
     private func style(window: NSWindow, coordinator: Coordinator) {
         styleLogger.debug("WindowStyler: attached to window \(window.windowNumber, privacy: .public)")
-        WindowAppearance.setTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
+        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: window.styleMask.contains(.fullScreen))
         window.titlebarSeparatorStyle = .none
         window.tabbingMode = .disallowed
         // Let the content view extend under the titlebar so the sidebar
@@ -1856,12 +1856,12 @@ struct WindowStyler: NSViewRepresentable {
 
         func windowWillEnterFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
-            WindowAppearance.setTitleBarTransparency(window: window, fullScreen: true)
+            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: true)
             swiftuiDelegate?.windowWillEnterFullScreen?(notification)
         }
 
         func windowDidFailToEnterFullScreen(_ window: NSWindow) {
-            WindowAppearance.setTitleBarTransparency(window: window, fullScreen: false)
+            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
             swiftuiDelegate?.windowDidFailToEnterFullScreen?(window)
         }
 
@@ -1873,7 +1873,7 @@ struct WindowStyler: NSViewRepresentable {
 
         func windowDidExitFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
-            WindowAppearance.setTitleBarTransparency(window: window, fullScreen: false)
+            WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
             WindowAppearance.sync(window: window)
             swiftuiDelegate?.windowDidExitFullScreen?(notification)
         }

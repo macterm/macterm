@@ -46,7 +46,7 @@ struct WindowAppearanceTests {
         let note = { Notification(name: $0, object: window) }
 
         window.titlebarAppearsTransparent = true
-        WindowAppearance.setTitleBarTransparency(window: window, fullScreen: false)
+        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
         #expect(!window.titlebarAppearsTransparent)
 
         coordinator.windowWillEnterFullScreen(note(NSWindow.willEnterFullScreenNotification))
@@ -58,6 +58,28 @@ struct WindowAppearanceTests {
         coordinator.windowDidEnterFullScreen(note(NSWindow.didEnterFullScreenNotification))
         #expect(window.titlebarAppearsTransparent)
         coordinator.windowDidExitFullScreen(note(NSWindow.didExitFullScreenNotification))
+        #expect(!window.titlebarAppearsTransparent)
+    }
+
+    /// The first layout of the toolbar needs the flag, so a window that is
+    /// still hidden has it until it shows (issue 1428).
+    @Test
+    func a_hidden_window_has_a_transparent_title_bar_until_it_shows() {
+        guard #available(macOS 26.0, *) else { return }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        WindowAppearance.holdUntilRestored(window)
+        WindowAppearance.syncTitleBarTransparency(window: window, fullScreen: false)
+        #expect(window.titlebarAppearsTransparent)
+        // The close of a hidden window releases it, as its restore does.
+        WindowAppearance.forgetSidebarWidthRestore(for: window)
+        #expect(window.alphaValue == 1)
         #expect(!window.titlebarAppearsTransparent)
     }
 
