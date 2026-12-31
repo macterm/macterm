@@ -470,7 +470,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
                 probe.view.sampledPaintedUnitBounds = bounds
                 AdaptiveTerminalChrome.shared.frameDidShow(in: probe.view)
                 #expect(!probe.view.paintIsGone)
+                // Back to the measure of the program.
                 probe.view.sampledPaintedShare = 1
+                AdaptiveTerminalChrome.shared.frameDidShow(in: probe.view)
+                #expect(probe.view.paintIsGone)
             }
         }
     }
