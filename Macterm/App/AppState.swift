@@ -337,12 +337,21 @@ final class AppState {
         restoredWindowKeys.begin(nsWindow, fallback: (keyWindow ?? launchWindow).flatMap { self.nsWindow(for: $0) })
     }
 
+    /// Whether `nsWindow` has the project that it shows, and is behind the
+    /// user's window when the restore opened it. Until then it stays hidden
+    /// (`WindowAppearance.holdUntilRestored`).
+    func canShow(_ nsWindow: NSWindow) -> Bool {
+        hasRestoredWindows && !restoredWindowKeys.isOpening(nsWindow)
+    }
+
     /// Deferred a turn: a window that just registered is mid-attach, and
     /// SwiftUI can still make it key.
     private func finishOpening(_ window: WindowState) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let nsWindow = nsWindow(for: window) else { return }
             if restoredWindowKeys.finish(nsWindow) { noteKeyWindow(window) }
+            // Only now, so that it never shows in front of the user's window.
+            WindowAppearance.contentRestored(in: nsWindow)
         }
     }
 

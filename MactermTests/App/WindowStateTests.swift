@@ -672,12 +672,16 @@ struct WindowStateTests {
         let restored = state.canonicalWindowState(for: second, proposed: WindowState())
         state.windowBecameKey(second, restored)
         #expect(state.keyWindowID == launch.id)
+        // It stays hidden until it is behind the launch window.
+        #expect(state.canShow(launchWindow))
+        #expect(!state.canShow(second))
 
         let start = Date()
         while state.restoredWindowKeys.isOpening(second), Date().timeIntervalSince(start) < 10 {
             try await Task.sleep(for: .milliseconds(5))
         }
         #expect(!state.restoredWindowKeys.isOpening(second))
+        #expect(state.canShow(second))
         state.windowBecameKey(second, restored)
         #expect(state.keyWindowID == restored.id)
 

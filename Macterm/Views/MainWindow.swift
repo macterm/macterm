@@ -290,7 +290,10 @@ struct MainWindow: View {
                 // the same values.
                 WindowAppearance.armSidebarWidthRestore(
                     for: window,
-                    hasContent: { appState.hasRestoredWindows },
+                    hasContent: { [weak window] in
+                        guard let window else { return false }
+                        return appState.canShow(window)
+                    },
                     plan: {
                         WindowAppearance.SidebarRestorePlan(
                             width: CGFloat(resolved.sidebarWidth),
