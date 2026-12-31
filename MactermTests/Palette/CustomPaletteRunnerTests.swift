@@ -7,7 +7,8 @@ import Testing
 /// line; and the probe `requires:` uses to name a missing program.
 struct CustomPaletteRunnerTests {
     /// The trampoline run by `loginShell` as the runner would run it, minus
-    /// `-l` (a test's rc files are nobody's business).
+    /// `-l` (a test's rc files are nobody's business). stdin is `/dev/null`,
+    /// as in the runner: a test never reads the terminal that started it.
     private static func run(
         _ command: String,
         loginShell: String,
@@ -21,6 +22,7 @@ struct CustomPaletteRunnerTests {
             .merging(environment) { _, new in new }
             .merging(invocation.environment) { _, new in new }
         let output = Pipe()
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         try process.run()
         let stdout = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
@@ -84,6 +86,18 @@ struct CustomPaletteRunnerTests {
             return (try? String(contentsOfFile: path, encoding: .utf8))?.contains(marker) == true
         }
         #expect(leftovers.isEmpty)
+    }
+
+    /// The trampoline runs the interpreter on the file and does not exec the
+    /// file (issue 1506). The kernel splits the arguments of the line at
+    /// spaces and tabs, with no glob, and so does the trampoline.
+    @Test
+    func a_shebang_gives_its_interpreter_the_arguments_of_its_line_and_then_the_file() throws {
+        let result = try Self.run("#!  /bin/echo a\tb  *\n", loginShell: "/bin/zsh")
+        #expect(result.status == 0)
+        let words = result.stdout.split(separator: " ")
+        #expect(words.prefix(3) == ["a", "b", "*"])
+        #expect(words.count == 4 && words[3].contains("macterm-palette."))
     }
 
     @Test

@@ -20,9 +20,15 @@ import Foundation
 /// it so the command's own children don't inherit it, and either execs
 /// `sh -o errexit -c --` on the command (`--`, or a command starting with `-`
 /// is read as `sh`'s options) or writes it to a private temp file — with a
-/// final newline, without which macOS won't honor a one-line `#!` — runs it,
-/// and removes it. `trap : INT` keeps the trampoline alive through a ⌃C to
-/// the script so the file is still removed, while the script itself gets the
+/// final newline — runs it, and removes it. It runs the interpreter of the
+/// `#!` line on the file, with the arguments of that line split at spaces and
+/// tabs, as the kernel splits them (an interpreter with no `/` is in the
+/// folder, as for the kernel). It does not exec the file: macOS holds the
+/// first exec of each new file, 10 s and more on macOS 27, and hours under
+/// load (issue 1506), and the file is new at each run. With no interpreter on
+/// the line, it execs the file as before. `trap : INT` keeps the trampoline
+/// alive through a ⌃C to the script so the file is still removed, while the
+/// script itself gets the
 /// signal as usual; a SIGTERM to the whole group (a listing's timeout)
 /// removes it on the way out.
 enum CustomPaletteScript {
@@ -32,7 +38,9 @@ enum CustomPaletteScript {
     static let trampoline = #"/bin/sh -c 'c=$MACTERM_PALETTE_COMMAND; unset MACTERM_PALETTE_COMMAND; "#
         + ##"case $c in "#!"*) f=$(mktemp -t macterm-palette) || exit 1; gone() { rm -f -- "$f"; }; "##
         + #"trap "gone; exit 143" TERM HUP; printf %s "$c" >"$f"; echo >>"$f"; chmod 700 "$f"; "#
-        + #"trap : INT; "$f"; s=$?; gone; exit $s;; *) exec /bin/sh -o errexit -c -- "$c";; esac'"#
+        + #"trap : INT; IFS= read -r l <"$f"; set -f; set -- ${l#??} "$f"; i=$1; shift; "#
+        + #"case $i in */*) ;; *) i=./$i;; esac; "$i" "$@"; s=$?; gone; exit $s;; "#
+        + #"*) exec /bin/sh -o errexit -c -- "$c";; esac'"#
 
     /// The line the login shell runs for `command`, and what it needs added
     /// to the environment.
