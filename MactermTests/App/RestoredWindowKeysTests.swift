@@ -31,8 +31,7 @@ final class FakeKeyWindow: NSWindow {
 struct RestoredWindowKeysTests {
     private final class Desk {
         var key: NSWindow?
-        /// The window that Command-backtick goes to.
-        var next: NSWindow?
+        var cycles = 0
     }
 
     private let desk = Desk()
@@ -42,7 +41,7 @@ struct RestoredWindowKeysTests {
 
     init() {
         let desk = desk
-        keys = RestoredWindowKeys(keyWindow: { desk.key }, cycleWindows: { _ in desk.key = desk.next })
+        keys = RestoredWindowKeys(keyWindow: { desk.key }, cycleWindows: { _ in desk.cycles += 1 })
         launch.shows = true
         desk.key = launch
     }
@@ -72,6 +71,7 @@ struct RestoredWindowKeysTests {
         #expect(try press("q", .command))
         #expect(launch.typed.isEmpty)
         #expect(!keys.finish(opening))
+        keys.giveKeys()
         #expect(launch.fronted == 1)
         #expect(launch.typed == "ls\r")
         #expect(opening.typed.isEmpty)
@@ -79,20 +79,53 @@ struct RestoredWindowKeysTests {
         #expect(try !press())
     }
 
+    /// AppKit changes the key window some time after it got the chord.
     @Test
-    func command_backtick_waits_and_the_text_after_it_goes_to_its_window() throws {
+    func the_text_after_command_backtick_waits_for_its_window() async throws {
         let next = FakeKeyWindow()
-        desk.next = next
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a"))
         #expect(try press("`", .command))
         #expect(try press("b"))
         #expect(!keys.finish(opening))
-        #expect(desk.key === next)
+        keys.giveKeys()
+        #expect(desk.cycles == 1)
         #expect(launch.typed == "a")
-        #expect(next.typed == "b")
+        // A key of this moment stays after the kept ones.
+        #expect(try press("c"))
+        #expect(launch.typed == "a")
+        desk.key = next
+        let start = Date()
+        while next.typed.isEmpty, Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(next.typed == "bc")
+        #expect(launch.typed == "a")
         #expect(opening.typed.isEmpty)
+        #expect(try !press())
+    }
+
+    /// The next window opens before AppKit changed the key window.
+    @Test
+    func the_text_after_command_backtick_goes_on_with_the_next_window() throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("`", .command))
+        #expect(try press("b"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        let chosen = FakeKeyWindow()
+        chosen.shows = true
+        desk.key = chosen
+        let second = FakeKeyWindow()
+        keys.begin(second, fallback: launch)
+        desk.key = second
+        #expect(try press("c"))
+        #expect(!keys.finish(second))
+        keys.giveKeys()
+        #expect(chosen.typed == "bc")
+        #expect(launch.typed.isEmpty)
     }
 
     /// A keybind of Macterm acts, and does not type.
@@ -117,6 +150,7 @@ struct RestoredWindowKeysTests {
         }
         #expect(taker.taken.isEmpty)
         #expect(!keys.finish(opening))
+        keys.giveKeys()
         #expect(taker.taken == "x")
         #expect(launch.typed == "ab")
     }
@@ -130,6 +164,7 @@ struct RestoredWindowKeysTests {
         desk.key = opening
         #expect(try press())
         #expect(!keys.finish(opening))
+        keys.giveKeys()
         #expect(launch.fronted == 1)
         #expect(launch.typed == "a")
         #expect(settings.typed.isEmpty)
@@ -149,6 +184,7 @@ struct RestoredWindowKeysTests {
         desk.key = clicked
         opening.hasKeys = false
         #expect(!keys.finish(opening))
+        keys.giveKeys()
         #expect(launch.fronted == 0)
         #expect(launch.typed.isEmpty)
         #expect(clicked.typed.isEmpty)
@@ -162,6 +198,7 @@ struct RestoredWindowKeysTests {
         keys.begin(opening, fallback: launch)
         desk.key = opening
         _ = keys.finish(opening)
+        keys.giveKeys()
         #expect(chosen.fronted == 1)
         #expect(launch.fronted == 0)
     }
@@ -171,6 +208,7 @@ struct RestoredWindowKeysTests {
         desk.key = nil
         keys.begin(opening, fallback: launch)
         #expect(!keys.finish(opening))
+        keys.giveKeys()
         #expect(launch.fronted == 1)
     }
 
@@ -180,6 +218,7 @@ struct RestoredWindowKeysTests {
         #expect(try press())
         launch.shows = false
         #expect(keys.finish(opening))
+        keys.giveKeys()
         #expect(launch.fronted == 0)
         #expect(opening.typed.isEmpty)
     }
@@ -188,9 +227,11 @@ struct RestoredWindowKeysTests {
     func a_window_that_is_open_takes_its_keys() throws {
         openTakingTheKeys()
         _ = keys.finish(opening)
+        keys.giveKeys()
         // The user clicks it.
         #expect(try !press())
         #expect(!keys.finish(opening))
+        keys.giveKeys()
         #expect(launch.fronted == 1)
     }
 }

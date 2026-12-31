@@ -374,6 +374,7 @@ final class AppState {
             }
             // Only now, so that it never shows in front of the user's window.
             WindowAppearance.contentRestored(in: nsWindow)
+            restoredWindowKeys.giveKeys()
         }
     }
 
