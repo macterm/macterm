@@ -3,6 +3,13 @@ import AppKit
 import SwiftUI
 import Testing
 
+/// A window with a given number of pixels for each point. A CI runner has a
+/// 1x screen.
+private final class ScaledWindow: NSWindow {
+    var scale: CGFloat = 1
+    override var backingScaleFactor: CGFloat { scale }
+}
+
 /// The dim of an unfocused split. The tests draw the real `SplitTreeView` in
 /// a window that they do not show, because which layers cover a pane is a fact
 /// of the drawn view.
@@ -166,8 +173,8 @@ struct SplitTreeViewTests {
     /// A swap of two panes of the same size resizes no view and keeps each
     /// view in its window. The hole in the window tint goes with its pane in
     /// each step, with no new sample.
-    @Test(arguments: [SplitDirection.horizontal, .vertical])
-    func the_hole_of_a_pane_moves_with_it_in_a_swap(direction: SplitDirection) async throws {
+    @Test(arguments: [SplitDirection.horizontal, .vertical], [CGFloat(1), 2])
+    func the_hole_of_a_pane_moves_with_it_in_a_swap(direction: SplitDirection, scale: CGFloat) async throws {
         let state = TestModel.appState()
         let project = TestModel.project(state, name: "p", path: "/tmp")
         let tab = try #require(state.model.tabs(of: project.id).first)
@@ -176,10 +183,13 @@ struct SplitTreeViewTests {
         _ = state.writer.paneSplit(tab: tab.id, target: green.id, new: plain, direction: direction)
         let tree = Tree(tab.splitRoot)
         let host = SurfaceHost.window(UUID())
-        let window = NSWindow(
-            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
+        // Less the divider of one point, each pane has whole points. Half a point
+        // is no pixel at 1x, and the two panes then get different sizes.
+        let window = ScaledWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 401, height: 301),
             styleMask: .borderless, backing: .buffered, defer: false
         )
+        window.scale = scale
         window.isReleasedWhenClosed = false
         window.alphaValue = 0
         defer {
