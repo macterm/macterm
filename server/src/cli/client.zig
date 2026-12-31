@@ -24,6 +24,8 @@ const lib_posix = @import("../posix.zig");
 const runtime = @import("../runtime.zig");
 const socket = @import("../socket.zig");
 const server = @import("../server.zig");
+const app_relay = @import("../app_relay.zig");
+const registry = @import("../registry.zig");
 const protocol = @import("../protocol/protocol.zig");
 const frame = protocol.frame;
 const msgpack = protocol.msgpack;
@@ -286,13 +288,28 @@ pub const Connection = struct {
         }
     }
 
-    /// A method with a `timeout_ms` (`session.wait`, `command.run`) can
-    /// reply that late: the client waits that long, and then the usual time.
-    fn replyTimeoutMs(comptime M: type, args: M.Args) i32 {
-        // An app action that can wait for a login waits that long too.
-        if (@hasDecl(M, "answerMs")) if (M.answerMs(args)) |ms| return @intCast(ms + request_timeout_ms);
-        if (!@hasField(M.Args, "timeout_ms")) return request_timeout_ms;
-        return @intCast(@min(@as(u64, args.timeout_ms) + request_timeout_ms, std.math.maxInt(i32)));
+    /// How long the client waits for the reply: as long as the server can
+    /// hold the request, and then the usual time (issue 1554). A method
+    /// with a `timeout_ms` (`session.wait`, `command.run`) can reply that
+    /// late. An app action waits for the app (`app_relay.answerMs`, a login
+    /// on a host), also behind the other requests (`app_relay.queue_ms`).
+    /// Input and an inspect wait for a new pane's session
+    /// (`registry.start_wait_ms`) and then for the app's view in the same
+    /// queue (`app_relay.ask_ms`).
+    pub fn replyTimeoutMs(comptime M: type, args: M.Args) i32 {
+        const held: i64 = if (comptime isAppAction(M))
+            app_relay.answerMs(M, args) + app_relay.queue_ms
+        else if (M == m.SessionSend or M == m.SessionKey or M == m.SessionInspect)
+            registry.start_wait_ms + app_relay.ask_ms + app_relay.queue_ms
+        else
+            0;
+        if (!@hasField(M.Args, "timeout_ms")) return @intCast(held + request_timeout_ms);
+        return @intCast(@min(@as(u64, @intCast(held)) + args.timeout_ms + request_timeout_ms, std.math.maxInt(i32)));
+    }
+
+    fn isAppAction(comptime M: type) bool {
+        inline for (m.app_actions) |A| if (A == M) return true;
+        return false;
     }
 
     pub fn close(c: *Connection) void {

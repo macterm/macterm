@@ -23,6 +23,12 @@ const Peer = peers.Peer;
 /// the CLI waits for a reply, so the CLI shows why it got none.
 pub const answer_ms = 8_000;
 
+/// How much longer than its own time a request can wait while the app
+/// answers the requests before it (`State.due`). The CLI waits this long
+/// too (`client.replyTimeoutMs`), so a client never gives up on a request
+/// that the server still holds (issue 1554).
+pub const queue_ms = 30_000;
+
 /// The time that the app has for this request of action `M`: what the
 /// method says for its arguments (a login on a host), else `answer_ms`.
 pub fn answerMs(comptime M: type, args: M.Args) i64 {
@@ -102,10 +108,11 @@ pub const State = struct {
     /// was sent, or after the app's last answer when that is later. The app
     /// answers in order, so while it answers, a request that waits behind
     /// others is in the app's queue, and that wait is not silence (issue
-    /// 1554: 300 `pane run` at once). A request that the app never answers
-    /// while it answers others ends when its client leaves (`peerGone`).
+    /// 1554: 300 `pane run` at once). A request waits at most `queue_ms`
+    /// more than its own time, so the server answers before the CLI stops
+    /// waiting.
     pub fn due(st: *const State, w: Pending) i64 {
-        return @max(w.sent, st.heard) + w.wait_ms;
+        return @min(@max(w.sent, st.heard) + w.wait_ms, w.sent + w.wait_ms + queue_ms);
     }
 };
 
