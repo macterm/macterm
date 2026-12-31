@@ -72,9 +72,9 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     /// `window` is open: make the owner of the keys the key window again. Call
-    /// `giveKeys` when `window` is in its place behind it. Returns true when the window keeps the keys, because no window
-    /// is there to take them. A window that the user clicked in the meantime
-    /// stays key.
+    /// `giveKeys` when `window` is in its place behind it. Returns true when
+    /// `window` keeps the keys, because no window is there to take them. A
+    /// window that the user clicked in the meantime stays key.
     func finish(_ window: NSWindow) -> Bool {
         guard opening === window else { return false }
         let owner = [owner, fallback].compactMap(\.self).first { $0 !== window && $0.isVisible }
