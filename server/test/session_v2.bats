@@ -363,6 +363,30 @@ PY
   [[ "$output" == *"is a symbolic link"* ]]
 }
 
+@test "session: a runtime directory with the setgid bit works, and one open to the group is refused" {
+  # Linux gives the bit of a parent to each new directory (a home folder of
+  # Alpine has it). macOS does not, so the test also sets it on the directory.
+  # A user can set the bit only for a group of their own.
+  chgrp "$(id -g)" "$RT"
+  chmod g+s "$RT"
+  run "$ZMX" _internal create-session s1 -- /bin/sh
+  echo "$output"
+  [ "$status" -eq 0 ]
+  chmod g+s "$MACTERM_RUNTIME_DIR"
+  [ -g "$MACTERM_RUNTIME_DIR" ]
+  run "$ZMX" _internal create-session s2 -- /bin/sh
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(mode_of "$MACTERM_RUNTIME_DIR/s2")" = "600" ]
+
+  chmod g+rx "$MACTERM_RUNTIME_DIR"
+  run "$ZMX" _internal create-session s3 -- /bin/sh
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a mode other than 0700"* ]]
+  [ ! -e "$MACTERM_RUNTIME_DIR/s3" ]
+  chmod g-rx "$MACTERM_RUNTIME_DIR"
+}
+
 @test "session: a peer of another user is refused" {
   # The test opens the directory and the socket to everyone, so that only
   # the session's own peer check stands between that user and the pane.
