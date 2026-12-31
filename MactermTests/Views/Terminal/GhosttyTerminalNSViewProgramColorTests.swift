@@ -9,8 +9,9 @@ import Testing
 /// config (issue 1463), on a manual surface
 /// (`makeManualSurfaceForTesting`) with no pty and no session. The tests are
 /// `async`, because the callbacks give a report to the main queue. A reload
-/// here does not change the config. A reload of another test with another
-/// theme during a wait can change the config background of the surface.
+/// gives the app's config again to the probe's surface only, as
+/// `GhosttyApp.reloadConfig` gives it to each surface: a reload of the app
+/// would touch the surfaces of the tests that run between the waits.
 @MainActor
 struct GhosttyTerminalNSViewProgramColorTests {
     private typealias Pixel = (r: Int, g: Int, b: Int)
@@ -18,6 +19,13 @@ struct GhosttyTerminalNSViewProgramColorTests {
     @MainActor
     private struct Probe {
         let view: GhosttyTerminalNSView
+
+        /// libghostty sends `GHOSTTY_ACTION_CONFIG_CHANGE` for this update.
+        func reload() {
+            guard let surface = view.surface, let config = GhosttyApp.shared.config else { return }
+            ghostty_surface_update_config(surface, config)
+        }
+
         let window: NSWindow
         let surface: ghostty_surface_t
 
@@ -110,7 +118,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         let before = try #require(probe.pixel())
         #expect(before.g > before.r + 40 && before.g > before.b + 40)
 
-        GhosttyApp.shared.reloadConfig()
+        probe.reload()
         try await probe.settle(1)
 
         #expect(probe.view.reportedBackgroundColor == reported)
@@ -165,7 +173,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         let before = try #require(probe.pixel())
         #expect(before.b > before.r + 60 && before.b > before.g + 60)
 
-        GhosttyApp.shared.reloadConfig()
+        probe.reload()
         try await probe.settle(1)
 
         #expect(Self.near(probe.pixel(), before))
