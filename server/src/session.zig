@@ -443,7 +443,8 @@ const Session = struct {
                 .client => |c| {
                     if (c.conn.dead) continue;
                     if (pfd.revents & lib_posix.POLL.IN != 0) {
-                        if (c.conn.read(s.gpa, &s.arena, .{ s, c }, handleFrame)) |_| s.dropClient(c);
+                        if (!c.attached) s.readOthersFirst(c);
+                        if (!c.conn.dead) if (c.conn.read(s.gpa, &s.arena, .{ s, c }, handleFrame)) |_| s.dropClient(c);
                     }
                     if (!c.conn.dead and pfd.revents & lib_posix.POLL.OUT != 0) s.writeClient(c);
                     if (!c.conn.dead and conn_mod.hungUp(pfd.revents)) s.dropClient(c);
@@ -776,6 +777,33 @@ const Session = struct {
     /// shows the pane makes it the leader when it is a keystroke, and is
     /// dropped when it is a terminal's reply (v1's rule). A client that does
     /// not show the pane (a script) sends input with no effect on leadership.
+    /// Before the input of `c`, a client that does not show the pane (the
+    /// server, which types `session.send` and `session.key`), reads what
+    /// the other clients sent already. The server types only after the app
+    /// wrote the input that it held for the pane, such as the start command
+    /// of a new tab (`pane.surface`, issue 1542). That input is then in the
+    /// app's socket, but one poll can show the server's socket ready and
+    /// the app's socket not yet, and the loop reads the clients in a fixed
+    /// order. So the input goes to the shell in the order in which the
+    /// clients sent it.
+    fn readOthersFirst(s: *Session, c: *Client) void {
+        for (s.clients.items) |other| {
+            if (other == c) continue;
+            // A read takes at most 16 KiB: read again while more waits.
+            var reads: usize = 0;
+            while (reads < 64 and !other.conn.dead and readable(other.conn.fd)) : (reads += 1) {
+                if (other.conn.read(s.gpa, &s.arena, .{ s, other }, handleFrame)) |_| s.dropClient(other);
+            }
+        }
+    }
+
+    /// The socket has bytes to read now.
+    fn readable(fd: i32) bool {
+        var fds = [_]lib_posix.pollfd{.{ .fd = fd, .events = lib_posix.POLL.IN, .revents = 0 }};
+        const n = lib_posix.poll(&fds, 0) catch return false;
+        return n > 0 and fds[0].revents & lib_posix.POLL.IN != 0;
+    }
+
     fn handleInput(s: *Session, c: *Client, data: []const u8) void {
         if (!c.attached or s.leader == c) return s.queueUserInput(data);
         if (util.isUserInput(data)) {

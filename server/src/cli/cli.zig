@@ -1139,7 +1139,7 @@ fn serverError(ctx: Context, e: m.ErrorInfo, session: ?[]const u8) error{ OutOfM
 }
 
 fn writeNoSession(ctx: Context, name: []const u8) error{ OutOfMemory, WriteFailed }!void {
-    const message = try std.fmt.allocPrint(ctx.arena, "no zmx session named \"{s}\"", .{name});
+    const message = try std.fmt.allocPrint(ctx.arena, "no session named \"{s}\"", .{name});
     try output.writeError(ctx.err, message, "run `macterm session list` to see live sessions");
 }
 
@@ -3945,7 +3945,7 @@ test "session info and kill name a missing session as v1 did" {
     const missing = try withState(a, try okStub(a, m.Ping, .{}), try testModel(a), &.{});
     const info = try runStub(a, missing, &.{ "session", "info", "macterm-gone" }, &.{});
     try testing.expectEqual(1, info.exit);
-    try testing.expectEqualStrings("macterm: no zmx session named \"macterm-gone\"\n  hint: run `macterm session list` to see live sessions\n", info.err);
+    try testing.expectEqualStrings("macterm: no session named \"macterm-gone\"\n  hint: run `macterm session list` to see live sessions\n", info.err);
 
     const kill = try runStub(a, try okStub(a, m.SessionKill, .{}), &.{ "session", "kill", "macterm-x", "--json" }, &.{});
     try testing.expectEqual(0, kill.exit);

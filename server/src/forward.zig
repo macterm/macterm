@@ -162,10 +162,16 @@ pub const State = struct {
 /// model. A pane that shows a Markdown file has an empty session name, so
 /// an empty `id` is no session.
 pub fn hostOf(s: *const Server, id: []const u8) ?[]const u8 {
+    const pane = modelPane(s, id) orelse return null;
+    return pane.host;
+}
+
+/// The pane of the model that names the session `id`, or null.
+pub fn modelPane(s: *const Server, id: []const u8) ?*const tree.Pane {
     if (id.len == 0) return null;
     const mo = if (s.model.model) |*x| x else return null;
     for (mo.data.projects) |*p| for (p.tabs) |*t| {
-        if (findSession(&t.root, id)) |pane| return pane.host;
+        if (findSession(&t.root, id)) |pane| return pane;
     };
     return null;
 }
