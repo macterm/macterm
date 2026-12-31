@@ -49,7 +49,7 @@ struct WindowAppearanceTests {
         let screen = try #require(NSScreen.main).frame
         let tail = "\(Int(screen.minX)) \(Int(screen.minY)) \(Int(screen.width)) \(Int(screen.height)) "
         let parked = "\(Int(screen.maxX) - 1) \(Int(screen.minY) - 419) 640 420 \(tail)"
-        for descriptor in [saved.descriptor, parked, "90000 100 640 420 89000 0 1920 1080 "] {
+        for descriptor in [saved.descriptor, parked, "5000 100 640 420 4000 0 1920 1080 "] {
             WindowAppearance.restoreFrame(descriptor, window: window)
             #expect(WindowAppearance.restoredFrame(of: descriptor) == window.frame, "\(descriptor)")
         }
