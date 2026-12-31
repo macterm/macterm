@@ -594,8 +594,9 @@ struct WindowStateTests {
 
     /// The launch window takes the entry of the window that was key at the
     /// quit, so the user can type in it from the start (issue 1493). The
-    /// others take the other entries in order, and the list keeps the saved
-    /// order for each place of the key window.
+    /// others open from the entry after it and round to the entry before it,
+    /// for the order of Command-backtick. The list keeps the saved order for
+    /// each place of the key window.
     @Test(arguments: 0 ..< 3)
     func the_launch_window_is_the_saved_key_window_and_the_order_stays(key: Int) {
         let tmp = FileManager.default.temporaryDirectory
@@ -628,10 +629,17 @@ struct WindowStateTests {
         reader.restoreWindows(adopting: launch)
         #expect(launch.activeProjectID == all[key].id)
         #expect(reader.activeProjectID == all[key].id)
-        for _ in 1 ..< 3 {
-            reader.registerWindow(WindowState())
+        let others = (1 ..< 3).map { _ in WindowState() }
+        for window in others {
+            reader.registerWindow(window)
         }
+        #expect(others.map(\.activeProjectID) == [all[(key + 1) % 3].id, all[(key + 2) % 3].id])
 
+        // From front to back: the key window, then the last entry to the first.
+        for (index, window) in reader.windows.enumerated() {
+            let front = index < key && key < 2 ? reader.windows[key + 1] : nil
+            #expect(reader.windowInFront(of: window) === front)
+        }
         #expect(reader.windows.map(\.activeProjectID) == all.map(\.id))
         #expect(reader.windows.map(\.sidebarWidth) == saved.map(\.sidebarWidth))
         #expect(reader.windows.map(\.sidebarVisible) == saved.map(\.sidebarVisible))

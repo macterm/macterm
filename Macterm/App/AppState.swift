@@ -290,9 +290,13 @@ final class AppState {
             alignKeyWindowTab()
         }
         guard saved.count > 1 else { return }
-        pendingWindowRestores = saved.enumerated().filter { $0.offset != launchIndex }.map {
+        // Command-backtick goes through the windows in the order in which they
+        // opened, and from the last to the first. So the entries before the
+        // key window open last, and the cycle is the one of the saved list.
+        let entries = saved.enumerated().map {
             PendingWindow(snapshot: $0.element, precedesLaunchWindow: $0.offset < launchIndex)
         }
+        pendingWindowRestores = Array(entries[(launchIndex + 1)...] + entries[..<launchIndex])
         logger.info("restoreWindows: reopening \(saved.count - 1, privacy: .public) extra window(s)")
         openNextRestoredWindow()
     }
@@ -340,8 +344,24 @@ final class AppState {
     private func finishOpening(_ window: WindowState) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let nsWindow = nsWindow(for: window) else { return }
-            if restoredWindowKeys.finish(nsWindow) { noteKeyWindow(window) }
+            if restoredWindowKeys.finish(nsWindow) { return noteKeyWindow(window) }
+            guard let next = windowInFront(of: window).flatMap({ self.nsWindow(for: $0) }),
+                  next.isVisible, next.isOnActiveSpace, nsWindow.isOnActiveSpace
+            else { return }
+            nsWindow.order(.below, relativeTo: next.windowNumber)
         }
+    }
+
+    /// The window that a restored window goes right behind. The first entry
+    /// is at the back, as if the windows opened in the order of the list. So
+    /// a window from before the launch window goes behind the first one after
+    /// it. Nil for any other window, which opened at its place.
+    func windowInFront(of window: WindowState) -> WindowState? {
+        guard let launchWindow,
+              let launch = windows.firstIndex(where: { $0 === launchWindow }),
+              let index = windows.firstIndex(where: { $0 === window }), index < launch
+        else { return nil }
+        return windows.dropFirst(launch + 1).first
     }
 
     /// AppKit made `nsWindow` key. One that still opens behind the user's

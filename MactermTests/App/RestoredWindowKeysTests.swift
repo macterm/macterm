@@ -7,6 +7,7 @@ final class FakeKeyWindow: NSWindow {
     var shows = false
     var hasKeys = false
     private(set) var fronted = 0
+    private(set) var typed = ""
 
     init() {
         super.init(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
@@ -17,6 +18,10 @@ final class FakeKeyWindow: NSWindow {
     override var isKeyWindow: Bool { hasKeys }
     override func makeKeyAndOrderFront(_: Any?) {
         fronted += 1
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        typed += event.characters ?? ""
     }
 }
 
@@ -55,12 +60,17 @@ struct RestoredWindowKeysTests {
     }
 
     @Test
-    func a_key_for_a_window_that_opens_goes_nowhere_and_the_keys_go_back() throws {
+    func the_keys_for_a_window_that_opens_go_to_the_owner_in_their_order() throws {
         openTakingTheKeys()
-        #expect(try press())
+        for letter in ["l", "s", "\r"] {
+            #expect(try press(letter))
+        }
         #expect(try press("q", .command))
+        #expect(launch.typed.isEmpty)
         #expect(!keys.finish(opening))
         #expect(launch.fronted == 1)
+        #expect(launch.typed == "ls\r")
+        #expect(opening.typed.isEmpty)
         desk.key = launch
         #expect(try !press())
     }
@@ -72,13 +82,16 @@ struct RestoredWindowKeysTests {
     }
 
     @Test
-    func a_window_that_the_user_clicked_while_another_opens_stays_key() {
+    func a_window_that_the_user_clicked_while_another_opens_stays_key() throws {
         openTakingTheKeys()
+        #expect(try press())
         let clicked = FakeKeyWindow()
         desk.key = clicked
         opening.hasKeys = false
         #expect(!keys.finish(opening))
         #expect(launch.fronted == 0)
+        #expect(launch.typed.isEmpty)
+        #expect(clicked.typed.isEmpty)
     }
 
     @Test
@@ -102,11 +115,13 @@ struct RestoredWindowKeysTests {
     }
 
     @Test
-    func a_window_whose_owner_closed_keeps_the_keys() {
+    func a_window_whose_owner_closed_keeps_the_keys() throws {
         openTakingTheKeys()
+        #expect(try press())
         launch.shows = false
         #expect(keys.finish(opening))
         #expect(launch.fronted == 0)
+        #expect(opening.typed.isEmpty)
     }
 
     @Test
