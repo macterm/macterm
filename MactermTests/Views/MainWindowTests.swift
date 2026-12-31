@@ -640,7 +640,7 @@ struct MainWindowTests {
         try await settle { rowsTop() == top }
         #expect(
             rowsTop() == top,
-            "window \(window.frame), title bar \(titleBar.frame), drop \(state.windows.map(\.titleBarDrop)), safe area \(window.contentView?.safeAreaInsets.top ?? -1)"
+            "window \(window.frame), title bar \(titleBar.frame), drop \(state.windows.map(\.titleBarDrop))"
         )
 
         // With the toolbar hidden, the title bar draws nothing.
