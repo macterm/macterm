@@ -226,9 +226,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     /// The background that a program set (OSC 11, or OSC 21), until it
-    /// resets it. It is stronger evidence than pixel inference. libghostty
-    /// keeps it over a reload of the config, because a config update changes
-    /// only the default, so a reload does not drop it.
+    /// resets it. It is stronger evidence than pixel inference. A reload of
+    /// the config does not drop it: a config update changes only the default.
+    /// A reset is the `reset` flag of libghostty's report, never a report
+    /// whose numbers are the config's: those numbers are read in the color
+    /// space of the Display P3 setting, and on the side of a split theme that
+    /// the surface had then.
     private(set) var reportedBackgroundColor: NSColor?
     var sampledDominantBackgroundColor: NSColor?
 

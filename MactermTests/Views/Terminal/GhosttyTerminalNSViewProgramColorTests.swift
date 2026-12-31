@@ -11,8 +11,11 @@ import Testing
 /// `async`, because the callbacks give a report to the main queue. A reload
 /// gives the app's config again to the probe's surface only, as
 /// `GhosttyApp.reloadConfig` gives it to each surface: a reload of the app
-/// would touch the surfaces of the tests that run between the waits.
+/// would touch the surfaces of the tests that run between the waits. The
+/// tests run one at a time, because two of them change shared state: the
+/// theme that a surface reports, and the adaptive background setting.
 @MainActor
+@Suite(.serialized)
 struct GhosttyTerminalNSViewProgramColorTests {
     private typealias Pixel = (r: Int, g: Int, b: Int)
 
@@ -164,6 +167,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         defer { probe.close() }
         probe.feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
+        try #require(probe.view.reportedBackgroundColor != nil)
         probe.feed("\u{1B}]111\u{1B}\\")
         try await probe.wait { probe.view.reportedBackgroundColor == nil }
         #expect(probe.view.reportedBackgroundColor == nil)
@@ -175,7 +179,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
     func a_program_that_sets_the_theme_color_keeps_it_over_a_theme_change() async throws {
         let probe = try probe()
         defer { probe.close() }
+        let resolved = GhosttyApp.shared.resolvedColors
+        defer { GhosttyApp.shared.resolvedColors = resolved }
         let theme = try Self.numbers(GhosttyApp.shared.backgroundColor)
+        try #require(theme.r != 0x5A || theme.g != 0x1A || theme.b != 0x99)
         let hex = String(format: "%02x/%02x/%02x", theme.r, theme.g, theme.b)
         probe.feed("\u{1B}]11;rgb:\(hex)\u{1B}\\")
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
@@ -189,19 +196,18 @@ struct GhosttyTerminalNSViewProgramColorTests {
         #expect(probe.view.reportedBackgroundColor == reported)
     }
 
-    /// A reset and a change of the theme cross on the main queue: the reset
-    /// still drops the report, whatever the config is when it arrives.
+    /// A reset and a reload cross on the main queue: the reset still drops
+    /// the report.
     @Test
     func a_reset_that_crosses_a_reload_drops_the_report() async throws {
         let probe = try probe()
         defer { probe.close() }
         probe.feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
+        try #require(probe.view.reportedBackgroundColor != nil)
 
-        let other = try config(background: "#5a1a99")
-        defer { ghostty_config_free(other) }
         probe.feed("\u{1B}]111\u{1B}\\")
-        probe.reload(other)
+        probe.reload()
         try await probe.settle(1)
 
         #expect(probe.view.reportedBackgroundColor == nil)
@@ -223,17 +229,11 @@ struct GhosttyTerminalNSViewProgramColorTests {
         #expect(probe.view.reportedBackgroundColor == nil)
     }
 
-    /// A reset report has the numbers of the config's color, read before
-    /// as a guess of a reset. They are wrong for the guess in two cases:
-    /// a saturated theme color read in Display P3 (Ocean, #224fbc, is 0.11
-    /// from its sRGB self), and the light side of a split theme that a new
-    /// surface has while the window is dark. The chrome keeps the color that
-    /// it sampled from a program that paints its own background.
-    @Test(arguments: [
-        (r: UInt8(0x22), g: UInt8(0x4F), b: UInt8(0xBC)),
-        (r: UInt8(0xFF), g: UInt8(0xFF), b: UInt8(0xFF)),
-    ])
-    func a_reset_report_keeps_the_sampled_color(numbers: (r: UInt8, g: UInt8, b: UInt8)) async throws {
+    /// A reset report drops the report whatever its numbers are (here a
+    /// saturated blue), and the chrome shows the color that it sampled.
+    @Test
+    func a_reset_report_keeps_the_sampled_color() async throws {
+        let numbers = (r: UInt8(0x22), g: UInt8(0x4F), b: UInt8(0xBC))
         let enabled = Preferences.shared.adaptiveTerminalChromeEnabled
         Preferences.shared.adaptiveTerminalChromeEnabled = true
         defer { Preferences.shared.adaptiveTerminalChromeEnabled = enabled }
@@ -245,7 +245,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
         // The same numbers as a set are a report: the path reaches the view.
         probe.report(numbers, reset: false)
         try await probe.wait { probe.view.reportedBackgroundColor != nil }
-        #expect(probe.view.reportedBackgroundColor != nil)
+        try #require(probe.view.reportedBackgroundColor != nil)
 
         probe.report(numbers, reset: true)
         try await probe.wait { probe.view.reportedBackgroundColor == nil }

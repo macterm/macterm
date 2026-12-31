@@ -107,9 +107,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
             else { return false }
             let change = action.action.color_change
             // A reset (OSC 111, or a kitty reset) carries the config's
-            // color, which is no color of the program: the pane has no
-            // report then, whatever the color space or the side of a split
-            // theme.
+            // color, not a program's: the pane then has no report.
             if change.reset {
                 DispatchQueue.main.async { view.surfaceDidResetBackgroundColor() }
                 return true
