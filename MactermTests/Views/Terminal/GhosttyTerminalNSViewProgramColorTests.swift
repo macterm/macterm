@@ -9,8 +9,8 @@ import Testing
 /// config (issue 1463), on a manual surface
 /// (`makeManualSurfaceForTesting`) with no pty and no session. The tests are
 /// `async`, because the callbacks give a report to the main queue. A reload
-/// here builds the same config again, so another test that sees it sees no
-/// change.
+/// here does not change the config. A reload of another test with another
+/// theme during a wait can change the config background of the surface.
 @MainActor
 struct GhosttyTerminalNSViewProgramColorTests {
     private typealias Pixel = (r: Int, g: Int, b: Int)

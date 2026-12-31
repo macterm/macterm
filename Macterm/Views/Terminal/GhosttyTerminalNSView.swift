@@ -226,10 +226,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     /// The most recent OSC 11 background reported by this surface. It is
-    /// stronger evidence than pixel inference. A color that a program set
-    /// stays over a reload of the config, as the terminal keeps it (issue
-    /// 1463); the report of a reset goes when the config has another
-    /// background (`surfaceConfigDidChange`).
+    /// stronger evidence than pixel inference. `reportFollowsConfig` says
+    /// when a config change drops it.
     private(set) var reportedBackgroundColor: NSColor?
 
     /// Whether `reportedBackgroundColor` is the config's own background, the
@@ -328,11 +326,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         onBackgroundColorChange?(color)
     }
 
-    /// The surface has a new config. Drops a reported color only when it is
-    /// the old config's background (the report of a reset) and the new
-    /// config has another one. Ghostty.app drops every reported color that
-    /// is not the new background, and its window then loses a program's
-    /// color that the terminal still draws.
+    /// The surface has a new config. Drops the report of a reset when the
+    /// new config has another background (`reportFollowsConfig`). Ghostty.app
+    /// drops every report, and its window then loses a color that the
+    /// terminal still draws (issue 1463).
     func surfaceConfigDidChange(backgroundColor: NSColor?) {
         configBackgroundColor = backgroundColor
         guard let reportedBackgroundColor, reportFollowsConfig,
