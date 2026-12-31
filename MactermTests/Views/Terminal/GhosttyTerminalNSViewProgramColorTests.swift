@@ -6,10 +6,11 @@ import IOSurface
 import Testing
 
 /// The colors that a program set or reset (OSC 4, 10, 11, 21 and their
-/// resets) over a reload of the config, on a manual surface
-/// (`makeManualSurfaceForTesting`) with no pty and no session. The tests are
-/// `async`, because the callbacks give a report to the main queue. A reload
-/// gives the app's config again to the probe's surface only, as
+/// resets), over a reload of the config and with no output after a reset, on
+/// a manual surface (`makeManualSurfaceForTesting`) with no pty and no
+/// session. The tests are `async`, because the callbacks give a report to
+/// the main queue. A reload gives the app's config again to the probe's
+/// surface only, as
 /// `GhosttyApp.reloadConfig` gives it to each surface: a reload of the app
 /// would touch the surfaces of the tests that run between the waits. The
 /// tests run one at a time, because two of them change shared state: the
@@ -276,9 +277,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
     }
 
     /// A program resets the foreground (OSC 110) or a palette color (OSC
-    /// 104) and prints nothing after it, as a pane that replays output after
-    /// a reconnect can do (issue 1524). The rows on the screen get no new
-    /// output, but they draw in the default color again.
+    /// 104) and prints nothing after it. A pane can replay such output after
+    /// a reconnect (issue 1524). The rows on the screen get no new output,
+    /// but they draw in their first color again. The palette case passed
+    /// before patch 0040 too. It stays as a guard.
     @Test(arguments: [
         (set: "\u{1B}]10;rgb:20/40/e0\u{1B}\\", reset: "\u{1B}]110\u{1B}\\", prefix: ""),
         (set: "\u{1B}]4;1;rgb:20/40/e0\u{1B}\\", reset: "\u{1B}]104;1\u{1B}\\", prefix: "\u{1B}[31m"),
@@ -289,14 +291,16 @@ struct GhosttyTerminalNSViewProgramColorTests {
         func isSet(_ pixel: Pixel?) -> Bool {
             pixel.map { $0.b > $0.r + 60 && $0.b > $0.g + 60 } == true
         }
+        probe.feed(Self.blocks(prefix))
+        try await probe.wait { probe.pixel().map { !isSet($0) } == true }
+        let before = try #require(probe.pixel())
         probe.feed(set + Self.blocks(prefix))
         try await probe.wait { isSet(probe.pixel()) }
         #expect(isSet(probe.pixel()))
 
         probe.feed(reset)
-        try await probe.wait { !isSet(probe.pixel()) }
-
-        #expect(!isSet(probe.pixel()))
+        try await probe.wait { Self.near(probe.pixel(), before) }
+        #expect(Self.near(probe.pixel(), before))
     }
 }
 #endif
