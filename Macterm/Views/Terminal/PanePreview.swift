@@ -424,7 +424,7 @@ enum PanePreviewCapture {
 
         let rect = CGRect(origin: .zero, size: size)
         if let background {
-            ctx.setFillColor((background.usingColorSpace(.sRGB) ?? background).cgColor)
+            ctx.setFillColor(background.unclippedCGColor)
             ctx.fill(rect)
         }
         // Medium, not high: the card shows this at a fraction of its size

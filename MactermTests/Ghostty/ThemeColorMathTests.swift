@@ -20,6 +20,20 @@ struct ThemeColorMathTests {
         #expect(!reference.isVisuallyEqual(to: far))
     }
 
+    /// Two colors that sRGB cannot show have a distance, and a color with its
+    /// numbers in another space is another color.
+    @Test
+    func displayP3ColorsAreNotClipped() throws {
+        let green = NSColor(colorSpace: .displayP3, components: [0, 1, 0, 1], count: 4)
+        let other = NSColor(colorSpace: .displayP3, components: [0.2, 1, 0.1, 1], count: 4)
+        #expect(!green.isVisuallyEqual(to: other))
+        let drawn = try #require(NSColor(cgColor: green.unclippedCGColor)?.usingColorSpace(.displayP3))
+        #expect(abs(drawn.greenComponent - 1) < 0.005 && abs(drawn.redComponent) < 0.005 && abs(drawn.blueComponent) < 0.005)
+        let blue = NSColor(srgbRed: 0.13, green: 0.31, blue: 0.74, alpha: 1)
+        #expect(!blue.withNumbers(in: .displayP3).isVisuallyEqual(to: blue))
+        #expect(blue.withNumbers(in: .displayP3).withNumbers(in: .sRGB).isVisuallyEqual(to: blue, tolerance: 0.0001))
+    }
+
     @Test
     func semanticForegroundUsesContrastRatherThanRawBrightness() {
         let vividRed = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)

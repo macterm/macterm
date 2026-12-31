@@ -13,12 +13,30 @@ extension NSColor {
         contrastingMonochromeColor == .black
     }
 
+    /// The same numbers in `space`: another color, not a conversion. The
+    /// renderer reads the numbers of a theme and of a program so
+    /// (`GhosttyApp.programColorSpace`).
+    func withNumbers(in space: NSColorSpace) -> NSColor {
+        guard numberOfComponents == 4 else { return self }
+        var components = [CGFloat](repeating: 0, count: 4)
+        getComponents(&components)
+        return NSColor(colorSpace: space, components: components, count: 4)
+    }
+
+    /// The color for a layer or a bitmap. In extended sRGB, because plain sRGB
+    /// clips a saturated Display P3 color.
+    var unclippedCGColor: CGColor {
+        (usingColorSpace(.extendedSRGB) ?? self).cgColor
+    }
+
     func isVisuallyEqual(to other: NSColor, tolerance: CGFloat = 2.0 / 255.0) -> Bool {
         distance(to: other) <= tolerance
     }
 
+    /// In extended sRGB: plain sRGB clips the saturated colors of Display P3,
+    /// and two different ones could have no distance.
     func distance(to other: NSColor) -> CGFloat {
-        guard let lhs = usingColorSpace(.sRGB), let rhs = other.usingColorSpace(.sRGB) else {
+        guard let lhs = usingColorSpace(.extendedSRGB), let rhs = other.usingColorSpace(.extendedSRGB) else {
             return .greatestFiniteMagnitude
         }
         let red = lhs.redComponent - rhs.redComponent
