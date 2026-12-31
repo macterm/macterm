@@ -437,8 +437,9 @@ final class FullScreenKeyResponder: KeyResponder {
         return .handled
     }
 
-    /// Whether `event` is the chord that ghostty reports for the action. The
-    /// chord comes from the config, so the two owners never disagree.
+    /// Whether `event` is the chord that ghostty reports for the action. It
+    /// is one chord: ghostty's second default, ⌘↩, stays with the terminal. A
+    /// named key (Return, an arrow) never matches.
     static func isFullScreenChord(_ event: NSEvent, in config: ghostty_config_t?) -> Bool {
         guard let config else { return false }
         let action = "toggle_fullscreen"
