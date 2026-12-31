@@ -550,16 +550,17 @@ struct RestoredWindowKeysTests {
         #expect(!keys.finish(opening))
         keys.giveKeys()
         #expect(try press("e"))
+        #expect(try press("n", .command))
         #expect(launch.typed == "a")
-        try await waitUntil { launch.typed != "a" }
+        try await waitUntil { desk.chords.count == 2 }
         #expect(launch.typed == "abcde")
         #expect(opening.typed.isEmpty)
-        #expect(try !press())
     }
 
-    /// AppKit ignores a chord right after an earlier one moved the keys.
-    @Test
-    func a_second_command_backtick_waits_after_the_first_one_moved_the_keys() async throws {
+    /// AppKit ignores a chord right after an earlier one moved the keys, also
+    /// when the last window opened long before. A repeat of a held chord goes.
+    @Test(arguments: [Duration.seconds(2), .zero])
+    func a_second_command_backtick_waits_after_the_first_one_moved_the_keys(paneLimit: Duration) async throws {
         let desk = desk
         let delay = Duration.milliseconds(200)
         let keys = RestoredWindowKeys(
@@ -567,7 +568,8 @@ struct RestoredWindowKeysTests {
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
             canCycle: { _ in true },
-            cycleDelay: delay
+            cycleDelay: delay,
+            paneLimit: paneLimit
         )
         let next = FakeKeyWindow()
         launch.onFront = { [desk, launch] in desk.key = launch }
@@ -578,15 +580,21 @@ struct RestoredWindowKeysTests {
         {
             #expect(try press(text, flags, to: keys))
         }
+        let held = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "`", charactersIgnoringModifiers: "`", isARepeat: true, keyCode: 0
+        ))
+        #expect(keys.handle(held) == .handled)
         #expect(!keys.finish(opening))
         keys.giveKeys()
+        #expect(keys.handle(held) == .handled)
         try await waitUntil { desk.chords.count == 1 }
         // AppKit has no key window for a moment between the two.
         desk.key = nil
         try await Task.sleep(for: .milliseconds(20))
+        let moved = ContinuousClock.now
         desk.key = next
         keys.windowBecameKey(next)
-        let moved = ContinuousClock.now
         try await waitUntil { desk.chords.count == 2 }
         #expect(moved.duration(to: .now) >= delay)
         #expect(next.typed == "b")
@@ -594,6 +602,7 @@ struct RestoredWindowKeysTests {
         keys.windowBecameKey(launch)
         try await waitUntil { launch.typed == "ac" }
         #expect(next.typed == "b")
+        #expect(desk.chords.count == 2)
     }
 
     /// No window opens at the chord, and AppKit is slow to change the key
