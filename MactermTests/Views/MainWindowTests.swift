@@ -420,13 +420,16 @@ struct MainWindowTests {
         let state = TestModel.appState(guiStateStore: savedStore([saved]))
         state.paneAreas.schedule = { _, _ in }
         let defaultWidth = Preferences.shared.sidebarWidth
+        let hasSeeded = Preferences.shared.hasSeededFirstRun
+        // The first run gives the window a project.
+        Preferences.shared.hasSeededFirstRun = true
         let window = hostedWindow(state, alpha: 0)
         defer {
             close(window, state)
             Preferences.shared.sidebarWidth = defaultWidth
+            Preferences.shared.hasSeededFirstRun = hasSeeded
         }
         window.orderFrontRegardless()
-        state.restoreSelection(projects: [])
         try await waitUntil {
             state.hasRestoredWindows && !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window)
         }
