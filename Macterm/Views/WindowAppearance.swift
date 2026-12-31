@@ -664,7 +664,7 @@ enum WindowAppearance {
     /// AppKit gives the keys of a window to its first key view when the
     /// window first orders front. With no pane yet, that view can be the
     /// sidebar button of the title bar, with a focus ring (UI review 1399).
-    /// It is never the sidebar's outline view
+    /// The sidebar's rows refuse them in a window that does not show
     /// (`SidebarOutlineView.becomeFirstResponder`). So the release
     /// removes the keys one time from any view that is not in a pane. A pane
     /// takes them when it is in the window (`FocusRestoration`). A text

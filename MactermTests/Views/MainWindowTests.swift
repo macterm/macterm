@@ -418,8 +418,8 @@ struct MainWindowTests {
         window.becomeKey()
         #expect(window.alphaValue == 0)
         if !sidebarVisible {
-            // With keyboard navigation on, AppKit gives the keys to the
-            // sidebar button of the title bar. The test host has
+            // With keyboard navigation on, the sidebar button of the title
+            // bar can have the keys (UI review 1399). The test host has
             // keyboard navigation off, so no button of its title bar takes
             // the keys: a view of the test in the title bar takes them.
             let button = KeyTakingView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
@@ -466,6 +466,9 @@ struct MainWindowTests {
         defer { close(window, state) }
         window.makeKeyAndOrderFront(nil)
         #expect(window.alphaValue == 0 && !(window.firstResponder is NSOutlineView), "the sidebar of a hidden window has the keys")
+        // Tab, while the launch holds the window.
+        window.selectNextKeyView(nil)
+        #expect(window.alphaValue == 0 && !(window.firstResponder is NSOutlineView), "Tab gives the keys to a sidebar that does not show")
         let start = Date()
         while window.alphaValue == 0 || state.windows.isEmpty, Date().timeIntervalSince(start) < 5 {
             try await Task.sleep(for: .milliseconds(5))

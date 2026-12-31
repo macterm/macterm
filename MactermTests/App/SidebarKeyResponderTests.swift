@@ -77,7 +77,8 @@ struct SidebarKeyResponderTests {
                 .environment(windowState)
                 .environment(store)
         )
-        window.alphaValue = 0
+        // Not 0: the rows refuse the keys in a window that does not show.
+        window.alphaValue = 0.01
         window.orderFrontRegardless()
         let router = KeyRouter()
         let responder = SidebarKeyResponder(appState: state, projectStore: store)
