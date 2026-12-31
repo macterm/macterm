@@ -30,7 +30,7 @@ struct WindowAppearanceTests {
 
     /// With a transparent title bar, AppKit does not record where the user
     /// moves the window (issue 1428). So the bar is not transparent while
-    /// AppKit handles a press, and it is again before AppKit draws.
+    /// AppKit handles a press in it, and it is again after that.
     @Test
     func the_title_bar_is_not_transparent_during_a_press_only() async {
         guard #available(macOS 26.0, *) else { return }
@@ -44,9 +44,12 @@ struct WindowAppearanceTests {
         defer { window.close() }
         window.titlebarAppearsTransparent = true
 
-        WindowAppearance.suspendTitleBarTransparency(in: window)
+        let bar = window.contentLayoutRect.maxY
+        WindowAppearance.suspendTitleBarTransparency(in: window, forPressAt: NSPoint(x: 200, y: bar - 1))
+        #expect(window.titlebarAppearsTransparent)
+        WindowAppearance.suspendTitleBarTransparency(in: window, forPressAt: NSPoint(x: 200, y: bar + 5))
         #expect(!window.titlebarAppearsTransparent)
-        await withCheckedContinuation { done in RunLoop.main.perform(inModes: [.common]) { done.resume() } }
+        await withCheckedContinuation { done in RunLoop.main.perform(inModes: [.default]) { done.resume() } }
         #expect(window.titlebarAppearsTransparent)
     }
 

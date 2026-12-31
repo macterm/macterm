@@ -1810,7 +1810,7 @@ private struct WindowStyler: NSViewRepresentable {
             guard pressMonitor == nil else { return }
             pressMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
                 if let window = event.window, window.delegate is Coordinator {
-                    WindowAppearance.suspendTitleBarTransparency(in: window)
+                    WindowAppearance.suspendTitleBarTransparency(in: window, forPressAt: event.locationInWindow)
                 }
                 return event
             }

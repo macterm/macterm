@@ -1240,7 +1240,7 @@ enum WindowAppearance {
     }
 
     /// Turn the transparent title bar of a main window off while AppKit
-    /// handles a press in the window (issue 1428).
+    /// handles a press in it (issue 1428).
     ///
     /// While `titlebarAppearsTransparent` is on, `NSWindow.mouseDown` calls
     /// `performDrag` for each press in the title bar, also when the window
@@ -1249,20 +1249,21 @@ enum WindowAppearance {
     /// the window back at that record when a full screen starts or ends, so a
     /// window that the user moved went back to its old place.
     ///
-    /// AppKit reads the flag at the press only. The flag is on again before
-    /// AppKit lays out or draws, so the look never changes. Never leave it
-    /// off: a project screen then has a band under the title bar, and a
-    /// toolbar that is laid out without it puts the title of a window with a
-    /// hidden sidebar 4 pt too far left.
+    /// AppKit waits for the first move of the pointer in a run loop of its
+    /// own (`eventTracking`), and reads the flag then. So the flag is on again
+    /// in the default mode, when the window starts to move or the press ends.
+    /// Never leave it off: a project screen then has a band under the title
+    /// bar, and a toolbar that is laid out without it puts the title of a
+    /// window with a hidden sidebar 4 pt too far left.
     ///
     /// AppKit starts no such drag in full screen. Not checked on a macOS older
     /// than 26, which keeps the fault.
-    static func suspendTitleBarTransparency(in window: NSWindow) {
-        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent, !window.styleMask.contains(.fullScreen) else { return }
+    static func suspendTitleBarTransparency(in window: NSWindow, forPressAt point: NSPoint) {
+        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent,
+              !window.styleMask.contains(.fullScreen), point.y >= window.contentLayoutRect.maxY
+        else { return }
         window.titlebarAppearsTransparent = false
-        // The run loop runs this before its observers lay out and draw, also
-        // in the nested loop of a drag.
-        RunLoop.main.perform(inModes: [.common]) { [weak window] in
+        RunLoop.main.perform(inModes: [.default]) { [weak window] in
             MainActor.assumeIsolated { window?.titlebarAppearsTransparent = true }
         }
     }
