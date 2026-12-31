@@ -878,8 +878,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyRouter.shared.register(appState.restoredWindowKeys)
         keysMovedObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil
-        ) { [weak appState] _ in
-            MainActor.assumeIsolated { appState?.restoredWindowKeys.noteKeysMoved() }
+        ) { [weak appState] note in
+            guard let window = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated { appState?.restoredWindowKeys.noteKeysMoved(to: window) }
         }
         KeyRouter.shared.register(appState.renameKeys)
         KeyRouter.shared.register(PaletteResponder(appState: appState, projectStore: projectStore))
