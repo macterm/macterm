@@ -24,9 +24,9 @@ struct WindowRegistryTests {
     func the_key_window_falls_back_to_the_first() {
         let registry = WindowRegistry()
         let a = WindowState(), b = WindowState()
-        registry.append(a)
-        registry.append(b)
-        registry.append(a)
+        registry.insert(a)
+        registry.insert(b)
+        registry.insert(a)
         #expect(registry.windows.count == 2, "a window is listed once")
         #expect(registry.keyWindow == nil)
         #expect(registry.keyOrFirstWindow === a)
