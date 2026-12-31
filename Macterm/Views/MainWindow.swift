@@ -274,6 +274,7 @@ struct MainWindow: View {
             hideTitle: chromeHidden,
             savedFrame: windowState.openingFrame,
             initialSidebarVisible: $initialNativeSidebarVisible,
+            onWindowWillFirstShow: { appState.windowWillFirstShow($0) },
             onWindowAttached: { window in
                 // Register HERE, not in `onAppear`. SwiftUI instantiates a
                 // view — and its `@State` — more than once per real window,
@@ -310,7 +311,7 @@ struct MainWindow: View {
             // state is never registered — noting it as key left the app's
             // key-window record pointing at a phantom.
             onWindowBecameKey: { window in
-                appState.noteKeyWindow(appState.canonicalWindowState(for: window, proposed: windowState))
+                appState.windowBecameKey(window, appState.canonicalWindowState(for: window, proposed: windowState))
             },
             shouldHideOnClose: { appState.appDelegate?.hidesInsteadOfClosing($0) ?? true },
             onWindowHidden: { appState.windowWillHide($0) },
@@ -1705,6 +1706,8 @@ private struct WindowStyler: NSViewRepresentable {
     var savedFrame: String?
     @Binding
     var initialSidebarVisible: Bool?
+    /// Called before AppKit shows this view's `NSWindow` for the first time.
+    var onWindowWillFirstShow: (NSWindow) -> Void = { _ in }
     /// Called once this view's `NSWindow` exists, and again when it goes away.
     /// The window is how a `MainWindow` identifies itself to the app: the
     /// responder chain needs an exact "is the key window one of ours" answer
@@ -1734,7 +1737,8 @@ private struct WindowStyler: NSViewRepresentable {
         let coordinator = context.coordinator
         // The attach comes after AppKit shows the window, so the window
         // stays hidden until it is restored (issues 1325 and 1447).
-        view.onFirstWindow = { [savedFrame] window in
+        view.onFirstWindow = { [savedFrame, onWindowWillFirstShow] window in
+            onWindowWillFirstShow(window)
             WindowAppearance.holdUntilRestored(window)
             if let savedFrame { WindowAppearance.setFirstFrame(savedFrame, window: window) }
         }

@@ -7,7 +7,8 @@ import AppKit
 /// unchanged.
 @MainActor @Observable
 final class WindowRegistry {
-    /// Every open terminal window's own state, in creation order.
+    /// Every open terminal window's own state, in the order in which the user
+    /// opened them. A launch keeps the saved order (`insert`).
     private(set) var windows: [WindowState] = []
 
     /// The window the user is in. Nil before the first window reports itself,
@@ -41,9 +42,11 @@ final class WindowRegistry {
         windows.contains { $0.id == window.id }
     }
 
-    func append(_ window: WindowState) {
+    /// Add `window` before `next`, or as the last one when `next` is nil or
+    /// not in the list.
+    func insert(_ window: WindowState, before next: WindowState? = nil) {
         guard !contains(window) else { return }
-        windows.append(window)
+        windows.insert(window, at: windows.firstIndex { $0 === next } ?? windows.endIndex)
     }
 
     func remove(_ window: WindowState) {

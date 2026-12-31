@@ -112,7 +112,14 @@ final class AppState {
     /// slot raced: a window the user opened during the restore burst took the
     /// entry meant for a restored one, and that one then opened on whatever
     /// was frontmost.
-    private var pendingWindowRestores: [WindowSnapshot] = []
+    private var pendingWindowRestores: [PendingWindow] = []
+
+    private struct PendingWindow {
+        var snapshot: WindowSnapshot
+        /// Its saved entry comes before the entry of the launch window. The
+        /// list of windows keeps the saved order.
+        var precedesLaunchWindow: Bool
+    }
 
     /// What the snapshot said, held until `restoreWindows` runs. Kept apart
     /// from the FIFO because the scene's own window can register BEFORE the
@@ -130,17 +137,25 @@ final class AppState {
     /// its state, so `registerWindow` must not touch it.
     private weak var windowAdoptedBeforeRegistration: WindowState?
 
-    /// Creation-order index of the window that was key at quit, fronted once
-    /// the last restored window has registered. Every restored window opens
-    /// key, so without this the LAST one to open ended up key and the
-    /// app-wide project followed it rather than the one the user was in.
-    private var pendingKeyWindowIndex: Int?
+    /// The scene's own window, which took the entry of the saved key window.
+    private weak var launchWindow: WindowState?
+
+    /// The keys stay in the user's window while the other windows open.
+    @ObservationIgnored let restoredWindowKeys = RestoredWindowKeys()
+
+    /// The place of the entry that the launch window takes: the window that
+    /// was key at the quit, so that the user can type in it from the start
+    /// (issue 1493). With no key window, the first one.
+    private static func launchEntry(of saved: [WindowSnapshot]) -> Int {
+        saved.firstIndex { $0.isKey == true } ?? 0
+    }
 
     /// Reopen the windows a previous run had, and point the first one at the
     /// project it was showing.
     ///
     /// Called by the first `MainWindow` to appear: the scene always opens one
-    /// window by itself, so that one adopts the first saved entry and only the
+    /// window by itself, so that one adopts the entry of the window that was
+    /// key at the quit (`launchEntry`) and only the
     /// REST are opened. Opening all of them would leave a spare window on
     /// every launch.
     /// Set once `restoreWindows` has run — the moment a window's saved
@@ -154,8 +169,8 @@ final class AppState {
         var width: Double?
     }
 
-    /// The sidebar at the last quit of the next window that opens: the first
-    /// saved window for the launch window, then the next window that
+    /// The sidebar at the last quit of the next window that opens: the saved
+    /// key window for the launch window, then the next window that
     /// `restoreWindows` opens. A window that the user opens gets the values of
     /// `registerWindow` for a new window. Nil for one that the user opens
     /// before the restore ends. The window starts with it
@@ -175,8 +190,13 @@ final class AppState {
     var frameOfNextWindow: String? { nextWindowSnapshot?.frame }
 
     private var nextWindowSnapshot: WindowSnapshot? {
-        if hasRestoredWindows { return pendingWindowRestores.first }
-        return windows.isEmpty ? launchWindowSnapshots.first : nil
+        if hasRestoredWindows { return pendingWindowRestores.first?.snapshot }
+        return windows.isEmpty ? launchWindowSnapshot : nil
+    }
+
+    private var launchWindowSnapshot: WindowSnapshot? {
+        let saved = launchWindowSnapshots
+        return saved.isEmpty ? nil : saved[Self.launchEntry(of: saved)]
     }
 
     /// The saved windows, read once from `gui-state.json` before the restore
@@ -245,30 +265,34 @@ final class AppState {
         // app knows which project to show — the window registered before that
         // and so still has none.
         if first.activeProjectID == nil { first.activeProjectID = activeProjectID }
+        launchWindow = first
         guard !saved.isEmpty else { return }
-        first.activeProjectID = saved[0].activeProjectID ?? first.activeProjectID
+        let launchIndex = Self.launchEntry(of: saved)
+        let entry = saved[launchIndex]
+        first.activeProjectID = entry.activeProjectID ?? first.activeProjectID
         // After the project: a change of project clears the flag.
-        first.showsProjectScreen = saved[0].showsProjectScreen ?? false
-        if let width = saved[0].sidebarWidth { first.sidebarWidth = width }
-        if let visible = saved[0].sidebarVisible { first.sidebarVisible = visible }
-        if let visible = saved[0].projectMemoryPanelVisible { first.projectMemoryPanelVisible = visible }
+        first.showsProjectScreen = entry.showsProjectScreen ?? false
+        if let width = entry.sidebarWidth { first.sidebarWidth = width }
+        if let visible = entry.sidebarVisible { first.sidebarVisible = visible }
+        if let visible = entry.projectMemoryPanelVisible { first.projectMemoryPanelVisible = visible }
         // After the project: making a project active opens its section, and
         // the saved set must win over that.
-        if let expanded = saved[0].expandedProjectIDs { first.expandedRows = Set(expanded) }
+        if let expanded = entry.expandedProjectIDs { first.expandedRows = Set(expanded) }
         // Not when the window has it from `registerWindow`: the user can have
         // moved the window since, on a slow launch.
-        if let frame = saved[0].frame, launchFrame?.window != first.id || launchFrame?.frame != frame {
+        if let frame = entry.frame, launchFrame?.window != first.id || launchFrame?.frame != frame {
             first.frame = frame
             applyRestoredFrame(of: first)
         }
-        recordRestoredTab(saved[0].activeTabID, in: first)
+        recordRestoredTab(entry.activeTabID, in: first)
         if keyWindowID == first.id {
             activeProjectID = first.activeProjectID
             alignKeyWindowTab()
         }
         guard saved.count > 1 else { return }
-        pendingKeyWindowIndex = saved.firstIndex { $0.isKey == true }
-        pendingWindowRestores = Array(saved.dropFirst())
+        pendingWindowRestores = saved.enumerated().filter { $0.offset != launchIndex }.map {
+            PendingWindow(snapshot: $0.element, precedesLaunchWindow: $0.offset < launchIndex)
+        }
         logger.info("restoreWindows: reopening \(saved.count - 1, privacy: .public) extra window(s)")
         openNextRestoredWindow()
     }
@@ -293,7 +317,7 @@ final class AppState {
                 guard let self, pendingWindowRestores.count == waiting else { return }
                 logger.warning("restoreWindows: a window never opened, \(waiting - 1, privacy: .public) left")
                 pendingWindowRestores.removeFirst()
-                pendingKeyWindowIndex = nil
+                restoredWindowKeys.cancel()
                 openNextRestoredWindow()
             }
         }
@@ -304,14 +328,27 @@ final class AppState {
     /// How long a requested window can take to register.
     private static let windowRestoreTimeout: TimeInterval = 3
 
-    /// Once the last restored window is in, front the one that was key at
-    /// quit. Deferred a turn: the window that just registered is mid-attach
-    /// and about to become key itself, and this has to land after that.
-    private func frontRestoredKeyWindowIfNeeded() {
-        guard pendingWindowRestores.isEmpty, let index = pendingKeyWindowIndex else { return }
-        pendingKeyWindowIndex = nil
-        guard windows.indices.contains(index), let nsWindow = nsWindow(for: windows[index]) else { return }
-        DispatchQueue.main.async { nsWindow.makeKeyAndOrderFront(nil) }
+    /// AppKit is about to show `nsWindow` for the first time. A window that
+    /// the restore asked for opens without the keys.
+    func windowWillFirstShow(_ nsWindow: NSWindow) {
+        guard !pendingWindowRestores.isEmpty, windowAdoptedBeforeRegistration == nil else { return }
+        restoredWindowKeys.begin(nsWindow, fallback: (keyWindow ?? launchWindow).flatMap { self.nsWindow(for: $0) })
+    }
+
+    /// Deferred a turn: a window that just registered is mid-attach, and
+    /// SwiftUI can still make it key.
+    private func finishOpening(_ window: WindowState) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let nsWindow = nsWindow(for: window) else { return }
+            if restoredWindowKeys.finish(nsWindow) { noteKeyWindow(window) }
+        }
+    }
+
+    /// AppKit made `nsWindow` key. One that still opens behind the user's
+    /// window gives the keys back, so the app does not follow it.
+    func windowBecameKey(_ nsWindow: NSWindow, _ window: WindowState) {
+        guard !restoredWindowKeys.isOpening(nsWindow) else { return }
+        noteKeyWindow(window)
     }
 
     func requestNewWindow() {
@@ -456,6 +493,7 @@ final class AppState {
 
     func registerWindow(_ window: WindowState) {
         guard !windows.contains(where: { $0.id == window.id }) else { return }
+        var next: WindowState?
         if window === windowAdoptedBeforeRegistration {
             // `restoreWindows` already gave it entry 0. Never a pending entry,
             // and never the defaults of a new window.
@@ -464,7 +502,9 @@ final class AppState {
             // Consumed HERE, not at the request: a window registers a beat
             // after it is asked for (its NSWindow has to attach first), which
             // is why the request cannot hand it a payload directly.
-            let restoring = pendingWindowRestores.removeFirst()
+            let pending = pendingWindowRestores.removeFirst()
+            let restoring = pending.snapshot
+            if pending.precedesLaunchWindow { next = launchWindow }
             if let project = restoring.activeProjectID {
                 window.activeProjectID = project
                 window.showsProjectScreen = restoring.showsProjectScreen ?? false
@@ -475,6 +515,7 @@ final class AppState {
             if let visible = restoring.projectMemoryPanelVisible { window.projectMemoryPanelVisible = visible }
             if let expanded = restoring.expandedProjectIDs { window.expandedRows = Set(expanded) }
             if let frame = restoring.frame { window.frame = frame }
+            finishOpening(window)
             openNextRestoredWindow()
         } else if hasRestoredWindows {
             // A window the user opened, not one being restored: the sidebar
@@ -485,7 +526,7 @@ final class AppState {
             // not a fresh window.
             window.sidebarWidth = Preferences.defaultSidebarWidth
             window.sidebarVisible = true
-        } else if windows.isEmpty, let frame = launchWindowSnapshots.first?.frame {
+        } else if windows.isEmpty, let frame = launchWindowSnapshot?.frame {
             // The launch window, before the restore: it shows at its saved
             // frame, which needs no server (issue 1447).
             launchFrame = (window.id, frame)
@@ -500,7 +541,7 @@ final class AppState {
         }
         // Listed before the frame moves: `setFrame` lays the window out at
         // once.
-        windowRegistry.append(window)
+        windowRegistry.insert(window, before: next)
         // A restored window, or the scene's own window when `restoreWindows`
         // handed it the first saved entry before it attached.
         applyRestoredFrame(of: window)
@@ -509,7 +550,6 @@ final class AppState {
         leaveEmptyHiddenProjects()
         settleWindowSelections()
         logger.debug("registerWindow: \(window.id, privacy: .public) count=\(self.windows.count)")
-        frontRestoredKeyWindowIfNeeded()
         persistWindows()
     }
 

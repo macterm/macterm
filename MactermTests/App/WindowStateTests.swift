@@ -592,44 +592,97 @@ struct WindowStateTests {
         #expect(state.selectedTab(for: project.id, in: b)?.id == third.id)
     }
 
-    @Test
-    func restored_windows_take_their_entries_in_order() {
-        // The FIFO: each restored window pops its own snapshot entry as it
-        // registers, so the second window gets the second project and so on.
+    /// The launch window takes the entry of the window that was key at the
+    /// quit, so the user can type in it from the start (issue 1493). The
+    /// others take the other entries in order, and the list keeps the saved
+    /// order for each place of the key window.
+    @Test(arguments: 0 ..< 3)
+    func the_launch_window_is_the_saved_key_window_and_the_order_stays(key: Int) {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
         let projects = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
-        let p = Project(name: "p", path: "/tmp", sortOrder: 0)
-        let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
+        let all = ["p", "q", "r"].enumerated().map { Project(name: $1, path: "/tmp/\($1)", sortOrder: $0) }
 
         let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
-        addToModel([p, q], writer)
-        writer.restoreSelection(projects: [p, q])
-        writer.selectProject(p)
-        writer.selectProject(q)
-        let w1 = WindowState(activeProjectID: p.id)
-        let w2 = WindowState(activeProjectID: q.id, sidebarWidth: 333)
-        w2.sidebarVisible = false
-        writer.registerWindow(w1)
-        writer.registerWindow(w2)
-        writer.noteKeyWindow(w2)
+        addToModel(all, writer)
+        writer.restoreSelection(projects: all)
+        let saved = all.enumerated().map { index, project in
+            let window = WindowState(activeProjectID: project.id, sidebarWidth: 300 + Double(index))
+            window.sidebarVisible = index != 1
+            window.frame = "\(100 + index) 100 800 600 0 0 1440 870 "
+            writer.registerWindow(window)
+            return window
+        }
+        writer.noteKeyWindow(saved[key])
         writer.persistState()
 
         let reader = relaunch(writer, gui: tmp, files: files)
-        reader.restoreSelection(projects: [p, q])
-        let first = WindowState()
-        reader.registerWindow(first)
-        reader.noteKeyWindow(first)
-        reader.restoreWindows(adopting: first)
-        let second = WindowState()
-        reader.registerWindow(second)
+        #expect(reader.frameOfNextWindow == saved[key].frame)
+        #expect(reader.sidebarOfNextWindow?.width == saved[key].sidebarWidth)
+        reader.restoreSelection(projects: all)
+        let launch = WindowState()
+        reader.registerWindow(launch)
+        reader.noteKeyWindow(launch)
+        reader.restoreWindows(adopting: launch)
+        #expect(launch.activeProjectID == all[key].id)
+        #expect(reader.activeProjectID == all[key].id)
+        for _ in 1 ..< 3 {
+            reader.registerWindow(WindowState())
+        }
 
-        #expect(first.activeProjectID == p.id)
-        #expect(second.activeProjectID == q.id)
-        #expect(second.sidebarWidth == 333)
-        #expect(!second.sidebarVisible, "sidebar visibility is the window's own, restored with it")
+        #expect(reader.windows.map(\.activeProjectID) == all.map(\.id))
+        #expect(reader.windows.map(\.sidebarWidth) == saved.map(\.sidebarWidth))
+        #expect(reader.windows.map(\.sidebarVisible) == saved.map(\.sidebarVisible))
+        #expect(reader.windows.map(\.frame) == saved.map(\.frame))
+        #expect(reader.keyWindowID == launch.id)
+
+        // A window of the user goes to the end.
+        let opened = WindowState()
+        reader.registerWindow(opened)
+        #expect(reader.windows.last === opened)
+    }
+
+    /// SwiftUI makes a restored window key as it opens. The app does not
+    /// follow it, and a click on it later counts.
+    @Test
+    func a_restored_window_that_becomes_key_as_it_opens_does_not_take_the_app() async throws {
+        let store = GUIStateStore(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
+        store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [WindowSnapshot(), WindowSnapshot()]))
+        let state = TestModel.appState(guiStateStore: store)
+        let launchWindow = FakeKeyWindow()
+        let second = FakeKeyWindow()
+        launchWindow.shows = true
+        defer { [launchWindow, second].forEach { state.forgetWindowState(for: $0) } }
+
+        state.windowWillFirstShow(launchWindow)
+        #expect(!state.restoredWindowKeys.isOpening(launchWindow))
+        let launch = state.canonicalWindowState(for: launchWindow, proposed: WindowState())
+        state.windowBecameKey(launchWindow, launch)
+        #expect(state.keyWindowID == launch.id)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: launch)
+
+        state.windowWillFirstShow(second)
+        second.shows = true
+        let restored = state.canonicalWindowState(for: second, proposed: WindowState())
+        state.windowBecameKey(second, restored)
+        #expect(state.keyWindowID == launch.id)
+
+        let start = Date()
+        while state.restoredWindowKeys.isOpening(second), Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(!state.restoredWindowKeys.isOpening(second))
+        state.windowBecameKey(second, restored)
+        #expect(state.keyWindowID == restored.id)
+
+        // A window that the user opens takes the keys at once.
+        let users = FakeKeyWindow()
+        state.windowWillFirstShow(users)
+        #expect(!state.restoredWindowKeys.isOpening(users))
     }
 
     @Test
