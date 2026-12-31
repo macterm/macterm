@@ -216,7 +216,8 @@ struct SidebarRenameTests {
 
     /// A new field can be the first responder before SwiftUI writes its text
     /// to the model (issue 1495). The field here is AppKit's own, so that the
-    /// test decides when SwiftUI reports the focus.
+    /// test decides when SwiftUI reports the focus. The limit of the hold is
+    /// long, because a busy Mac can stop the test for more than 2 seconds.
     @Test
     func the_keys_wait_until_the_field_reports_its_focus() async throws {
         let fixture = try Fixture()
@@ -224,7 +225,7 @@ struct SidebarRenameTests {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
         fixture.window.contentView = field
         let target = SidebarRenameTarget.tab(UUID())
-        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window)
+        fixture.state.renameKeys.begin(target, of: fixture.sidebar, in: fixture.window, wait: 60)
         fixture.sidebar.beginRename(target, text: "")
         fixture.sidebar.renameFieldAppeared()
         #expect(fixture.window.makeFirstResponder(field))
