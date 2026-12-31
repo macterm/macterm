@@ -390,6 +390,15 @@ final class AdaptiveTerminalChrome {
         WindowAppearance.setNeedsPaintRegionLayout(in: window)
     }
 
+    /// A pane came to `window`: a tab that shows again, or a tab that comes back
+    /// from another window. It has its fill already, and its program can be
+    /// silent, so nothing else asks for its claim.
+    func paneDidEnter(_ window: NSWindow) {
+        guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
+        panesDidMove(in: window)
+        requestSamplingBurst(delay: 0, retries: 2)
+    }
+
     /// Moves the claims to the places of the panes. The view that has the tint
     /// calls it from its layout, which is after the layout of the panes and
     /// before the frame shows. It only moves the claims that the last sample

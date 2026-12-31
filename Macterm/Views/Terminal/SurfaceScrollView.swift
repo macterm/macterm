@@ -124,6 +124,7 @@ final class SurfaceScrollView: NSScrollView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let window { AdaptiveTerminalChrome.shared.paneDidEnter(window) }
         // Surface creation must not depend on WHICH path put this view on
         // screen. `TerminalSurface` creates it from make/update, but the
         // healing paths above can be the ones that actually land the view in
