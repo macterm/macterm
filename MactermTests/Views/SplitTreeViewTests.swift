@@ -52,7 +52,7 @@ struct SplitTreeViewTests {
         window.contentView = NSHostingView(rootView: root)
         window.contentView?.layoutSubtreeIfNeeded()
         try #require(surface.terminal?.nsView).presentProgramBackground(program, fill: fill)
-        #expect(surface.programBackgroundColor == program.cgColor)
+        #expect(surface.programBackgroundColor == program.unclippedCGColor)
         let view = NSHostingView(rootView: root)
         window.contentView = view
         view.layoutSubtreeIfNeeded()

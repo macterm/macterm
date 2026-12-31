@@ -128,7 +128,9 @@ extension GhosttyConfigKey where Value == ThemeResolver.Sides {
 }
 
 extension GhosttyConfigKey where Value == NSColor {
-    /// A `Color` key, arriving as 8-bit sRGB components.
+    /// A `Color` key, arriving as three 8-bit numbers. This gives them the
+    /// label sRGB. The space in which the renderer reads them is a setting
+    /// (`GhosttyApp.programColorSpace`), which `GhosttyApp` applies.
     static func color(_ name: String) -> Self {
         Self(name) { config in
             var color = ghostty_config_color_s()
