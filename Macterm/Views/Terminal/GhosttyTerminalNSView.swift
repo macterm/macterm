@@ -318,8 +318,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// A program reset the background (OSC 111, or a kitty reset): the
     /// report says so (`reset`), so Macterm reads no color from its numbers.
     func surfaceDidResetBackgroundColor() {
+        let withdrawn = reportedBackgroundColor
         reportedBackgroundColor = nil
-        AdaptiveTerminalChrome.shared.terminalBackgroundDidReset(in: self)
+        AdaptiveTerminalChrome.shared.terminalBackgroundDidReset(withdrawn: withdrawn, in: self)
     }
 
     /// Deliver a throttled (~500ms) output heartbeat from the pty IO path

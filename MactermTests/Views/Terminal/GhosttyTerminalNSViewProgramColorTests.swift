@@ -61,6 +61,18 @@ struct GhosttyTerminalNSViewProgramColorTests {
             }
         }
 
+        /// `wait`, with adaptive background on: a test of another suite can turn
+        /// it off meanwhile, and that clears the color of every pane.
+        func waitForChrome(until done: () -> Bool) async throws {
+            try await wait {
+                if !Preferences.shared.adaptiveTerminalChromeEnabled {
+                    Preferences.shared.adaptiveTerminalChromeEnabled = true
+                    return false
+                }
+                return done()
+            }
+        }
+
         /// Runs the app and draws for `seconds`.
         func settle(_ seconds: Double = 0.5) async throws {
             let end = Date(timeIntervalSinceNow: seconds)
@@ -286,18 +298,42 @@ struct GhosttyTerminalNSViewProgramColorTests {
             probes[0].feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
             probes[1].feed("\u{1B}]11;rgb:a0/20/40\u{1B}\\")
             for (index, probe) in probes.enumerated() {
-                try await probe.wait { shown[index] != nil }
+                try await probe.waitForChrome { shown[index] != nil }
                 let color = try #require(probe.view.reportedBackgroundColor)
                 #expect(shown[index]?.isVisuallyEqual(to: color) == true)
                 #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probe.window).isVisuallyEqual(to: color))
             }
 
+            // The program also painted its cells with the color.
+            probes[0].view.sampledDominantBackgroundColor = probes[0].view.reportedBackgroundColor
             probes[0].feed("\u{1B}]111\u{1B}\\")
-            try await probes[0].wait { shown[0] == nil }
+            try await probes[0].waitForChrome { shown[0] == nil }
             #expect(shown[0] == nil)
+            try await probes[1].waitForChrome { shown[1] != nil }
             #expect(shown[1] != nil)
             let theme = GhosttyApp.shared.backgroundColor
             #expect(GhosttyApp.shared.effectiveBackgroundColor(for: probes[0].window).isVisuallyEqual(to: theme))
+        }
+    }
+
+    /// The window whose last terminal left has the theme in its tint again.
+    @Test
+    func the_tint_of_a_window_goes_with_its_last_terminal() async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        try await withAdaptiveBackground([probe]) {
+            let theme = GhosttyApp.shared.backgroundColor
+            func tint() -> NSColor {
+                GhosttyApp.shared.effectiveBackgroundColor(for: probe.window)
+            }
+            probe.feed("\u{1B}]11;rgb:20/a0/40\u{1B}\\")
+            try await probe.waitForChrome { !tint().isVisuallyEqual(to: theme) }
+            #expect(!tint().isVisuallyEqual(to: theme))
+
+            probe.window.contentView = NSView()
+            AdaptiveTerminalChrome.shared.paneDidLeave(probe.window)
+            try await probe.waitForChrome { tint().isVisuallyEqual(to: theme) }
+            #expect(tint().isVisuallyEqual(to: theme))
         }
     }
 
@@ -314,7 +350,7 @@ struct GhosttyTerminalNSViewProgramColorTests {
             probe.feed("\u{1B}[48;2;160;32;64m\u{1B}[2J")
             try await Task.sleep(for: .seconds(AdaptiveTerminalInferenceGate.outputRecencyWindow + 0.1))
 
-            try await probe.wait {
+            try await probe.waitForChrome {
                 AdaptiveTerminalChrome.shared.previewWillCapture(probe.view)
                 return probe.view.sampledDominantBackgroundColor.map { $0.redComponent > 0.4 } == true
             }

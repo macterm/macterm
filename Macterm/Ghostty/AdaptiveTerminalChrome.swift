@@ -49,6 +49,7 @@ final class AdaptiveTerminalChrome {
     private var stalePanes: [UUID: Int] = [:]
 
     /// The samples that one window waits for.
+    @MainActor
     private final class WindowSampler {
         var sampleTimer: Timer?
         var retryTimer: Timer?
@@ -179,7 +180,19 @@ final class AdaptiveTerminalChrome {
     /// (`GhosttyTerminalNSView.surfaceDidResetBackgroundColor`). The
     /// presentation falls back to the inferred color, which is current — see
     /// `terminalBackgroundDidChange` — and the samples that follow confirm it.
-    func terminalBackgroundDidReset(in view: GhosttyTerminalNSView) {
+    ///
+    /// No sample follows in a pane that no one sees. A program that reports its
+    /// color also paints with it, so a sampled color that matches the report
+    /// `withdrawn` goes with it there. If the program still paints, the frames
+    /// that show later give the color back.
+    func terminalBackgroundDidReset(withdrawn: NSColor?, in view: GhosttyTerminalNSView) {
+        if !isOnScreen(view), let withdrawn, let sampled = view.sampledDominantBackgroundColor,
+           sampled.distance(to: withdrawn) < Self.sameColorDistance
+        {
+            view.sampledDominantBackgroundColor = nil
+            view.sampledPaintedUnitBounds = nil
+            stabilizers[view.paneID] = nil
+        }
         presentReport(of: view)
         requestSamplingBurst(after: view, delay: 0)
     }
@@ -200,8 +213,8 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(in: window, delay: delay, retries: 2)
     }
 
-    /// Presents the color of a pane that no window shows (a tab behind), for its
-    /// previews. The window that shows it later decides about the fill of a
+    /// Presents the color of one pane, for its previews: a pane that no window
+    /// shows (a tab behind), or one that a preview sampled. The window that shows it later decides about the fill of a
     /// translucent color and about the tint (`paneDidEnter`).
     private func presentAlone(_ view: GhosttyTerminalNSView) {
         let color = currentCandidate(for: view)
@@ -229,6 +242,9 @@ final class AdaptiveTerminalChrome {
         for window in shownWindows() {
             refreshPresentation(for: shownViews(in: window))
             requestSamplingBurst(in: window, delay: 0.12, retries: 3)
+        }
+        for view in views where !isShown(view) {
+            presentAlone(view)
         }
     }
 
@@ -281,7 +297,6 @@ final class AdaptiveTerminalChrome {
 
     private func samplePanes(of window: NSWindow) {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
-        pruneState()
         let views = shownViews(in: window)
         guard !views.isEmpty else {
             // The window shows no terminal any more, so no pane has a color for
@@ -297,9 +312,17 @@ final class AdaptiveTerminalChrome {
         // again.
         guard window.occlusionState.contains(.visible) else {
             samplers.object(forKey: window)?.cancel()
+            // The window was covered before a sample saw the last output.
+            for view in views where view.sampledDominantBackgroundColor != nil {
+                guard let output = lastOutputAt[view.paneID],
+                      Date().timeIntervalSince(output) <= AdaptiveTerminalInferenceGate.outputRecencyWindow
+                else { continue }
+                markStale(view)
+            }
             refreshPresentation(for: views)
             return
         }
+        pruneState()
         let shouldContinueBurst = sampler(of: window).burst.consumeRetry()
 
         let needsVerification = views.map(sample).contains(true)
@@ -538,9 +561,10 @@ final class AdaptiveTerminalChrome {
         return !view.isHiddenOrHasHiddenAncestor && !view.bounds.isEmpty
     }
 
-    /// Whether the renderer draws `view` for the screen.
+    /// Whether the renderer draws `view` for the screen. It sleeps for a pane
+    /// behind a zoomed one.
     private func isOnScreen(_ view: GhosttyTerminalNSView) -> Bool {
-        isShown(view) && view.window?.occlusionState.contains(.visible) == true
+        isShown(view) && !view.hiddenInLayout && view.window?.occlusionState.contains(.visible) == true
     }
 
     /// The opacity of the window tint. An opaque window (full screen) has none
@@ -746,10 +770,13 @@ final class AdaptiveTerminalChrome {
         Self.effectiveCandidate(color, configuredBackground: GhosttyApp.shared.backgroundColor)
     }
 
+    /// Two colors that are nearer than this are one background.
+    static let sameColorDistance: CGFloat = 0.04
+
     static func effectiveCandidate(
         _ color: NSColor?,
         configuredBackground: NSColor,
-        minimumDistance: CGFloat = 0.04
+        minimumDistance: CGFloat = sameColorDistance
     ) -> NSColor? {
         guard let color else { return nil }
         return color.distance(to: configuredBackground) >= minimumDistance ? color : nil
