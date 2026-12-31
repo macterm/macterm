@@ -23,7 +23,7 @@ struct AppStateTests {
 
     /// Fresh central project-file store rooted in a unique tempdir.
     private func makeProjectFileStore() -> ProjectFileStore {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         return ProjectFileStore(directoryURL: dir)
     }
@@ -156,7 +156,7 @@ struct AppStateTests {
         state.incubatePane = { warmed.append($0) }
         func open(_ name: String, focus: Bool) throws -> UUID {
             try #require(state.openMarkdown(
-                NSTemporaryDirectory() + name,
+                TestRunFolder.path + name,
                 projectID: project.id,
                 beside: newTab ? nil : shell.id,
                 newTab: newTab,
@@ -179,7 +179,7 @@ struct AppStateTests {
         let hidden = try open("issue-1286-c.md", focus: true)
         // The shell has no view in a test, so it starts too (issue 1296).
         #expect(warmed.map(\.id) == (newTab ? [hidden] : [hidden, shell.id]))
-        #expect(warmed.first?.markdownFile == NSTemporaryDirectory() + "issue-1286-c.md")
+        #expect(warmed.first?.markdownFile == TestRunFolder.path + "issue-1286-c.md")
     }
 
     /// The first tab of a new project waits for a window: the shells of a
@@ -235,7 +235,7 @@ struct AppStateTests {
             let made = state.makeGrid(first.id, rows: 1, columns: 2, projectID: project.id, projectDirectory: project.path)
             #expect(made.count == 1)
         default:
-            let file = NSTemporaryDirectory() + "issue-1296.md"
+            let file = TestRunFolder.path + "issue-1296.md"
             #expect(state.openMarkdown(file, projectID: project.id, beside: first.id, focus: false) != nil)
         }
 
@@ -1862,7 +1862,7 @@ struct AppStateTests {
 
     /// Create a temp project directory and seed a project rooted there.
     private func seedProjectWithDir(_ state: AppState) -> (project: Project, root: String) {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-layout-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let p = seedProject(state, name: "proj", path: dir.path)
@@ -1882,7 +1882,7 @@ struct AppStateTests {
         // leaves the file alone — no apply, no prompt, no error.
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-noautoapply-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -1914,7 +1914,7 @@ struct AppStateTests {
         // single-pane project.
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-nofile-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -1933,7 +1933,7 @@ struct AppStateTests {
         // open; the parse error surfaces when Apply Layout is invoked.
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-invalid-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -1960,7 +1960,7 @@ struct AppStateTests {
         // nothing to read and says so, rather than silently doing nothing.
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-applynofile-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2035,7 +2035,7 @@ struct AppStateTests {
     func apply_layout_toasts_on_a_clean_apply() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-toastapply-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2055,7 +2055,7 @@ struct AppStateTests {
     func apply_layout_that_closes_a_tab_asks_first() async throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-applyasks-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2203,7 +2203,7 @@ struct AppStateTests {
         // other's on load (path alone can't tell them apart; the slug does).
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-shared-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2227,7 +2227,7 @@ struct AppStateTests {
     @Test
     func selecting_project_without_layout_file_uses_the_default_tab() {
         let state = makeAppState()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-nolayout-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2245,7 +2245,7 @@ struct AppStateTests {
         // project's panes must reattach their live zmx sessions, and its live
         // layout is remembered), and the declared file is NOT applied and NOT
         // prompted for — even when it differs.
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-reopen-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2285,7 +2285,7 @@ struct AppStateTests {
     func restore_without_snapshot_ignores_project_file_and_uses_the_default_tab() throws {
         // No snapshot at all → the default single-pane tab, not the
         // declared file. A layout lands only through an explicit Apply Layout.
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-firstopen-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2338,7 +2338,7 @@ struct AppStateTests {
     func a_project_with_every_tab_closed_stays_empty_after_a_relaunch() throws {
         // Closing the last tab leaves the project empty. A relaunch must keep
         // it empty: selecting it does not create a default tab.
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-emptyproject-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -2795,7 +2795,7 @@ struct AppStateTests {
 
     @Test
     func reorderTab_moves_within_project_and_persists() throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

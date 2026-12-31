@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct FocusRestorationTests {
     private func makePane() -> Pane {
-        Pane(projectPath: NSTemporaryDirectory(), projectID: UUID())
+        Pane(projectPath: TestRunFolder.path, projectID: UUID())
     }
 
     /// An offscreen window that can take first responder. Released by the test

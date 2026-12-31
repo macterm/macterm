@@ -33,7 +33,7 @@ final class SSHDHost {
     init(answer: Bool, passphrase: String = "") async throws {
         let key = try #require(ServerBuilds.bundled.key, "no bundled server: run mise run setup")
         _ = try #require(await ServerBuilds.bundled.build(for: .macOS))
-        let root = URL(fileURLWithPath: "/tmp").appendingPathComponent("mt-host-\(UInt32.random(in: 0 ... .max))")
+        let root = TestRunFolder.newShortPath()
         home = root.appendingPathComponent("home")
         runtime = root.appendingPathComponent("run")
         builds = root.appendingPathComponent("builds")

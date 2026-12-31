@@ -159,7 +159,7 @@ struct LayoutSerializerTests {
 
     @Test
     func save_then_load_round_trips_topology_through_the_central_store() throws {
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+        let dir = TestRunFolder.url
             .appendingPathComponent("layout-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

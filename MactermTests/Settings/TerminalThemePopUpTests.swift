@@ -35,7 +35,7 @@ struct TerminalThemePopUpTests {
     /// A selected theme path that is in no folder has the swatch of its file.
     @Test
     func a_theme_path_shows_the_swatch_of_its_file() throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-theme-\(UUID().uuidString)")
+        let file = TestRunFolder.url.appendingPathComponent("macterm-theme-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: file) }
         try "background = #fdf6e3\n".write(to: file, atomically: true, encoding: .utf8)
         let items = themeItems(filled(selection: file.path, catalog: .init(themes: [])))

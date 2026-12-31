@@ -135,7 +135,7 @@ struct TerminalBehaviorTests {
     }
 
     private func load(_ text: String) throws -> ghostty_config_t {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-behavior-\(UUID().uuidString).conf")
+        let file = TestRunFolder.url.appendingPathComponent("macterm-behavior-\(UUID().uuidString).conf")
         try (text + "\n").write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         let config = try #require(ghostty_config_new())

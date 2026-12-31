@@ -70,7 +70,7 @@ struct TerminalSettingsTests {
 
     @Test
     func a_theme_that_this_mac_does_not_have_shows_the_default() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("themes-\(UUID().uuidString)")
+        let directory = TestRunFolder.url.appendingPathComponent("themes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         try Data().write(to: directory.appendingPathComponent("Mine"))
@@ -130,7 +130,7 @@ struct TerminalSettingsTests {
 
     @Test
     func a_users_theme_file_keeps_its_old_name() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("themes-\(UUID().uuidString)")
+        let directory = TestRunFolder.url.appendingPathComponent("themes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         #expect(TerminalSettings.currentThemeName("Zenbones Light", userThemesDirectory: directory.path) == "Zenbones")

@@ -21,7 +21,7 @@ struct AdaptiveIconRendererTests {
     )
 
     private func helper(_ script: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString)")
+        let directory = TestRunFolder.url.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appendingPathComponent("helper")
         try ("#!/bin/sh\n" + script + "\n").write(to: url, atomically: true, encoding: .utf8)
@@ -70,7 +70,7 @@ struct AdaptiveIconRendererTests {
     /// SIGTERM does nothing to this helper, so SIGKILL ends it.
     @Test
     func aHelperThatIgnoresSIGTERMIsKilled() async throws {
-        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString).pid")
+        let marker = TestRunFolder.url.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString).pid")
         let clock = ContinuousClock()
         let started = clock.now
         let result = try await AdaptiveIconRenderer.render(
@@ -101,7 +101,7 @@ struct AdaptiveIconRendererTests {
     @MainActor
     @Test
     func theQueueRunsOneHelperAtATimeAndKeepsTheNewestRequest() async throws {
-        let log = FileManager.default.temporaryDirectory.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString).log")
+        let log = TestRunFolder.url.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString).log")
         let queue = try AdaptiveIconRenderer.Queue(
             helper: helper("echo start >> '\(log.path)'; sleep 0.3; echo end >> '\(log.path)'; exit 1")
         )
@@ -129,7 +129,7 @@ struct AdaptiveIconRendererTests {
     /// The request reaches the helper as its one argument.
     @Test
     func theRequestIsTheOnlyArgument() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString)")
+        let directory = TestRunFolder.url.appendingPathComponent("AdaptiveIconRendererTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let argumentFile = directory.appendingPathComponent("argument.json")
         _ = try await AdaptiveIconRenderer.render(
@@ -295,7 +295,7 @@ struct AdaptiveIconRendererTests {
 
 struct AdaptiveIconCacheTests {
     private func makeCache() throws -> (AdaptiveIconCache, URL) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("AdaptiveIconCacheTests-\(UUID().uuidString)")
+        let directory = TestRunFolder.url.appendingPathComponent("AdaptiveIconCacheTests-\(UUID().uuidString)")
         let catalog = directory.appendingPathComponent("Assets.car")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data("catalog".utf8).write(to: catalog)

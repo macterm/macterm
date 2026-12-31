@@ -189,7 +189,7 @@ struct ProjectMemoryTests {
     /// `isEnabled` reads shared state.
     @Test
     func a_command_end_is_recorded_in_its_project_only_while_the_switch_is_on() {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-memory-end-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let preferences = Preferences.shared
@@ -229,7 +229,7 @@ struct ProjectMemoryTests {
         // actions and the commands run most often. A command is never
         // suggested only because it ran recently: without the model's
         // suggestions the section is empty, as the summary is.
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-memory-suggested-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let memory = ProjectMemory(store: ProjectMemoryStore(directory: directory))
@@ -312,7 +312,7 @@ struct ProjectMemoryTests {
     private func makeBackgroundMemory(runs: @escaping @MainActor () -> Void)
         -> (ProjectMemory, ProjectMemorySummarizer, Project, QuietWaits)
     {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-memory-bg-\(UUID().uuidString)", isDirectory: true)
         let memory = ProjectMemory(store: ProjectMemoryStore(directory: directory))
         let summarizer = ProjectMemorySummarizer()
@@ -492,7 +492,7 @@ struct ProjectMemoryTests {
 
     @Test
     func a_project_list_that_did_not_load_prunes_nothing() {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-memory-prune-\(UUID().uuidString)", isDirectory: true)
         let store = ProjectMemoryStore(directory: directory)
         let project = UUID()
@@ -757,7 +757,7 @@ struct ProjectMemoryTests {
     // MARK: - Remote git
 
     private func makeRemoteMemory() -> (ProjectMemory, Project) {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = TestRunFolder.url
             .appendingPathComponent("macterm-memory-remote-\(UUID().uuidString)", isDirectory: true)
         let memory = ProjectMemory(store: ProjectMemoryStore(directory: directory))
         let project = Project(name: "api", path: "me@devbox:~/dev/api", sortOrder: 0)

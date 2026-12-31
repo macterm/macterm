@@ -22,7 +22,7 @@ struct MarkdownRemoteViewTests {
         var host: RemoteHost { hosts.host("box") }
 
         init() throws {
-            root = URL(filePath: "/tmp/mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+            root = TestRunFolder.newShortPath()
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
             var server = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
             server.directory = root.appending(path: "run", directoryHint: .isDirectory)

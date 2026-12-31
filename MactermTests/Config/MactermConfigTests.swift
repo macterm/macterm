@@ -55,7 +55,7 @@ struct MactermConfigTests {
     /// and no value is bad.
     @Test
     func libghostty_reads_every_default_with_no_diagnostic() throws {
-        let file = FileManager.default.temporaryDirectory
+        let file = TestRunFolder.url
             .appendingPathComponent("macterm-defaults-\(UUID().uuidString).conf")
         try MactermConfig.defaultsBody.write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -87,7 +87,7 @@ struct MactermConfigTests {
     /// its start.
     @Test(arguments: ["Dracula", "Not Here", ".hidden", "", "../Dracula", "/not/here"])
     func libghostty_gets_a_path_for_each_theme(name: String) throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("theme-paths-\(UUID().uuidString)")
+        let root = TestRunFolder.url.appendingPathComponent("theme-paths-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let copies = root.appendingPathComponent("copies")
         // A file has the place of the folder in the second one, so no copy

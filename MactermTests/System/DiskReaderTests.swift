@@ -8,7 +8,7 @@ struct DiskReaderTests {
 
     @Test
     func it_reads_the_space_of_the_volume_of_a_folder() async {
-        let folder = FileManager.default.temporaryDirectory
+        let folder = TestRunFolder.url
         let reading = await DiskReader(folder: folder).read(at: .now)
         guard case let .space(space) = reading else {
             Issue.record("no space: \(String(describing: reading))")
@@ -63,7 +63,7 @@ struct DiskReaderTests {
         let samplers = SystemSamplers()
         #expect(samplers.disk(destination: "me@box", directory: "~/app").hasTrigger)
         #expect(samplers.hostPorts(of: UUID(), on: "me@box", in: TestModel.appState()).hasTrigger)
-        let local = await samplers.disk(for: FileManager.default.temporaryDirectory)
+        let local = await samplers.disk(for: TestRunFolder.url)
         #expect(!local.hasTrigger)
     }
 

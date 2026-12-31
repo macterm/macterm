@@ -107,7 +107,7 @@ struct PaletteRegistryTests {
     }
 
     private func makeStore() throws -> CustomPaletteStore {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-registry-\(UUID().uuidString)", isDirectory: true)
+        let dir = TestRunFolder.url.appendingPathComponent("macterm-registry-\(UUID().uuidString)", isDirectory: true)
         return CustomPaletteStore(configDirectoryURL: dir, hotkeys: .isolated())
     }
 
@@ -522,7 +522,7 @@ struct PaletteRegistryTests {
         #expect(!MactermExtension.isScreenshot("screenshots/pods.jpg"), "only PNG")
         #expect(!MactermExtension.isScreenshot("screenshots/old/pods.png"), "not nested")
 
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-shots-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appendingPathComponent("macterm-shots-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         #expect(MactermExtension.nextScreenshotName(in: folder) == "screenshot-1.png")
         try Data().write(to: folder.appendingPathComponent("screenshot-1.png"))
@@ -671,7 +671,7 @@ struct PaletteRegistryTests {
     func a_blob_sha_is_the_one_git_reports_and_hidden_files_are_not_part_of_an_extension() throws {
         // `printf 'hello\n' | git hash-object --stdin`
         #expect(ExtensionSource.blobSHA(Data("hello\n".utf8)) == "ce013625030ba8dba906f756967f9e9ca394464a")
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-source-\(UUID().uuidString)", isDirectory: true)
+        let folder = TestRunFolder.url.appendingPathComponent("macterm-source-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("palettes"), withIntermediateDirectories: true)
         try "hello\n".write(to: folder.appendingPathComponent("palettes/a.yaml"), atomically: true, encoding: .utf8)
         try "x".write(to: folder.appendingPathComponent(".DS_Store"), atomically: true, encoding: .utf8)

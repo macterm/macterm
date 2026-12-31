@@ -60,7 +60,7 @@ struct AppActionsMakeTests {
     }
 
     private func temporaryFolder(_ name: String? = nil) throws -> URL {
-        var dir = FileManager.default.temporaryDirectory
+        var dir = TestRunFolder.url
             .appendingPathComponent("macterm-create-\(UUID().uuidString)", isDirectory: true)
         if let name { dir.appendPathComponent(name, isDirectory: true) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

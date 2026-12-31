@@ -6,7 +6,7 @@ import Testing
 /// values, the writes of Settings, and an edit of the file.
 @MainActor
 struct PreferencesInFileTests {
-    private let folder = FileManager.default.temporaryDirectory
+    private let folder = TestRunFolder.url
         .appendingPathComponent("macterm-tests-preferences-\(UUID().uuidString)", isDirectory: true)
     private let location: SettingsFileLocation
     private let defaults = IsolatedDefaults.make()

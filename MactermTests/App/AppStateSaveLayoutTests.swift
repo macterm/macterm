@@ -35,7 +35,7 @@ struct AppStateSaveLayoutTests {
     }
 
     private func fixture(path: String = "/tmp/save-layout") throws -> Fixture {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-save-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: dir)
         let state = TestModel.appState(projectFiles: files)
@@ -478,7 +478,7 @@ struct AppStateSaveLayoutTests {
 
     @Test
     func a_project_behind_a_symlink_matches_the_folder_the_kernel_gives() async throws {
-        let base = FileManager.default.temporaryDirectory
+        let base = TestRunFolder.url
             .appendingPathComponent("macterm-tests-link-\(UUID().uuidString)", isDirectory: true)
         let real = base.appendingPathComponent("real", isDirectory: true)
         try FileManager.default.createDirectory(at: real.appendingPathComponent("logs"), withIntermediateDirectories: true)

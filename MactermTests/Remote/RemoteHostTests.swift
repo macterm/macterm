@@ -614,8 +614,7 @@ struct RemoteHostTests {
     /// connect gives a link to it.
     private func withFakeHost(_ body: (FakeHost) async throws -> Void) async throws {
         let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
-        let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
-            .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
+        let root = TestRunFolder.newShortPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         var server = bundled

@@ -7,7 +7,7 @@ struct GitDirectoryWatcherTests {
     /// A folder tree in a temp directory: no git needed, the watcher reads
     /// only the metadata files that git leaves.
     private func makeRoot() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appendingPathComponent("macterm-gitwatch-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

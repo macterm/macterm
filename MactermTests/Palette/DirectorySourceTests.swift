@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct DirectorySourceTests {
     private func makeContext() -> (PaletteContext, AppState, ProjectStore) {
-        let filesDir = FileManager.default.temporaryDirectory
+        let filesDir = TestRunFolder.url
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)
@@ -42,7 +42,7 @@ struct DirectorySourceTests {
     @Test
     func a_folder_row_has_the_folder_name_and_open_as_new_project_with_the_full_path() throws {
         let (ctx, _, _) = makeContext()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-dir-row-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("api"), withIntermediateDirectories: true)
         let items = DirectorySource().items(query: dir.path + "/a", context: ctx)
@@ -57,7 +57,7 @@ struct DirectorySourceTests {
     @Test
     func local_directory_switches_to_existing_matching_project() throws {
         let (ctx, state, store) = makeContext()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-dir-source-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Project(name: "existing", path: dir.path + "/./", sortOrder: 0)
@@ -75,7 +75,7 @@ struct DirectorySourceTests {
     @Test
     func local_directory_switch_ends_the_project_screen_of_the_same_project() throws {
         let (ctx, state, store) = makeContext()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-dir-source-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Project(name: "existing", path: dir.path, sortOrder: 0)
@@ -100,7 +100,7 @@ struct DirectorySourceTests {
         // A directory is not an identity — below "Switch to project" the
         // exact match offers creating a second, independent project there.
         let (ctx, state, store) = makeContext()
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-dir-source-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let existing = Project(name: "existing", path: dir.path, sortOrder: 0)
@@ -224,7 +224,7 @@ struct DirectorySourceTests {
 
     /// Build a tempdir with the given child directories (and optional files).
     private func makeListingDir(children: [String]) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = TestRunFolder.url
             .appendingPathComponent("macterm-listing-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for child in children {

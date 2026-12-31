@@ -123,7 +123,7 @@ struct ProjectPathTests {
     @Test
     func canonical_does_not_resolve_symlinks() throws {
         let fm = FileManager.default
-        let base = fm.temporaryDirectory
+        let base = TestRunFolder.url
             .appendingPathComponent("projectpath-\(UUID().uuidString)")
         let real = base.appendingPathComponent("real")
         let link = base.appendingPathComponent("link")

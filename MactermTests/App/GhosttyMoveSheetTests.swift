@@ -5,7 +5,7 @@ import Testing
 /// When the sheet about the move of the Ghostty config shows, and its words.
 @MainActor
 struct GhosttyMoveSheetTests {
-    private let url = FileManager.default.temporaryDirectory
+    private let url = TestRunFolder.url
         .appendingPathComponent("ghostty-move-\(UUID().uuidString)", isDirectory: true)
         .appendingPathComponent("ghostty-move.json")
 

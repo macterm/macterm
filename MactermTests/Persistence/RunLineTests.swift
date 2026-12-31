@@ -131,7 +131,7 @@ struct RunLineTests {
 
     @Test
     func aPatternCountsWhenItNamesTheArgumentsNow() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("run line [1] \(getpid())")
+        let folder = TestRunFolder.url.appendingPathComponent("run line [1] \(getpid())")
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -259,7 +259,7 @@ struct RunLineTests {
         // An alias: the typed line has the words, and not the program.
         #expect(RunLine.line(typed: "k Pods_2", job: [process("kubectl", "Pods_2")]) == "kubectl Pods_2")
         #expect(RunLine.line(typed: "v $HOME/x", job: [process("vim", "swordfish")]) == nil)
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("RunLineTests-\(UUID().uuidString)")
+        let folder = TestRunFolder.url.appendingPathComponent("RunLineTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data().write(to: folder.appendingPathComponent("Notes_2.md"))

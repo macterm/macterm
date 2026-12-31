@@ -7,7 +7,7 @@ import Testing
 /// its shape, the install, and which bundles go.
 struct ServerBundleTests {
     private static func temporaryRoot() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let root = TestRunFolder.url
             .appending(path: "server-bundle-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
@@ -116,7 +116,7 @@ struct ServerBundleTests {
 
     @Test
     func a_process_path_through_a_symbolic_link_keeps_its_folder() throws {
-        // `FileManager.temporaryDirectory` is under /var, a link to /private/var.
+        // The temp folder of macOS is under /var, a link to /private/var.
         let root = try Self.temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let live = ServerBundle(root: root, folder: "new-111111111111")

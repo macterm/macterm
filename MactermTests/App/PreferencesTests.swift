@@ -268,7 +268,7 @@ struct PreferencesTests {
     func domain_has_the_slot_that_this_run_holds() {
         #expect(Preferences.domainName == "\(appBundleID).tests.\(Preferences.testRunSlot)")
 
-        let path = FileManager.default.temporaryDirectory
+        let path = TestRunFolder.systemTemporaryDirectory
             .appendingPathComponent("macterm-tests-defaults-\(Preferences.testRunSlot).lock").path
         let descriptor = open(path, O_RDWR | O_CLOEXEC)
         #expect(descriptor >= 0)
