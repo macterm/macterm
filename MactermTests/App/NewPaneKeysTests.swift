@@ -176,6 +176,17 @@ struct NewPaneKeysTests {
     }
 
     @Test
+    func a_key_right_after_a_kept_chord_waits_for_what_the_chord_opens() async throws {
+        split()
+        #expect(type("p", [.command]) == [.handled])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["p"] }
+        desk.pane[ObjectIdentifier(window)] = nil
+        #expect(type("s") == [.handled])
+        try await waitUntil { desk.sent == ["p", "s"] }
+    }
+
+    @Test
     func a_chord_waits_and_the_keys_after_it_go_where_it_takes_them() async throws {
         split()
         desk.onSend = { [desk, window] text in

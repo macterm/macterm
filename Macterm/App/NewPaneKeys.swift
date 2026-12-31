@@ -155,6 +155,8 @@ final class NewPaneKeys: KeyResponder {
             return holds(event, app)
         case let .pane(pane):
             guard event.window === window else { return false }
+            // A kept chord just went: its palette or field has no focus yet.
+            if followsChord, let notBefore, ContinuousClock.now < notBefore { return true }
             guard let front = app.pane(window) else { return false }
             guard front == pane else {
                 destination = nil
