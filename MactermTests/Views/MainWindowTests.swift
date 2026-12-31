@@ -396,6 +396,7 @@ struct MainWindowTests {
             notePaneWidth()
             return !paneWidths.isEmpty
         }
+        try await waitUntil { hosted.map { !WindowAppearance.isAwaitingSidebarWidthRestore(for: $0) } == true }
         // A second size comes at the end of the hold.
         try await Task.sleep(for: .milliseconds(400))
         let window = try #require(hosted)
@@ -404,6 +405,21 @@ struct MainWindowTests {
         #expect(sidebar(of: window).collapsed == !sizes.sidebarVisible)
         if sizes.sidebarVisible { #expect(sidebar(of: window).width == CGFloat(sizes.sidebar)) }
         #expect(paneWidths.count == 1, "pane widths \(paneWidths)")
+    }
+
+    /// A registered window with no project shows the welcome view, which has a
+    /// smallest width.
+    @Test
+    func a_window_with_no_project_shows_the_welcome_view() async throws {
+        let state = TestModel.appState(guiStateStore: savedStore([]))
+        state.paneAreas.schedule = { _, _ in }
+        state.restoreSelection(projects: [])
+        let window = hostedWindow(state, alpha: 0)
+        defer { close(window, state) }
+        window.orderFrontRegardless()
+        try await waitUntil { !state.windows.isEmpty && window.contentMinSize.width > 200 }
+        #expect(state.windows.first?.activeProjectID == nil)
+        #expect(window.contentMinSize.width > 200)
     }
 
     /// A launch with the pointer at the window's edge started a peek before
