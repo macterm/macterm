@@ -1485,6 +1485,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `characters(byApplyingModifiers:)` with those flags, so Option+b
         // yields "b" instead of "∫" when routed through interpretKeyEvents.
         let translationEvent = translatedEvent(for: event)
+        inputContext?.takeOver()
         interpretKeyEvents([translationEvent])
         currentKeyEvent = nil
 

@@ -190,7 +190,7 @@ pub fn ask(s: *Server, peer: u64, re: u64, then: Then) void {
     if (s.app.pending.items.len >= max_pending)
         return proceed(s, peer, re, then, .{ .failed = .{ .code = .busy, .message = "The Macterm app has too many requests to answer." } });
     const out_of_memory: Answer = .{ .failed = .{ .code = .unavailable, .message = "The server is out of memory." } };
-    const args = msgpack.encodeAlloc(s.gpa, m.PaneSurface.Args{ .id = id }) catch return proceed(s, peer, re, then, out_of_memory);
+    const args = msgpack.encodeAlloc(s.gpa, m.PaneSurface.Args{ .id = id, .input = then == .input }) catch return proceed(s, peer, re, then, out_of_memory);
     defer s.gpa.free(args);
     const rid = s.app.next_id;
     s.app.pending.append(s.gpa, .{ .id = rid, .peer = peer, .re = re, .deadline = s.now() + ask_ms, .then = then }) catch

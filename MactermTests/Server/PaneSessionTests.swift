@@ -290,6 +290,9 @@ struct PaneSessionTests {
     private static let markedShell =
         "sleep 0.3; printf '\\033]133;A\\007$ \\033]133;B\\007'; read l; printf 'got-%s' \"$l\"; read m; printf 'twice-%s' \"$m\"; sleep 30"
 
+    /// Reads one line, with no OSC 133 mark.
+    private static let plainShell = "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"
+
     @Test
     func input_before_the_attach_waits_for_the_prompt_mark() async throws {
         try await withServer { server in
@@ -357,7 +360,7 @@ struct PaneSessionTests {
                 name: "ps-nomark-\(UInt32.random(in: 0 ... .max))",
                 launch: .init(
                     cwd: TestRunFolder.path,
-                    argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"],
+                    argv: ["/bin/sh", "-c", Self.plainShell],
                     env: []
                 ),
                 wantsForeground: false,
@@ -373,29 +376,95 @@ struct PaneSessionTests {
     }
 
     @Test
-    func input_after_the_attach_does_not_wait() async throws {
-        // Terminal replies come after the attach: a shell can query the
-        // terminal before its first prompt and wait for the answer.
+    func text_typed_after_the_attach_stays_behind_the_held_text() async throws {
+        // The first letters of a new pane: some are typed before the attach
+        // and wait for the shell, and the next ones must not pass them.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let session = PaneSession(
+                name: "ps-order-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
+                wantsForeground: false,
+                startWait: .seconds(3),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("ab".utf8))
+            session.start()
+            try await host.waitFor { $0.screen.contains("up-ok") }
+            session.sendInput(Data("cd".utf8))
+            session.sendInput(Data("ef\n".utf8))
+            try await host.waitFor { $0.screen.contains("got-") }
+            #expect(host.snapshot().screen.contains("got-abcdef"))
+            session.stop()
+        }
+    }
+
+    @Test
+    func a_terminal_reply_does_not_wait_for_the_held_text() async throws {
+        // A shell can query the terminal before its first prompt and wait
+        // for the answer.
         try await withServer { server in
             let host = RecordingPaneHost()
             let session = PaneSession(
                 name: "ps-reply-\(UInt32.random(in: 0 ... .max))",
-                launch: .init(
-                    cwd: TestRunFolder.path,
-                    argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"],
-                    env: []
-                ),
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
                 wantsForeground: false,
-                startWait: .seconds(30),
+                startWait: .seconds(3),
                 host: host,
                 endpoint: TestServerEndpoint(server)
             )
             session.sendInput(Data("early\n".utf8))
             session.start()
             try await host.waitFor { $0.screen.contains("up-ok") }
-            session.sendInput(Data("reply\n".utf8))
-            try await host.waitFor { $0.screen.contains("got-reply") }
+            session.sendInput(Data("\u{1B}[1;1R".utf8))
+            try await host.waitFor { $0.screen.contains("got-") }
+            #expect(host.snapshot().screen.contains("got-\u{1B}[1;1Rearly"))
             session.stop()
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func a_flush_sends_the_held_text_with_no_wait(beforeTheAttach: Bool) async throws {
+        // `pane run` does not pass through the session: the app flushes the
+        // held text first.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let session = PaneSession(
+                name: "ps-flush-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
+                wantsForeground: false,
+                startWait: .seconds(60),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("hi\n".utf8))
+            session.start()
+            if !beforeTheAttach { try await host.waitFor { $0.screen.contains("up-ok") } }
+            await session.flushHeldInput()
+            try await host.waitFor { $0.screen.contains("got-hi") }
+            session.stop()
+        }
+    }
+
+    @Test
+    func only_the_input_from_before_the_attach_outlives_the_session() async throws {
+        // A lost remote link drops what was typed at its screen.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let session = PaneSession(
+                name: "ps-finish-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
+                wantsForeground: false,
+                startWait: .seconds(60),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("ab".utf8))
+            session.start()
+            try await host.waitFor { $0.screen.contains("up-ok") }
+            session.sendInput(Data("cd".utf8))
+            #expect(await session.finish().pendingInput == Data("ab".utf8))
         }
     }
 
@@ -430,7 +499,7 @@ struct PaneSessionTests {
                 name: name,
                 launch: .init(
                     cwd: TestRunFolder.path,
-                    argv: ["/bin/sh", "-c", "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"],
+                    argv: ["/bin/sh", "-c", Self.plainShell],
                     env: []
                 ),
                 wantsForeground: false,
