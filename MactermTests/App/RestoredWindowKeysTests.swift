@@ -28,6 +28,26 @@ final class FakeKeyWindow: NSWindow {
     }
 }
 
+/// A key event that names its window. The number of a window that was never
+/// on the screen gives no window back.
+private final class NamedKeyEvent: NSEvent {
+    private var named: NSWindow?
+    private var text = ""
+
+    static func press(_ text: String, in window: NSWindow) -> NamedKeyEvent {
+        let event = NamedKeyEvent()
+        event.named = window
+        event.text = text
+        return event
+    }
+
+    override var type: NSEvent.EventType { .keyDown }
+    override var window: NSWindow? { named }
+    override var modifierFlags: NSEvent.ModifierFlags { [] }
+    override var characters: String? { text }
+    override var charactersIgnoringModifiers: String? { text }
+}
+
 @MainActor
 struct RestoredWindowKeysTests {
     private final class Desk {
@@ -117,22 +137,60 @@ struct RestoredWindowKeysTests {
     }
 
     /// Command-W and Command-Q act on the window that the user sees in front.
+    /// The text after a chord never goes to the pane from before it.
     @Test
-    func a_chord_waits_and_goes_on_in_its_order() throws {
+    func a_chord_waits_and_drops_the_text_after_it() throws {
         launch.onFront = { [desk, launch] in desk.key = launch }
         openTakingTheKeys()
         #expect(try press("a", in: opening))
         #expect(try press("w", .command, in: opening))
-        #expect(try press("b", in: opening))
+        #expect(try press("b\r", in: opening))
+        #expect(try press("q", .command, in: opening))
         #expect(desk.chords.isEmpty)
         #expect(!keys.finish(opening))
         keys.giveKeys()
         let chord = try #require(desk.chords.first)
-        #expect(desk.chords.count == 1)
+        #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["w", "q"])
         #expect(chord.charactersIgnoringModifiers == "w")
         #expect(chord.modifierFlags.contains(.command))
-        #expect(launch.typed == "ab")
+        #expect(launch.typed == "a")
         #expect(opening.typed.isEmpty)
+        // What the user types from now on is live.
+        #expect(try !press("c"))
+    }
+
+    /// A window with a project screen has no pane.
+    @Test
+    func a_chord_after_text_that_no_pane_takes_goes_on() async throws {
+        launch.hasFocusedPane = false
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(try press("a"))
+        #expect(try press("q", .command))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        let start = Date()
+        while desk.chords.isEmpty, Date().timeIntervalSince(start) < 10 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(desk.chords.count == 1)
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// AppKit queued the key while the window that opened had the keys.
+    @Test
+    func a_late_key_that_names_the_opened_window_goes_to_the_key_window() {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        openTakingTheKeys()
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        let event = NamedKeyEvent.press("x", in: opening)
+        #expect(keys.handle(event) == .handled)
+        #expect(launch.typed == "x")
+        #expect(opening.typed.isEmpty)
+        // The user clicked it.
+        desk.key = opening
+        #expect(keys.handle(event) == .passThrough)
     }
 
     @Test

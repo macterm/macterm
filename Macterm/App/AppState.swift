@@ -366,9 +366,12 @@ final class AppState {
                 noteKeyWindow(window)
             } else {
                 warmTabBehindProjectScreen(of: window.activeProjectID)
-                if let next = windowInFront(of: window).flatMap({ self.nsWindow(for: $0) }),
-                   next.isVisible, next.isOnActiveSpace, nsWindow.isOnActiveSpace
-                {
+                // The user can close or minimize the launch window during the
+                // restore. The window then goes behind the key window.
+                let next = [windowInFront(of: window), keyWindow === window ? nil : keyWindow]
+                    .compactMap { $0.flatMap { self.nsWindow(for: $0) } }
+                    .first { $0.isVisible && $0.isOnActiveSpace }
+                if let next, nsWindow.isOnActiveSpace {
                     nsWindow.order(.below, relativeTo: next.windowNumber)
                 }
             }

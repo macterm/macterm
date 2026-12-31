@@ -16,7 +16,9 @@ import AppKit
 /// A chord with Command waits too, so that Command-W and Command-Q act on the
 /// window that the user sees in front. It names the owner when it goes on:
 /// AppKit can give a chord to the window that its event names, which is the
-/// one that opened. The text after Command-backtick goes to the window that it
+/// one that opened. The text after a chord is dropped, because the chord can
+/// change the pane (Command-T, Command-P), and the text must not run in the
+/// old one. Only the text after Command-backtick goes on, to the window that it
 /// chose. AppKit changes the key window some milliseconds after it got the
 /// chord, and the pane of that window takes the focus later still. The text
 /// waits for both.
@@ -26,6 +28,9 @@ import AppKit
 @MainActor
 final class RestoredWindowKeys: KeyResponder {
     private weak var opening: NSWindow?
+    /// The last window that opened. A key that AppKit queued before `finish`
+    /// can still name it.
+    private weak var opened: NSWindow?
     private weak var owner: NSWindow?
     private weak var fallback: NSWindow?
     private var events: [NSEvent] = []
@@ -34,12 +39,13 @@ final class RestoredWindowKeys: KeyResponder {
     private var givingKeys: [NSEvent] = []
     private weak var target: NSWindow?
     private var giving: Task<Void, Never>?
-    /// The app gets a chord from here, and `handle` sees it again.
-    private var isSendingChord = false
+    /// The app gets a kept key from here, and `handle` sees it again.
+    private var isSending = false
     private static let checkInterval: Duration = .milliseconds(2)
     /// AppKit changes no key window when there is no other window.
     private static let cycleLimit: Duration = .milliseconds(500)
     /// A window with a project screen has no pane, and its text goes nowhere.
+    /// The chords still go on.
     private static let paneLimit: Duration = .seconds(2)
     /// The router that has this responder.
     weak var router: KeyRouter?
@@ -90,6 +96,7 @@ final class RestoredWindowKeys: KeyResponder {
         let owner = [owner, fallback].compactMap(\.self).first { $0 !== window && $0.isVisible }
         let events = events
         cancel()
+        opened = window
         guard let owner else { return window.isKeyWindow }
         let key = keyWindow()
         // An inactive app has no key window. AppKit then gives the keys to
@@ -109,13 +116,14 @@ final class RestoredWindowKeys: KeyResponder {
             if event.modifierFlags.contains(.command) {
                 givingKeys.removeFirst()
                 let before = keyWindow()
-                isSendingChord = true
+                isSending = true
                 // AppKit cycles the windows only for the event of the real key
                 // press, not for a copy of it.
                 sendChord(Self.isWindowCycle(event) ? event : Self.copy(of: event, naming: before ?? target))
-                isSendingChord = false
+                isSending = false
                 guard Self.isWindowCycle(event) else {
                     self.target = keyWindow() ?? target
+                    dropText()
                     continue
                 }
                 return giveKeys(
@@ -124,18 +132,27 @@ final class RestoredWindowKeys: KeyResponder {
                     then: { $0.target = $0.keyWindow() ?? $0.target }
                 )
             }
-            guard let target else { return givingKeys = [] }
+            guard let target else {
+                dropText()
+                continue
+            }
             guard takesText(target) else {
                 // A click on another window ends the wait.
                 return giveKeys(
                     after: { $0.takesText(target) || $0.keyWindow() !== target },
                     limit: Self.paneLimit,
-                    then: { if !$0.takesText(target) { $0.givingKeys = [] } }
+                    then: { if !$0.takesText(target) { $0.dropText() } }
                 )
             }
             givingKeys.removeFirst()
+            isSending = true
             if router?.dispatch(event) != true { target.sendEvent(event) }
+            isSending = false
         }
+    }
+
+    private func dropText() {
+        givingKeys.removeAll { !$0.modifierFlags.contains(.command) }
     }
 
     /// Goes on with `giveKeys` when `isReady` is true, or at the limit.
@@ -157,7 +174,8 @@ final class RestoredWindowKeys: KeyResponder {
         }
     }
 
-    /// The window never registered.
+    /// No window opens now, or the window that opens never registered. The
+    /// keys that waited for it are dropped.
     func cancel() {
         opening = nil
         owner = nil
@@ -166,13 +184,19 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     func handle(_ event: NSEvent) -> KeyDisposition {
-        guard !isSendingChord else { return .passThrough }
+        guard !isSending else { return .passThrough }
         if let opening, event.window === opening || keyWindow() === opening {
             events.append(event)
             return .handled
         }
-        guard giving != nil else { return .passThrough }
+        if giving != nil {
+            givingKeys.append(event)
+            return .handled
+        }
+        guard let opened, event.window === opened, let key = keyWindow(), key !== opened else { return .passThrough }
+        target = key
         givingKeys.append(event)
+        giveKeys()
         return .handled
     }
 
