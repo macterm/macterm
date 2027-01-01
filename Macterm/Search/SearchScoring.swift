@@ -254,6 +254,86 @@ enum SearchScoring {
     }
 }
 
+/// How a term matches a field.
+enum SearchMatching {
+    /// fzf's: the letters in their order, also when they are apart. For a
+    /// list of names, paths and commands.
+    case letters
+    /// The letters together, at the start of a word. For a short list with
+    /// long texts, where the letters of most queries are somewhere. A script
+    /// that writes words together (Chinese, Japanese, Korean) matches at each
+    /// place.
+    case wordStarts
+    /// A whole word with one wrong, missing, extra or exchanged letter, after
+    /// its first letter. Only for a term of 5 letters or more. It is for a
+    /// query that `wordStarts` does not find.
+    case misspelled
+}
+
+extension SearchScoring {
+    static func score(_ term: SearchTerm, in text: SearchText, matching: SearchMatching, scratch: SearchScratch) -> Int32? {
+        switch matching {
+        case .letters: score(term, in: text, scratch: scratch)
+        case .wordStarts: wordStartScore(term, in: text)
+        case .misspelled: wordStartScore(term, in: text) ?? misspelledScore(term, in: text)
+        }
+    }
+
+    private static func wordStartScore(_ term: SearchTerm, in text: SearchText) -> Int32? {
+        let count = term.scalars.count
+        guard let initial = term.scalars.first else { return 0 }
+        guard text.mask & term.mask == term.mask, text.scalars.count >= count else { return nil }
+        let isAnywhere = charClass(initial) == .letter
+        var best: Int32?
+        for start in 0 ... text.scalars.count - count where isAnywhere || text.bonus[start] >= boundary {
+            let end = start + count
+            guard text.scalars[start ..< end].elementsEqual(term.scalars) else { continue }
+            // A whole word is a better match than the start of a longer one.
+            let isWhole = end == text.scalars.count || !isInWord(text.scalars[end])
+            let score = Int32(count) * match + Int32(text.bonus[start]) + (isWhole ? Int32(boundary) : 0)
+            best = max(best ?? score, score)
+        }
+        return best
+    }
+
+    private static func misspelledScore(_ term: SearchTerm, in text: SearchText) -> Int32? {
+        guard term.scalars.count >= 5 else { return nil }
+        let isFound = text.scalars.split { !isInWord($0) }.contains { word in
+            word.first == term.scalars.first && isOneEdit(Array(word), term.scalars)
+        }
+        return isFound ? 0 : nil
+    }
+
+    /// Whether one change of a letter, or one exchange of two letters that
+    /// are side by side, makes `a` from `b`.
+    private static func isOneEdit(_ a: [UInt32], _ b: [UInt32]) -> Bool {
+        guard abs(a.count - b.count) <= 1 else { return false }
+        let start = zip(a, b).prefix { $0 == $1 }.count
+        let restA = a[start...], restB = b[start...]
+        if a.count > b.count { return restA.dropFirst().elementsEqual(restB) }
+        if a.count < b.count { return restB.dropFirst().elementsEqual(restA) }
+        return restA.dropFirst().elementsEqual(restB.dropFirst())
+            || (restA.count >= 2 && restA.prefix(2).elementsEqual(restB.prefix(2).reversed())
+                && restA.dropFirst(2).elementsEqual(restB.dropFirst(2)))
+    }
+
+    private static func charClass(_ scalar: UInt32) -> CharClass {
+        Unicode.Scalar(scalar).map(CharClass.init) ?? .nonWord
+    }
+
+    private static func isInWord(_ scalar: UInt32) -> Bool {
+        switch charClass(scalar) {
+        case .white,
+             .nonWord,
+             .delimiter: false
+        case .lower,
+             .upper,
+             .letter,
+             .number: true
+        }
+    }
+}
+
 /// Buffers `SearchScoring.score` reuses, grown to the largest candidate seen.
 /// One per thread: a parallel search gives each chunk its own.
 final class SearchScratch {

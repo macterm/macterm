@@ -2,18 +2,19 @@ import AppKit
 import SwiftUI
 
 enum PasswordsEntries {
-    static let enable = SettingsEntry("Enable password manager")
+    static let enable = SettingsEntry("Enable password manager", words: "keychain, autofill, sudo, credentials")
     static let authentication = SettingsEntry(
         "Require authentication",
         description: """
         Asks for Touch ID, or your login password, before it fills in \
         or shows a saved password.
-        """
+        """,
+        words: "fingerprint, biometric, lock, security"
     )
     static let prompts = SettingsSection(nil, [enable, authentication])
 
     /// The pane has a search of its own for the saved passwords.
-    static let saved = SettingsSection("Saved Passwords")
+    static let saved = SettingsSection("Saved Passwords", words: "keychain, credentials, secrets, login")
 
     static let sections = [prompts, saved]
 }

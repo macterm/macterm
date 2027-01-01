@@ -20,13 +20,19 @@ struct SettingsResult: Identifiable, Equatable {
 struct SettingsSearchIndex {
     private struct Record {
         let result: SettingsResult
-        /// Its own names and descriptions. At least one word of the query must
-        /// be in them: the name of a pane finds the pane and not each setting
-        /// in it. In a description the letters of the word must be together,
-        /// because a description in Chinese has no spaces, so it is one field.
-        let names: [SearchText]
-        let descriptions: [String]
+        /// How many of its first fields are its own, and not of its section
+        /// or its pane. At least one word of the query must be in them: the
+        /// name of a pane finds the pane and not each setting in it.
+        let ownFields: Int
         let isShown: @MainActor () -> Bool
+    }
+
+    /// The tiers of the fields: a match in a name comes before one in the
+    /// search words, and that one before one in a description.
+    private enum Tier {
+        static let name: Int32 = 0
+        static let words: Int32 = 1
+        static let description: Int32 = 2
     }
 
     private let records: [Record]
@@ -37,24 +43,24 @@ struct SettingsSearchIndex {
         var fields: [[SearchText]] = []
         func add(
             _ result: SettingsResult,
-            own: [String],
-            context: [String],
-            descriptions: [String],
+            names: [String],
+            words: LocalizedStringResource?,
+            descriptions: [LocalizedStringResource] = [],
+            context: [String] = [],
             isShown: @escaping @MainActor () -> Bool
         ) {
-            // The engine finds the letters of a word also when they are apart.
-            // In a whole description, most words match that way, so each
-            // word of a description is a field.
-            let words = descriptions.flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.map(SearchText.init)
-            let own = own.map(SearchText.init)
-            records.append(Record(result: result, names: own, descriptions: descriptions, isShown: isShown))
-            fields.append(own + context.map(SearchText.init) + words)
+            let words = words.map(Self.names)?.flatMap { $0.components(separatedBy: ", ") } ?? []
+            let own = names.map { SearchText($0).inTier(Tier.name) }
+                + words.map { SearchText($0).inTier(Tier.words) }
+                + descriptions.flatMap(Self.names).map { SearchText($0).inTier(Tier.description) }
+            records.append(Record(result: result, ownFields: own.count, isShown: isShown))
+            fields.append(own + context.map { SearchText($0).inTier(Tier.words) })
         }
         for pane in panes {
             let paneNames = Self.names(pane.titleResource)
             add(
                 SettingsResult(id: pane.id, pane: pane, title: pane.title, subtitle: nil, anchor: nil, rows: []),
-                own: paneNames, context: [], descriptions: [], isShown: { true }
+                names: paneNames, words: pane.words, isShown: { true }
             )
             let sections = sections(pane)
             let titles = sections.flatMap(\.entries).map { String(localized: $0.title) }
@@ -71,7 +77,7 @@ struct SettingsSearchIndex {
                                 .map { .entry($0.id) },
                             rows: Set(section.entries.map { .entry($0.id) } + [.part(of: section.id)])
                         ),
-                        own: sectionNames, context: paneNames, descriptions: [],
+                        names: sectionNames, words: section.words, context: paneNames,
                         isShown: { section.entries.isEmpty || section.entries.contains { $0.isShown() } }
                     )
                 }
@@ -83,8 +89,9 @@ struct SettingsSearchIndex {
                             id: entry.id, pane: pane, title: title, subtitle: subtitle,
                             anchor: .entry(entry.id), rows: [.entry(entry.id)]
                         ),
-                        own: Self.names(entry.title), context: sectionNames + paneNames,
-                        descriptions: ([entry.description].compactMap(\.self) + entry.words).flatMap(Self.names),
+                        names: Self.names(entry.title), words: entry.words,
+                        descriptions: [entry.description].compactMap(\.self) + entry.otherDescriptions,
+                        context: sectionNames + paneNames,
                         isShown: entry.isShown
                     )
                 }
@@ -94,18 +101,22 @@ struct SettingsSearchIndex {
         index = SearchIndex(prepared: fields)
     }
 
-    /// The results for `text` that this Mac shows now, best first.
+    /// The results for `text` that this Mac shows now, best first. A word
+    /// with one wrong letter counts only when nothing else matches.
     func search(_ text: String) -> [SettingsResult] {
         let query = SearchQuery(text)
         guard !query.isEmpty else { return [] }
-        let words = text.split(whereSeparator: \.isWhitespace)
+        let results = search(query, matching: .wordStarts)
+        return results.isEmpty ? search(query, matching: .misspelled) : results
+    }
+
+    private func search(_ query: SearchQuery, matching: SearchMatching) -> [SettingsResult] {
         let scratch = SearchScratch()
-        return index.search(query).compactMap { match in
+        return index.search(query, matching: matching).compactMap { match in
             let record = records[match.index]
+            let own = index.records[match.index].prefix(record.ownFields)
             let hasOwnWord = query.terms.contains { term in
-                record.names.contains { SearchScoring.score(term, in: $0, scratch: scratch) != nil }
-            } || words.contains { word in
-                record.descriptions.contains { $0.localizedStandardContains(word) }
+                own.contains { SearchScoring.score(term, in: $0, matching: matching, scratch: scratch) != nil }
             }
             return hasOwnWord && record.isShown() ? record.result : nil
         }
@@ -248,7 +259,8 @@ struct SettingsSidebar: View {
             SettingsSearchField(text: $navigation.query, prompt: "Search", keys: SearchFieldKeys(
                 move: move,
                 submit: navigation.openSelected,
-                leave: { listHasFocus = true }
+                leave: { listHasFocus = true },
+                windowClosed: { navigation.query = "" }
             ))
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
@@ -323,7 +335,9 @@ struct SettingsSidebar: View {
         var body: some View {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: result.title).lineLimit(2)
+                    // The sidebar makes the selected row bold after it sets
+                    // the height, and a long name then lost its end.
+                    Text(verbatim: result.title).fontWeight(.regular).lineLimit(2)
                     if let subtitle = result.subtitle {
                         Text(verbatim: subtitle)
                             .font(.subheadline)

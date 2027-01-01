@@ -10,16 +10,21 @@ struct SettingsEntry: Identifiable {
     let id: String
     let title: LocalizedStringResource
     let description: LocalizedStringResource?
-    /// More texts of the row, which the search finds too: the other forms of
-    /// a description that changes.
-    let words: [LocalizedStringResource]
+    /// The other forms of a description that changes. The search finds them
+    /// too.
+    let otherDescriptions: [LocalizedStringResource]
+    /// Other words that a user can type for the setting, with commas between
+    /// them, the best first. No pane shows them. A word that the title has
+    /// at the start of a word is not necessary here.
+    let words: LocalizedStringResource?
     /// Whether the pane shows the row on this Mac now.
     let isShown: @MainActor @Sendable () -> Bool
 
     init(
         _ title: LocalizedStringResource,
         description: LocalizedStringResource? = nil,
-        words: [LocalizedStringResource] = [],
+        otherDescriptions: [LocalizedStringResource] = [],
+        words: LocalizedStringResource? = nil,
         isShown: @escaping @MainActor @Sendable () -> Bool = { true },
         file: String = #fileID,
         line: Int = #line
@@ -27,6 +32,7 @@ struct SettingsEntry: Identifiable {
         id = "\(file):\(line)"
         self.title = title
         self.description = description
+        self.otherDescriptions = otherDescriptions
         self.words = words
         self.isShown = isShown
     }
@@ -41,10 +47,13 @@ struct SettingsSection: Identifiable {
     /// Whether a list is above the first entry. A result of the section then
     /// scrolls to the `settingsFirstPart` and not to the entry.
     let startsWithList: Bool
+    /// See `SettingsEntry.words`.
+    let words: LocalizedStringResource?
 
     init(
         _ title: LocalizedStringResource?,
         _ entries: [SettingsEntry] = [],
+        words: LocalizedStringResource? = nil,
         startsWithList: Bool = false,
         file: String = #fileID,
         line: Int = #line
@@ -52,11 +61,22 @@ struct SettingsSection: Identifiable {
         id = "\(file):\(line)"
         self.title = title
         self.entries = entries
+        self.words = words
         self.startsWithList = startsWithList || entries.isEmpty
     }
 }
 
 extension SettingsPane {
+    /// See `SettingsEntry.words`.
+    var words: LocalizedStringResource? {
+        switch self {
+        case .extensions: "plugin, add-on, addon, integration, script"
+        case .widgets: "desktop, dashboard"
+        case .quickTerminal: "dropdown, drop-down, overlay, Quake"
+        default: nil
+        }
+    }
+
     /// The sections of the pane that the search finds, in their order.
     var sections: [SettingsSection] {
         switch self {

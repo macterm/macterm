@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum WidgetsEntries {
-    static let layoutFile = SettingsEntry("Layout file")
+    static let layoutFile = SettingsEntry("Layout file", words: "YAML, arrangement, path")
     static let widgets = SettingsSection("Widgets", [layoutFile])
 
     static let sections = [widgets]

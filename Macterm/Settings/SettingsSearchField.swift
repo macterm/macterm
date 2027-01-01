@@ -29,6 +29,9 @@ struct SearchFieldKeys {
     let submit: () -> Void
     /// Escape in an empty field. With text in the field, it clears the text.
     let leave: () -> Void
+    /// The window of the field closed. SwiftUI keeps the state of a closed
+    /// Settings window.
+    let windowClosed: () -> Void
 }
 
 private struct NativeSearchField: NSViewRepresentable {
@@ -37,7 +40,7 @@ private struct NativeSearchField: NSViewRepresentable {
     let keys: SearchFieldKeys?
 
     func makeNSView(context: Context) -> NSSearchField {
-        let field = keys == nil ? NSSearchField() : CommandFSearchField()
+        let field = keys == nil ? NSSearchField() : SidebarSearchField()
         field.placeholderString = String(localized: prompt)
         field.sendsSearchStringImmediately = true
         field.delegate = context.coordinator
@@ -46,6 +49,7 @@ private struct NativeSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: NSSearchField, context: Context) {
         context.coordinator.keys = keys
+        (field as? SidebarSearchField)?.windowClosed = keys?.windowClosed
         if field.stringValue != text { field.stringValue = text }
     }
 
@@ -80,8 +84,31 @@ private struct NativeSearchField: NSViewRepresentable {
     }
 }
 
-/// Takes the focus at Command-F in its window.
-private final class CommandFSearchField: NSSearchField {
+/// Takes the focus at Command-F in its window, and tells when the window
+/// closes.
+private final class SidebarSearchField: NSSearchField {
+    var windowClosed: (() -> Void)?
+
+    private var closeObserver: NSObjectProtocol?
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        closeObserver = newWindow.map { window in
+            NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.windowWillClose() }
+            }
+        }
+    }
+
+    private func windowWillClose() {
+        // The next open starts with the focus where it always is.
+        if currentEditor() != nil { window?.makeFirstResponder(nil) }
+        windowClosed?()
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard modifiers == .command, event.characters?.lowercased() == "f" else { return super.performKeyEquivalent(with: event) }

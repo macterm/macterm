@@ -1213,6 +1213,22 @@
         }
       }
     },
+    "AI, machine learning, assistant" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI, 인공지능, 기계 학습"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI, 人工智能, 机器学习"
+          }
+        }
+      }
+    },
     "Action" : {
       "localizations" : {
         "ko" : {
@@ -3853,6 +3869,22 @@
         }
       }
     },
+    "Dock icon, logo, icon color" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dock 아이콘, 로고, 아이콘 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程序坞图标, 标志, 图标颜色"
+          }
+        }
+      }
+    },
     "Don't Allow" : {
       "comment" : "Button of the Shortcuts permission alert",
       "localizations" : {
@@ -5403,6 +5435,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "键位映射"
+          }
+        }
+      }
+    },
+    "LLM, AI, Foundation Models, download" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LLM, AI, 언어 모델, 다운로드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LLM, AI, 语言模型, 下载"
           }
         }
       }
@@ -11516,6 +11564,22 @@
         }
       }
     },
+    "SSH, host, server" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH, 호스트, 서버"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH, 主机, 服务器"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "ko" : {
@@ -16148,6 +16212,22 @@
     "Y" : {
       "shouldTranslate" : false
     },
+    "YAML, arrangement, path" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YAML, 배치, 경로"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "YAML, 排列, 路径"
+          }
+        }
+      }
+    },
     "Yellow" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -16418,6 +16498,38 @@
         }
       }
     },
+    "alert, bell, sound, badge, permission" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알림, 경고, 벨, 소리, 배지, 권한"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒, 响铃, 声音, 角标, 权限"
+          }
+        }
+      }
+    },
+    "auto close, expire, timeout, idle, clean up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 닫기, 만료, 시간 제한, 정리"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动关闭, 过期, 超时, 清理"
+          }
+        }
+      }
+    },
     "autofill the password for “%@”" : {
       "comment" : "Touch ID reason. macOS shows it after “Macterm is trying to”.",
       "localizations" : {
@@ -16431,6 +16543,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动填充“%@”的密码"
+          }
+        }
+      }
+    },
+    "autotile, equal, balance, resize, even" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 배열, 균등, 크기 조절, 분할"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平铺, 均分, 等分, 调整大小, 拆分"
           }
         }
       }
@@ -16452,6 +16580,118 @@
         }
       }
     },
+    "beta, stable, nightly, prerelease" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타, 안정 버전, 시험판"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "测试版, 稳定版, 预发布"
+          }
+        }
+      }
+    },
+    "build, about" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빌드, 정보"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "构建, 关于"
+          }
+        }
+      }
+    },
+    "caret, block, bar, underline" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 모양, 블록, 막대, 밑줄"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标形状, 方块, 竖线, 下划线"
+          }
+        }
+      }
+    },
+    "caret, comet, stretch" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 변형, 혜성, 늘이기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标变形, 彗星, 拉伸"
+          }
+        }
+      }
+    },
+    "caret, flash" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 깜빡임, 점멸"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标闪烁, 闪动"
+          }
+        }
+      }
+    },
+    "caret, glide, motion" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 이동, 부드럽게, 움직임"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标移动, 平滑, 动效"
+          }
+        }
+      }
+    },
+    "caret, smear, ghost, tail" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 꼬리, 번짐, 흔적"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标拖尾, 残影, 轨迹"
+          }
+        }
+      }
+    },
     "change the saved password entry for “%@”" : {
       "comment" : "Touch ID reason. It completes the system sentence “Macterm is trying to …”.",
       "localizations" : {
@@ -16465,6 +16705,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改“%@”的已存储密码项"
+          }
+        }
+      }
+    },
+    "changelog, what's new, changes" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 기록, 새로운 기능, 변경 사항"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新日志, 新功能, 变更"
+          }
+        }
+      }
+    },
+    "config, configuration, YAML, sync, dotfiles" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구성 파일, 환경설정, YAML, 동기화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置, 偏好设置, YAML, 同步"
+          }
+        }
+      }
+    },
+    "confirm, confirmation, quit, exit, warn" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인, 종료, 닫기, 경고"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "确认, 退出, 关闭, 警告"
           }
         }
       }
@@ -16504,6 +16792,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取 %1$@：%2$@"
+          }
+        }
+      }
+    },
+    "dark mode, color scheme, colour, night" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다크 모드, 색상 구성표, 색상, 야간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色模式, 配色方案, 颜色, 夜间"
+          }
+        }
+      }
+    },
+    "default editor, file association" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본 편집기, 파일 연결"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认编辑器, 文件关联"
+          }
+        }
+      }
+    },
+    "desktop, dashboard" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "데스크탑, 대시보드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "桌面, 仪表盘"
+          }
+        }
+      }
+    },
+    "dimensions, resize, remember" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "크기, 크기 조절, 기억"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大小, 尺寸, 调整大小, 记住"
+          }
+        }
+      }
+    },
+    "directory, path, YAML" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디렉토리, 경로, YAML"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录, 路径, YAML"
+          }
+        }
+      }
+    },
+    "directory, working directory, path, cwd" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디렉토리, 작업 디렉토리, 경로, cwd"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录, 工作目录, 路径, cwd"
+          }
+        }
+      }
+    },
+    "directory, working directory, path, cwd, new pane" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "디렉토리, 작업 디렉토리, 경로, cwd, 새 패널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录, 工作目录, 路径, cwd, 新窗格"
+          }
+        }
+      }
+    },
+    "dropdown, drop-down, overlay, Quake" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "드롭다운, 오버레이, Quake"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下拉, 悬浮, Quake"
+          }
+        }
+      }
+    },
+    "editor, text file, new tab, new split" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집기, 텍스트 파일, 새 탭, 새 분할"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑器, 文本文件, 新标签页, 新拆分"
           }
         }
       }
@@ -16549,6 +16981,22 @@
         }
       }
     },
+    "fingerprint, biometric, lock, security" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지문, 생체 인증, 잠금, 보안, 비밀번호"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "指纹, 生物识别, 锁定, 安全"
+          }
+        }
+      }
+    },
     "free of %@" : {
       "comment" : "Disk card: under the free space, for example free of 500 GB (keep it short)",
       "localizations" : {
@@ -16562,6 +17010,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可用，共 %@"
+          }
+        }
+      }
+    },
+    "frosted, translucent" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "흐리게, 블러, 반투명"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "毛玻璃, 虚化, 半透明"
+          }
+        }
+      }
+    },
+    "global, hotkey, keybinding, summon" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전역, 핫키, 단축키, 호출"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全局, 热键, 快捷键, 呼出"
+          }
+        }
+      }
+    },
+    "glyph, symbol, agent, program" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기호, 에이전트, 프로그램"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符号, 代理, 程序"
+          }
+        }
+      }
+    },
+    "history, switcher, count" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기록, 전환기, 개수"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "历史, 切换器, 数量"
+          }
+        }
+      }
+    },
+    "horizontal, left, right, placement" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가로, 왼쪽, 오른쪽, 위치"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "水平, 左, 右, 位置"
+          }
+        }
+      }
+    },
+    "hotkey, keybinding, shortcut, key binding, keyboard" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "핫키, 키 바인딩, 키 조합, 키보드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "热键, 按键绑定, 键盘, 键位"
+          }
+        }
+      }
+    },
+    "hover, pointer, sloppy focus, activate" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포인터, 마우스 오버, 활성화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "悬停, 指针, 激活"
           }
         }
       }
@@ -16662,6 +17222,102 @@
         }
       }
     },
+    "keychain, autofill, sudo, credentials" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "키체인, 자동 완성, sudo, 비밀번호"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钥匙串, 自动填充, sudo, 凭证"
+          }
+        }
+      }
+    },
+    "keychain, credentials, secrets, login" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "키체인, 비밀번호, 자격 증명, 로그인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "钥匙串, 凭证, 密钥, 登录"
+          }
+        }
+      }
+    },
+    "light mode, color scheme, colour" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "라이트 모드, 색상 구성표, 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色模式, 配色方案, 颜色"
+          }
+        }
+      }
+    },
+    "line by line, step, align" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "줄 단위, 단계, 정렬"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐行, 步进, 对齐"
+          }
+        }
+      }
+    },
+    "line spacing, leading, cell height" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "줄 간격, 행간, 셀 높이"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行距, 行间距, 单元格高度"
+          }
+        }
+      }
+    },
+    "locale, translation, Korean, Chinese, English" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지역, 번역, 한국어, 중국어, 영어"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "区域, 翻译, 韩语, 中文, 英语"
+          }
+        }
+      }
+    },
     "macOS asks for each folder when a terminal command reads Documents, Downloads, or other protected places. One Full Disk Access grant covers all of them." : {
       "localizations" : {
         "ko" : {
@@ -16674,6 +17330,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当终端命令读取“文稿”“下载”或其他受保护的位置时，macOS 会针对每个文件夹询问。授予一次完全磁盘访问权限即可涵盖所有位置。"
+          }
+        }
+      }
+    },
+    "margin, inset, left, right, spacing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여백, 간격, 왼쪽, 오른쪽, 좌우"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边距, 间距, 左, 右"
+          }
+        }
+      }
+    },
+    "margin, inset, top, bottom, spacing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여백, 간격, 위, 아래, 상하"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "边距, 间距, 上, 下"
           }
         }
       }
@@ -16894,6 +17582,102 @@
         }
       }
     },
+    "material, translucent, vibrancy" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "재질, 유리, 반투명"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "材质, 玻璃, 半透明"
+          }
+        }
+      }
+    },
+    "md, preview, render, README" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "md, 미리 보기, 렌더링, README"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "md, 预览, 渲染, README"
+          }
+        }
+      }
+    },
+    "meta, modifier, Emacs, readline, special characters" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메타, 조합 키, Emacs, 특수 문자"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meta, 修饰键, Emacs, 特殊字符"
+          }
+        }
+      }
+    },
+    "motion, transition, open, close" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "움직임, 전환 효과, 열기, 닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动效, 过渡, 打开, 关闭"
+          }
+        }
+      }
+    },
+    "neovim, tmux, forward, ignore, TUI" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "neovim, tmux, 전달, 무시, TUI"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "neovim, tmux, 转发, 忽略, TUI"
+          }
+        }
+      }
+    },
+    "network, SSH, retry, disconnect" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크, SSH, 재시도, 연결 끊김"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络, SSH, 重试, 断开"
+          }
+        }
+      }
+    },
     "of %@" : {
       "comment" : "Memory card: under the used memory, for example of 32 GB",
       "localizations" : {
@@ -16907,6 +17691,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "共 %@"
+          }
+        }
+      }
+    },
+    "overlay, resize, sidebar" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오버레이, 크기 조절, 사이드바"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "覆盖, 调整大小, 边栏"
           }
         }
       }
@@ -17151,6 +17951,86 @@
         }
       }
     },
+    "permission, privacy, files" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한, 개인정보 보호, 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "权限, 隐私, 文件"
+          }
+        }
+      }
+    },
+    "pixel scroll, momentum, inertia" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "픽셀 스크롤, 관성, 부드럽게"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "像素滚动, 惯性, 平滑"
+          }
+        }
+      }
+    },
+    "placement, location, remember" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "배치, 위치, 기억"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "位置, 放置, 记住"
+          }
+        }
+      }
+    },
+    "plugin, add-on, addon, integration, script" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "플러그인, 애드온, 연동, 스크립트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插件, 附加组件, 集成, 脚本"
+          }
+        }
+      }
+    },
+    "reveal, hover, auto-hide" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "표시, 포인터, 자동 가리기, 숨김"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示, 悬停, 自动隐藏"
+          }
+        }
+      }
+    },
     "rows: %@ is not an array" : {
       "localizations" : {
         "ko" : {
@@ -17179,6 +18059,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "rows: %@ 指定了路径，但输出不是 JSON"
+          }
+        }
+      }
+    },
+    "scroll speed, sensitivity" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크롤 속도, 감도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滚动速度, 灵敏度"
+          }
+        }
+      }
+    },
+    "scroll speed, sensitivity, touchpad" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크롤 속도, 감도, 터치패드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滚动速度, 灵敏度, 触摸板"
+          }
+        }
+      }
+    },
+    "selection, clipboard, highlight" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택 영역, 클립보드, 자동 복사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选区, 剪贴板, 自动复制"
           }
         }
       }
@@ -17440,6 +18368,22 @@
         }
       }
     },
+    "small, medium, large, sidebar" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작게, 중간, 크게, 사이드바"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小, 中, 大, 边栏"
+          }
+        }
+      }
+    },
     "ssh cannot log in to the host." : {
       "localizations" : {
         "ko" : {
@@ -17468,6 +18412,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ssh 无法读取其配置文件。"
+          }
+        }
+      }
+    },
+    "summary, history, AI, memory" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요약, 기록, AI, 메모리"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摘要, 历史, AI, 记忆"
+          }
+        }
+      }
+    },
+    "summary, panel, AI" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요약, 패널, AI"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摘要, 面板, AI"
+          }
+        }
+      }
+    },
+    "tab bar, left, right, center" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 막대, 왼쪽, 오른쪽, 가운데"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签栏, 左, 右, 居中"
+          }
+        }
+      }
+    },
+    "tab bar, tab strip" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 막대, 탭 바"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签栏, 标签条"
           }
         }
       }
@@ -17544,6 +18552,134 @@
         }
       }
     },
+    "tag, tint, accent color" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "태그, 색조, 강조 색상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签, 色调, 强调色"
+          }
+        }
+      }
+    },
+    "tall, vertical, dimensions" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세로, 길이, 크기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高, 垂直, 尺寸"
+          }
+        }
+      }
+    },
+    "template, arrangement, startup" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "템플릿, 배치, 시작"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模板, 排列, 启动"
+          }
+        }
+      }
+    },
+    "text size, bigger, smaller, larger, zoom" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폰트 크기, 글자 크기, 크게, 작게, 확대"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文字大小, 字号, 放大, 缩小"
+          }
+        }
+      }
+    },
+    "thumbnail, popover, sidebar" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "축소판, 팝오버, 사이드바"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩略图, 弹出框, 边栏"
+          }
+        }
+      }
+    },
+    "thumbnail, switcher, screenshot" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "축소판, 전환기, 스크린샷"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩略图, 切换器, 截图"
+          }
+        }
+      }
+    },
+    "tint, match, color, vim" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "색조, 일치, 배경색, vim"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色调, 匹配, 背景色, vim"
+          }
+        }
+      }
+    },
+    "title bar, titlebar, hide, header" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "제목 막대, 타이틀바, 가리기, 숨기기, 툴바"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标题栏, 隐藏, 顶栏"
+          }
+        }
+      }
+    },
     "toolbar.tabSwitcher.show" : {
       "comment" : "Heading of the tab switcher visibility options in the toolbar menu: Always, When multiple tabs, Hidden",
       "extractionState" : "extracted_with_value",
@@ -17568,6 +18704,22 @@
         }
       }
     },
+    "transparent, transparency, translucent, alpha, see-through" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "투명, 투명도, 반투명, 알파"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透明, 透明度, 半透明"
+          }
+        }
+      }
+    },
     "type the password for “%@”" : {
       "comment" : "Touch ID reason. macOS shows it after “Macterm is trying to”.",
       "localizations" : {
@@ -17581,6 +18733,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输入“%@”的密码"
+          }
+        }
+      }
+    },
+    "typeface, font family, monospace" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴, 폰트, 서체, 고정폭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体, 字型, 等宽"
+          }
+        }
+      }
+    },
+    "typography, font features" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폰트 합자, 타이포그래피"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连字, 字体特性, 排版"
+          }
+        }
+      }
+    },
+    "upgrade, download, new version, auto-update" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업그레이드, 다운로드, 새 버전, 자동 업데이트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "升级, 下载, 新版本, 自动更新"
+          }
+        }
+      }
+    },
+    "vertical, top, bottom, placement" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세로, 위, 아래, 위치"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "垂直, 上, 下, 位置"
+          }
+        }
+      }
+    },
+    "vi, vim, Emacs, keyboard selection" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vi, vim, Emacs, 키보드 선택"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vi, vim, Emacs, 键盘选择"
+          }
+        }
+      }
+    },
+    "wide gamut, color space, vivid, sRGB" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "광색역, 색 공간, 선명한 색상, sRGB"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "广色域, 色彩空间, 鲜艳, sRGB"
+          }
+        }
+      }
+    },
+    "wide, horizontal, dimensions" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폭, 가로, 크기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宽, 水平, 尺寸"
           }
         }
       }

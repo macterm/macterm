@@ -710,47 +710,77 @@ private func scrollSpeed(_ value: Double) -> String {
 }
 
 enum GeneralEntries {
-    static let settingsFile = SettingsSection("Settings File")
+    static let fullDiskAccess = SettingsEntry(
+        "Full Disk Access is off",
+        description: """
+        macOS asks for each folder when a terminal command reads Documents, Downloads, \
+        or other protected places. One Full Disk Access grant covers all of them.
+        """,
+        words: "permission, privacy, files",
+        isShown: { FullDiskAccess.isGranted() == false }
+    )
+    static let notifications = SettingsEntry(
+        "Macterm has no notification permission",
+        description: "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification.",
+        words: "alert, bell, sound, badge, permission",
+        isShown: { notificationsBlocked }
+    )
+    /// The last answer of General, for the search: macOS gives it later.
+    @MainActor static var notificationsBlocked = false
+    /// The banners, which show only while a permission is missing.
+    static let permissions = SettingsSection(nil, [fullDiskAccess, notifications])
+
+    static let settingsFile = SettingsSection("Settings File", words: "config, configuration, YAML, sync, dotfiles")
 
     static let autoTiling = SettingsEntry(
         "Auto-tile panes",
-        description: "Gives all panes the same size when you split or close a pane."
+        description: "Gives all panes the same size when you split or close a pane.",
+        words: "autotile, equal, balance, resize, even"
     )
     static let panes = SettingsSection("Panes", [autoTiling])
 
-    static let newTabFolder = SettingsEntry("New tab folder")
-    static let newSplitFolder = SettingsEntry("New split folder")
+    static let newTabFolder = SettingsEntry("New tab folder", words: "directory, working directory, path, cwd")
+    static let newSplitFolder = SettingsEntry("New split folder", words: "directory, working directory, path, cwd, new pane")
     static let newTabsAndSplits = SettingsSection("New Tabs and Splits", [newTabFolder, newSplitFolder])
 
-    static let copyOnSelect = SettingsEntry("Copy on select", description: "Copies selected text to the clipboard.")
+    static let copyOnSelect = SettingsEntry(
+        "Copy on select",
+        description: "Copies selected text to the clipboard.",
+        words: "selection, clipboard, highlight"
+    )
     static let focusFollowsMouse = SettingsEntry(
         "Focus follows mouse",
-        description: "Focuses the pane under the pointer in the active window."
+        description: "Focuses the pane under the pointer in the active window.",
+        words: "hover, pointer, sloppy focus, activate"
     )
-    static let trackpadSpeed = SettingsEntry("Trackpad speed")
-    static let wheelSpeed = SettingsEntry("Mouse wheel speed")
+    static let trackpadSpeed = SettingsEntry("Trackpad speed", words: "scroll speed, sensitivity, touchpad")
+    static let wheelSpeed = SettingsEntry("Mouse wheel speed", words: "scroll speed, sensitivity")
     static let mouse = SettingsSection("Mouse and Trackpad", [copyOnSelect, focusFollowsMouse, trackpadSpeed, wheelSpeed])
 
     static let confirmClose = SettingsEntry(
         "Ask before closing",
-        description: "Asks before a close, a quit or a restart ends a program."
+        description: "Asks before a close, a quit or a restart ends a program.",
+        words: "confirm, confirmation, quit, exit, warn"
     )
     static let closing = SettingsSection("Closing", [confirmClose])
 
     static let scratchTabLifetime = SettingsEntry(
         "Close unused tabs",
-        description: "Closes a scratch tab that you do not use for this time. A tab with a running program stays open."
+        description: "Closes a scratch tab that you do not use for this time. A tab with a running program stays open.",
+        words: "auto close, expire, timeout, idle, clean up"
     )
     static let scratchTabs = SettingsSection("Scratch Tabs", [scratchTabLifetime])
 
-    static let textFilePlacement = SettingsEntry("Open in")
+    static let textFilePlacement = SettingsEntry("Open in", words: "editor, text file, new tab, new split")
     static let markdownPane = SettingsEntry(
         "Open Markdown files in a Markdown pane",
-        description: "Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen."
+        description: "Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen.",
+        words: "md, preview, render, README"
     )
     static let textFileDefaults = SettingsEntry(
         "Set Macterm as Default App…",
-        words: [isTextFileDefault, isNotTextFileDefault]
+        otherDescriptions: [isTextFileDefault, isNotTextFileDefault],
+        words: "default editor, file association"
     )
     /// The two forms of the caption of `textFileDefaults`.
     static let isTextFileDefault: LocalizedStringResource = """
@@ -765,18 +795,19 @@ enum GeneralEntries {
 
     static let reconnect = SettingsEntry(
         "Reconnect panes after a dropped connection",
-        description: "Connects a disconnected pane again by itself. A login that needs an answer waits until you type in the pane."
+        description: "Connects a disconnected pane again by itself. A login that needs an answer waits until you type in the pane.",
+        words: "network, SSH, retry, disconnect"
     )
-    static let remoteProjects = SettingsSection("Remote Projects", [reconnect])
+    static let remoteProjects = SettingsSection("Remote Projects", [reconnect], words: "SSH, host, server")
 
-    static let layoutFolder = SettingsEntry("Folder")
-    static let layouts = SettingsSection("Layouts", [layoutFolder], startsWithList: true)
+    static let layoutFolder = SettingsEntry("Folder", words: "directory, path, YAML")
+    static let layouts = SettingsSection("Layouts", [layoutFolder], words: "template, arrangement, startup", startsWithList: true)
 
-    static let appLanguage = SettingsEntry("Language")
+    static let appLanguage = SettingsEntry("Language", words: "locale, translation, Korean, Chinese, English")
     static let language = SettingsSection("Language", [appLanguage])
 
     static let sections = [
-        settingsFile, panes, newTabsAndSplits, mouse, closing, scratchTabs, textFiles, remoteProjects, layouts, language,
+        permissions, settingsFile, panes, newTabsAndSplits, mouse, closing, scratchTabs, textFiles, remoteProjects, layouts, language,
     ]
 }
 
@@ -1084,6 +1115,7 @@ private struct GeneralSettings: View {
 
     private func refreshNotificationBanner() async {
         notificationsBlocked = await NotificationHandler.isDelivering() == false
+        GeneralEntries.notificationsBlocked = notificationsBlocked
     }
 }
 
@@ -1113,11 +1145,7 @@ private struct FullDiskAccessBanner: View {
     var body: some View {
         Section {
             SettingsWarningBlock(
-                title: "Full Disk Access is off",
-                caption: """
-                macOS asks for each folder when a terminal command reads Documents, Downloads, \
-                or other protected places. One Full Disk Access grant covers all of them.
-                """,
+                entry: GeneralEntries.fullDiskAccess,
                 settingsURL: FullDiskAccess.settingsURL
             )
         }
@@ -1135,8 +1163,7 @@ private struct NotificationPermissionBanner: View {
     var body: some View {
         Section {
             SettingsWarningBlock(
-                title: "Macterm has no notification permission",
-                caption: "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification.",
+                entry: GeneralEntries.notifications,
                 settingsURL: NotificationHandler.settingsURL
             )
         }
@@ -1146,64 +1173,71 @@ private struct NotificationPermissionBanner: View {
 // MARK: - Appearance
 
 enum AppearanceEntries {
-    static let lightTheme = SettingsEntry("Light theme")
-    static let darkTheme = SettingsEntry("Dark theme")
-    static let font = SettingsEntry("Font")
-    static let fontSize = SettingsEntry("Font size")
-    static let lineHeight = SettingsEntry("Line height")
-    static let ligatures = SettingsEntry("Font ligatures")
-    static let paddingX = SettingsEntry("Horizontal padding")
-    static let paddingY = SettingsEntry("Vertical padding")
+    static let lightTheme = SettingsEntry("Light theme", words: "light mode, color scheme, colour")
+    static let darkTheme = SettingsEntry("Dark theme", words: "dark mode, color scheme, colour, night")
+    static let font = SettingsEntry("Font", words: "typeface, font family, monospace")
+    static let fontSize = SettingsEntry("Font size", words: "text size, bigger, smaller, larger, zoom")
+    static let lineHeight = SettingsEntry("Line height", words: "line spacing, leading, cell height")
+    static let ligatures = SettingsEntry("Font ligatures", words: "typography, font features")
+    static let paddingX = SettingsEntry("Horizontal padding", words: "margin, inset, left, right, spacing")
+    static let paddingY = SettingsEntry("Vertical padding", words: "margin, inset, top, bottom, spacing")
     static let displayP3 = SettingsEntry(
         "Display P3 colors",
-        description: "Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display."
+        description: "Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display.",
+        words: "wide gamut, color space, vivid, sRGB"
     )
     static let terminal = SettingsSection(
         "Terminal",
         [lightTheme, darkTheme, font, fontSize, lineHeight, ligatures, paddingX, paddingY, displayP3]
     )
 
-    static let cursorShape = SettingsEntry("Shape")
-    static let cursorBlink = SettingsEntry("Blink")
+    static let cursorShape = SettingsEntry("Shape", words: "caret, block, bar, underline")
+    static let cursorBlink = SettingsEntry("Blink", words: "caret, flash")
     static let cursor = SettingsSection("Cursor", [cursorShape, cursorBlink])
 
-    static let opacity = SettingsEntry("Background opacity")
-    static let glass = SettingsEntry("Liquid Glass", isShown: { WindowAppearance.glassSupported })
-    static let blur = SettingsEntry("Background blur", words: [blurOff])
+    static let opacity = SettingsEntry("Background opacity", words: "transparent, transparency, translucent, alpha, see-through")
+    static let glass = SettingsEntry("Liquid Glass", words: "material, translucent, vibrancy", isShown: { WindowAppearance.glassSupported })
+    static let blur = SettingsEntry("Background blur", otherDescriptions: [blurOff], words: "frosted, translucent")
     /// The caption of `blur` while the blur works.
     static let blurOff: LocalizedStringResource = "Set blur to 0 to turn it off."
     static let adaptiveBackground = SettingsEntry(
         "Adaptive background",
-        description: "The background matches the color of each full-screen program."
+        description: "The background matches the color of each full-screen program.",
+        words: "tint, match, color, vim"
     )
     static let window = SettingsSection("Window", [opacity, glass, blur, adaptiveBackground])
 
     static let iconTheme = SettingsEntry(
         "Color theme",
-        description: "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style."
+        description: "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style.",
+        words: "Dock icon, logo, icon color"
     )
     static let appIcon = SettingsSection("App Icon", [iconTheme])
 
-    static let peekSidebar = SettingsEntry("Peek sidebar when hidden")
-    static let peekStyle = SettingsEntry("Peek style")
-    static let tabIcon = SettingsEntry("Tab icon")
-    static let iconSize = SettingsEntry("Icon size")
-    static let projectColor = SettingsEntry("Default project color")
-    static let sidebarTabPreview = SettingsEntry("Show tab preview on hover")
+    static let peekSidebar = SettingsEntry("Peek sidebar when hidden", words: "reveal, hover, auto-hide")
+    static let peekStyle = SettingsEntry("Peek style", words: "overlay, resize, sidebar")
+    static let tabIcon = SettingsEntry("Tab icon", words: "glyph, symbol, agent, program")
+    static let iconSize = SettingsEntry("Icon size", words: "small, medium, large, sidebar")
+    static let projectColor = SettingsEntry("Default project color", words: "tag, tint, accent color")
+    static let sidebarTabPreview = SettingsEntry("Show tab preview on hover", words: "thumbnail, popover, sidebar")
     static let sidebar = SettingsSection(
         "Sidebar",
         [peekSidebar, peekStyle, tabIcon, iconSize, projectColor, sidebarTabPreview]
     )
 
-    static let tabPreviews = SettingsEntry("Show tab previews")
-    static let recentTabs = SettingsEntry("Recent tabs limit")
+    static let tabPreviews = SettingsEntry("Show tab previews", words: "thumbnail, switcher, screenshot")
+    static let recentTabs = SettingsEntry("Recent tabs limit", words: "history, switcher, count")
     static let tabSwitching = SettingsSection("Tab Switching", [tabPreviews, recentTabs])
 
-    static let showToolbar = SettingsEntry("Show toolbar")
-    static let tabSwitcher = SettingsEntry("Tab switcher")
-    static let tabSwitcherPosition = SettingsEntry("Tab switcher position")
+    static let showToolbar = SettingsEntry("Show toolbar", words: "title bar, titlebar, hide, header")
+    static let tabSwitcher = SettingsEntry("Tab switcher", words: "tab bar, tab strip")
+    static let tabSwitcherPosition = SettingsEntry("Tab switcher position", words: "tab bar, left, right, center")
     /// Only where the button can show (`ProjectMemory.isEnabled`).
-    static let insightsButton = SettingsEntry("Show Project Insights button", isShown: { ProjectMemory.isEnabled })
+    static let insightsButton = SettingsEntry(
+        "Show Project Insights button",
+        words: "summary, panel, AI",
+        isShown: { ProjectMemory.isEnabled }
+    )
     static let toolbar = SettingsSection("Toolbar", [showToolbar, tabSwitcher, tabSwitcherPosition, insightsButton])
 
     static let sections = [terminal, cursor, window, appIcon, sidebar, tabSwitching, toolbar]
@@ -1524,25 +1558,32 @@ private struct AppearanceSettings: View {
 // MARK: - Animations
 
 enum AnimationsEntries {
-    static let smoothScrolling = SettingsEntry("Smooth scrolling")
+    static let smoothScrolling = SettingsEntry("Smooth scrolling", words: "pixel scroll, momentum, inertia")
     static let snapToRow = SettingsEntry(
         "Snap to whole row",
-        description: "Scrolling moves one whole row at a time. Each row slides into place."
+        description: "Scrolling moves one whole row at a time. Each row slides into place.",
+        words: "line by line, step, align"
     )
     static let scrolling = SettingsSection("Scrolling", [smoothScrolling, snapToRow])
 
     static let smoothCursor = SettingsEntry(
         "Smooth cursor",
-        description: "The cursor glides between positions. It does not jump."
+        description: "The cursor glides between positions. It does not jump.",
+        words: "caret, glide, motion"
     )
     static let cursorMorph = SettingsEntry(
         "Morph cursor while moving",
-        description: "A block cursor becomes a comet while it moves. A faster move makes a longer comet."
+        description: "A block cursor becomes a comet while it moves. A faster move makes a longer comet.",
+        words: "caret, comet, stretch"
     )
-    static let cursorTrail = SettingsEntry("Cursor trail", description: "A fading streak follows the cursor on larger moves.")
+    static let cursorTrail = SettingsEntry(
+        "Cursor trail",
+        description: "A fading streak follows the cursor on larger moves.",
+        words: "caret, smear, ghost, tail"
+    )
     static let cursor = SettingsSection("Cursor", [smoothCursor, cursorMorph, cursorTrail])
 
-    static let animateSplits = SettingsEntry("Animate splits")
+    static let animateSplits = SettingsEntry("Animate splits", words: "motion, transition, open, close")
     static let splits = SettingsSection("Splits", [animateSplits])
 
     static let sections = [scrolling, cursor, splits]
@@ -1623,17 +1664,17 @@ private struct AnimationsSettings: View {
 // MARK: - Quick Terminal
 
 enum QuickTerminalEntries {
-    static let shortcut = SettingsEntry("Shortcut")
+    static let shortcut = SettingsEntry("Shortcut", words: "global, hotkey, keybinding, summon")
     static let keybind = SettingsSection(nil, [shortcut])
 
-    static let positionMode = SettingsEntry("Mode")
-    static let positionX = SettingsEntry("X")
-    static let positionY = SettingsEntry("Y")
+    static let positionMode = SettingsEntry("Mode", words: "placement, location, remember")
+    static let positionX = SettingsEntry("X", words: "horizontal, left, right, placement")
+    static let positionY = SettingsEntry("Y", words: "vertical, top, bottom, placement")
     static let position = SettingsSection("Position", [positionMode, positionX, positionY])
 
-    static let sizeMode = SettingsEntry("Mode")
-    static let width = SettingsEntry("Width")
-    static let height = SettingsEntry("Height")
+    static let sizeMode = SettingsEntry("Mode", words: "dimensions, resize, remember")
+    static let width = SettingsEntry("Width", words: "wide, horizontal, dimensions")
+    static let height = SettingsEntry("Height", words: "tall, vertical, dimensions")
     static let size = SettingsSection("Size", [sizeMode, width, height])
 
     static let sections = [keybind, position, size]
@@ -1757,24 +1798,27 @@ private struct QuickTerminalSettings: View {
 enum KeymapEntries {
     static let optionAsAlt = SettingsEntry(
         "Option as Alt",
-        description: "An Option key that does not send Alt types special characters."
+        description: "An Option key that does not send Alt types special characters.",
+        words: "meta, modifier, Emacs, readline, special characters"
     )
     static let optionKey = SettingsSection(nil, [optionAsAlt])
 
     static let copyModeKeymap = SettingsEntry(
         "Keymap",
-        description: "The keys that move the cursor and select text in copy mode. A change applies the next time the mode starts."
+        description: "The keys that move the cursor and select text in copy mode. A change applies the next time the mode starts.",
+        words: "vi, vim, Emacs, keyboard selection"
     )
     static let copyMode = SettingsSection("Copy Mode", [copyModeKeymap])
 
     static let passthroughPrograms = SettingsEntry(
         "Programs",
-        description: "A keybind with Pass to TUI selected goes to these programs. The action does not run. Separate the names with commas."
+        description: "A keybind with Pass to TUI selected goes to these programs. The action does not run. Separate the names with commas.",
+        words: "neovim, tmux, forward, ignore, TUI"
     )
     static let passthrough = SettingsSection("Passthrough Programs", [passthroughPrograms])
 
     /// The pane has a search of its own for the single keybinds.
-    static let keybinds = SettingsSection("Keybinds")
+    static let keybinds = SettingsSection("Keybinds", words: "hotkey, keybinding, shortcut, key binding, keyboard")
 
     static let sections = [optionKey, copyMode, passthrough, keybinds]
 }
@@ -2515,15 +2559,20 @@ private struct KeymapRowMenu: NSViewRepresentable {
 // MARK: - Updates
 
 enum UpdatesEntries {
-    static let channelChoice = SettingsEntry("Update channel", words: UpdateChannel.allCases.map(\.summaryText))
+    static let channelChoice = SettingsEntry(
+        "Update channel",
+        otherDescriptions: UpdateChannel.allCases.map(\.summaryText),
+        words: "beta, stable, nightly, prerelease"
+    )
     static let check = SettingsEntry(
         "Check for Updates Now",
-        description: "Macterm checks for updates each day and downloads them automatically."
+        description: "Macterm checks for updates each day and downloads them automatically.",
+        words: "upgrade, download, new version, auto-update"
     )
     static let channel = SettingsSection("Channel", [channelChoice, check])
 
-    static let currentVersion = SettingsEntry("Current version")
-    static let releaseNotes = SettingsEntry("Release notes")
+    static let currentVersion = SettingsEntry("Current version", words: "build, about")
+    static let releaseNotes = SettingsEntry("Release notes", words: "changelog, what's new, changes")
     static let version = SettingsSection("Version", [currentVersion, releaseNotes])
 
     static let sections = [channel, version]

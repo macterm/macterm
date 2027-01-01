@@ -3,12 +3,13 @@ import SwiftUI
 enum IntelligenceEntries {
     static let enableInsights = SettingsEntry(
         "Enable Project Insights",
-        description: "Shows where you left off in each project, its Git branches, and the commands to run next."
+        description: "Shows where you left off in each project, its Git branches, and the commands to run next.",
+        words: "summary, history, AI, memory"
     )
     static let projectInsights = SettingsSection("Project Insights", [enableInsights])
 
-    static let model = SettingsEntry("On-device model")
-    static let appleIntelligence = SettingsSection("Apple Intelligence", [model])
+    static let model = SettingsEntry("On-device model", words: "LLM, AI, Foundation Models, download")
+    static let appleIntelligence = SettingsSection("Apple Intelligence", [model], words: "AI, machine learning, assistant")
 
     static let sections = [projectInsights, appleIntelligence]
 }

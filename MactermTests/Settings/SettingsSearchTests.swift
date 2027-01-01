@@ -110,6 +110,84 @@ struct SettingsSearchTests {
         #expect(!titles("gvsp").contains("Auto-tile panes"))
     }
 
+    /// The words of the UI review of issue 1576, with the first result that
+    /// a user expects. Nil: nothing.
+    nonisolated static let expected: [(query: String, first: String?)] = [
+        ("transparent", "Background opacity"), ("transparency", "Background opacity"),
+        ("hotkey", "Keybinds"), ("keybinding", "Keybinds"), ("shortcut", "Shortcut"),
+        ("selection", "Copy on select"), ("select", "Copy on select"),
+        ("confirm", "Ask before closing"), ("close confirm", "Ask before closing"), ("quit", "Ask before closing"),
+        ("title bar", "Show toolbar"), ("hide toolbar", "Show toolbar"),
+        ("curser", "Cursor"), ("opactiy", "Background opacity"),
+        ("dark mode", "Dark theme"), ("light mode", "Light theme"),
+        ("ssh", "Remote Projects"), ("paste", nil), ("link", nil), ("docker", nil),
+        ("pad", "Vertical padding"), ("font", "Font"), ("copy on", "Copy on select"), ("icon", "App Icon"),
+        ("plugin", "Extensions"), ("vim", "Keymap"), ("zzzz", nil),
+    ]
+
+    @Test(arguments: expected)
+    func a_word_gives_the_expected_first_result(query: String, first: String?) {
+        #expect(titles(query).first == first)
+    }
+
+    @Test
+    func the_lists_of_common_words_have_no_other_rows() {
+        #expect(Set(titles("pad")) == ["Horizontal padding", "Vertical padding"])
+        #expect(Set(titles("font")) == ["Font", "Font size", "Font ligatures"])
+        #expect(titles("copy on") == ["Copy on select"])
+        let hasIntelligence = SettingsPane.visible.contains(.intelligence)
+        #expect(titles("ai").first == (hasIntelligence ? "Apple Intelligence" : nil))
+        // The description of Project Insights names the Git branches.
+        #expect(titles("git") == (hasIntelligence ? ["Enable Project Insights"] : []))
+    }
+
+    /// Each query of three letters: a list of more than eight rows has the
+    /// query at the start of a word of each row. The test reads the words
+    /// itself and does not ask the engine.
+    @Test
+    func a_long_list_has_the_word_in_each_row() {
+        var words: [String: Set<String>] = [:]
+        func add(_ id: String, _ texts: [LocalizedStringResource?]) {
+            for text in texts.compactMap(\.self) {
+                let parts = String(localized: text).lowercased().split { !$0.isLetter && !$0.isNumber }
+                words[id, default: []].formUnion(parts.map(String.init))
+            }
+        }
+        for pane in SettingsPane.visible {
+            add(pane.id, [pane.titleResource, pane.words])
+            for section in pane.sections {
+                add(section.id, [section.title, section.words])
+                for entry in section.entries {
+                    add(entry.id, [entry.title, entry.description, entry.words] + entry.otherDescriptions)
+                }
+            }
+        }
+        let letters = "abcdefghijklmnopqrstuvwxyz"
+        for first in letters {
+            for second in letters {
+                for third in letters {
+                    let query = "\(first)\(second)\(third)"
+                    let results = index.search(query)
+                    guard results.count > 8 else { continue }
+                    let strangers = results.filter { words[$0.id]?.contains { $0.hasPrefix(query) } != true }
+                    #expect(strangers.isEmpty, "\(query): \(strangers.map(\.title))")
+                }
+            }
+        }
+    }
+
+    @Test
+    func a_name_comes_before_a_search_word_and_that_before_a_description() {
+        let index = SettingsSearchIndex(panes: [.general]) { _ in
+            [SettingsSection("Group", [
+                SettingsEntry("A", description: "Zebra."),
+                SettingsEntry("B", words: "horse, zebra"),
+                SettingsEntry("A long name with a zebra"),
+            ])]
+        }
+        #expect(index.search("zebra").map(\.title) == ["A long name with a zebra", "B", "A"])
+    }
+
     // MARK: - The state
 
     @Test
@@ -314,6 +392,18 @@ struct SettingsSearchTests {
         #expect(field.currentEditor() != nil)
         editor.doCommand(by: #selector(NSResponder.cancelOperation))
         #expect(await wait { field.currentEditor() == nil })
+    }
+
+    @Test
+    func the_field_is_empty_after_the_window_closes() async throws {
+        let navigation = SettingsNavigation()
+        let window = window(navigation)
+        #expect(await wait { field(in: window) != nil })
+        try #require(field(in: window)).selectText(nil)
+        navigation.query = "cursor"
+        window.close()
+        #expect(navigation.query.isEmpty)
+        #expect(!(window.firstResponder is NSText))
     }
 
     private func window(_ navigation: SettingsNavigation) -> NSWindow {
