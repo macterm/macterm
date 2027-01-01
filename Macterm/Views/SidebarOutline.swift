@@ -67,6 +67,14 @@ struct SidebarOutline: NSViewRepresentable {
         context.coordinator.update(self)
     }
 
+    /// The rows scroll, so they take the size that SwiftUI gives them. With
+    /// no size from here, SwiftUI takes it from the constraints of the scroll
+    /// view. In a window that is too low for the rows, that size changed in
+    /// each layout pass, and AppKit stopped the app (issue 1558).
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView _: NSScrollView, context _: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
     /// The outline view's item for one row. `NSOutlineView` keeps items by
     /// identity, so each row keeps one object while it is in the tree.
     final class Entry: NSObject {

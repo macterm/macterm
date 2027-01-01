@@ -422,6 +422,133 @@ struct MainWindowTests {
         #expect(window.contentMinSize.width > 200)
     }
 
+    enum Shown: CaseIterable {
+        case terminal
+        case projectScreen
+        case markdown
+    }
+
+    /// In a window that was too low for the rows of the sidebar, the layout
+    /// of the rows never ended, and AppKit stopped the app (issue 1558). That
+    /// is an exception in AppKit's own pass: without the fix, the test host
+    /// stops here.
+    @Test(arguments: Shown.allCases, [true, false])
+    func a_window_can_be_very_low(shown: Shown, sidebarVisible: Bool) async throws {
+        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: sidebarVisible))
+        defer { close(window, state) }
+        let model = try #require(state.windows.first)
+        switch shown {
+        case .terminal: break
+        case .projectScreen: model.showsProjectScreen = true
+        case .markdown:
+            let file = TestModel.folder("low").appending(path: "low.md")
+            try String(repeating: "A line of text.\n\n", count: 100).write(to: file, atomically: true, encoding: .utf8)
+            let project = try #require(model.activeProjectID)
+            try #require(state.openMarkdown(file.path, projectID: project, newTab: true) != nil)
+            try await waitUntil { contains(MarkdownView.self, in: window.contentView) }
+            #expect(contains(MarkdownView.self, in: window.contentView))
+        }
+        for height in stride(from: 340, through: 100, by: -20) {
+            window.setContentSize(NSSize(width: 1000, height: height))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        if sidebarVisible { try expectTooLowForRows(window) }
+        #expect(window.frame.height < 200)
+        #expect(sidebar(of: window).collapsed == !sidebarVisible)
+    }
+
+    /// A user who quit with such a low window gets the app back.
+    @Test(arguments: [true, false])
+    func a_low_saved_window_opens(sidebarVisible: Bool) async throws {
+        var saved = WindowSnapshot(sidebarVisible: sidebarVisible)
+        saved.frame = "80 100 1000 115 0 0 1440 870 "
+        let (window, state) = try await restoredWindow(saved)
+        defer { close(window, state) }
+        try await Task.sleep(for: .milliseconds(200))
+        if sidebarVisible { try expectTooLowForRows(window) }
+        #expect(window.frame.height < 200)
+        #expect(sidebar(of: window).collapsed == !sidebarVisible)
+    }
+
+    /// The overlay sidebar has the same rows with other insets.
+    @Test
+    func the_overlay_sidebar_can_be_very_low() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let windowState = WindowState(activeProjectID: project.id)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 340),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        defer { window.close() }
+        window.contentView = NSHostingView(
+            rootView: SidebarOverlayPanel(
+                width: 220, chromeHidden: false, presentation: windowState.sidebar, isInteractive: true,
+                onResize: { _ in }, onResizeStateChanged: { _ in }
+            )
+            .environment(state)
+            .environment(windowState)
+            .environment(TestModel.projectStore(state))
+        )
+        window.orderFrontRegardless()
+        for height in stride(from: 340, through: 100, by: -20) {
+            window.setContentSize(NSSize(width: 400, height: height))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try expectTooLowForRows(window)
+    }
+
+    /// The title bar of a full screen changes the top inset (issue 1498).
+    /// Also in a low window, the rows keep their place under it and their
+    /// size. The window has place for the title bar: at its smallest height
+    /// it would grow, which a full screen cannot do.
+    @Test
+    func the_rows_of_a_very_low_window_keep_their_place_when_the_title_bar_comes() async throws {
+        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: true))
+        defer { close(window, state) }
+        for _ in 0 ..< 6 {
+            TestModel.project(state)
+        }
+        window.setContentSize(NSSize(width: 1000, height: 200))
+        try await Task.sleep(for: .milliseconds(200))
+        try expectTooLowForRows(window)
+        let scroll = try #require(rowsScrollView(in: window.contentView))
+        let clip = scroll.contentView
+        let (top, size) = (scroll.contentInsets.top, scroll.frame.size)
+        clip.scroll(to: NSPoint(x: 0, y: 10 - top))
+        scroll.reflectScrolledClipView(clip)
+        try await Task.sleep(for: .milliseconds(50))
+        try #require(clip.bounds.minY + top == 10)
+        for drop in [30, 0] as [CGFloat] {
+            try #require(state.windows.first).titleBarDrop = drop
+            try await waitUntil { scroll.contentInsets.top == top + drop }
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(scroll.contentInsets.top == top + drop)
+            #expect(clip.bounds.minY + scroll.contentInsets.top == 10)
+            #expect(scroll.frame.size == size)
+        }
+    }
+
+    /// The rows and their insets are higher than their scroll view.
+    private func expectTooLowForRows(_ window: NSWindow) throws {
+        let scroll = try #require(rowsScrollView(in: window.contentView))
+        let rows = try #require(scroll.documentView).frame.height
+        #expect(rows + scroll.contentInsets.top + scroll.contentInsets.bottom > scroll.frame.height)
+    }
+
+    private func rowsScrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if let scroll = view as? NSScrollView, scroll.identifier == SidebarOutline.scrollViewID { return scroll }
+        return view.subviews.lazy.compactMap { self.rowsScrollView(in: $0) }.first
+    }
+
+    private func contains(_ type: NSView.Type, in view: NSView?) -> Bool {
+        guard let view else { return false }
+        return view.isKind(of: type) || view.subviews.contains { contains(type, in: $0) }
+    }
+
     /// A launch with the pointer at the window's edge started a peek before
     /// the restore of the sidebar. SwiftUI then kept 140 pt as the width of
     /// the column, and the next peek stopped there (UI review 1461). The test
@@ -700,12 +827,6 @@ struct MainWindowTests {
         let after = try #require(rowsFrame())
         #expect(after.maxY == before.maxY - 30)
         #expect(after.minY == before.minY)
-    }
-
-    private func rowsScrollView(in view: NSView?) -> NSScrollView? {
-        guard let view else { return nil }
-        if let scroll = view as? NSScrollView, scroll.identifier == SidebarOutline.scrollViewID { return scroll }
-        return view.subviews.lazy.compactMap { self.rowsScrollView(in: $0) }.first
     }
 
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
