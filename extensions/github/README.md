@@ -22,7 +22,7 @@ The extension also has two cards for the project screen. They show only in a loc
 
 A small card shows the exact number of open pull requests or open issues in place of the list. Click the number to open the list in the palette.
 
-Click a row to open its screen in the palette. Back goes to the list of the card, then to the first screen of the palette. ⌥-click opens it in the browser. The cards refresh every 60 seconds. A list with nothing open shows "Nothing to show". A folder that is not a git repository shows "No git repository". A git repository with no GitHub remote shows "Not a GitHub repository".
+Click a row to open its screen in the palette. Back goes to the first screen of the palette, which lists the same items and the closed ones. ⌥-click opens it in the browser. The cards refresh every 60 seconds. A list with nothing open shows "Nothing to show". A folder that is not a git repository shows "No git repository". A git repository with no GitHub remote shows "Not a GitHub repository".
 
 Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
 
