@@ -7,7 +7,7 @@ description: Build a Macterm workspace and make it persist, with the macterm CLI
 
 A project is a directory, or a directory on a remote host. It appears as a section of the sidebar of
 Macterm. It holds tabs. Each tab is a tree of split panes. Each pane is a shell that runs in a
-persistent zmx session. A window shows one project at a time.
+persistent session. A window shows one project at a time.
 
 ## Ground rules
 
@@ -169,7 +169,7 @@ if the user agrees. A file that only adds tabs or panes applies at once.
 
 ## 4. What persists
 
-- **Quitting Macterm** disconnects the zmx session of every pane. When Macterm starts again, it
+- **Quitting Macterm** disconnects the session of every pane. When Macterm starts again, it
   connects each pane to its session again, with its scrollback and running programs. A session ends
   only when you close its pane, tab or project.
 - **A restart of the Mac** ends the local sessions. Those panes come back as new shells in their last
@@ -210,9 +210,10 @@ macterm project create devbox:~/dev/api --name api-devbox
 `project create` connects to the host first and adds nothing when the folder is not there
 (`not_found`) or when the host does not answer (`internal`).
 
-Every pane of that project runs a zmx session on the host over ssh. You sign in interactively in the
-pane. zmx must already be on the host, in its `PATH` or in `~/bin` or `~/.local/bin`. A pane that
-prints `macterm: zmx not found in PATH on this host` needs it. Remote sessions keep running when you
+Every pane of that project runs a session of Macterm's server on the host over ssh. You sign in
+interactively in the pane. At the first connection, Macterm installs its server on the host after
+you agree. A host where you do not agree, or that Macterm does not support, gets plain ssh shells
+that end with the connection. Sessions of Macterm's server keep running when you
 quit Macterm, when the connection drops and when you restart the Mac. Commands that you type into a
 remote pane run on the host. The sentinel files that they create are on the host too.
 

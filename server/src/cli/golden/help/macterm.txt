@@ -1,4 +1,4 @@
-OVERVIEW: Control a running Macterm: projects, tabs, panes, zmx sessions.
+OVERVIEW: Control a running Macterm: projects, tabs, panes, sessions.
 
 USAGE: macterm <subcommand>
 
@@ -18,7 +18,7 @@ SUBCOMMANDS:
   pane                    List, inspect, split, focus and close panes, and run
                           commands in them.
   grid                    Split a pane into an equal ROWSxCOLS grid.
-  session                 Inspect and kill terminal sessions that zmx runs.
+  session                 Inspect and kill terminal sessions.
   layout                  Apply or save the declarative layout file of a
                           project.
   tutor                   Print a short tutorial. It uses your current keybinds.
