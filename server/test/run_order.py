@@ -29,6 +29,8 @@ class App:
         self.views = {}
         self.held = {}
         self.project = None
+        # Seconds before each answer to `pane.surface`: a slow app.
+        self.delay = 0
 
     def pane(self, session):
         """A local pane of the model that names `session`, in a tab of its
@@ -66,6 +68,7 @@ class App:
             if sid not in self.views:
                 self.app.send_msg(CONTROL, {"re": v["id"], "err": {"code": "not_found", "message": "No pane."}})
                 continue
+            time.sleep(self.delay)
             held = self.held.pop(sid, None)
             if held and v["a"].get("input"):
                 self.views[sid].type(held)

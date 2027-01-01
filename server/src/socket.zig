@@ -9,11 +9,20 @@ pub fn connectSession(socket_path: []const u8) error{ ConnectionRefused, Unexpec
     };
 }
 
+/// A blocking socket, connected with a non-blocking connect: when the
+/// listener's backlog is full, macOS refuses at once, but Linux blocks a
+/// blocking connect until the listener accepts. A full backlog is a refusal
+/// on both (issue 1554).
 fn connect(path: []const u8) !i32 {
     var unix_addr = try lib_posix.initUnix(path);
-    const socket_fd = try lib_posix.socket(lib_posix.AF.UNIX, lib_posix.SOCK.STREAM | lib_posix.SOCK.CLOEXEC, 0);
+    const socket_fd = try lib_posix.socket(lib_posix.AF.UNIX, lib_posix.SOCK.STREAM | lib_posix.SOCK.NONBLOCK | lib_posix.SOCK.CLOEXEC, 0);
     errdefer lib_posix.close(socket_fd);
-    try lib_posix.connect(socket_fd, &unix_addr.any, unix_addr.getOsSockLen());
+    lib_posix.connect(socket_fd, &unix_addr.any, unix_addr.getOsSockLen()) catch |err| switch (err) {
+        error.WouldBlock => return error.ConnectionRefused,
+        else => return err,
+    };
+    const flags = try lib_posix.fcntl(socket_fd, lib_posix.F.GETFL, 0);
+    _ = try lib_posix.fcntl(socket_fd, lib_posix.F.SETFL, flags & ~lib_posix.O_NONBLOCK);
     return socket_fd;
 }
 
