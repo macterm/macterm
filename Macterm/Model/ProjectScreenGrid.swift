@@ -169,6 +169,19 @@ enum ProjectScreenGrid {
         max(0, Int(((height + CardLattice.gap) / (CardLattice.row + CardLattice.gap)).rounded()))
     }
 
+    /// The free places that the gridlines of edit mode outline in `rows`
+    /// lattice rows of `columns` columns: one for each whole cell, because
+    /// every card stands on whole cells (issue 1580).
+    static func gridCells(columns: Int, rows: Int) -> [CardLattice.Area] {
+        let cellRows = (rows + CardLattice.rowsPerCell - 1) / CardLattice.rowsPerCell
+        return (0 ..< cellRows * max(columns, 0)).map { index in
+            CardLattice.Area(
+                cell: CardLattice.Cell(column: index % columns, row: index / columns * CardLattice.rowsPerCell),
+                span: DesktopWidgetSpan(columns: 1, rows: CardLattice.rowsPerCell)
+            )
+        }
+    }
+
     /// The frames in the order that a reader sees them, so VoiceOver reads
     /// the cards as they draw.
     private static func readingOrder(_ frames: [Frame]) -> [Frame] {

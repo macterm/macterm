@@ -248,7 +248,7 @@ struct CardEditChromeTests {
     /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
     /// columns and stacked.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(900), 360, 300])
-    func the_text_and_every_outline_are_on_the_edges_of_the_grid(appearance: NSAppearance.Name, width: CGFloat) throws {
+    func the_text_is_inset_and_every_outline_is_on_the_edges_of_the_grid(appearance: NSAppearance.Name, width: CGFloat) throws {
         let live = try Self.ink(width: width, isEditing: false, appearance: appearance)
         let editing = try Self.ink(width: width, isEditing: true, appearance: appearance)
         try #require(live.count == 3 && editing.count == 3)

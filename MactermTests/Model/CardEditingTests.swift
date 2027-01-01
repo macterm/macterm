@@ -421,7 +421,7 @@ struct CardEditingTests {
         var arrangement = Self.withHidden
         arrangement.screen.append(Self.placed("a/Low", .small, 0, 8))
         let rows = CardArrangement.closingEmptyRows(arrangement.screen, counting: Self.shown.union(["a/Low"]))
-        // Rows 3 to 6 have only the hidden card, so they close.
+        // Rows 4 to 7 have only the hidden card, so they close.
         #expect(rows.first { $0.card == "a/Low" }?.cell == Cell(column: 0, row: 4))
     }
 

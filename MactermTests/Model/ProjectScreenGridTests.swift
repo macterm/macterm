@@ -260,10 +260,10 @@ struct ProjectScreenGridTests {
         let arrangement = CardArrangement(
             screen: [
                 Self.placed("macterm/project", .wide, 0, 0),
-                Self.placed("a/One", .medium, 0, 1),
-                Self.placed("macterm/shortcuts", .wide, 0, 3),
-                Self.placed("a/Two", .medium, 2, 1),
-                Self.placed("a/Large", .large, 0, 4),
+                Self.placed("a/One", .medium, 0, 2),
+                Self.placed("macterm/shortcuts", .wide, 0, 4),
+                Self.placed("a/Two", .medium, 2, 2),
+                Self.placed("a/Large", .large, 0, 6),
             ],
             insights: [],
             seen: []
@@ -274,7 +274,7 @@ struct ProjectScreenGridTests {
         let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
         let one = try #require(layout.frames.first { $0.card == "a/One" })
         let target = ProjectScreenGrid.rect(of: CardLattice.Area(
-            cell: CardLattice.Cell(column: 0, row: 4),
+            cell: CardLattice.Cell(column: 0, row: 6),
             span: DesktopWidgetSpan(columns: 2, rows: 2)
         ))
         let translation = CGSize(width: target.minX - one.rect.minX, height: target.minY - one.rect.minY)
@@ -295,6 +295,19 @@ struct ProjectScreenGridTests {
         #expect(ProjectScreenGrid.rows(forHeight: ProjectScreenGrid.height(4)) == 4)
         let layout = ProjectScreenGrid.layout([Self.placed("a/Large", .large, 0, 1)], width: Self.width(columns: 4))
         #expect(ProjectScreenGrid.rows(forHeight: layout.size.height) == 4)
+    }
+
+    /// Each outline of the gridlines is one whole cell, 134 pt high, on an
+    /// even row (issue 1580).
+    @Test
+    func each_gridline_is_one_whole_cell() {
+        let cells = ProjectScreenGrid.gridCells(columns: 3, rows: 4)
+        #expect(cells.count == 6)
+        #expect(cells.allSatisfy { $0.span == DesktopWidgetSpan(columns: 1, rows: 2) && $0.cell.row.isMultiple(of: 2) })
+        #expect(Set(cells.map(\.cell.row)) == [0, 2])
+        #expect(ProjectScreenGrid.rect(of: cells[0]).height == 134)
+        // An odd count of rows still gets a whole cell at the bottom.
+        #expect(ProjectScreenGrid.gridCells(columns: 1, rows: 3).map(\.cell.row) == [0, 2])
     }
 
     @Test

@@ -69,6 +69,12 @@ struct CardArrangementTests {
     /// A card on the second row of a cell with no strip above it goes
     /// down to the next whole cell.
     @Test
+    func the_last_row_of_a_file_stays_in_the_file() {
+        let moved = CardArrangement.onWholeCells([Self.placed("a/Low", .small, 0, CardLayoutFile.ScreenEntry.lastRow)])
+        #expect(moved.map(\.cell.row) == [998])
+    }
+
+    @Test
     func an_odd_row_goes_to_the_next_whole_cell() {
         let old = [Self.placed("macterm/cpu", .small, 0, 0), Self.placed("docker/Images", .small, 1, 1)]
         #expect(CardArrangement.onWholeCells(old) == [

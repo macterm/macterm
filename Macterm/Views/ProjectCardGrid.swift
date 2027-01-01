@@ -343,7 +343,7 @@ struct CardSlide: GeometryEffect {
 }
 
 /// The gridlines of edit mode (Ethan, issue 1047): an outline of each
-/// free lattice cell of the window, so the user sees the column limit and
+/// free lattice cell of the window (`ProjectScreenGrid.gridCells`), so the user sees the column limit and
 /// where a card can go. A cell under a card has no outline: a card's box
 /// is not opaque, and lines through it read as clutter. A quiet line in the
 /// separator color. It takes no mouse input, and VoiceOver does not read
@@ -360,11 +360,8 @@ private struct CardLatticeLines: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(0 ..< rows * columns, id: \.self) { index in
-                let cell = ProjectScreenGrid.rect(of: CardLattice.Area(
-                    cell: CardLattice.Cell(column: index % columns, row: index / columns),
-                    span: DesktopWidgetSpan(columns: 1, rows: 1)
-                ))
+            ForEach(Array(ProjectScreenGrid.gridCells(columns: columns, rows: rows).enumerated()), id: \.offset) { _, area in
+                let cell = ProjectScreenGrid.rect(of: area)
                 let isFree = !covered.contains { $0.intersects(cell.insetBy(dx: 1, dy: 1)) }
                 RoundedRectangle(cornerRadius: 6)
                     .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)

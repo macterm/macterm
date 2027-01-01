@@ -436,9 +436,8 @@ struct ProjectCardGridTests {
     }
 
     /// The project card and Shortcuts fit a wide card (572 × 134 pt, one
-    /// cell, issue 1580) with their text inset. Both are in the middle of
-    /// the card's height, and Shortcuts fills a large part of it, so no
-    /// empty half shows.
+    /// cell, issue 1580) with their text inset. Shortcuts fills a large
+    /// part of its height, so no empty half shows.
     @Test
     func the_built_in_cards_fill_a_wide_card() {
         let inset = 2 * ExtensionCardMetrics.textInset
@@ -482,6 +481,14 @@ struct ProjectCardGridTests {
         let oneInALine = Self.fitting(ShortcutHints(perLine: 1))
         #expect(oneInALine.width <= inner.width)
         #expect(oneInALine.height <= inner.height)
+        /// The card itself picks that layout at 2 columns, and two in a line
+        /// at 4 columns, so no label is cut.
+        func card(width: CGFloat) -> CGSize {
+            Self.fitting(ShortcutsCard().frame(width: width))
+        }
+        #expect(card(width: inner.width).height == oneInALine.height)
+        let wide = ProjectScreenGrid.length(4) - 2 * ExtensionCardMetrics.textInset
+        #expect(card(width: wide).height == Self.fitting(ShortcutHints(perLine: 2)).height)
     }
 }
 

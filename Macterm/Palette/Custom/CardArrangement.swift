@@ -172,7 +172,11 @@ struct CardArrangement: Equatable {
             }
         }
         for index in placed.indices {
-            placed[index].cell.row = CardLattice.wholeCellRow(placed[index].cell.row)
+            // The last row that a file can name is odd: stay under it.
+            placed[index].cell.row = min(
+                CardLattice.wholeCellRow(placed[index].cell.row),
+                CardLayoutFile.ScreenEntry.lastRow / CardLattice.rowsPerCell * CardLattice.rowsPerCell
+            )
         }
         return placed
     }
