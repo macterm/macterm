@@ -1455,7 +1455,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             // Past the swallow and the shortcut check: this chord reaches
             // the tty, so the password capture sees it.
             if let input = PasswordKeyInput.from(event) {
-                PasswordPromptMonitor.shared.viewDidType(self, input: input)
+                reportTyped(input)
             }
             var ke = buildKeyEvent(from: event, action: action)
             let text = event.charactersIgnoringModifiers ?? event.characters ?? ""
@@ -1547,8 +1547,14 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             default:
                 input
             }
-            PasswordPromptMonitor.shared.viewDidType(self, input: typed)
+            reportTyped(typed)
         }
+    }
+
+    /// A key of the user goes to the tty now.
+    private func reportTyped(_ input: PasswordKeyInput) {
+        owningPane?.typedAt = .now
+        PasswordPromptMonitor.shared.viewDidType(self, input: input)
     }
 
     override func doCommand(by selector: Selector) {}

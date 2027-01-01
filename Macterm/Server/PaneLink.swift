@@ -200,6 +200,10 @@ final class PaneLink {
         }
     }
 
+    /// A close can wait for typed text only so long after the link was made
+    /// (`Pane.canHoldTypedText`). Later, the shell reads each key at once.
+    let madeAt = ContinuousClock.now
+
     /// Returns when no view holds input for the shell
     /// (`PaneSession.heldInputSent`).
     func heldInputSent() async {

@@ -65,9 +65,6 @@ struct RestoredWindowKeysTests {
         var key: NSWindow?
         var chords: [NSEvent] = []
         var hasOtherWindow = true
-        /// The pane holds its text until the test calls `inputSent`.
-        var holdsInput = false
-        var inputSent: (@MainActor () -> Void)?
     }
 
     private let desk = Desk()
@@ -85,11 +82,7 @@ struct RestoredWindowKeysTests {
             isDocument: { $0 is NSTextView },
             showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
-            inputSent: { _, done in
-                if desk.holdsInput { desk.inputSent = done } else { done() }
-            },
-            cycleDelay: .zero,
-            inputPause: .zero
+            cycleDelay: .zero
         )
         launch.shows = true
         desk.key = launch
@@ -939,43 +932,6 @@ struct RestoredWindowKeysTests {
         try await Task.sleep(for: .milliseconds(2300))
         #expect(desk.chords.isEmpty)
         #expect(launch.typed.isEmpty)
-    }
-
-    /// The pane got the text, and is not attached to its session yet.
-    @Test(arguments: [false, true])
-    func a_chord_waits_until_the_shell_has_the_text(typedLive: Bool) async throws {
-        desk.holdsInput = true
-        try enter(.showsWithNoPane)
-        if !typedLive {
-            #expect(try press("a"))
-            #expect(try press("w", .command))
-        }
-        launch.focusedPane = NSView()
-        if typedLive {
-            #expect(try !press("a"))
-            #expect(try press("w", .command))
-        } else {
-            try await waitUntil { launch.typed == "a" }
-        }
-        #expect(try press("b"))
-        try await waitUntil { desk.inputSent != nil }
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(desk.chords.isEmpty)
-        desk.inputSent?()
-        try await waitUntil { desk.chords.count == 1 }
-    }
-
-    /// The session never attaches: the command goes with the text.
-    @Test
-    func a_chord_is_dropped_when_the_shell_never_has_the_text() async throws {
-        desk.holdsInput = true
-        try enter(.showsWithNoPane)
-        launch.focusedPane = NSView()
-        #expect(try !press("a"))
-        #expect(try press("w", .command))
-        #expect(try press("q", .command))
-        try await waitUntil { desk.chords.count == 1 }
-        #expect(desk.chords.map(\.charactersIgnoringModifiers) == ["q"])
     }
 
     @Test

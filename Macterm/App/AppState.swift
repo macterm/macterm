@@ -2773,7 +2773,40 @@ final class AppState {
     /// once. Else the verdict waits for the hosts (`askPlainShells`).
     /// `target` names the request: a second request for a target that is
     /// still judged does nothing.
+    ///
+    /// A close never overtakes the text that the user typed before it (issue
+    /// 1536): it waits until the shell has it. When the shell does not get it
+    /// in `typedTextLimit`, nothing closes, and the next request does not wait.
     func judgeClose(_ closing: [Pane], target: String, _ decide: @escaping @MainActor (Bool) -> Void) {
+        let typed = closing.filter(paneCanHoldTypedText)
+        guard !typed.isEmpty else { return judgeCloseNow(closing, target: target, decide) }
+        guard closesBeingJudged.insert(target).inserted else { return }
+        Task {
+            var isSent = false
+            let sending = Task {
+                for pane in typed {
+                    await typedTextSent(pane)
+                }
+                isSent = true
+            }
+            let start = ContinuousClock.now
+            while !isSent, start.duration(to: .now) < typedTextLimit {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            sending.cancel()
+            closesBeingJudged.remove(target)
+            for pane in typed {
+                pane.typedAt = nil
+            }
+            guard isSent else {
+                logger.info("close of \(target, privacy: .public): the shell did not get the typed text")
+                return
+            }
+            judgeCloseNow(closing, target: target, decide)
+        }
+    }
+
+    private func judgeCloseNow(_ closing: [Pane], target: String, _ decide: @escaping @MainActor (Bool) -> Void) {
         let plain = plainShellsToAsk(closing)
         guard !plain.isEmpty else {
             decide(closeNeedsConfirmation(closing))
@@ -2938,6 +2971,18 @@ final class AppState {
     /// a connection that is up, `ps` answers in well under a second.
     @ObservationIgnored
     var plainShellAnswerTimeout: Duration = .seconds(2)
+
+    /// `Pane.canHoldTypedText` and `Pane.typedTextSent`. Seams, as
+    /// `paneNeedsConfirmClose`.
+    @ObservationIgnored
+    var paneCanHoldTypedText: (Pane) -> Bool = { $0.canHoldTypedText }
+    @ObservationIgnored
+    var typedTextSent: (Pane) async -> Void = { await $0.typedTextSent() }
+
+    /// More than `PaneSession.shellStartWait`, after which a session sends
+    /// the text to a shell that gave no sign.
+    @ObservationIgnored
+    var typedTextLimit: Duration = .seconds(4)
 
     /// Shows the folder panel, adds the selected directory as a new project,
     /// and selects it: the Select in Finder row of the New Project screen
