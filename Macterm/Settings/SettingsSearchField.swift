@@ -11,41 +11,26 @@ import SwiftUI
 struct SettingsSearchField: View {
     @Binding var text: String
     let prompt: LocalizedStringResource
-    /// Only the field of the sidebar has them.
-    var keys: SearchFieldKeys?
 
     var body: some View {
-        NativeSearchField(text: $text, prompt: prompt, keys: keys)
+        NativeSearchField(text: $text, prompt: prompt)
             .controlSize(.large)
     }
-}
-
-/// What the keys of a search field do for the list under it, while the
-/// focus stays in the field. Command-F puts the focus in such a field.
-struct SearchFieldKeys {
-    /// The Up (-1) and Down (1) Arrow keys.
-    let move: (Int) -> Void
-    /// Return.
-    let submit: () -> Void
-    /// Escape in an empty field. With text in the field, it clears the text.
-    let leave: () -> Void
 }
 
 private struct NativeSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: LocalizedStringResource
-    let keys: SearchFieldKeys?
 
     func makeNSView(context: Context) -> NSSearchField {
-        let field = keys == nil ? NSSearchField() : CommandFSearchField()
+        let field = NSSearchField()
         field.placeholderString = String(localized: prompt)
         field.sendsSearchStringImmediately = true
         field.delegate = context.coordinator
         return field
     }
 
-    func updateNSView(_ field: NSSearchField, context: Context) {
-        context.coordinator.keys = keys
+    func updateNSView(_ field: NSSearchField, context _: Context) {
         if field.stringValue != text { field.stringValue = text }
     }
 
@@ -55,7 +40,6 @@ private struct NativeSearchField: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var text: Binding<String>
-        var keys: SearchFieldKeys?
 
         init(text: Binding<String>) {
             self.text = text
@@ -65,27 +49,5 @@ private struct NativeSearchField: NSViewRepresentable {
             guard let field = notification.object as? NSSearchField else { return }
             text.wrappedValue = field.stringValue
         }
-
-        func control(_: NSControl, textView _: NSTextView, doCommandBy command: Selector) -> Bool {
-            guard let keys else { return false }
-            switch command {
-            case #selector(NSResponder.moveUp): keys.move(-1)
-            case #selector(NSResponder.moveDown): keys.move(1)
-            case #selector(NSResponder.insertNewline): keys.submit()
-            case #selector(NSResponder.cancelOperation) where text.wrappedValue.isEmpty: keys.leave()
-            default: return false
-            }
-            return true
-        }
-    }
-}
-
-/// Takes the focus at Command-F in its window.
-private final class CommandFSearchField: NSSearchField {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard modifiers == .command, event.characters?.lowercased() == "f" else { return super.performKeyEquivalent(with: event) }
-        selectText(nil)
-        return true
     }
 }
