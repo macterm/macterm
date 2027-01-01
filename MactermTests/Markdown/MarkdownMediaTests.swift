@@ -376,6 +376,8 @@ struct MarkdownMediaTests {
         #expect(player.player.isMuted)
         #expect(!player.showsControls)
         #expect((cell.view as? MarkdownPlayerView)?.controlsStyle == AVPlayerViewControlsStyle.none)
+        // No Live Text: its analysis can deadlock a close (issue 1588).
+        #expect((cell.view as? MarkdownPlayerView)?.allowsVideoFrameAnalysis == false)
         // The view is in no window on screen, so the video does not play.
         view.placeMedia()
         #expect(!player.isPlaying)
