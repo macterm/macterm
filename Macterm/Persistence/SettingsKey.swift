@@ -34,8 +34,6 @@ struct SettingsKey {
         /// One name or a list. One name is written as text.
         case names
         case list
-        /// A list of words, each of them known.
-        case words([String])
         /// A list of keybind names (`isBinding`). An unknown name stays in
         /// the value: a newer build on another Mac can know it.
         case bindings
@@ -129,8 +127,6 @@ extension SettingsKey {
         SettingsKey("terminal", "cursor-shape", .choice(["block", "bar", "underline"]), .text("")),
         SettingsKey("terminal", "cursor-blink", .bool, .text("")),
         SettingsKey("terminal", "option-as-alt", .choice(["both", "left", "right", "off"]), .text("both")),
-        SettingsKey("terminal", "bell", .words(["attention", "sound"]), .list(["attention"])),
-        SettingsKey("terminal", "dim-unfocused-splits", .bool, .bool(TerminalBehavior.defaults.dimsUnfocusedSplits)),
         SettingsKey("terminal", "new-tab-folder", .choice(["project", "pane"]), .text("project")),
         SettingsKey("terminal", "new-split-folder", .choice(["project", "pane"]), .text("pane")),
         SettingsKey("terminal", "copy-on-select", .bool, .bool(TerminalBehavior.defaults.copiesOnSelect)),
@@ -187,6 +183,10 @@ extension SettingsKey {
     /// message: the user made no mistake.
     static let removedActions: Set<String> = ["reload_ghostty_config", "open_macterm_config"]
 
+    /// The paths of the settings that a version of Macterm had and this one
+    /// does not. They have the rule of `removedActions`.
+    static let removedPaths: Set<String> = ["terminal.bell", "terminal.dim-unfocused-splits"]
+
     /// Whether `name` is a `HotkeyAction` or an extension's keybind.
     static func isBinding(_ name: String) -> Bool {
         HotkeyAction(rawValue: name) != nil || (name.hasPrefix(palettePrefix) && name != palettePrefix)
@@ -233,7 +233,6 @@ extension SettingsKey {
             return Double(text).map { checked(.number($0)) } ?? wrong
         case .names,
              .list,
-             .words,
              .bindings:
             return checked(.list([text]))
         }
@@ -243,7 +242,6 @@ extension SettingsKey {
         switch kind {
         case .names,
              .list,
-             .words,
              .bindings: true
         default: false
         }
@@ -294,8 +292,6 @@ extension SettingsKey {
             return names.allSatisfy(Self.isName) ? Reading(value: value) : wrong
         case let (.list, .list(names)):
             return names.allSatisfy(Self.isPlain) ? Reading(value: value) : wrong
-        case let (.words(words), .list(names)):
-            return names.allSatisfy(words.contains) ? Reading(value: value) : wrong
         case let (.bindings, .list(names)):
             guard names.allSatisfy(Self.isPlain) else { return wrong }
             return Reading(

@@ -407,24 +407,45 @@ struct MainWindowTests {
         #expect(paneWidths.count == 1, "pane widths \(paneWidths)")
     }
 
-    /// A registered window with no project shows the welcome view, which has a
-    /// smallest width.
-    @Test
-    func a_window_with_no_project_shows_the_welcome_view() async throws {
-        let state = TestModel.appState(guiStateStore: savedStore([]))
+    /// The welcome view of a window with no project made a narrow window
+    /// wider, for good (issue 1543).
+    @Test(arguments: [(480, 400), (480, 300), (560, 400)])
+    func a_narrow_window_with_no_project_keeps_its_size(width: Int, sidebarWidth: Int) async throws {
+        let screen = try #require(NSScreen.main).visibleFrame
+        let sized = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        sized.isReleasedWhenClosed = false
+        sized.setFrame(NSRect(x: screen.minX + 40, y: screen.minY + 30, width: CGFloat(width), height: 420), display: false)
+        var saved = WindowSnapshot(sidebarVisible: true, frame: sized.frameDescriptor)
+        saved.sidebarWidth = Double(sidebarWidth)
+        let state = TestModel.appState(guiStateStore: savedStore([saved]))
         state.paneAreas.schedule = { _, _ in }
-        state.restoreSelection(projects: [])
-        let window = hostedWindow(state, alpha: 0)
-        defer { close(window, state) }
+        let defaultWidth = Preferences.shared.sidebarWidth
+        let hasSeeded = Preferences.shared.hasSeededFirstRun
+        // The first run gives the window a project.
+        Preferences.shared.hasSeededFirstRun = true
+        let window = hostedWindow(state, alpha: 0, makesAccessibilityElements: true)
+        defer {
+            close(window, state)
+            Preferences.shared.sidebarWidth = defaultWidth
+            Preferences.shared.hasSeededFirstRun = hasSeeded
+        }
         window.orderFrontRegardless()
-        try await waitUntil { !state.windows.isEmpty && window.contentMinSize.width > 200 }
+        try await waitUntil {
+            state.hasRestoredWindows && !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window)
+        }
+        // The window got wider at a layout after the restore.
+        try await Task.sleep(for: .milliseconds(400))
         #expect(state.windows.first?.activeProjectID == nil)
-        #expect(window.contentMinSize.width > 200)
+        let texts = window.contentView?.accessibilityElements.map(\.text) ?? []
+        #expect(texts.contains("No project selected"), "\(texts)")
+        #expect(window.frame.size == sized.frame.size)
+        #expect(sidebar(of: window).width == CGFloat(sidebarWidth))
     }
 
     enum Shown: CaseIterable {
         case terminal
         case projectScreen
+        case welcome
         case markdown
     }
 
@@ -434,12 +455,21 @@ struct MainWindowTests {
     /// stops here.
     @Test(arguments: Shown.allCases, [true, false])
     func a_window_can_be_very_low(shown: Shown, sidebarVisible: Bool) async throws {
-        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: sidebarVisible))
+        let (window, state) = try await restoredWindow(
+            WindowSnapshot(sidebarVisible: sidebarVisible), makesAccessibilityElements: shown == .welcome
+        )
         defer { close(window, state) }
         let model = try #require(state.windows.first)
         switch shown {
         case .terminal: break
         case .projectScreen: model.showsProjectScreen = true
+        case .welcome:
+            model.activeProjectID = nil
+            func showsWelcome() -> Bool {
+                window.contentView?.accessibilityElements.contains { $0.text == "No project selected" } ?? false
+            }
+            try await waitUntil { showsWelcome() }
+            #expect(showsWelcome())
         case .markdown:
             let file = TestModel.folder("low").appending(path: "low.md")
             try String(repeating: "A line of text.\n\n", count: 100).write(to: file, atomically: true, encoding: .utf8)
@@ -604,9 +634,10 @@ struct MainWindowTests {
     }
 
     /// At launch the window has no pane when it first orders front, so
-    /// AppKit gives its keys to its first key view: the sidebar's outline
-    /// view, whose selected row showed in the accent color (UI review 1376),
-    /// or with the sidebar hidden, the sidebar button, with a focus ring (UI
+    /// AppKit gives its keys to its first key view. That was the sidebar's
+    /// outline view, whose selected row showed in the accent color (UI review
+    /// 1376), until `SidebarOutlineView.becomeFirstResponder` refused it. With
+    /// the sidebar hidden, it is the sidebar button, with a focus ring (UI
     /// review 1399). The window says that it is key, because the test host
     /// is not the active app and AppKit draws the emphasis and the ring only
     /// in a key window.
@@ -625,13 +656,10 @@ struct MainWindowTests {
         // The test host is not the active app, so AppKit does not call
         // `becomeKey`.
         window.becomeKey()
-        // The fault needs AppKit's choice: the outline view has the keys
-        // while the window is hidden.
-        #expect(window.alphaValue == 0 && window.firstResponder is NSOutlineView, "AppKit gave the outline view no keys")
+        #expect(window.alphaValue == 0)
         if !sidebarVisible {
-            // With keyboard navigation on, AppKit moves the keys from the
-            // outline view of the sidebar that collapses to the next key
-            // view, the sidebar button of the title bar. The test host has
+            // With keyboard navigation on, the sidebar button of the title
+            // bar can have the keys (UI review 1399). The test host has
             // keyboard navigation off, so no button of its title bar takes
             // the keys: a view of the test in the title bar takes them.
             let button = KeyTakingView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
@@ -660,6 +688,64 @@ struct MainWindowTests {
         if sidebarVisible { #expect(selectedRows > 0, "the sidebar shows the selected row of the project") }
         #expect(keyViews.isEmpty, "the keys were in \(chosen); a shown frame has them in \(keyViews)")
         #expect(emphasizedRows == 0, "a shown frame has an emphasized selected row")
+    }
+
+    /// A key of the user never goes to a sidebar that the user did not
+    /// choose: an arrow opens the project screen of another project
+    /// (issue 1536). AppKit gives the keys of a window to its first key view
+    /// at each order front: at the launch, while the window is hidden, and
+    /// when a hidden window comes back.
+    @Test
+    func a_key_does_not_open_another_project_from_a_sidebar_that_no_user_chose() async throws {
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: true)]))
+        // No folder, so no tab: no pane takes the keys.
+        let north = TestModel.project(state, name: "north", path: "", select: false)
+        let south = TestModel.project(state, name: "south", path: "")
+        state.paneAreas.schedule = { _, _ in }
+        let window = hostedWindow(state, alpha: 1, makes: KeyWindow.self)
+        defer { close(window, state) }
+        window.makeKeyAndOrderFront(nil)
+        #expect(window.alphaValue == 0 && !(window.firstResponder is NSOutlineView), "the sidebar of a hidden window has the keys")
+        // Tab, while the launch holds the window.
+        window.selectNextKeyView(nil)
+        #expect(window.alphaValue == 0 && !(window.firstResponder is NSOutlineView), "Tab gives the keys to a sidebar that does not show")
+        let start = Date()
+        while window.alphaValue == 0 || state.windows.isEmpty, Date().timeIntervalSince(start) < 5 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        window.orderOut(nil)
+        // Which of these views AppKit picks depends on the Mac: in the VM it
+        // was the scroll view or the clip view, which pass the keys on.
+        var views: [NSView] = []
+        window.contentView?.forEachDescendant(withClassName: "SidebarOutlineView") { outline in
+            views = [outline, outline.enclosingScrollView?.contentView, outline.enclosingScrollView].compactMap(\.self)
+        }
+        #expect(views.count == 3)
+        for view in views {
+            window.makeFirstResponder(view)
+            #expect(!(window.firstResponder is NSOutlineView), "\(type(of: view)) gives the rows the keys")
+            window.makeFirstResponder(nil)
+        }
+        window.makeKeyAndOrderFront(nil)
+        try window.sendEvent(keyDown("\u{F700}", 126, in: window))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.windows.first?.activeProjectID == south.id)
+
+        // The keyboard still gets to the sidebar: Tab gives it the keys, and
+        // an arrow then selects a row.
+        window.selectNextKeyView(nil)
+        #expect(window.firstResponder is NSOutlineView, "Tab gives the sidebar the keys")
+        try window.sendEvent(keyDown("\u{F700}", 126, in: window))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(state.windows.first?.activeProjectID == north.id)
+    }
+
+    private func keyDown(_ character: String, _ code: UInt16, in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: character,
+            charactersIgnoringModifiers: character, isARepeat: false, keyCode: code
+        ))
     }
 
     /// A view that takes the keys, as a button does with keyboard
@@ -831,10 +917,13 @@ struct MainWindowTests {
 
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
     /// window off the screen at `alpha`.
-    private func hostedWindow(_ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self) -> NSWindow {
+    private func hostedWindow(
+        _ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self, makesAccessibilityElements: Bool = false
+    ) -> NSWindow {
         let root = MainWindow(savedSidebar: state.sidebarOfNextWindow, savedFrame: state.frameOfNextWindow)
             .environment(state)
             .environment(TestModel.projectStore(state))
+            .environment(\.accessibilityEnabled, makesAccessibilityElements)
         let window = type.init(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600),
             styleMask: [.titled, .resizable, .fullSizeContentView],
@@ -850,11 +939,13 @@ struct MainWindowTests {
 
     /// The launch window of a `gui-state.json` with `saved`, after its
     /// sidebar is restored.
-    private func restoredWindow(_ saved: WindowSnapshot) async throws -> (NSWindow, AppState) {
+    private func restoredWindow(
+        _ saved: WindowSnapshot, makesAccessibilityElements: Bool = false
+    ) async throws -> (NSWindow, AppState) {
         let state = TestModel.appState(guiStateStore: savedStore([saved]))
         TestModel.project(state)
         state.paneAreas.schedule = { _, _ in }
-        let window = hostedWindow(state, alpha: 0)
+        let window = hostedWindow(state, alpha: 0, makesAccessibilityElements: makesAccessibilityElements)
         window.orderFrontRegardless()
         let start = Date()
         while state.windows.isEmpty || WindowAppearance.isAwaitingSidebarWidthRestore(for: window),

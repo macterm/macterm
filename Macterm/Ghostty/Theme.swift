@@ -62,7 +62,7 @@ enum MactermTheme {
     }
 
     /// The translucent overlay that dims an unfocused split pane, honoring the
-    /// loaded `unfocused-split-opacity` (a setting) and `unfocused-split-fill` with
+    /// loaded `unfocused-split-opacity` and `unfocused-split-fill` with
     /// Ghostty.app's exact semantics. The fill defaults to the background of
     /// the pane: that of the program in it (`PaneSurface.programBackgroundColor`),
     /// else the theme's. So the pane fades toward its background — which reads

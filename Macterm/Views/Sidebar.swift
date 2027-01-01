@@ -685,7 +685,7 @@ struct SidebarContent: View {
     }
 
     /// The words of a row of the outline view: its title as the row shows
-    /// it, for type-select and VoiceOver.
+    /// it, for VoiceOver.
     private func outlineTitle(_ item: SidebarItem) -> String {
         switch item {
         case let .project(id):

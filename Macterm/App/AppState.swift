@@ -367,8 +367,16 @@ final class AppState {
     /// AppKit is about to show `nsWindow` for the first time. A window that
     /// the restore asked for opens without the keys.
     func windowWillFirstShow(_ nsWindow: NSWindow) {
+        if !hasRestoredWindows { restoredWindowKeys.launchWindowOpens(nsWindow) }
         guard !pendingWindowRestores.isEmpty, windowAdoptedBeforeRegistration == nil else { return }
         restoredWindowKeys.begin(nsWindow, fallback: (keyWindow ?? launchWindow).flatMap { self.nsWindow(for: $0) })
+    }
+
+    /// Whether `nsWindow` shows a tab. nil while it is hidden or has no
+    /// project yet (`RestoredWindowKeys`).
+    private func showsPane(_ nsWindow: NSWindow) -> Bool? {
+        guard hasRestoredWindows, nsWindow.alphaValue > 0, let window = windowRegistry.state(for: nsWindow) else { return nil }
+        return window.activeProjectID.flatMap { selectedTab(for: $0, in: window) } != nil
     }
 
     /// Whether `nsWindow` has the project that it shows, and is behind the
@@ -383,8 +391,7 @@ final class AppState {
     private func finishOpening(_ window: WindowState) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let nsWindow = nsWindow(for: window) else { return }
-            let showsTab = window.activeProjectID.flatMap { selectedTab(for: $0, in: window) } != nil
-            if restoredWindowKeys.finish(nsWindow, hasPane: showsTab) {
+            if restoredWindowKeys.finish(nsWindow) {
                 noteKeyWindow(window)
             } else {
                 warmTabBehindProjectScreen(of: window.activeProjectID)
@@ -1473,13 +1480,6 @@ final class AppState {
     @ObservationIgnored
     var paneIsInKeyWindow: (Pane) -> Bool = { SurfaceRegistry.shared.view(of: $0)?.window?.isKeyWindow == true }
 
-    /// The two seams of the Dock badge (`AppState+BellBadge.swift`), injectable
-    /// so tests can drive the feature set and read the label without the
-    /// loaded config or the hosting app's Dock tile. The
-    /// default writer is the ONE AppKit write, `BellBadge.apply`.
-    @ObservationIgnored
-    var bellFeatures: () -> GhosttyApp.BellFeatures = { GhosttyApp.shared.bellFeatures }
-
     /// Whether a new tab / split starts in the focused pane's cwd rather than
     /// the project directory (`Preferences.terminalNewTabFolder` and
     /// `terminalNewSplitFolder`), read from the loaded config. Injectable so tests drive both answers without
@@ -1539,6 +1539,9 @@ final class AppState {
     /// reason.
     @ObservationIgnored
     var openWithDefaultApp: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Writes the Dock badge (`AppState+BellBadge.swift`). Injectable so tests
+    /// read the label without the hosting app's Dock tile. The default is the
+    /// ONE AppKit write, `BellBadge.apply`.
     @ObservationIgnored
     var dockBadgeWriter: (String?) -> Void = { BellBadge.apply($0) }
     /// The label last handed to `dockBadgeWriter`, so a sync that changes
@@ -1729,6 +1732,7 @@ final class AppState {
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
         cardLayout = CardLayout(store: CardLayoutStore(directoryURL: projectFiles.configDirectoryURL))
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
+        restoredWindowKeys.showsPane = { [weak self] in self?.showsPane($0) }
         writer.onError = { [weak self] reason in
             self?.presentToast(String(localized: "The change did not apply"), subtitle: reason)
         }
@@ -1815,16 +1819,12 @@ final class AppState {
                 }
             }),
             // The Dock badge (`BellBadge`) is derived state: derived again when
-            // a pane's attention flags change, and when a config reload may
-            // have brought the `attention` feature in or taken it out.
+            // a pane's attention flags change.
             (center, center.addObserver(
                 forName: .paneAttentionDidChange, object: nil, queue: .main
             ) { [weak self] note in
                 guard let paneID = note.object as? UUID else { return }
                 MainActor.assumeIsolated { self?.paneAttentionDidChange(paneID: paneID) }
-            }),
-            (center, center.addObserver(forName: .mactermConfigDidChange, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.syncDockBadge() }
             }),
         ]
         pollEventObservers = tokens.map(\.1)
@@ -2761,11 +2761,49 @@ final class AppState {
     }
 
     /// Judges the close of `closing` and gives the verdict to `decide`.
-    /// With no plain shell (a host with no server, 0494), `decide` runs at
-    /// once. Else the verdict waits for the hosts (`askPlainShells`).
+    /// With no plain shell (a host with no server, 0494) and no text that
+    /// waits, `decide` runs at once. Else the verdict waits for the hosts
+    /// (`askPlainShells`).
     /// `target` names the request: a second request for a target that is
     /// still judged does nothing.
+    ///
+    /// A close never overtakes the text that the user typed before it (issue
+    /// 1536): it waits until the shell has it. When the shell does not get it
+    /// in `typedTextLimit`, nothing closes, and the next request does not wait.
     func judgeClose(_ closing: [Pane], target: String, _ decide: @escaping @MainActor (Bool) -> Void) {
+        let typed = closing.filter(paneCanHoldTypedText)
+        guard !typed.isEmpty else { return judgeCloseNow(closing, target: target, decide) }
+        guard closesBeingJudged.insert(target).inserted else { return }
+        for pane in typed {
+            pane.closeWaitsForText = true
+        }
+        Task {
+            var isSent = false
+            let sending = Task {
+                for pane in typed {
+                    await typedTextSent(pane)
+                }
+                isSent = true
+            }
+            let start = ContinuousClock.now
+            while !isSent, start.duration(to: .now) < typedTextLimit {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            sending.cancel()
+            closesBeingJudged.remove(target)
+            for pane in typed {
+                pane.closeWaitsForText = false
+                pane.typedAt = nil
+            }
+            guard isSent else {
+                logger.info("close of \(target, privacy: .public): the shell did not get the typed text")
+                return
+            }
+            judgeCloseNow(closing, target: target, decide)
+        }
+    }
+
+    private func judgeCloseNow(_ closing: [Pane], target: String, _ decide: @escaping @MainActor (Bool) -> Void) {
         let plain = plainShellsToAsk(closing)
         guard !plain.isEmpty else {
             decide(closeNeedsConfirmation(closing))
@@ -2850,7 +2888,7 @@ final class AppState {
         }
     }
 
-    /// The targets of `judgeClose` that wait for a host.
+    /// The targets of `judgeClose` that wait for typed text or a host.
     @ObservationIgnored
     private var closesBeingJudged: Set<String> = []
 
@@ -2930,6 +2968,18 @@ final class AppState {
     /// a connection that is up, `ps` answers in well under a second.
     @ObservationIgnored
     var plainShellAnswerTimeout: Duration = .seconds(2)
+
+    /// `Pane.canHoldTypedText` and `Pane.typedTextSent`. Seams, as
+    /// `paneNeedsConfirmClose`.
+    @ObservationIgnored
+    var paneCanHoldTypedText: (Pane) -> Bool = { $0.canHoldTypedText }
+    @ObservationIgnored
+    var typedTextSent: (Pane) async -> Void = { await $0.typedTextSent() }
+
+    /// More than `PaneSession.shellStartWait`, after which a session sends
+    /// the text to a shell that gave no sign.
+    @ObservationIgnored
+    var typedTextLimit: Duration = .seconds(4)
 
     /// Shows the folder panel, adds the selected directory as a new project,
     /// and selects it: the Select in Finder row of the New Project screen

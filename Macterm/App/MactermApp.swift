@@ -874,6 +874,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ToolbarMenu.shared.attach(appState: appState)
         appState.renameKeys.router = .shared
         appState.restoredWindowKeys.router = .shared
+        appState.restoredWindowKeys.awaitLaunchWindow()
         KeyRouter.shared.register(appState.restoredWindowKeys)
         KeyRouter.shared.register(appState.renameKeys)
         KeyRouter.shared.register(PaletteResponder(appState: appState, projectStore: projectStore))

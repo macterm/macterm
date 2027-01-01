@@ -385,14 +385,13 @@ struct SidebarOutlineTests {
     }
 
     @Test
-    func type_select_and_voiceover_read_the_row_title() throws {
+    func voiceover_reads_the_row_title_and_text_selects_no_row() throws {
         let log = Log()
         let (coordinator, window) = makeOutline()
         defer { window.close() }
         coordinator.update(config(tree([t1]), expanded: [a], log: log))
         let outline = coordinator.outline
-        let tabEntry = try #require(outline.item(atRow: 1))
-        #expect(coordinator.outlineView(outline, typeSelectStringFor: nil, item: tabEntry) == Self.title(.tab(projectID: a, tabID: t1)))
+        #expect(!outline.allowsTypeSelect)
         outline.layoutSubtreeIfNeeded()
         let cell = try #require(outline.rowView(atRow: 0, makeIfNecessary: true)?.view(atColumn: 0) as? SidebarHostingCell)
         #expect(cell.accessibilityLabel() == Self.title(.project(a)))
@@ -408,6 +407,10 @@ struct SidebarOutlineTests {
         defer { window.close() }
         let outline = coordinator.outline
         coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        // The rows take the keys only in a window that shows (issue 1536).
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
         window.makeFirstResponder(nil)
 
         coordinator.update(config(tree([t1]), selection: [.project(a)], expanded: [a], log: log))

@@ -128,11 +128,11 @@ struct GhosttyMoveTests {
         cursor-style = bar
         cursor-style-blink = false
         macos-option-as-alt = left
-        bell-features = system,no-attention
-        unfocused-split-opacity = 1
+        bell-features = no-system,attention
+        unfocused-split-opacity = 0.70
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
-        copy-on-select = false
+        copy-on-select = clipboard
         mouse-scroll-multiplier = precision:2
         mouse-scroll-multiplier = discrete:5
         adjust-cell-height = 20%
@@ -147,12 +147,26 @@ struct GhosttyMoveTests {
         #expect(settingLines(home) == [
             "confirm-close: always", "light-theme: Day", "dark-theme: Night", "font-family: [Menlo, Apple SD Gothic Neo]",
             "font-family-bold: Monaco", "font-size: 14.5", "padding-x: \"4,8\"", "padding-y: 6", "cursor-shape: bar",
-            "cursor-blink: false", "option-as-alt: left", "bell: [sound]", "dim-unfocused-splits: false", "new-tab-folder: pane",
-            "new-split-folder: project", "copy-on-select: false", "trackpad-speed: 2", "mouse-wheel-speed: 5", "line-height: 120",
+            "cursor-blink: false", "option-as-alt: left", "new-tab-folder: pane",
+            "new-split-folder: project", "copy-on-select: true", "trackpad-speed: 2", "mouse-wheel-speed: 5", "line-height: 120",
             "font-ligatures: false", "focus-follows-mouse: true", "display-p3-colors: true", "smooth-cursor: true",
             "cursor-trail: true",
         ])
         #expect(home.launch().terminalSettings.onlyInFile.fallbackFonts == ["Apple SD Gothic Neo"])
+    }
+
+    /// Copy on select is off by default, and a line that turned it on stays
+    /// on. A config with no such line, or with a reset, gets the default.
+    @Test(arguments: [
+        ("copy-on-select = clipboard", true), ("copy-on-select = true", true), ("copy-on-select = false", false),
+        ("copy-on-select = none", false), ("copy-on-select = clipboard\ncopy-on-select =", false), ("font-size = 14", false),
+    ])
+    func copy_on_select_stays_on_only_with_a_line_that_says_so(config: String, isOn: Bool) throws {
+        let home = try Home()
+        defer { home.remove() }
+        #expect(try move(config, in: home).outcome == .done)
+        #expect(settingLines(home).contains("copy-on-select: true") == isOn)
+        #expect(home.launch().terminalCopiesOnSelect == isOn)
     }
 
     @Test
@@ -281,9 +295,9 @@ struct GhosttyMoveTests {
             Entry(8, "window-padding-x", "99", .nearest(used: "40")),
             Entry(9, "adjust-cell-height", "3", .nearest(used: "100%")),
             Entry(10, "cursor-style", "block_hollow", .nearest(used: "block")),
-            Entry(11, "unfocused-split-opacity", "0.5", .nearest(used: "0.7")),
+            Entry(11, "unfocused-split-opacity", "0.5", .noSetting),
             Entry(12, "mouse-scroll-multiplier", "50", .nearest(used: "precision:10,discrete:10")),
-            Entry(13, "bell-features", "audio", .onlyPart),
+            Entry(13, "bell-features", "audio", .noSetting),
             Entry(14, "font-feature", "ss01, -calt", .onlyPart),
             Entry(15, "shell-integration-features", "sudo", .onlyPart),
             Entry(16, "background-opacity", "0.5", .settingStays),
@@ -301,6 +315,28 @@ struct GhosttyMoveTests {
         let home = try Home()
         let record = try move("macos-shortcuts = \(value)", in: home)
         #expect(record.items.map(Entry.init) == (value == "ask" ? [] : [Entry(1, "macos-shortcuts", value, .shortcutsAsk)]))
+    }
+
+    /// An unfocused split always dims by 0.7 (issue 1575).
+    @Test(arguments: [("1", true), ("0.5", true), ("0.7", false), ("0.70", false)])
+    func a_split_opacity_is_on_the_list_when_it_is_not_the_default(value: String, isListed: Bool) throws {
+        let home = try Home()
+        defer { home.remove() }
+        let record = try move("unfocused-split-opacity = \(value)", in: home)
+        #expect(record.items.map(Entry.init) == (isListed ? [Entry(1, "unfocused-split-opacity", value, .noSetting)] : []))
+    }
+
+    /// A bell shows in the Dock with no sound (issue 1575). libghostty starts
+    /// from its defaults, so `no-system` asks for the same bell.
+    @Test(arguments: [
+        ("system", true), ("audio", true), ("no-attention", true), ("border", true), ("true", true), ("false", true),
+        ("attention", false), ("no-system, no-audio", false), ("no-title", false), ("system,no-system", false), ("", false),
+    ])
+    func a_bell_line_is_on_the_list_when_it_asks_for_another_bell(value: String, isListed: Bool) throws {
+        let home = try Home()
+        defer { home.remove() }
+        let record = try move("bell-features = \(value)", in: home)
+        #expect(record.items.map(Entry.init) == (isListed ? [Entry(1, "bell-features", value, .noSetting)] : []))
     }
 
     /// The list is on the disk and on the screen.
@@ -717,15 +753,15 @@ struct GhosttyMoveTests {
     /// when the user chose another one since the copy.
     @Test
     func a_setting_that_changed_after_an_earlier_copy_is_not_on_the_list() throws {
-        for dims in [true, false] {
+        for height in [100, 130] {
             let home = try Home()
             defer { home.remove() }
             home.defaults.set(TerminalBehavior.fields.map(\.name), forKey: "macterm.terminal.copiedGhosttyConfigFields")
             let preferences = home.launch()
-            preferences.terminalDimsUnfocusedSplits = dims
+            preferences.terminalLineHeight = height
             preferences.file.flush()
-            let record = try move("unfocused-split-opacity = 0.5", in: home)
-            #expect(record.items.map(\.key) == (dims ? ["unfocused-split-opacity"] : []))
+            let record = try move("adjust-cell-height = 3", in: home)
+            #expect(record.items.map(\.key) == (height == 100 ? ["adjust-cell-height"] : []))
         }
     }
 

@@ -3,33 +3,23 @@ import AppKit
 /// The terminal keys that Macterm's Settings own after the theme and the
 /// font (issues 1431 and 1434, design 022): `cursor-style`,
 /// `cursor-style-blink`, the `cursor` flag of `shell-integration-features`,
-/// `macos-option-as-alt`, `bell-features`, `unfocused-split-opacity`,
-/// `tab-inherit-working-directory`, `split-inherit-working-directory`,
+/// `macos-option-as-alt`, `tab-inherit-working-directory`,
+/// `split-inherit-working-directory`,
 /// `copy-on-select`, `mouse-scroll-multiplier`, `adjust-cell-height`,
 /// `font-feature` (the ligatures), `focus-follows-mouse` and
 /// `window-colorspace`.
 ///
 /// Macterm writes them in `macterm-overrides.conf` at every load
-/// (`MactermConfig.overridesBody`), as `TerminalSettings`. Each default is the
-/// behavior that Macterm had before the settings, so an update changes no
-/// terminal: a bar at the prompt and a block in programs, a cursor that
-/// blinks, both Option keys as Alt, a Dock bounce and badge with no sound,
-/// unfocused splits at 0.7, a new tab in the project folder and a new split
-/// in the folder of its pane, a copy to the clipboard on a selection,
-/// ghostty's scroll speeds, the font's line height with its ligatures, no
+/// (`MactermConfig.overridesBody`), as `TerminalSettings`. Each default but
+/// `copiesOnSelect` is the behavior that Macterm had before the settings: a bar at the prompt and a block in programs, a cursor that
+/// blinks, both Option keys as Alt,
+/// a new tab in the project folder and a new split in the folder of its
+/// pane, ghostty's scroll speeds, the font's line height with its ligatures, no
 /// focus that follows the pointer, and sRGB colors.
 struct TerminalBehavior: Equatable {
     var cursorShape: CursorShape
     var cursorBlink: CursorBlink
     var optionAsAlt: OptionAsAlt
-    /// `bell-features = attention`: a Dock bounce while Macterm is not
-    /// active, and the Dock badge with the count of tabs that rang
-    /// (`BellBadge`).
-    var bellAttention: Bool
-    /// `bell-features = system`: the alert sound of macOS.
-    var bellSound: Bool
-    /// `unfocused-split-opacity`: `dimmedSplitOpacity` when on, 1 when off.
-    var dimsUnfocusedSplits: Bool
     /// `tab-inherit-working-directory`.
     var newTabFolder: WorkingFolder
     /// `split-inherit-working-directory`.
@@ -37,7 +27,8 @@ struct TerminalBehavior: Equatable {
     /// `copy-on-select = clipboard` when on, `none` when off. A selection
     /// goes to the general pasteboard: Macterm writes both clipboards of
     /// libghostty there (`GhosttyCallbacks.writeClipboard`), so ghostty's
-    /// default, `primary`, copied each selection before the setting too.
+    /// default, `primary`, copied each selection before the setting. Off by
+    /// default (issue 1567).
     var copiesOnSelect: Bool
     /// The `precision:` part of `mouse-scroll-multiplier`: a trackpad or a
     /// Magic Mouse.
@@ -61,12 +52,9 @@ struct TerminalBehavior: Equatable {
         cursorShape: .default,
         cursorBlink: .default,
         optionAsAlt: .both,
-        bellAttention: true,
-        bellSound: false,
-        dimsUnfocusedSplits: true,
         newTabFolder: .project,
         newSplitFolder: .pane,
-        copiesOnSelect: true,
+        copiesOnSelect: false,
         trackpadScrollSpeed: MouseScrollMultiplier.default.precision,
         wheelScrollSpeed: MouseScrollMultiplier.default.discrete,
         lineHeight: 100,
@@ -93,10 +81,6 @@ struct TerminalBehavior: Equatable {
         displayP3Colors ? .displayP3 : .sRGB
     }
 
-    /// Ghostty's default of `unfocused-split-opacity`: the opacity of an
-    /// unfocused split, so its dim is 0.3 of the fill color.
-    static let dimmedSplitOpacity = 0.7
-
     /// The lines of the overrides layer. An empty value resets a key of
     /// libghostty to its default.
     var overrideLines: [String] {
@@ -104,8 +88,6 @@ struct TerminalBehavior: Equatable {
             "cursor-style = \"\(cursorShape.configValue ?? "")\"",
             "cursor-style-blink = \"\(cursorBlink.configValue ?? "")\"",
             "macos-option-as-alt = \(optionAsAlt.rawValue)",
-            "bell-features = \(bellAttention ? "attention" : "no-attention"),\(bellSound ? "system" : "no-system")",
-            "unfocused-split-opacity = \(dimsUnfocusedSplits ? TerminalSettings.format(Self.dimmedSplitOpacity) : "1")",
             "tab-inherit-working-directory = \(newTabFolder == .pane)",
             "split-inherit-working-directory = \(newSplitFolder == .pane)",
             "copy-on-select = \(copiesOnSelect ? "clipboard" : "none")",
@@ -117,21 +99,6 @@ struct TerminalBehavior: Equatable {
             "window-colorspace = \(displayP3Colors ? "display-p3" : "srgb")",
         ]
     }
-
-    /// The user's last `bell-features` value as flags, or nil when it is
-    /// not set, is a reset, or has a flag that libghostty refuses. A bool literal sets every flag, so it becomes
-    /// the whole list, with which the flags of the settings can follow.
-    static func userBellValue(in text: String?) -> String? {
-        guard let text, let value = GhosttyConfigText.lastValue(of: "bell-features", inConfigText: text),
-              !value.isEmpty
-        else { return nil }
-        if GhosttyConfigText.trueLiterals.contains(value) { return bellFlags.joined(separator: ",") }
-        if GhosttyConfigText.falseLiterals.contains(value) { return bellFlags.map { "no-\($0)" }.joined(separator: ",") }
-        return GhosttyConfigText.validFlags(value, known: bellFlags)
-    }
-
-    /// The flags of `bell-features` at the fork's pin.
-    static let bellFlags = ["system", "audio", "attention", "title", "border"]
 
     /// The `cursor` flag of `shell-integration-features`. Shell integration
     /// sets a bar at the prompt of bash, zsh, fish and elvish, over
@@ -162,9 +129,6 @@ struct TerminalBehavior: Equatable {
         Field("cursorShape", \.cursorShape),
         Field("cursorBlink", \.cursorBlink),
         Field("optionAsAlt", \.optionAsAlt),
-        Field("bellAttention", \.bellAttention),
-        Field("bellSound", \.bellSound),
-        Field("dimsUnfocusedSplits", \.dimsUnfocusedSplits),
         Field("newTabFolder", \.newTabFolder),
         Field("newSplitFolder", \.newSplitFolder),
         Field("copiesOnSelect", \.copiesOnSelect),
@@ -188,9 +152,6 @@ struct TerminalBehavior: Equatable {
     ///   default.
     /// - Unknown values keep the default. An empty `macos-option-as-alt`
     ///   is the keyboard layout's value (`MacosOptionAsAlt.resolve`).
-    /// - A `bell-features` line with a flag that libghostty refuses set
-    ///   nothing, so it copies nothing.
-    /// - Any opacity under 1 is on, at 0.7.
     /// - The tab folder: an empty value reset the defaults line of Macterm
     ///   (`false`), so ghostty's `true` applied.
     /// - A selection copies to the clipboard with each value but `none` and
@@ -219,13 +180,6 @@ struct TerminalBehavior: Equatable {
             // keyboard layout decided, as in ghostty.
             let value = option.isEmpty ? MacosOptionAsAlt.resolve(configValue: nil, layoutID: layoutID).rawValue : option
             behavior.optionAsAlt = OptionAsAlt(rawValue: value) ?? behavior.optionAsAlt
-        }
-        if let bell = userBellValue(in: text) {
-            behavior.bellAttention = flag("attention", in: bell, default: true)
-            behavior.bellSound = flag("system", in: bell, default: false)
-        }
-        if let opacity = GhosttyConfigText.lastValue(of: "unfocused-split-opacity", inConfigText: text).flatMap(Double.init) {
-            behavior.dimsUnfocusedSplits = opacity < 1
         }
         if let tab = GhosttyConfigText.values(of: "tab-inherit-working-directory", inConfigText: text).last {
             behavior.newTabFolder = tab.isEmpty || GhosttyConfigText.trueLiterals.contains(tab) ? .pane : .project
@@ -278,21 +232,6 @@ struct TerminalBehavior: Equatable {
             }
         }
         return on
-    }
-
-    /// One flag of a packed-struct value (`bell-features`), as libghostty
-    /// parses it: a bool literal sets every flag, else each part sets one
-    /// flag, left to right, and a flag with no part keeps its default.
-    static func flag(_ name: String, in value: String, default fallback: Bool) -> Bool {
-        if GhosttyConfigText.trueLiterals.contains(value) { return true }
-        if GhosttyConfigText.falseLiterals.contains(value) { return false }
-        var enabled = fallback
-        for part in value.split(separator: ",") {
-            let part = part.trimmingCharacters(in: .whitespaces)
-            if part == name { enabled = true }
-            if part == "no-\(name)" { enabled = false }
-        }
-        return enabled
     }
 }
 
