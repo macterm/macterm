@@ -85,10 +85,12 @@ enum TerminalFramePaint {
         let bands = bands(in: pixels, step: step, smallest: smallest)
         let xStep = max(1, cell.width / 4)
 
-        /// Whether the line `y` has paint at points of each span.
+        /// Whether the line `y` has paint at points of each span, the ends too.
         func isPainted(_ spans: [Range<Int>], _ y: Int) -> Bool {
             spans.allSatisfy { span in
-                stride(from: span.lowerBound, to: span.upperBound, by: max(xStep, span.count / 16)).allSatisfy { pixels.isPainted($0, y) }
+                let step = max(xStep, span.count / 16)
+                return pixels.isPainted(span.upperBound - 1, y)
+                    && stride(from: span.lowerBound, to: span.upperBound, by: step).allSatisfy { pixels.isPainted($0, y) }
             }
         }
 
