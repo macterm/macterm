@@ -409,7 +409,11 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         }
     }
 
-    private func feedText() {
+    /// The text has no sequence that sends the app a message (a title, a
+    /// color, a bell): this feed is on the main thread, and it would wait
+    /// without end for room in a full mailbox, which only the main thread
+    /// empties.
+    func feedText() {
         switch kind {
         case .scroll:
             feed(PreviewSurfaceText.scroll())

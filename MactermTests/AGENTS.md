@@ -58,6 +58,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - The time zone.
   - The dark look of macOS where the app reads it past AppKit (`GhosttyApp`, `AppleInterfaceStyle`), when the app sets its own look.
 - **A test window with a title bar that can resize calls `keepOffTiling()`** (issue 1415). A tiling window manager (AeroSpace) gives such a window the size of a tile, also off the screen and with no alpha.
+- **A test that holds the main thread and uses a surface calls `GhosttyApp.tick` in its wait** (issue 1568), and keeps a `HangGuard`. libghostty's messages to the app go to a queue of 64, which only the tick empties. A feed of a color, a title or a bell on the main thread waits without end when it is full, and no `timeLimit` stops that.
 - A wait that polls for a condition must sleep. Do not use `Task.yield()` in a loop with a fixed count.
 - An `AppState` of a test does not poll (`AppState.pollsPanes`, set in `TestModel.appState` and `TestModel.relaunch`). A test calls the poll's steps itself (`settleAllPanes`, `notePinnedForegroundChangesIfNeeded`).
 - **The CLI contract** is in `server/src/cli/golden/` (`CLIContractTests` writes and checks it; `server/src/cli/contract.zig` reads it for the Zig CLI). `MACTERM_UPDATE_GOLDEN=1 mise run test` writes it again after a change on purpose. A change there changes the server build key.

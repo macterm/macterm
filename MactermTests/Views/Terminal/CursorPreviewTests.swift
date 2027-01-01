@@ -12,6 +12,8 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct CursorPreviewTests {
+    private let hangGuard = HangGuard()
+
     /// With Default, the prompt has a bar and a program has a block. A chosen
     /// shape shows in both, in the surfaces that are open.
     @Test
@@ -24,10 +26,9 @@ struct CursorPreviewTests {
 
         let prompt = PreviewSurfaceContainer(kind: .prompt), program = PreviewSurfaceContainer(kind: .program)
         let window = window(with: [prompt, program])
-        defer { window.close() }
+        defer { close(window) }
         for container in [prompt, program] {
-            // A red cursor, because the color of the theme can be one of the text.
-            try feed("\u{1B}]12;#ff0000\u{07}", to: #require(container.preview.surface))
+            try makeCursorRed(in: container.preview)
         }
         #expect(shape(of: prompt.preview, expecting: .bar) == .bar)
         #expect(shape(of: program.preview, expecting: .block) == .block)
@@ -52,7 +53,7 @@ struct CursorPreviewTests {
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
         scroll.documentView = document
         let window = window(with: [scroll])
-        defer { window.close() }
+        defer { close(window) }
         try? await Task.sleep(for: .milliseconds(50))
         #expect(container.preview.surface == nil)
 
@@ -64,56 +65,127 @@ struct CursorPreviewTests {
         #expect(container.preview.surface != nil)
     }
 
-    /// A large font shows both lines whole, and the cursor in its place, in the
-    /// previews that are open and in those that open with that font.
+    /// A larger font in the previews that are open shows both lines whole, and
+    /// the cursor in its place.
     @Test
-    func no_font_size_cuts_the_text() throws {
-        let preferences = Preferences.shared
-        let original = (
-            preferences.terminalCursorShape, preferences.terminalCursorBlink, preferences.terminalFontSize, preferences.terminalPaddingY
-        )
-        defer {
-            (
-                preferences.terminalCursorShape, preferences.terminalCursorBlink, preferences.terminalFontSize, preferences.terminalPaddingY
-            ) = original
+    func no_font_size_cuts_the_text_of_an_open_preview() throws {
+        let settings = SavedSettings()
+        defer { settings.restore() }
+        let previews = Self.fittedKinds.map { PreviewSurfaceContainer(kind: $0) }
+        let window = window(with: previews)
+        defer { close(window) }
+        for container in previews {
+            try makeCursorRed(in: container.preview)
         }
-        (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.block, .off)
-        let kinds: [PreviewSurfaceView.Kind] = [.prompt, .program, .cursor]
-        let open = kinds.map { PreviewSurfaceContainer(kind: $0) }
-        let window = window(with: open)
-        defer { window.close() }
         var cellHeights: [Double: UInt32] = [:]
-        for (size, padding) in [(13.0, 12), (24, 12), (28, 12), (36, 12), (128, 12), (36, 40), (4, 12), (13, 12)] {
-            (preferences.terminalFontSize, preferences.terminalPaddingY) = (size, padding)
-            let height = PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings)
-            for container in open {
+        for (size, padding) in [(13.0, 12), (24, 12), (28, 12), (36, 12), (128, 12), (36, 40), (4, 12), (24, 12), (13, 12)] {
+            let height = Self.set(size: size, padding: padding)
+            for container in previews {
                 container.setFrameSize(NSSize(width: 292, height: height))
             }
-            let new = kinds.map { PreviewSurfaceContainer(kind: $0) }
-            let newWindow = self.window(with: new, height: height)
-            defer { newWindow.close() }
-            for container in open + new {
-                try feed("\u{1B}]12;#ff0000\u{07}", to: #require(container.preview.surface))
+            try expectWhole(previews, "\(size) pt, padding \(padding)")
+            let cells = try ghostty_surface_size(#require(previews[1].preview.surface))
+            if let before = cellHeights[size], padding == 12 {
+                #expect(before == cells.cell_height_px, "the size does not depend on the sizes before")
             }
-            for shape in [CursorShape.block, .underline] {
-                preferences.terminalCursorShape = shape
-                for (container, age) in open.map({ ($0, "open") }) + new.map({ ($0, "new") }) {
-                    let isWhole = isWhole(container.preview, padding: padding)
-                    #expect(isWhole, "\(container.preview.kind), \(age), \(size) pt, padding \(padding), \(shape)")
-                }
-            }
-            for (old, new) in zip(open, new) {
-                let cells = try ghostty_surface_size(#require(old.preview.surface))
-                let newCells = try ghostty_surface_size(#require(new.preview.surface))
-                #expect(cells.cell_height_px == newCells.cell_height_px, "the size does not depend on the sizes before")
-                // The sentence does not wrap over the cursor.
-                #expect(try Int(cells.columns) >= #require(old.preview.kind.fittedColumns))
-                if old.preview.kind == .program { cellHeights[size] = cells.cell_height_px }
-            }
+            cellHeights[size] = cells.cell_height_px
         }
         // A size that fits is the one of the user.
         let small = try #require(cellHeights[4]), usual = try #require(cellHeights[13]), large = try #require(cellHeights[24])
         #expect(small < usual && usual < large)
+    }
+
+    /// The same in previews that open with that font.
+    @Test(arguments: [(13.0, 12), (24, 12), (28, 12), (36, 12), (128, 12), (36, 40)])
+    func no_font_size_cuts_the_text_of_a_new_preview(size: Double, padding: Int) throws {
+        let settings = SavedSettings()
+        defer { settings.restore() }
+        let height = Self.set(size: size, padding: padding)
+        let previews = Self.fittedKinds.map { PreviewSurfaceContainer(kind: $0) }
+        let window = window(with: previews, height: height)
+        defer { close(window) }
+        for container in previews {
+            try makeCursorRed(in: container.preview)
+        }
+        try expectWhole(previews, "\(size) pt, padding \(padding)")
+    }
+
+    /// A program that sends many colors fills the mailbox of the app, which
+    /// only the app's tick on the main thread empties. A feed on the main
+    /// thread that waits for room there never ends (issue 1568). So the text
+    /// of a preview and a change of the font must need no room.
+    @Test
+    func a_full_mailbox_does_not_stop_a_font_change() throws {
+        let settings = SavedSettings()
+        defer { settings.restore() }
+        _ = Self.set(size: 13, padding: 12)
+        let previews = Self.fittedKinds.map { PreviewSurfaceContainer(kind: $0) }
+        let other = PreviewSurfaceContainer(kind: .program)
+        let window = window(with: previews + [other])
+        defer { close(window) }
+        let isFed = LockedBox(false)
+        nonisolated(unsafe) let surface = try #require(other.preview.surface)
+        Thread.detachNewThread {
+            for _ in 0 ..< 2000 {
+                Self.feed(Self.redCursor, to: surface)
+            }
+            isFed.mutate { $0 = true }
+        }
+        Thread.sleep(forTimeInterval: 0.3)
+        for size in [28.0, 13, 36, 24] {
+            let height = Self.set(size: size, padding: 12)
+            for container in previews {
+                container.setFrameSize(NSSize(width: 292, height: height))
+                container.preview.configDidChange()
+                container.preview.feedText()
+            }
+        }
+        #expect(!isFed.value, "the mailbox was full all the time")
+        // The other feed ends before its surface goes.
+        while !isFed.value {
+            GhosttyApp.shared.tick()
+        }
+        for container in previews {
+            try makeCursorRed(in: container.preview)
+        }
+        try expectWhole(previews, "after the mailbox was full")
+    }
+
+    private static let fittedKinds: [PreviewSurfaceView.Kind] = [.prompt, .program, .cursor]
+
+    /// Sets the font size and the padding, and returns the height of a preview.
+    private static func set(size: Double, padding: Int) -> CGFloat {
+        let preferences = Preferences.shared
+        (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.block, .off)
+        (preferences.terminalFontSize, preferences.terminalPaddingY) = (size, padding)
+        return PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings)
+    }
+
+    @MainActor
+    private struct SavedSettings {
+        let shape = Preferences.shared.terminalCursorShape
+        let blink = Preferences.shared.terminalCursorBlink
+        let fontSize = Preferences.shared.terminalFontSize
+        let padding = Preferences.shared.terminalPaddingY
+
+        func restore() {
+            let preferences = Preferences.shared
+            (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (shape, blink)
+            (preferences.terminalFontSize, preferences.terminalPaddingY) = (fontSize, padding)
+        }
+    }
+
+    private func expectWhole(_ previews: [PreviewSurfaceContainer], _ what: String) throws {
+        for shape in [CursorShape.block, .underline] {
+            Preferences.shared.terminalCursorShape = shape
+            for preview in previews.map(\.preview) {
+                let isWhole = isWhole(preview, padding: Preferences.shared.terminalPaddingY)
+                #expect(isWhole, "\(preview.kind), \(what), \(shape)")
+                // The sentence does not wrap over the cursor.
+                let columns = try ghostty_surface_size(#require(preview.surface)).columns
+                #expect(try Int(columns) >= #require(preview.kind.fittedColumns))
+            }
+        }
     }
 
     /// The text ends in its last row and the cursor is in its row, in some
@@ -164,7 +236,7 @@ struct CursorPreviewTests {
     func each_preview_is_one_element_with_a_label() {
         let host = NSHostingView(rootView: CursorPreviews().environment(\.accessibilityEnabled, true))
         let window = window(with: [host])
-        defer { window.close() }
+        defer { close(window) }
         host.layoutSubtreeIfNeeded()
         func get(_ name: String, of element: NSObject) -> Any? {
             let selector = Selector(name)
@@ -209,7 +281,23 @@ struct CursorPreviewTests {
         return window
     }
 
-    private func feed(_ text: String, to surface: ghostty_surface_t) {
+    /// Ends the surfaces now: a closed window keeps its views for a while.
+    private func close(_ window: NSWindow) {
+        window.contentView = nil
+        window.close()
+    }
+
+    nonisolated private static let redCursor = "\u{1B}]12;#ff0000\u{07}"
+
+    /// A red cursor, because the color of the theme can be one of the text.
+    /// The color is a message to the app, and a feed on the main thread waits
+    /// without end for room in a full mailbox. So the tick makes room first.
+    private func makeCursorRed(in preview: PreviewSurfaceView) throws {
+        GhosttyApp.shared.tick()
+        try Self.feed(Self.redCursor, to: #require(preview.surface))
+    }
+
+    nonisolated private static func feed(_ text: String, to surface: ghostty_surface_t) {
         Array(text.utf8).withUnsafeBytes { buffer in
             guard let base = buffer.bindMemory(to: CChar.self).baseAddress else { return }
             ghostty_surface_feed(surface, base, UInt(buffer.count))
@@ -239,6 +327,9 @@ struct CursorPreviewTests {
         ghostty_surface_set_focus(surface, true)
         let deadline = ContinuousClock.now + .seconds(5)
         while ContinuousClock.now < deadline {
+            // A test that is not `async` holds the main queue, where the app
+            // schedules its ticks.
+            GhosttyApp.shared.tick()
             ghostty_surface_draw(surface)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
             if let frame = preview.layer?.contents as? IOSurface, isDone(frame) { return true }
