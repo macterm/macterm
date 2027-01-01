@@ -569,6 +569,145 @@ struct MainWindowTests {
         return Sidebar(collapsed: collapsed, width: width, plusButtons: plusButtons)
     }
 
+    /// A window that says it is in full screen, with its title bar in a window
+    /// of its own, as AppKit makes it. The test moves that window. No test
+    /// can go to a real full screen: it takes the user's desktop.
+    private final class FullScreenWindow: NSWindow {
+        var titleBar: NSWindow?
+
+        override var styleMask: NSWindow.StyleMask {
+            get { titleBar == nil ? super.styleMask : super.styleMask.union(.fullScreen) }
+            set { super.styleMask = newValue }
+        }
+
+        override func standardWindowButton(_ button: NSWindow.ButtonType) -> NSButton? {
+            guard let titleBar else { return super.standardWindowButton(button) }
+            return titleBar.contentView?.subviews.first as? NSButton
+        }
+    }
+
+    /// In full screen, the title bar comes down over the sidebar while the
+    /// menu bar shows (issue 1498). The rows go down with it, and come back
+    /// with it. The panes keep their size.
+    @Test
+    func the_sidebar_goes_down_with_the_title_bar_of_a_full_screen() async throws {
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: true)]))
+        TestModel.project(state)
+        state.paneAreas.schedule = { _, _ in }
+        let window = try #require(hostedWindow(state, alpha: 0, makes: FullScreenWindow.self) as? FullScreenWindow)
+        defer { close(window, state) }
+        window.orderFrontRegardless()
+        func settle(_ isDone: () -> Bool) async throws {
+            let start = Date()
+            while !isDone(), Date().timeIntervalSince(start) < 5 {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        func rowsTop() -> CGFloat? {
+            rowsScrollView(in: window.contentView)?.contentInsets.top
+        }
+        try await settle { !state.windows.isEmpty && (rowsTop() ?? 0) > 0 }
+        try await settle { !WindowAppearance.isAwaitingSidebarWidthRestore(for: window) }
+        let top = try #require(rowsTop())
+        let content = window.convertToScreen(window.contentLayoutRect)
+
+        let titleBar = NSWindow(
+            contentRect: NSRect(x: content.minX, y: content.maxY, width: content.width, height: 52),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        titleBar.isReleasedWhenClosed = false
+        titleBar.contentView?.addSubview(NSButton(frame: NSRect(x: 19, y: 19, width: 14, height: 14)))
+        window.titleBar = titleBar
+        defer {
+            window.titleBar = nil
+            titleBar.close()
+        }
+        /// Puts the title bar `drop` points down over the content. The window
+        /// can move when it says that it is in full screen.
+        func lower(by drop: CGFloat) {
+            let content = window.convertToScreen(window.contentLayoutRect)
+            titleBar.setFrameOrigin(NSPoint(x: content.minX, y: content.maxY - drop))
+        }
+        #expect(WindowAppearance.titleBarDrop(in: window) == 0)
+
+        lower(by: 30)
+        try await settle { rowsTop() == top + 30 }
+        #expect(rowsTop() == top + 30)
+
+        lower(by: 0)
+        try await settle { rowsTop() == top }
+        #expect(
+            rowsTop() == top,
+            "window \(window.frame), title bar \(titleBar.frame), drop \(state.windows.map(\.titleBarDrop))"
+        )
+
+        // A window can go to full screen while the menu bar shows, and leave
+        // it from there. The start of the exit puts the rows back.
+        let delegate = try #require(window.delegate)
+        lower(by: 30)
+        try await settle { rowsTop() == top + 30 }
+        delegate.windowWillExitFullScreen?(Notification(name: NSWindow.willExitFullScreenNotification, object: window))
+        #expect(state.windows.map(\.titleBarDrop) == [0])
+        // AppKit starts the full screen with a title bar that is not
+        // transparent, so that the rows under it get their blur.
+        #expect(window.titlebarAppearsTransparent)
+        delegate.windowWillEnterFullScreen?(Notification(name: NSWindow.willEnterFullScreenNotification, object: window))
+        if #available(macOS 26.0, *) { #expect(!window.titlebarAppearsTransparent) }
+        await withCheckedContinuation { done in RunLoop.main.perform(inModes: [.default]) { done.resume() } }
+        #expect(window.titlebarAppearsTransparent)
+        delegate.windowDidEnterFullScreen?(Notification(name: NSWindow.didEnterFullScreenNotification, object: window))
+        #expect(state.windows.map(\.titleBarDrop) == [30])
+        delegate.windowDidExitFullScreen?(Notification(name: NSWindow.didExitFullScreenNotification, object: window))
+        #expect(state.windows.map(\.titleBarDrop) == [0])
+
+        // With the toolbar hidden, the title bar draws nothing.
+        #expect(WindowAppearance.titleBarDrop(in: window) == 30)
+        titleBar.contentView?.isHidden = true
+        #expect(WindowAppearance.titleBarDrop(in: window) == 0)
+    }
+
+    /// The overlay sidebar goes down as a whole.
+    @Test
+    func the_overlay_sidebar_goes_down_with_the_title_bar_of_a_full_screen() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let windowState = WindowState(activeProjectID: project.id)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 500),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(
+            rootView: SidebarOverlayPanel(
+                width: 220, chromeHidden: false, presentation: windowState.sidebar, isInteractive: true,
+                onResize: { _ in }, onResizeStateChanged: { _ in }
+            )
+            .environment(state)
+            .environment(windowState)
+            .environment(TestModel.projectStore(state))
+        )
+        func rowsFrame() -> NSRect? {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return rowsScrollView(in: window.contentView).map { $0.convert($0.bounds, to: nil) }
+        }
+        let before = try #require(rowsFrame())
+        windowState.titleBarDrop = 30
+        let start = Date()
+        while rowsFrame()?.maxY != before.maxY - 30, Date().timeIntervalSince(start) < 5 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let after = try #require(rowsFrame())
+        #expect(after.maxY == before.maxY - 30)
+        #expect(after.minY == before.minY)
+    }
+
+    private func rowsScrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if let scroll = view as? NSScrollView, scroll.identifier == SidebarOutline.scrollViewID { return scroll }
+        return view.subviews.lazy.compactMap { self.rowsScrollView(in: $0) }.first
+    }
+
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
     /// window off the screen at `alpha`.
     private func hostedWindow(_ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self) -> NSWindow {
