@@ -1550,14 +1550,16 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             default:
                 input
             }
-            reportTyped(typed, at: sentAt)
+            // A key inside a composition sends nothing.
+            reportTyped(typed, at: hasMarkedText() && keyTextAccumulator.isEmpty ? nil : sentAt)
         }
     }
 
     /// A key of the user goes to the tty. `sentAt` is from before the send, so
-    /// that the write of the key is never older (`Pane.write`).
-    private func reportTyped(_ input: PasswordKeyInput, at sentAt: ContinuousClock.Instant) {
-        owningPane?.typedAt = sentAt
+    /// that the write of the key is never older (`Pane.write`). nil for a key
+    /// that sends nothing.
+    private func reportTyped(_ input: PasswordKeyInput, at sentAt: ContinuousClock.Instant?) {
+        if let sentAt { owningPane?.typedAt = sentAt }
         PasswordPromptMonitor.shared.viewDidType(self, input: input)
     }
 

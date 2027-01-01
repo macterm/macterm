@@ -204,6 +204,12 @@ final class PaneLink {
     /// (`Pane.canHoldTypedText`). Later, the shell reads each key at once.
     let madeAt = ContinuousClock.now
 
+    /// Whether a view has a session that takes its input. A plain shell, and a
+    /// remote pane that still connects, have none.
+    var hasSession: Bool {
+        views.contains { $0.session != nil || $0.remote?.hasSession == true }
+    }
+
     /// Returns when no view holds input for the shell
     /// (`PaneSession.heldInputSent`).
     func heldInputSent() async -> ContinuousClock.Instant? {
