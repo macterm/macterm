@@ -598,7 +598,7 @@
               },
               "option_as_alt": {
                 "$ref": "#/$defs/OptionAsAlt",
-                "description": "The macos-option-as-alt of the pane, from the setting Option as Alt of the app."
+                "description": "Which Option keys are Alt in the pane, from the setting Option as Alt of the app."
               }
             },
             "required": [

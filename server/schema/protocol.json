@@ -2673,7 +2673,7 @@
           "type": "OptionAsAlt",
           "optional": false,
           "since": 3,
-          "doc": "The macos-option-as-alt of the pane, from the setting Option as Alt of the app."
+          "doc": "Which Option keys are Alt in the pane, from the setting Option as Alt of the app."
         }
       ],
       "cases": [],
@@ -8192,7 +8192,7 @@
           "type": "OptionAsAlt",
           "optional": true,
           "since": 3,
-          "doc": "The macos-option-as-alt of the pane in the app. Null: true, the default of the app."
+          "doc": "Which Option keys are Alt in the pane of the app. Null: true (both keys), the default of the app."
         }
       ],
       "cases": [],

@@ -2022,7 +2022,7 @@ pub const SurfaceState = struct {
         .width_px = "The width of the view, in pixels. Null when the pane has no view yet.",
         .height_px = "The height of the view, in pixels. Null when the pane has no view yet.",
         .content_scale = "The backing scale of the window of the view. Null when the view is in no window.",
-        .option_as_alt = "The macos-option-as-alt of the pane, from the setting Option as Alt of the app.",
+        .option_as_alt = "Which Option keys are Alt in the pane, from the setting Option as Alt of the app.",
     };
 
     read_only: bool,
@@ -3716,7 +3716,7 @@ pub const Key = struct {
 
     pub const field_doc = .{
         .chord = "The key press, in the keybind grammar of the app: ctrl+c, for example.",
-        .option_as_alt = "The macos-option-as-alt of the pane in the app. Null: true, the default of the app.",
+        .option_as_alt = "Which Option keys are Alt in the pane of the app. Null: true (both keys), the default of the app.",
     };
 };
 
