@@ -75,7 +75,7 @@ and the `tabID` of its tab.
 The state:
 
 - `running`: Macterm sees work. A command that starts at the shell prompt counts until it exits. A
-  full-screen program or a known agent CLI (claude, codex, gemini, opencode and others) counts while
+  full-screen program or a known agent CLI (claude, codex, agy, opencode and others) counts while
   it keeps producing output.
 - `done`: it stopped while nobody looked at that tab. When you type into the pane, or the user opens
   the tab, the state returns to `idle`. `pane dump` and `pane inspect` do not change it.
