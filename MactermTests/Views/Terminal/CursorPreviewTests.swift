@@ -63,8 +63,8 @@ struct CursorPreviewTests {
         #expect(container.preview.surface != nil)
     }
 
-    /// A large font shows both lines whole, and the whole cursor after the
-    /// prompt, in the surfaces that are open.
+    /// A large font shows both lines whole, and the cursor in its place, in the
+    /// previews that are open and in those that open with that font.
     @Test
     func no_font_size_cuts_the_text() throws {
         let preferences = Preferences.shared
@@ -77,46 +77,63 @@ struct CursorPreviewTests {
             ) = original
         }
         (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.block, .off)
-        let prompt = PreviewSurfaceContainer(kind: .prompt), program = PreviewSurfaceContainer(kind: .program)
-        let click = PreviewSurfaceContainer(kind: .cursor)
-        let window = window(with: [prompt, program, click])
+        let kinds: [PreviewSurfaceView.Kind] = [.prompt, .program, .cursor]
+        let open = kinds.map { PreviewSurfaceContainer(kind: $0) }
+        let window = window(with: open)
         defer { window.close() }
         var cellHeights: [Double: UInt32] = [:]
         for (size, padding) in [(13.0, 12), (24, 12), (28, 12), (36, 12), (128, 12), (36, 40), (4, 12), (13, 12)] {
             (preferences.terminalFontSize, preferences.terminalPaddingY) = (size, padding)
             let height = PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings)
-            for container in [prompt, program, click] {
-                container.setFrameSize(NSSize(width: container === click ? 480 : 292, height: height))
+            for container in open {
+                container.setFrameSize(NSSize(width: 292, height: height))
+            }
+            let new = kinds.map { PreviewSurfaceContainer(kind: $0) }
+            let newWindow = self.window(with: new, height: height)
+            defer { newWindow.close() }
+            for container in open + new {
                 try feed("\u{1B}]12;#ff0000\u{07}", to: #require(container.preview.surface))
             }
             for shape in [CursorShape.block, .underline] {
                 preferences.terminalCursorShape = shape
-                for container in [prompt, program, click] {
-                    let preview = container.preview
-                    let cells = try ghostty_surface_size(#require(preview.surface))
-                    let scale = window.backingScaleFactor
-                    let cell = CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px))
-                    let top = CGFloat(padding) * scale
-                    let isWhole = wait(for: preview) { frame in
-                        guard let cursor = area(of: frame, where: Self.isRed), let text = area(of: frame, where: Self.isText)
-                        else { return false }
-                        let rows: CGFloat = container === prompt ? 1 : 2
-                        let cursorRow: CGFloat = container === click ? 2 : 1
-                        return cursor.maxY <= top + cursorRow * cell.height + 1
-                            && cursor.minY >= top + (cursorRow - 1) * cell.height - 1 && cursor.maxX < CGFloat(frame.width)
-                            && text.maxY > top + (rows - 1) * cell.height && text.maxY <= top + rows * cell.height + 1
-                            && text.maxY <= CGFloat(frame.height) - top + 1
-                    }
-                    #expect(isWhole, "\(preview.kind) at \(size) pt, padding \(padding), \(shape)")
-                    // The sentence does not wrap under the cursor.
-                    #expect(try Int(cells.columns) >= #require(preview.kind.fittedColumns))
-                    if container === program { cellHeights[size] = cells.cell_height_px }
+                for (container, age) in open.map({ ($0, "open") }) + new.map({ ($0, "new") }) {
+                    let isWhole = isWhole(container.preview, padding: padding)
+                    #expect(isWhole, "\(container.preview.kind), \(age), \(size) pt, padding \(padding), \(shape)")
                 }
+            }
+            for (old, new) in zip(open, new) {
+                let cells = try ghostty_surface_size(#require(old.preview.surface))
+                let newCells = try ghostty_surface_size(#require(new.preview.surface))
+                #expect(cells.cell_height_px == newCells.cell_height_px, "the size does not depend on the sizes before")
+                // The sentence does not wrap over the cursor.
+                #expect(try Int(cells.columns) >= #require(old.preview.kind.fittedColumns))
+                if old.preview.kind == .program { cellHeights[size] = cells.cell_height_px }
             }
         }
         // A size that fits is the one of the user.
         let small = try #require(cellHeights[4]), usual = try #require(cellHeights[13]), large = try #require(cellHeights[24])
         #expect(small < usual && usual < large)
+    }
+
+    /// The text ends in its last row and the cursor is in its row, in some
+    /// frames one after the other: a resize of the grid can still be on its way.
+    private func isWhole(_ preview: PreviewSurfaceView, padding: Int) -> Bool {
+        guard let surface = preview.surface, let scale = preview.window?.backingScaleFactor else { return false }
+        let cell = CGFloat(ghostty_surface_size(surface).cell_height_px)
+        let top = CGFloat(padding) * scale
+        let rows: CGFloat = preview.kind == .prompt ? 1 : 2
+        let cursorRow: CGFloat = preview.kind == .cursor ? 2 : 1
+        var frames = 0
+        return wait(for: preview) { frame in
+            let cursor = area(of: frame, where: Self.isRed) ?? .zero
+            let text = area(of: frame, where: Self.isText) ?? .zero
+            let isGood = cursor.minY >= top + (cursorRow - 1) * cell - 1 && cursor.maxY <= top + cursorRow * cell + 1
+                && cursor.maxX < CGFloat(frame.width)
+                && text.maxY > top + (rows - 1) * cell && text.maxY <= top + rows * cell + 1
+                && text.maxY <= CGFloat(frame.height) - top + 1
+            frames = isGood ? frames + 1 : 0
+            return frames == 4
+        }
     }
 
     @Test
@@ -178,14 +195,14 @@ struct CursorPreviewTests {
         override var isFlipped: Bool { true }
     }
 
-    private func window(with views: [NSView]) -> NSWindow {
+    private func window(with views: [NSView], height: CGFloat = 72) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 300 * views.count, height: 400),
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
         for (index, view) in views.enumerated() {
-            if !(view is NSScrollView) { view.frame = NSRect(x: 300 * index, y: 0, width: 292, height: 72) }
+            if !(view is NSScrollView) { view.frame = NSRect(x: 300 * index, y: 0, width: 292, height: height) }
             window.contentView?.addSubview(view)
         }
         return window

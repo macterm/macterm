@@ -42,6 +42,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             switch self {
             case .scroll: nil
             case .cursor: PreviewSurfaceText.columns(of: PreviewSurfaceText.cursorSentence)
+            // The 14 characters of the prompt, and its cursor.
             case .prompt,
                  .program: 15
             }
@@ -77,7 +78,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     let kind: Kind
     nonisolated(unsafe) private(set) var surface: ghostty_surface_t?
     /// The cell of the cursor (0-based), which the preview sets itself.
-    private var cursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 0)
+    private var cursorCell = PreviewSurfaceText.firstCursorCell
     /// The text size of a preview that fits its text, and what it was made for.
     private var fitted: (size: Double, key: TextFit)?
     /// The last cursor sequence that the prompt preview got.
@@ -235,6 +236,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             config.initial_height_px = UInt32(backing.height)
         }
         Self.enableManualIO(&config)
+        Self.watchGrid(&config)
         guard let surface = ghostty_surface_new(app, &config) else { return }
         self.surface = surface
 
@@ -242,7 +244,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         updateSize()
         syncFocus()
         syncOcclusion()
-        feedInitialText()
+        feedText()
     }
 
     /// A manual surface with writes that go nowhere. `nonisolated`, because
@@ -254,6 +256,29 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         config.manual_resize = { _, _, _, _, _ in }
     }
 
+    /// libghostty resizes the grid on its IO thread, some time after the call
+    /// that asks for it, and the text goes at once to the grid of that moment.
+    /// A grid that is too small moves the cursor or loses text. So each resize
+    /// feeds the text again. The callback holds the renderer lock until the
+    /// grid has its new size, so the feed waits for that, and must not run in
+    /// the callback. It names no surface (the userdata is nil): a second feed
+    /// of the same text changes nothing. A block of the run loop also runs when
+    /// a block of the main queue turns the run loop, as the tests do.
+    nonisolated private static func watchGrid(_ config: inout ghostty_surface_config_s) {
+        config.manual_resize = { _, _, _, _, _ in PreviewSurfaceView.gridWillResize() }
+    }
+
+    nonisolated private static func gridWillResize() {
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated {
+                for view in allLiveViews() where view.kind != .scroll {
+                    view.feedText()
+                }
+            }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+
     private func destroySurface() {
         if let surface { ghostty_surface_free(surface) }
         surface = nil
@@ -262,6 +287,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         lastScrollbarOffset = nil
         promptCursor = nil
         fitted = nil
+        cursorCell = PreviewSurfaceText.firstCursorCell
     }
 
     private func updateSize() {
@@ -269,8 +295,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         let scale = Double(window.backingScaleFactor)
         layer?.contentsScale = CGFloat(scale)
         ghostty_surface_set_content_scale(surface, scale, scale)
-        let isNewText = fitText(scale: scale)
-        defer { if isNewText { feedInitialText() } }
+        fitText(scale: scale)
         // Gated as every pane resize is (`SurfaceSizeGate`): a sliver would
         // reflow the rows into fragments. The padding does not count: the
         // cursor preview is a few rows high, and a preview has no scrollback
@@ -300,10 +325,8 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     /// Makes the text of a preview smaller than the font size of the user
     /// when its two lines do not fit (issue 1568). The preview is about
     /// the cursor, so a whole line in a small box is worth more than the size.
-    /// Returns whether the text must be fed again, because a grid that was too
-    /// small for a moment can have moved it.
-    private func fitText(scale: Double) -> Bool {
-        guard let columns = kind.fittedColumns, let surface else { return false }
+    private func fitText(scale: Double) {
+        guard let columns = kind.fittedColumns, let surface else { return }
         let settings = Preferences.shared.terminalSettings
         let backing = convertToBacking(bounds).size
         func key() -> TextFit {
@@ -315,21 +338,32 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
                 area: PreviewSurfaceText.area(in: backing, settings: settings, scale: scale)
             )
         }
-        var now = key()
-        guard now != fitted?.key else { return false }
-        let old = fitted
-        // libghostty starts with the font size of the config, and keeps a size
-        // that an action set over a reload.
-        var size = now.size(from: fitted?.size ?? settings.fontSize)
-        while true {
+        func set(_ size: Double) {
             let action = "set_font_size:\(size)"
             ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
+        }
+        var now = key()
+        guard now != fitted?.key else { return }
+        if fitted?.size == now.wanted, now.isFit {
+            fitted?.key = now
+            return
+        }
+        // From the size of the user each time, so that the result does not
+        // depend on the sizes before.
+        var size = now.wanted
+        set(size)
+        now = key()
+        if !now.isFit {
+            size = now.size(from: size)
+            set(size)
             now = key()
-            if now.isFit || size <= TextFit.smallest { break }
+        }
+        while !now.isFit, size > TextFit.smallest {
             size = max(size - 1, TextFit.smallest)
+            set(size)
+            now = key()
         }
         fitted = (size, now)
-        return old != nil && old?.key.cell != now.cell
     }
 
     /// The renderer sleeps while the Settings window is hidden or covered, as
@@ -371,14 +405,12 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         }
     }
 
-    private func feedInitialText() {
+    private func feedText() {
         switch kind {
         case .scroll:
             feed(PreviewSurfaceText.scroll())
         case .cursor:
-            let text = PreviewSurfaceText.cursor()
-            feed(PreviewSurfaceText.clear + text.bytes)
-            cursorCell = text.cursor
+            feed(PreviewSurfaceText.clear + PreviewSurfaceText.cursorSentence + PreviewSurfaceText.moveCursor(to: cursorCell))
         case .prompt:
             feed(PreviewSurfaceText.clear + PreviewSurfaceText.prompt)
             syncPromptCursor()
@@ -512,11 +544,8 @@ enum PreviewSurfaceText {
         sentence.reduce(0) { $0 + ($1.isASCII ? 1 : 2) }
     }
 
-    /// The text, and the cell of the cursor after it.
-    static func cursor() -> (bytes: String, cursor: PreviewSurfaceGrid.Cell) {
-        let cursor = PreviewSurfaceGrid.Cell(column: 0, row: 1)
-        return (cursorSentence + moveCursor(to: cursor), cursor)
-    }
+    /// Under the sentence.
+    static let firstCursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 1)
 
     /// A shell and an editor, with no word for the user to read: what they are
     /// must show at a glance. A line that is too long does not wrap.
