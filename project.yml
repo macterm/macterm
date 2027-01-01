@@ -79,7 +79,7 @@ targets:
           - "**/CLAUDE.md"
           # What's New: a folder of its own, below.
           - "WhatsNew"
-      # What's New in Macterm (design 019 §6): a file for each language and
+      # What's New in Macterm v2 (design 019 §6): a file for each language and
       # the clips that the files share. A folder reference keeps the folders,
       # so each file finds the clips at ../clips, and the three files of one
       # name do not collide.

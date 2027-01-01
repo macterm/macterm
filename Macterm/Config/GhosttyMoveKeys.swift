@@ -27,11 +27,11 @@ enum GhosttyMoveKeys {
 
     /// The keys that a setting of Macterm replaces.
     static let settings: Set<String> = [
-        "adjust-cell-height", "background-opacity", "bell-features", "confirm-close-surface", "copy-on-select", "cursor-morph",
+        "adjust-cell-height", "background-opacity", "confirm-close-surface", "copy-on-select", "cursor-morph",
         "cursor-style", "cursor-style-blink", "cursor-trail", "focus-follows-mouse", "font-family", "font-family-bold",
         "font-family-bold-italic", "font-family-italic", "font-feature", "font-size", "macos-option-as-alt",
         "mouse-scroll-multiplier", "shell-integration-features", "smooth-cursor", "smooth-scroll", "smooth-scroll-rows",
-        "split-inherit-working-directory", "tab-inherit-working-directory", "theme", "unfocused-split-opacity",
+        "split-inherit-working-directory", "tab-inherit-working-directory", "theme",
         "window-colorspace", "window-padding-x", "window-padding-y",
     ]
 
@@ -62,6 +62,7 @@ enum GhosttyMoveKeys {
         "background-opacity-cells": "true",
         "bell-audio-path": "",
         "bell-audio-volume": "0.5",
+        "bell-features": "attention",
         "click-repeat-interval": "0",
         "clipboard-codepoint-map": "",
         "clipboard-paste-bracketed-safe": "true",
@@ -129,6 +130,7 @@ enum GhosttyMoveKeys {
         "term": "xterm-ghostty",
         "title": "",
         "title-report": "false",
+        "unfocused-split-opacity": "0.7",
         "vt-kam-allowed": "false",
         "vt-window-resize-allowed": "false",
         "vt-xt-checksum-extension": "negate,attributes,trim",

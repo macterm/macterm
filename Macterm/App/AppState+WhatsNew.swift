@@ -3,9 +3,9 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "WhatsNew")
 
-/// What's New in Macterm (design 019 §6, §7): the file opens as a pinned
-/// tab (Ethan, issue 1010), at the update to v2 and from Help → What's New
-/// in Macterm. Under the document, a bar offers to end the old sessions
+/// What's New in Macterm v2 (design 019 §6, §7): the file opens as a pinned
+/// tab (Ethan, issue 1010), at the update from v1 and from Help → What's
+/// New in Macterm v2. Under the document, a bar offers to end the old sessions
 /// on the user's hosts.
 extension AppState {
     // MARK: - Open
@@ -14,21 +14,21 @@ extension AppState {
     /// task after the restore. A launch whose import failed, or whose model
     /// did not read, decides nothing: the next launch is the update.
     ///
-    /// When the open fails, the launch records `WhatsNew.notShownVersion`,
+    /// When the open fails, the launch records `WhatsNew.notShownMark`,
     /// so the next launch opens the file. With no window yet, the first
     /// window that becomes key opens it.
     func openWhatsNewAtLaunchIfNeeded() {
         guard !v1ImportFailed, !snapshotLoadFailed else { return }
-        switch WhatsNew.launchAction(seen: whatsNewStore.seenVersion, freshInstall: isFreshInstall) {
+        switch WhatsNew.launchAction(seen: whatsNewStore.seen, freshInstall: isFreshInstall) {
         case .nothing:
             return
         case .record:
-            whatsNewStore.recordSeen(WhatsNew.version)
+            whatsNewStore.recordSeen(WhatsNew.seenMark)
         case .open:
-            logger.info("open at launch: version \(WhatsNew.version, privacy: .public)")
+            logger.info("open at launch")
             guard !showWhatsNew() else { return }
             logger.error("open at launch failed: the next launch tries again")
-            whatsNewStore.recordSeen(WhatsNew.notShownVersion)
+            whatsNewStore.recordSeen(WhatsNew.notShownMark)
             opensWhatsNewAtKeyWindow = keyWindow == nil && windows.isEmpty
         }
     }
@@ -46,8 +46,8 @@ extension AppState {
     /// Shows What's New in the key window. A tab that shows it already is
     /// selected, and so is a pinned row that declares it. Else a new pinned
     /// tab shows it, selected, and the window goes back to what it showed
-    /// when that tab closes (`WindowState.tabOfItsOwn`). The version is
-    /// recorded when the pane is in the model. Returns false when the server
+    /// when that tab closes (`WindowState.tabOfItsOwn`). `WhatsNew.seenMark`
+    /// is recorded when the pane is in the model. Returns false when the server
     /// refused the tab.
     @discardableResult
     func showWhatsNew() -> Bool {
@@ -56,12 +56,12 @@ extension AppState {
            let project = model.project(projectID)
         {
             showTab(tab.id, of: project, in: window)
-            whatsNewStore.recordSeen(WhatsNew.version)
+            whatsNewStore.recordSeen(WhatsNew.seenMark)
             return true
         }
         if let record = pinnedRecords.first(where: { WhatsNew.isWhatsNew($0.declaration) }) {
             selectPinnedTab(record.id)
-            whatsNewStore.recordSeen(WhatsNew.version)
+            whatsNewStore.recordSeen(WhatsNew.seenMark)
             return true
         }
         guard let pinned = ensurePinnedProject() else { return false }
@@ -76,7 +76,7 @@ extension AppState {
             earlierTabID: earlierTabID,
             earlierShowedProjectScreen: earlierShowedProjectScreen
         )
-        whatsNewStore.recordSeen(WhatsNew.version)
+        whatsNewStore.recordSeen(WhatsNew.seenMark)
         // The save gives the tab its pinned record (`syncPinnedRecordsWithModel`).
         persistState()
         selectPinnedTab(tab.id)

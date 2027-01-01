@@ -67,8 +67,6 @@ struct SettingsKeyTests {
             case .theme,
                  .font: #expect(entry["pattern"] != nil, "\(key.path)")
             case .names: #expect(options.count == 2, "\(key.path)")
-            case let .words(words):
-                #expect((entry["items"] as? [String: Any])?["enum"] as? [String] == words, "\(key.path)")
             case .list,
                  .bindings: #expect(entry["type"] as? String == "array", "\(key.path)")
             case .chord: Issue.record("a chord is not in the list of keys")
@@ -164,8 +162,6 @@ struct SettingsKeyTests {
         #expect(try read("terminal.padding-x", "8").value == .integer(8))
         #expect(try read("terminal.padding-x", "\"8, 4\"").value == .pair(8, 4))
         #expect(try read("terminal.padding-x", "\"8,8\"").value == .integer(8))
-        #expect(try read("terminal.bell", "[sound, attention]").value == .list(["sound", "attention"]))
-        #expect(try read("terminal.bell", "[]").value == .list([]))
         #expect(try read("terminal.cursor-blink", "false").value == .bool(false))
         #expect(try read("keys.split_right", "cmd+d").value == .text("cmd+d"))
         #expect(try read("keys.palette:docker", "none").value == .text("none"))
@@ -187,7 +183,7 @@ struct SettingsKeyTests {
             ("terminal.font-size", ".inf"), ("terminal.padding-x", "\"1,2,3\""), ("terminal.padding-x", "\"1,\""),
             ("terminal.font-family", "[Menlo, [a]]"), ("terminal.font-family", "{a: b}"), ("keys.split_right", "cmd+hyper"),
             ("keys.split_right", "d"), ("terminal.font-family-bold", "[Menlo]"),
-            ("terminal.bell", "[attention, flash]"), ("terminal.cursor-shape", "default"),
+            ("terminal.cursor-shape", "default"),
         ] {
             #expect(try read(path, yaml) == .init(value: nil, problems: [.wrongValue]), "\(path): \(yaml)")
         }

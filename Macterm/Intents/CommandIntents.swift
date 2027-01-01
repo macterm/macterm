@@ -140,7 +140,7 @@ enum MactermKeybind: String, AppEnum {
         .settings: "Settings",
         .toggleCommandPalette: "Command Palette",
         .openSettingsFile: "Open Settings File",
-        .whatsNew: "What's New in Macterm",
+        .whatsNew: "What's New in Macterm v2",
         .toggleQuickTerminal: "Toggle Quick Terminal",
         .renameTab: "Rename Tab",
         .renameProject: "Rename Project",

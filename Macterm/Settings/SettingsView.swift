@@ -815,33 +815,6 @@ private struct GeneralSettings: View {
             }
             .inSettingsFile()
 
-            Section("Keyboard") {
-                Picker(selection: $preferences.terminalOptionAsAlt) {
-                    ForEach(OptionAsAlt.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                } label: {
-                    Text("Option as Alt")
-                    Text("An Option key that does not send Alt types special characters.")
-                        .settingsDescription()
-                }
-            }
-            .inSettingsFile()
-
-            Section("Bell") {
-                Toggle(isOn: $preferences.terminalBellAttention) {
-                    Text("Show in the Dock")
-                    Text("Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell.")
-                        .settingsDescription()
-                }
-                Toggle(isOn: $preferences.terminalBellSound) {
-                    Text("Play a sound")
-                    Text("Plays the alert sound of macOS.")
-                        .settingsDescription()
-                }
-            }
-            .inSettingsFile()
-
             Section("Closing") {
                 Picker(selection: $preferences.confirmCloseSurface) {
                     ForEach(ConfirmCloseSurface.allCases) { option in
@@ -1163,7 +1136,6 @@ private struct AppearanceSettings: View {
                 Toggle("Font ligatures", isOn: $preferences.terminalFontLigatures)
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
-                Toggle("Dim unfocused splits", isOn: $preferences.terminalDimsUnfocusedSplits)
                 Toggle(isOn: $preferences.terminalDisplayP3Colors) {
                     Text("Display P3 colors")
                     Text("Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display.")
@@ -1181,30 +1153,16 @@ private struct AppearanceSettings: View {
             }
 
             Section("Cursor") {
-                Picker(selection: $preferences.terminalCursorShape) {
+                CursorPreviews()
+                Picker("Shape", selection: $preferences.terminalCursorShape) {
                     ForEach(CursorShape.allCases) { shape in
                         Text(shape.displayName).tag(shape)
                     }
-                } label: {
-                    Text("Shape")
-                    Text("""
-                    With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. \
-                    A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again.
-                    """)
-                    .settingsDescription()
                 }
-                Picker(selection: $preferences.terminalCursorBlink) {
+                Picker("Blink", selection: $preferences.terminalCursorBlink) {
                     ForEach(CursorBlink.allCases) { blink in
                         Text(blink.displayName).tag(blink)
                     }
-                } label: {
-                    Text("Blink")
-                    Text("""
-                    With Default, the cursor blinks, and a program can stop the blink. \
-                    With On or Off, a program can change it only when it sets the cursor shape. \
-                    An open shell keeps its prompt blink until it starts again.
-                    """)
-                    .settingsDescription()
                 }
             }
             .inSettingsFile()
@@ -1419,7 +1377,7 @@ private struct AnimationsSettings: View {
             Section {
                 PreviewSurface(kind: .cursor)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 72)
+                    .frame(height: PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings))
                     .accessibilityLabel(Text("Cursor preview"))
 
                 Toggle(isOn: $preferences.smoothCursor) {
@@ -1731,6 +1689,7 @@ private struct KeymapSettings: View {
         let context = rowContext()
         return Form {
             SettingsFileBanner()
+            optionKeySection
             copyModeSection
             passthroughSection
 
@@ -1825,6 +1784,26 @@ private struct KeymapSettings: View {
         case let .header(group, title): groupHeader(title, isExpanded: isExpanded(group))
         case let .action(action): keymapRow(title: action.title, binding: .action(action), context: context)
         case let .palette(entry): keymapRow(title: entry.pill.title, binding: .palette(entry.id), context: context)
+        }
+    }
+
+    private var optionKeySection: some View {
+        Section {
+            Picker(
+                selection: Binding(
+                    get: { Preferences.shared.terminalOptionAsAlt },
+                    set: { Preferences.shared.terminalOptionAsAlt = $0 }
+                )
+            ) {
+                ForEach(OptionAsAlt.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            } label: {
+                Text("Option as Alt")
+                Text("An Option key that does not send Alt types special characters.")
+                    .settingsDescription()
+            }
+            .inSettingsFile()
         }
     }
 

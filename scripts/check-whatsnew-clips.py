@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the clips of What's New in Macterm (design 019 section 6).
+"""Check the clips of What's New in Macterm v2 (design 019 section 6).
 
 Each file in Macterm/WhatsNew/clips must be an .mp4 that the English file
 names, at most 400 KB, and all clips together at most 5 MB. Each clip that a

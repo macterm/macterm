@@ -1,18 +1,15 @@
 import Foundation
 
-/// What's New in Macterm (design 019 §6): one Markdown file for each
+/// What's New in Macterm v2 (design 019 §6): one Markdown file for each
 /// language in the app (`WhatsNew/<language>/WhatsNew.md`), with the clips
 /// that the files share (`WhatsNew/clips`). A pane shows it by the name
 /// `Pane.whatsNewFile`, never by a path, so a model or a layout file does not
 /// keep a path into one build of the app.
 ///
-/// The file is replaced when a later version has news. Then `version` goes
-/// up, and the file opens one time at the next launch.
+/// The file is the news of v2 for a user of v1 (Ethan, issue 1577). It opens
+/// by itself one time only, at the update from v1. A later change of the
+/// file never opens it again.
 enum WhatsNew {
-    /// The version of the content. Increase it when the file has news that
-    /// opens at the next launch.
-    static let version = 1
-
     /// The languages that have a file. English first: it is the fallback.
     static let languages = ["en", "ko", "zh-Hans"]
 
@@ -36,60 +33,68 @@ enum WhatsNew {
 
     /// What a launch does with the file.
     enum LaunchAction: Equatable {
-        /// Show the file, and record `version`.
+        /// Show the file, and record `seenMark`.
         case open
-        /// Record `version` and show nothing: a fresh install has no news.
+        /// Record `seenMark` and show nothing: a fresh install has no news.
         case record
-        /// The user saw this version.
+        /// The user saw the file, or a fresh install skipped it.
         case nothing
     }
 
-    /// The rule of a launch (design 019 §6). A recorded version that is
-    /// older opens the file, and so does no recorded version: the update
-    /// from v1, or a v2 build from before What's New. A fresh install
-    /// records the version and shows nothing.
-    static func launchAction(seen: Int?, freshInstall: Bool, current: Int = version) -> LaunchAction {
+    /// The rule of a launch (design 019 §6, issue 1577). No record opens
+    /// the file: the update from v1, or a v2 build from before What's New.
+    /// A fresh install records `seenMark` and shows nothing. A record of an
+    /// open that failed opens it. Every other record shows nothing. This
+    /// includes the version number that a v2 build before issue 1577
+    /// recorded. Thus the file never opens again by itself for a user who
+    /// saw it.
+    static func launchAction(seen: Int?, freshInstall: Bool) -> LaunchAction {
         guard let seen else { return freshInstall ? .record : .open }
-        return seen < current ? .open : .nothing
+        return seen == notShownMark ? .open : .nothing
     }
 
-    /// The recorded version of a launch that had to open the file and could
-    /// not. It is older than every version, so the next launch opens it.
-    static let notShownVersion = 0
+    /// The record of a launch that showed the file, of a fresh install, and
+    /// of Help → What's New in Macterm v2. It is the value that v2 builds
+    /// before issue 1577 recorded as their version.
+    static let seenMark = 1
+
+    /// The record of a launch that had to open the file and could not, so
+    /// the next launch opens it.
+    static let notShownMark = 0
 
     /// The values that What's New keeps across launches. A hermetic run
     /// (tests, the harnesses) keeps them in memory, so that it never writes
     /// the user's defaults and never opens the file by itself.
     @MainActor @Observable
     final class Store {
-        var seenVersion: Int?
+        var seen: Int?
         var endedHostSessions: Bool
         @ObservationIgnored private let save: (_ seen: Int?, _ ended: Bool) -> Void
 
-        init(seenVersion: Int?, endedHostSessions: Bool, save: @escaping (_ seen: Int?, _ ended: Bool) -> Void = { _, _ in }) {
-            self.seenVersion = seenVersion
+        init(seen: Int?, endedHostSessions: Bool, save: @escaping (_ seen: Int?, _ ended: Bool) -> Void = { _, _ in }) {
+            self.seen = seen
             self.endedHostSessions = endedHostSessions
             self.save = save
         }
 
-        func recordSeen(_ version: Int) {
-            seenVersion = version
-            save(seenVersion, endedHostSessions)
+        func recordSeen(_ mark: Int) {
+            seen = mark
+            save(seen, endedHostSessions)
         }
 
         func recordEndedHostSessions() {
             endedHostSessions = true
-            save(seenVersion, endedHostSessions)
+            save(seen, endedHostSessions)
         }
 
         /// The user's defaults, or memory in a hermetic run. A hermetic run
-        /// counts as a launch that saw this version.
+        /// counts as a launch that saw the file.
         static func live() -> Store {
             guard !PasswordVault.isHermetic, !BenchmarkControl.isEnabled else {
-                return Store(seenVersion: WhatsNew.version, endedHostSessions: false)
+                return Store(seen: WhatsNew.seenMark, endedHostSessions: false)
             }
             let preferences = Preferences.shared
-            return Store(seenVersion: preferences.whatsNewSeenVersion, endedHostSessions: preferences.endedV1HostSessions) { seen, ended in
+            return Store(seen: preferences.whatsNewSeenVersion, endedHostSessions: preferences.endedV1HostSessions) { seen, ended in
                 preferences.whatsNewSeenVersion = seen
                 preferences.endedV1HostSessions = ended
             }

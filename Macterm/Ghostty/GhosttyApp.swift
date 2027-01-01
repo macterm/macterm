@@ -459,9 +459,9 @@ final class GhosttyApp {
         return disabledCursor ? disabledCursorConfig ?? config : config
     }
 
-    /// Every live surface: the panes, and the previews of Settings →
-    /// Animations (`PreviewSurfaceView`), which take each config too. A pane
-    /// whose connection is lost takes the disabled cursor
+    /// Every live surface: the panes, and the previews of Settings
+    /// (`PreviewSurfaceView`), which take each config too. A pane whose
+    /// connection is lost takes the disabled cursor
     /// (`GhosttyTerminalNSView.isCursorDisabled`).
     private func liveSurfaces() -> [(surface: ghostty_surface_t, cursorDisabled: Bool)] {
         GhosttyTerminalNSView.allLiveViews().compactMap { view in view.surface.map { ($0, view.isCursorDisabled) } }
@@ -530,8 +530,9 @@ final class GhosttyApp {
     }
 
     /// The alpha of the overlay that dims an unfocused split pane, derived
-    /// from the loaded `unfocused-split-opacity` (the Dim unfocused splits
-    /// setting, `TerminalBehavior`). Ghostty defines that key as
+    /// from the loaded `unfocused-split-opacity`. Macterm has no setting for
+    /// it and writes no line: ghostty's default, 0.7, always applies (Ethan,
+    /// issue 1575). Ghostty defines that key as
     /// the unfocused *pane's* opacity (1 = no dimming; libghostty clamps it to
     /// 0.15…1 at load), so the overlay draws at its complement — the same
     /// reading Ghostty.app applies.
@@ -590,9 +591,6 @@ final class GhosttyApp {
         static let theme = GhosttyConfigKey.theme("theme")
         static let unfocusedSplitOpacity = GhosttyConfigKey.double("unfocused-split-opacity")
         static let unfocusedSplitFill = GhosttyConfigKey.color("unfocused-split-fill")
-        static let bellFeatures = GhosttyConfigKey.packed("bell-features")
-        static let bellAudioPath = GhosttyConfigKey.path("bell-audio-path")
-        static let bellAudioVolume = GhosttyConfigKey.double("bell-audio-volume")
         static let autoSecureInput = GhosttyConfigKey.bool("macos-auto-secure-input")
         static let secureInputIndication = GhosttyConfigKey.bool("macos-secure-input-indication")
         static let backgroundOpacityCells = GhosttyConfigKey.bool("background-opacity-cells")
@@ -602,33 +600,7 @@ final class GhosttyApp {
         static let desktopNotifications = GhosttyConfigKey.bool("desktop-notifications")
     }
 
-    // MARK: - Bell & secure input config (read by GhosttyCallbacks)
-
-    /// The user's `bell-features` set. Same bit layout as Ghostty.app's
-    /// `BellFeatures`; `title` and `border` exist in the config but Macterm
-    /// implements only the app-level features (see `GhosttyCallbacks`'s
-    /// `RING_BELL` case) plus `attention`'s Dock badge (`BellBadge`).
-    struct BellFeatures: OptionSet {
-        let rawValue: CUnsignedInt
-        static let system = BellFeatures(rawValue: 1 << 0)
-        static let audio = BellFeatures(rawValue: 1 << 1)
-        static let attention = BellFeatures(rawValue: 1 << 2)
-        static let title = BellFeatures(rawValue: 1 << 3)
-        static let border = BellFeatures(rawValue: 1 << 4)
-    }
-
-    var bellFeatures: BellFeatures {
-        BellFeatures(rawValue: read(Keys.bellFeatures) ?? 0)
-    }
-
-    /// Absolute path of the user's `bell-audio-path`, or nil when unset.
-    var bellAudioPath: String? {
-        read(Keys.bellAudioPath)
-    }
-
-    var bellAudioVolume: Float {
-        Float(read(Keys.bellAudioVolume) ?? 0.5)
-    }
+    // MARK: - Secure input config (read by GhosttyCallbacks)
 
     /// `macos-auto-secure-input`: gate for enabling secure keyboard input
     /// automatically while a surface reports a password prompt.

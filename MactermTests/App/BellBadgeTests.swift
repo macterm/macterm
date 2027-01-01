@@ -2,8 +2,8 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The pure half of the Dock badge: tab bell states + the `bell-features` set
-/// in, a label (or none) out. The AppKit write is not under test.
+/// The pure half of the Dock badge: tab bell states in, a label
+/// (or none) out. The AppKit write is not under test.
 @MainActor
 struct BellBadgeTests {
     /// A two-pane tab with the first `ringing` panes ringing.
@@ -19,27 +19,21 @@ struct BellBadgeTests {
     // MARK: - label
 
     @Test
-    func no_badge_without_the_attention_feature_even_with_bells() {
-        #expect(BellBadge.label(bellTabCount: 3, features: []) == nil)
-        #expect(BellBadge.label(bellTabCount: 3, features: [.system, .audio, .title, .border]) == nil)
-    }
-
-    @Test
     func no_badge_when_nothing_rang() {
-        #expect(BellBadge.label(bellTabCount: 0, features: [.attention]) == nil)
+        #expect(BellBadge.label(bellTabCount: 0) == nil)
     }
 
     @Test
-    func badge_is_the_count_while_attention_is_on() {
-        #expect(BellBadge.label(bellTabCount: 1, features: [.attention]) == "1")
-        #expect(BellBadge.label(bellTabCount: 12, features: [.system, .attention]) == "12")
-        #expect(BellBadge.label(bellTabCount: 99, features: [.attention]) == "99")
+    func badge_is_the_count() {
+        #expect(BellBadge.label(bellTabCount: 1) == "1")
+        #expect(BellBadge.label(bellTabCount: 12) == "12")
+        #expect(BellBadge.label(bellTabCount: 99) == "99")
     }
 
     @Test
     func badge_caps_at_99_plus_like_ghostty() {
-        #expect(BellBadge.label(bellTabCount: 100, features: [.attention]) == "99+")
-        #expect(BellBadge.label(bellTabCount: 4000, features: [.attention]) == "99+")
+        #expect(BellBadge.label(bellTabCount: 100) == "99+")
+        #expect(BellBadge.label(bellTabCount: 4000) == "99+")
     }
 
     // MARK: - tabCount
@@ -99,19 +93,17 @@ struct BellBadgeTests {
 /// The `AppState` half: which events mark a bell seen, and the one write.
 @MainActor
 struct BellBadgeAppStateTests {
-    /// An AppState with a temp-file store, both badge seams stubbed, and one
+    /// An AppState with a temp-file store, the badge writer stubbed, and one
     /// project selected. `labels` records every write in order.
     private final class Recorder {
         var labels: [String?] = []
     }
 
     private func makeAppState(
-        features: GhosttyApp.BellFeatures = [.attention],
         appActive: Bool = true
     ) -> (AppState, Recorder, Project) {
         let state = TestModel.appState()
         let recorder = Recorder()
-        state.bellFeatures = { features }
         state.dockBadgeWriter = { recorder.labels.append($0) }
         state.isAppActive = { appActive }
         // No views in tests: the active tab counts as drawn in the key window.
@@ -194,34 +186,6 @@ struct BellBadgeAppStateTests {
         #expect(firstPane.attention.bell)
         #expect(secondPane.attention.bell)
         #expect(state.dockBadgeLabel == "2")
-    }
-
-    @Test
-    func dropping_the_attention_feature_clears_a_badge_already_up() throws {
-        var features: GhosttyApp.BellFeatures = [.attention]
-        let (state, recorder, project) = makeAppState(appActive: false)
-        state.bellFeatures = { features }
-        _ = try ringingPane(state, project)
-        state.syncDockBadge()
-        #expect(recorder.labels == ["1"])
-
-        // What a config reload without `attention` leaves behind.
-        features = [.system]
-        state.syncDockBadge()
-
-        #expect(state.dockBadgeLabel == nil)
-        #expect(recorder.labels == ["1", nil])
-    }
-
-    @Test
-    func nothing_is_badged_at_all_without_the_attention_feature() throws {
-        let (state, recorder, project) = makeAppState(features: [.system, .audio], appActive: false)
-        _ = try ringingPane(state, project)
-
-        state.syncDockBadge()
-
-        #expect(state.dockBadgeLabel == nil)
-        #expect(recorder.labels.isEmpty)
     }
 
     @Test

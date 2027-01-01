@@ -362,6 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var windowObserver: Any?
     private var activateObserver: Any?
+    private var keysMovedObserver: Any?
     /// Set by `activateForKeyHandoff`, consumed by the activation it causes.
     private var skipReopenForKeyHandoff = false
     /// The settings file of the app. A test gives its own.
@@ -876,6 +877,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.restoredWindowKeys.router = .shared
         appState.restoredWindowKeys.awaitLaunchWindow()
         KeyRouter.shared.register(appState.restoredWindowKeys)
+        keysMovedObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil
+        ) { [weak appState] note in
+            guard let window = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated { appState?.restoredWindowKeys.noteKeysMoved(to: window) }
+        }
         KeyRouter.shared.register(appState.renameKeys)
         KeyRouter.shared.register(PaletteResponder(appState: appState, projectStore: projectStore))
         KeyRouter.shared.register(QuickTerminalResponder())
