@@ -21,9 +21,9 @@ enum CardTemplate: String, CaseIterable, Codable {
 
 /// The size of a card on the project screen (design 018 §1), in columns
 /// and half rows of `CardLattice`. `small`, `medium` and `large` are the
-/// sizes of an extension card (`extensionSizes`). `wide` is a strip of one
-/// half row for Macterm's own cards, which show one or two lines (Ethan,
-/// UI review 0919).
+/// sizes of an extension card (`extensionSizes`). `wide` is the width of
+/// the lattice and one cell high, for the project card and Shortcuts
+/// (issue 1580). It was a strip of one half row before (UI review 0919).
 enum CardSize: String, CaseIterable, Codable {
     case small
     case medium
@@ -33,12 +33,16 @@ enum CardSize: String, CaseIterable, Codable {
     /// The sizes that an extension's `size:` can name.
     static let extensionSizes: [CardSize] = [.small, .medium, .large]
 
+    /// In lattice rows, always a whole number of cells: each size spans
+    /// an even number of rows (`CardLattice.rowsPerCell`), so no card has
+    /// a height of half a cell (Ethan, issue 1580: "no card should have a
+    /// non-conforming dimension").
     var span: DesktopWidgetSpan {
         switch self {
         case .small: DesktopWidgetSpan(columns: 1, rows: 2)
         case .medium: DesktopWidgetSpan(columns: 2, rows: 2)
         case .large: DesktopWidgetSpan(columns: 2, rows: 4)
-        case .wide: DesktopWidgetSpan(columns: 4, rows: 1)
+        case .wide: DesktopWidgetSpan(columns: 4, rows: 2)
         }
     }
 }
@@ -63,11 +67,6 @@ struct CardOffer: Equatable {
     /// The sizes that it can have. A stored entry with another size gets
     /// `size` (`CardArrangement.resolve`).
     let sizes: [CardSize]
-    /// The rows that it spans while the cards are stacked (under 2
-    /// columns), where it is narrower than on the lattice. Nil keeps the
-    /// rows of its size. Shortcuts shows one hint in each line there, so it
-    /// needs 2 rows (UI review 1030: two hints in each line cut the labels).
-    let stackedRows: Int?
     /// The older cards that it takes the place of (`CardArrangement.resolve`).
     let replaces: [CardReplacement]
 
@@ -76,14 +75,12 @@ struct CardOffer: Equatable {
         places: Set<CardPlace>,
         size: CardSize,
         sizes: [CardSize] = CardSize.extensionSizes,
-        stackedRows: Int? = nil,
         replaces: [CardReplacement] = []
     ) {
         self.id = id
         self.places = places
         self.size = size
         self.sizes = sizes
-        self.stackedRows = stackedRows
         self.replaces = replaces
     }
 
@@ -92,7 +89,7 @@ struct CardOffer: Equatable {
     static let macterm = "macterm"
     /// The project's name, and its folder under it.
     static let project = CardOffer(id: "macterm/project", places: [.screen], size: .wide, sizes: [.wide])
-    static let shortcuts = CardOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide], stackedRows: 2)
+    static let shortcuts = CardOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide])
     static let summary = CardOffer(id: "macterm/summary", places: [.insights], size: .medium)
     static let suggested = CardOffer(id: "macterm/suggested", places: [.insights], size: .medium)
     /// The Git card of Project Insights. The card of the project screen is
@@ -127,12 +124,6 @@ struct CardOffer: Equatable {
     /// Macterm's own cards, in the order of the default arrangement.
     static let builtIn: [CardOffer] = [project, shortcuts, summary, suggested, git, recent, cpu, memory, network, disk, ports]
 
-    /// The rows that `card` spans while the cards are stacked: its
-    /// offer's `stackedRows`, else the rows of `size`.
-    static func stackedRows(of card: String, size: CardSize) -> Int {
-        builtIn.first { $0.id == card }?.stackedRows ?? size.span.rows
-    }
-
     /// The extension of a card id: the text before the first `/`.
     static func owner(of id: String) -> String {
         String(id.prefix { $0 != "/" })
@@ -156,6 +147,35 @@ struct CardArrangement: Equatable {
     var screen: [Placed]
     var insights: [String]
     var seen: [String]
+
+    /// `placed` on whole cells (issue 1580), for a file of a Macterm where
+    /// a `wide` card was half a cell high. Nothing changes in a file on
+    /// whole cells, so the read applies it at each read
+    /// (`CardLayoutFile.arrangement`) and a file needs no mark of its
+    /// version. An older Macterm that wrote the file again keeps its rows,
+    /// so this also runs after it.
+    ///
+    /// 1. Under each `wide` card that a card starts right under (the old
+    ///    strip of one row), every card lower than the strip moves down one
+    ///    row. The strip then has its second row, and the cards keep their
+    ///    order and their columns.
+    /// 2. A card that starts on the second row of a cell moves down to the
+    ///    next whole cell (`CardLattice.wholeCellRow`). Each size spans
+    ///    whole cells now, so no two cards meet.
+    static func onWholeCells(_ placed: [Placed]) -> [Placed] {
+        var placed = placed
+        while let strip = placed.filter({ $0.size == .wide }).map(\.area).sorted(by: { $0.cell.row < $1.cell.row }).first(where: { strip in
+            placed.contains { $0.cell.row == strip.cell.row + 1 && $0.area.overlaps(strip) }
+        }) {
+            for index in placed.indices where placed[index].cell.row > strip.cell.row {
+                placed[index].cell.row += 1
+            }
+        }
+        for index in placed.indices {
+            placed[index].cell.row = CardLattice.wholeCellRow(placed[index].cell.row)
+        }
+        return placed
+    }
 
     /// The arrangement that Macterm uses while there is no file (design 018
     /// §7): the project card, then Shortcuts (`CardOffer.defaultScreen`), in

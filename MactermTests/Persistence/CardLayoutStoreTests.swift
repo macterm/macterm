@@ -137,6 +137,51 @@ struct CardLayoutStoreTests {
         #expect(read.seen.isEmpty, "no seen: is an empty one")
     }
 
+    /// A file of a Macterm where `wide` was half a cell high reads on
+    /// whole cells, in the same order, with no gap (issue 1580). The layout
+    /// is Ethan's own, as the 1574 clip writes it
+    /// (`scripts/record-demos/desktop/08-project-cards.sh`): the cards
+    /// under the project card go down one row, the large cards under them
+    /// too.
+    @Test
+    func an_old_file_reads_on_whole_cells() throws {
+        let (store, dir) = makeStore()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try """
+        screen:
+          - {card: macterm/project, size: wide, column: 0, row: 0}
+          - {card: macterm/cpu, size: small, column: 0, row: 1}
+          - {card: macterm/memory, size: small, column: 1, row: 1}
+          - {card: macterm/network, size: small, column: 2, row: 1}
+          - {card: github/Pull Requests, size: large, column: 0, row: 3}
+          - {card: git/Branches, size: large, column: 2, row: 3}
+        """.write(to: store.fileURL, atomically: true, encoding: .utf8)
+        guard case let .file(read, _) = store.read() else {
+            Issue.record("expected .file")
+            return
+        }
+        func placed(_ card: String, _ size: CardSize, _ column: Int, _ row: Int) -> CardArrangement.Placed {
+            CardArrangement.Placed(card: card, size: size, cell: CardLattice.Cell(column: column, row: row))
+        }
+        #expect(read.screen == [
+            placed("macterm/project", .wide, 0, 0),
+            placed("macterm/cpu", .small, 0, 2),
+            placed("macterm/memory", .small, 1, 2),
+            placed("macterm/network", .small, 2, 2),
+            placed("github/Pull Requests", .large, 0, 4),
+            placed("git/Branches", .large, 2, 4),
+        ])
+        #expect(CardArrangement.closingEmptyRows(read.screen) == read.screen, "no gap")
+        // The new file keeps these rows, and an older Macterm reads every
+        // card of it: the rows stay half rows.
+        try store.write(read)
+        guard case let .file(again, _) = store.read() else {
+            Issue.record("expected .file")
+            return
+        }
+        #expect(again.screen == read.screen)
+    }
+
     /// The lattice had 6 columns before issue 0982. A file of that time
     /// still reads, and keeps its cells; the grid reflows them.
     @Test

@@ -189,8 +189,8 @@ struct CardEditChromeTests {
         )
         let placed = [
             CardArrangement.Placed(card: CardOffer.project.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 0)),
-            CardArrangement.Placed(card: CardOffer.shortcuts.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 1)),
-            CardArrangement.Placed(card: counts.id, size: .medium, cell: CardLattice.Cell(column: 0, row: 2)),
+            CardArrangement.Placed(card: CardOffer.shortcuts.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 2)),
+            CardArrangement.Placed(card: counts.id, size: .medium, cell: CardLattice.Cell(column: 0, row: 4)),
         ]
         let layout = ProjectScreenGrid.layout(placed, width: width)
         let margin = ProjectScreenGrid.padding
@@ -242,9 +242,9 @@ struct CardEditChromeTests {
         }
     }
 
-    /// The text of the own cards goes from edge to edge of the card, with no
-    /// inner space, and does not move when an edit starts or ends (Ethan, UI
-    /// review 1189). The outline of every card is on its edges in the grid,
+    /// The text of the own cards has the inset of the text of a card with
+    /// a box (issue 1580), and does not move when an edit starts or ends
+    /// (Ethan, UI review 1189). The outline of every card is on its edges in the grid,
     /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
     /// columns and stacked.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(900), 360, 300])
@@ -256,11 +256,14 @@ struct CardEditChromeTests {
             #expect(abs(before.textLeft - after.textLeft) <= 0.5, "\(before) \(after)")
             #expect(abs(before.textRight - after.textRight) <= 0.5, "\(before) \(after)")
         }
+        let inset = ExtensionCardMetrics.textInset
         for card in editing.prefix(2) {
             // A glyph starts up to 2 pt inside its own frame, and a cut name
-            // ends up to one letter before the edge.
-            #expect(card.textLeft >= -0.5 && card.textLeft <= 2, "\(card)")
-            #expect(card.textRight <= 0.5 && card.textRight >= -12, "\(card)")
+            // ends up to one letter before the inset.
+            #expect(card.textLeft >= inset - 0.5 && card.textLeft <= inset + 2, "\(card)")
+            #expect(card.textRight <= -inset + 0.5 && card.textRight >= -inset - 12, "\(card)")
+            // Where the text of the card under them starts.
+            #expect(abs(card.textLeft - editing[2].textLeft) <= 3, "\(card) \(editing[2])")
         }
         for card in editing {
             #expect(abs(card.left + CardEditMetrics.lineWidth) <= 0.5, "\(card)")

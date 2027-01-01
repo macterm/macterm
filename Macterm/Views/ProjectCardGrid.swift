@@ -442,8 +442,10 @@ struct CardButtonStyle: PrimitiveButtonStyle {
 /// One card in the card's frame. An extension card and the Ports card are a
 /// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
 /// box, no fill and no border: only their content shows (Ethan, UI review
-/// 0935), from edge to edge of the card, with no inner space (Ethan, UI
-/// review 1189). The CPU, Memory, Network and Disk cards have the box of an
+/// 0935). Their text has the inset of the text of a card with a box
+/// (`ExtensionCardMetrics.textInset`, issue 1580), so it starts where the
+/// text of the cards under them starts. It was at the edge of the card
+/// before (UI review 1189). The CPU, Memory, Network and Disk cards have the box of an
 /// extension card (`SystemCardBox`, design 021). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
@@ -477,6 +479,7 @@ struct ProjectCardView: View {
             )
         } else {
             content
+                .padding(.horizontal, Self.hasNoBox(card) ? ExtensionCardMetrics.textInset : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
     }
@@ -508,20 +511,21 @@ struct ProjectCardView: View {
 
 /// The project card (design 018 §2; Ethan, UI review 0919): the project's
 /// path of names, and its folder under it in one line, cut in the middle. A
-/// remote project's folder is `host:path`.
+/// remote project's folder is `host:path`. It is a whole cell high, with a
+/// large title (Ethan, issue 1580: "let's increase the title's font").
 struct ProjectNameCard: View {
     let names: [String]
     let path: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             ProjectPathText.text(names)
                 .font(Self.nameFont)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             if let path {
                 Text(verbatim: path)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -531,22 +535,30 @@ struct ProjectNameCard: View {
         }
     }
 
-    static let nameFont = Font.system(size: 17, weight: .semibold)
+    /// The size of the large number of a system card
+    /// (`SystemCardNumber.size`), so the title and the numbers under it
+    /// are one scale. A Debug build reads `MACTERM_PROJECT_TITLE_SIZE`, so
+    /// the UI review of issue 1580 can show another size with the same app.
+    static let nameSize: CGFloat = {
+        #if DEBUG
+        if let text = ProcessInfo.processInfo.environment["MACTERM_PROJECT_TITLE_SIZE"], let size = Double(text), size > 0 {
+            return CGFloat(size)
+        }
+        #endif
+        return SystemCardNumber.size
+    }()
+
+    static var nameFont: Font { Font.system(size: nameSize, weight: .semibold) }
 }
 
 /// The four shortcut hints: two in each line where they fit, else one in
-/// each line (the stack, where the card is 2 rows high,
-/// `CardOffer.stackedRows`; UI review 1030).
+/// each line. The card is a whole cell high (issue 1580), so both hold the
+/// hints at a large size.
 struct ShortcutsCard: View {
     var body: some View {
-        // Both axes: one hint in each line needs the 2 rows of the stack.
-        // A strip of 1 row where two hints do not fit (a long translation
-        // at 2 columns) keeps two in each line, with cut labels, and draws
-        // over no other card.
-        ViewThatFits {
+        ViewThatFits(in: .horizontal) {
             ShortcutHints(perLine: 2)
             ShortcutHints(perLine: 1)
-            ShortcutHints(perLine: 2)
         }
     }
 }
@@ -571,13 +583,13 @@ struct ShortcutHints: View {
 
     var body: some View {
         let hints = shortcuts
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: perLine > 1 ? 20 : 8) {
             ForEach(Array(stride(from: 0, to: hints.count, by: perLine)), id: \.self) { first in
                 GridRow {
                     hint(hints[first])
                     if perLine > 1 {
                         hint(hints[first + 1])
-                            .padding(.leading, 14)
+                            .padding(.leading, 20)
                     }
                 }
             }
@@ -585,14 +597,14 @@ struct ShortcutHints: View {
     }
 
     private func hint(_ hint: (HotkeyAction, String)) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Text(hint.1)
-                .font(.system(size: 12))
+                .font(.system(size: 15))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text(shortcutLabel(for: hint.0))
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 15, design: .monospaced))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
         }
@@ -800,6 +812,11 @@ struct CardBoxTitle: View {
 /// line, with that row's space blank under the eighth (UI review 1110).
 enum ExtensionCardMetrics {
     static let inset: CGFloat = 10
+    /// How far the text of a card with a box is from the card's edge: the
+    /// box's own 5 pt and `inset`. The project card and Shortcuts have no
+    /// box, and their text has this inset too, so it starts where the text
+    /// of the cards under them starts (issue 1580).
+    static let textInset: CGFloat = 5 + inset
     static let gap: CGFloat = 9
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2

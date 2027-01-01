@@ -435,21 +435,24 @@ struct ProjectCardGridTests {
         NSHostingView(rootView: content).fittingSize
     }
 
-    /// The project card and Shortcuts fit a wide strip (572 × 61 pt) with
-    /// no cut line (UI review 0919): two lines of text each. Measured on
-    /// macOS 27: the project card 179 × 37 pt, Shortcuts 269 × 36 pt.
+    /// The project card and Shortcuts fit a wide card (572 × 134 pt, one
+    /// cell, issue 1580) with their text inset. Both are in the middle of
+    /// the card's height, and Shortcuts fills a large part of it, so no
+    /// empty half shows.
     @Test
-    func the_built_in_cards_fit_a_wide_strip() {
-        let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
+    func the_built_in_cards_fill_a_wide_card() {
+        let inset = 2 * ExtensionCardMetrics.textInset
+        let card = CGSize(width: ProjectScreenGrid.length(4) - inset, height: ProjectScreenGrid.height(CardSize.wide.span.rows))
         let project = Self.fitting(ProjectNameCard(names: ["Work", "api"], path: "admin@192.0.2.1:/srv/app"))
         let shortcuts = Self.fitting(ShortcutHints(perLine: 2))
-        #expect(project.height <= strip.height)
-        #expect(shortcuts.height <= strip.height)
-        #expect(shortcuts.width <= strip.width)
+        #expect(project.height <= card.height)
+        #expect(shortcuts.height <= card.height)
+        #expect(shortcuts.width <= card.width)
+        #expect(shortcuts.height > card.height * 0.4)
     }
 
-    /// In the stack, Shortcuts shows one hint in each line, in its stacked
-    /// rows, with no cut label (UI review 1030: a screen 264 pt wide cut
+    /// In the stack, Shortcuts shows one hint in each line, in the height
+    /// of its size, with no cut label (UI review 1030: a screen 264 pt wide cut
     /// "New project" with two hints in each line).
     @Test
     func shortcuts_fit_the_stack_of_a_narrow_window() {
@@ -461,38 +464,24 @@ struct ProjectCardGridTests {
         let frame = layout.frames[0].rect
         let twoInALine = Self.fitting(ShortcutHints(perLine: 2))
         let oneInALine = Self.fitting(ShortcutHints(perLine: 1))
-        #expect(twoInALine.width > frame.width)
-        #expect(oneInALine.width <= frame.width)
+        let inner = frame.width - 2 * ExtensionCardMetrics.textInset
+        #expect(twoInALine.width > inner)
+        #expect(oneInALine.width <= inner)
         #expect(oneInALine.height <= frame.height)
-        // At 2 columns the strip is 280 pt wide and 1 row high: two hints
-        // in each line still fit there.
-        #expect(twoInALine.width <= ProjectScreenGrid.length(2))
     }
 
-    /// At 2 columns, no hint is cut: each label draws the same pixels as on
-    /// the full strip. The fitting size does not show a cut label, because
-    /// the grid gives the two hints of a line the same width.
+    /// At 2 columns (280 pt, less the text inset), one hint in each line
+    /// fits the card's width and height, so `ViewThatFits` never cuts a
+    /// label there (issue 1580: the keys are larger than on the strip).
     @Test
-    func shortcuts_at_2_columns_cut_no_label() throws {
-        /// The labels of the left hints and of the right hints.
-        func labels(width: CGFloat) throws -> [Data] {
-            let view = NSHostingView(rootView: ShortcutsCard()
-                .frame(width: width, height: ProjectScreenGrid.height(1))
-                .background(Color(nsColor: .windowBackgroundColor)))
-            view.appearance = NSAppearance(named: .aqua)
-            view.frame = NSRect(origin: .zero, size: view.fittingSize)
-            view.layoutSubtreeIfNeeded()
-            // Each part ends before the key of its hint at 2 columns.
-            return try [NSRect(x: 0, y: 0, width: 112, height: 61), NSRect(x: width / 2, y: 0, width: 106, height: 61)].map { part in
-                let rep = try #require(view.bitmapImageRepForCachingDisplay(in: part))
-                view.cacheDisplay(in: part, to: rep)
-                return try #require(rep.tiffRepresentation)
-            }
-        }
-        let narrow = try labels(width: ProjectScreenGrid.length(2))
-        let full = try labels(width: ProjectScreenGrid.length(4))
-        #expect(narrow[0] == full[0])
-        #expect(narrow[1] == full[1])
+    func shortcuts_fit_a_wide_card_at_2_columns() {
+        let inner = CGSize(
+            width: ProjectScreenGrid.length(2) - 2 * ExtensionCardMetrics.textInset,
+            height: ProjectScreenGrid.height(CardSize.wide.span.rows)
+        )
+        let oneInALine = Self.fitting(ShortcutHints(perLine: 1))
+        #expect(oneInALine.width <= inner.width)
+        #expect(oneInALine.height <= inner.height)
     }
 }
 
@@ -862,8 +851,8 @@ struct ProjectCardMenuTests {
         let harness = makeHarness(height: 400, cards: Self.place([
             .init(card: CardOffer.cpu.id, size: .medium, cell: .init(column: 0, row: 0)),
             .init(card: CardOffer.memory.id, size: .medium, cell: .init(column: 2, row: 0)),
-            .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 0, row: 1)),
-            .init(card: CardOffer.network.id, size: .small, cell: .init(column: 1, row: 1)),
+            .init(card: CardOffer.disk.id, size: .small, cell: .init(column: 0, row: 2)),
+            .init(card: CardOffer.network.id, size: .small, cell: .init(column: 1, row: 2)),
         ]))
         defer { harness.window.close() }
         let scrollView = try #require(Self.scrollView(in: harness.view))
