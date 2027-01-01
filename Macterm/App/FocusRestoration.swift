@@ -63,6 +63,16 @@ enum FocusRestoration {
         renameHolds.setObject(sidebar, forKey: window)
     }
 
+    /// For each window, its state, to ask if its palette is open.
+    private static let paletteHolds = NSMapTable<NSWindow, WindowState>.weakToWeakObjects()
+
+    /// While the palette of `state` is open, no pane of `window` takes the
+    /// keys: a restore of a new split can land after the user opened the
+    /// palette on it, and what the user types then would run in the shell.
+    static func keepKeysForPalette(of state: WindowState, in window: NSWindow) {
+        paletteHolds.setObject(state, forKey: window)
+    }
+
     /// Restore first responder to the pane's NSView inside `window`. If the
     /// view isn't in `window` yet (tree reshape, split tear-down), retry on the
     /// main run loop until it is or we hit the attempt cap. Safe to call from
@@ -96,9 +106,12 @@ enum FocusRestoration {
     ///
     /// The render of a pane that the user selected in the sidebar does not
     /// take the keys (`keepSidebarKeys`).
-    static func restoreFocusWhenAttached(_ surface: PaneSurface) {
+    ///
+    /// `stillWanted` is false when the focus went to another place after the
+    /// call (a key, a click, the CLI): the newest choice wins (issue 1570).
+    static func restoreFocusWhenAttached(_ surface: PaneSurface, stillWanted: @escaping () -> Bool = { true }) {
         restoreFocus(
-            viewIn: { _ in surface },
+            viewIn: { _ in stillWanted() ? surface : nil },
             window: { surface.contentView?.window },
             yieldsToSidebar: true,
             attempt: 0
@@ -141,6 +154,7 @@ enum FocusRestoration {
         if let window, let surface = find(window), surface.contentView?.window === window {
             if yieldsToSidebar, sidebarKeepsKeys(over: surface.pane.id, in: window) { return }
             if renameHolds.object(forKey: window)?.holdsKeysForRename == true { return }
+            if paletteHolds.object(forKey: window)?.isCommandPaletteVisible == true { return }
             surface.content.focus(in: window)
             return
         }

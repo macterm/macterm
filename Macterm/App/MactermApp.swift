@@ -877,6 +877,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appState.restoredWindowKeys.router = .shared
         appState.restoredWindowKeys.awaitLaunchWindow()
         KeyRouter.shared.register(appState.restoredWindowKeys)
+        // Before the rename's keys, so that a kept Command-R and the keys
+        // after it stay in their order.
+        appState.newPaneKeys.app = .live(appState)
+        appState.newPaneKeys.watchClicks()
+        KeyRouter.shared.register(appState.newPaneKeys)
         keysMovedObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: nil
         ) { [weak appState] note in
