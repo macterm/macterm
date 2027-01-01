@@ -95,7 +95,8 @@ final class NewPaneKeys: KeyResponder {
         arm(.pane(pane))
     }
 
-    /// The app asked for a new window. `windows` are those that it has now.
+    /// The app asked for a new window, also the quick terminal's panel.
+    /// `windows` are those that it has now.
     func expectWindow(besides windows: [NSWindow]) {
         guard events.isEmpty || isSending else { return }
         let known = NSHashTable<NSWindow>.weakObjects()

@@ -185,10 +185,17 @@ final class GlobalHotkeys {
             guard id.signature == GlobalHotkeys.signature else { return OSStatus(eventNotHandledErr) }
             let owner = Unmanaged<GlobalHotkeys>.fromOpaque(userData).takeUnretainedValue()
             let hotKeyID = id.id
-            // Hop off the Carbon dispatch before touching app state, as the
-            // quick terminal's handler always did.
-            DispatchQueue.main.async {
+            // Hop off the Carbon dispatch before touching app state. Not for
+            // the quick terminal: a busy app reads the keys typed after its
+            // chord before the main queue runs, and they would go to the
+            // window behind (issue 1563). Carbon calls this on the main
+            // thread.
+            if hotKeyID == GlobalHotkeys.hotKeyID(for: .toggleQuickTerminal) {
                 MainActor.assumeIsolated { owner.fire(hotKeyID: hotKeyID) }
+            } else {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { owner.fire(hotKeyID: hotKeyID) }
+                }
             }
             return noErr
         }, 1, &spec, selfPtr, &eventHandler)

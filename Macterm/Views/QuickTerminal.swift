@@ -205,6 +205,8 @@ final class QuickTerminalService: NSObject {
         if frontmost?.bundleIdentifier != Bundle.main.bundleIdentifier {
             previousFrontmostApp = frontmost
         }
+        // A key that the app reads late still names the window of now.
+        let windows = NSApp.windows.filter { $0 !== panel }
         guard orderPanelFront(panel) else {
             // The panel never made it on screen. Tear back down to the hidden
             // steady state (as hide() would) so the next toggle starts from a
@@ -220,6 +222,7 @@ final class QuickTerminalService: NSObject {
         // session. After the order-front: the glass view sizes itself against
         // the panel's frame view, which wants the panel fully set up.
         WindowAppearance.syncPanel(panel)
+        appDelegate?.appState?.newPaneKeys.expectWindow(besides: windows)
         if let focusedID = splitState.focusedPaneID, let root = splitState.splitRoot {
             FocusRestoration.restoreFocus(to: focusedID, in: root, window: panel)
         }
