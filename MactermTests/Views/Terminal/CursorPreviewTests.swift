@@ -63,6 +63,94 @@ struct CursorPreviewTests {
         #expect(container.preview.surface != nil)
     }
 
+    /// A large font shows both lines whole, and the whole cursor after the
+    /// prompt, in the surfaces that are open.
+    @Test
+    func no_font_size_cuts_the_text() throws {
+        let preferences = Preferences.shared
+        let original = (
+            preferences.terminalCursorShape, preferences.terminalCursorBlink, preferences.terminalFontSize, preferences.terminalPaddingY
+        )
+        defer {
+            (
+                preferences.terminalCursorShape, preferences.terminalCursorBlink, preferences.terminalFontSize, preferences.terminalPaddingY
+            ) = original
+        }
+        (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.block, .off)
+        let prompt = PreviewSurfaceContainer(kind: .prompt), program = PreviewSurfaceContainer(kind: .program)
+        let window = window(with: [prompt, program])
+        defer { window.close() }
+        var cellHeights: [Double: UInt32] = [:]
+        for (size, padding) in [(13.0, 12), (24, 12), (28, 12), (36, 12), (128, 12), (36, 40), (4, 12), (13, 12)] {
+            (preferences.terminalFontSize, preferences.terminalPaddingY) = (size, padding)
+            let height = PreviewSurfaceText.stillHeight(settings: preferences.terminalSettings)
+            for container in [prompt, program] {
+                container.setFrameSize(NSSize(width: 292, height: height))
+                try feed("\u{1B}]12;#ff0000\u{07}", to: #require(container.preview.surface))
+            }
+            for shape in [CursorShape.block, .underline] {
+                preferences.terminalCursorShape = shape
+                for container in [prompt, program] {
+                    let preview = container.preview
+                    let cells = try ghostty_surface_size(#require(preview.surface))
+                    let scale = window.backingScaleFactor
+                    let cell = CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px))
+                    let top = CGFloat(padding) * scale
+                    let isWhole = wait(for: preview) { frame in
+                        guard let cursor = area(of: frame, where: Self.isRed), let text = area(of: frame, where: Self.isText)
+                        else { return false }
+                        let rows: CGFloat = container === program ? 2 : 1
+                        return cursor.maxY <= top + cell.height + 1 && cursor.maxX < CGFloat(frame.width)
+                            && text.maxY > top + (rows - 1) * cell.height && text.maxY <= top + rows * cell.height + 1
+                            && text.maxY <= CGFloat(frame.height) - top + 1
+                    }
+                    #expect(isWhole, "\(preview.kind) at \(size) pt, padding \(padding), \(shape)")
+                    cellHeights[size] = cells.cell_height_px
+                }
+            }
+        }
+        // A size that fits is the one of the user.
+        let small = try #require(cellHeights[4]), usual = try #require(cellHeights[13]), large = try #require(cellHeights[24])
+        #expect(small < usual && usual < large)
+    }
+
+    /// The prompt needs 15 columns, and the editor two rows.
+    @Test
+    func the_text_size_is_the_largest_that_fits() {
+        func size(wanted: Double, width: Double = 600, height: Double = 96, from current: Double = 20) -> Double {
+            PreviewSurfaceView.TextFit(
+                wanted: wanted, cell: CGSize(width: 24, height: 48), area: CGSize(width: width, height: height)
+            ).size(from: current)
+        }
+        #expect(size(wanted: 36) == 20)
+        #expect(size(wanted: 13.5) == 13.5)
+        #expect(size(wanted: 36, height: 72) == 15)
+        #expect(size(wanted: 36, width: 180) == 10)
+        #expect(size(wanted: 36, height: -8) == 4)
+    }
+
+    /// VoiceOver reads each preview as one picture. SwiftUI makes its elements
+    /// only while an assistive app runs, which the environment value says.
+    @Test
+    func each_preview_is_one_element_with_a_label() {
+        let host = NSHostingView(rootView: CursorPreviews().environment(\.accessibilityEnabled, true))
+        let window = window(with: [host])
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        func get(_ name: String, of element: NSObject) -> Any? {
+            let selector = Selector(name)
+            return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+        }
+        func elements(in element: NSObject) -> [String] {
+            (get("accessibilityChildren", of: element) as? [NSObject] ?? []).flatMap { child in
+                ["\(get("accessibilityRole", of: child) ?? "") \(get("accessibilityLabel", of: child) ?? "")"] + elements(in: child)
+            }
+        }
+        #expect(elements(in: host) == [
+            "AXImage Preview of the cursor at a prompt", "AXImage Preview of the cursor in a program",
+        ])
+    }
+
     @Test
     func the_prompt_has_the_cursor_of_shell_integration() {
         var behavior = TerminalBehavior.defaults
@@ -103,32 +191,50 @@ struct CursorPreviewTests {
     /// else what the last frame has after some seconds.
     private func shape(of preview: PreviewSurfaceView, expecting expected: CursorShape) -> CursorShape? {
         guard let surface = preview.surface else { return nil }
-        // The window is not on the screen and not key.
-        ghostty_surface_set_occlusion(surface, true)
-        ghostty_surface_set_focus(surface, true)
         let cells = ghostty_surface_size(surface)
         let cell = CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px))
         var drawn: CursorShape?
-        let deadline = ContinuousClock.now + .seconds(5)
-        while drawn != expected, ContinuousClock.now < deadline {
-            ghostty_surface_draw(surface)
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
-            guard let frame = preview.layer?.contents as? IOSurface, let area = redArea(of: frame) else { continue }
+        _ = wait(for: preview) { frame in
+            guard let area = area(of: frame, where: Self.isRed) else { return false }
             drawn = area.height < cell.height / 2 ? .underline : area.width < cell.width / 2 ? .bar : .block
+            return drawn == expected
         }
         return drawn
     }
 
-    /// The bounds of the red pixels of a BGRA8 frame.
-    private func redArea(of frame: IOSurface) -> CGRect? {
+    /// Draws until a frame is as `isDone` says, for some seconds.
+    private func wait(for preview: PreviewSurfaceView, until isDone: (IOSurface) -> Bool) -> Bool {
+        guard let surface = preview.surface else { return false }
+        // The window is not on the screen and not key.
+        ghostty_surface_set_occlusion(surface, true)
+        ghostty_surface_set_focus(surface, true)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            ghostty_surface_draw(surface)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            if let frame = preview.layer?.contents as? IOSurface, isDone(frame) { return true }
+        }
+        return false
+    }
+
+    private static func isRed(_ pixel: UnsafePointer<UInt8>) -> Bool {
+        pixel[2] > 150 && pixel[1] < 60 && pixel[0] < 60
+    }
+
+    /// The default background is transparent, so each pixel that is not is of
+    /// the text or the cursor.
+    private static func isText(_ pixel: UnsafePointer<UInt8>) -> Bool {
+        pixel[3] > 60
+    }
+
+    /// The bounds of the pixels of a BGRA8 frame that `isWanted` takes.
+    private func area(of frame: IOSurface, where isWanted: (UnsafePointer<UInt8>) -> Bool) -> CGRect? {
         frame.lock(options: .readOnly, seed: nil)
         defer { frame.unlock(options: .readOnly, seed: nil) }
         let base = frame.baseAddress.assumingMemoryBound(to: UInt8.self)
         var area: CGRect?
         for y in 0 ..< frame.height {
-            for x in 0 ..< frame.width {
-                let pixel = base + y * frame.bytesPerRow + x * 4
-                guard pixel[2] > 150, pixel[1] < 60, pixel[0] < 60 else { continue }
+            for x in 0 ..< frame.width where isWanted(base + y * frame.bytesPerRow + x * 4) {
                 let point = CGRect(x: x, y: y, width: 1, height: 1)
                 area = area?.union(point) ?? point
             }

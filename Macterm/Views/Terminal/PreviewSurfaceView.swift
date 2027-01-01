@@ -35,12 +35,41 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         case prompt
         /// The cursor in a program, here an editor. It stands still.
         case program
+
+        var isStill: Bool { self == .prompt || self == .program }
+    }
+
+    /// The font size that the user asks for, the cell that the surface has, and
+    /// the space for the text, in backing pixels.
+    struct TextFit: Equatable {
+        /// The smallest font size of Settings.
+        static let smallest = TerminalSettings.fontSizeRange.lowerBound
+        var wanted: Double
+        var cell: CGSize
+        var area: CGSize
+
+        var isFit: Bool {
+            cell.width * CGFloat(PreviewSurfaceText.stillColumns) <= area.width
+                && cell.height * CGFloat(PreviewSurfaceText.stillRows) <= area.height
+        }
+
+        /// The size that fits, when the cell is the one of `current`.
+        func size(from current: Double) -> Double {
+            guard cell.width > 0, cell.height > 0 else { return wanted }
+            let factor = min(
+                area.width / (cell.width * CGFloat(PreviewSurfaceText.stillColumns)),
+                area.height / (cell.height * CGFloat(PreviewSurfaceText.stillRows))
+            )
+            return min(wanted, max((current * factor).rounded(.down), Self.smallest))
+        }
     }
 
     let kind: Kind
     nonisolated(unsafe) private(set) var surface: ghostty_surface_t?
     /// The cell of the cursor (0-based), which the preview sets itself.
     private var cursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 0)
+    /// The text size of a still preview, and what it was made for.
+    private var fitted: (size: Double, key: TextFit)?
     /// The last cursor sequence that the prompt preview got.
     private var promptCursor: String?
 
@@ -222,6 +251,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         scrollAccumulator = ScrollAccumulator()
         lastScrollbarOffset = nil
         promptCursor = nil
+        fitted = nil
     }
 
     private func updateSize() {
@@ -229,6 +259,8 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         let scale = Double(window.backingScaleFactor)
         layer?.contentsScale = CGFloat(scale)
         ghostty_surface_set_content_scale(surface, scale, scale)
+        let isNewText = fitText(scale: scale)
+        defer { if isNewText { feedInitialText() } }
         // Gated as every pane resize is (`SurfaceSizeGate`): a sliver would
         // reflow the rows into fragments. The padding does not count: the
         // cursor preview is a few rows high, and a preview has no scrollback
@@ -247,6 +279,46 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         {
             ghostty_surface_set_display_id(surface, displayID)
         }
+    }
+
+    /// A config reload can change the font, its line height and the padding.
+    func configDidChange() {
+        if kind.isStill { updateSize() }
+        syncPromptCursor()
+    }
+
+    /// Makes the text of a still preview smaller than the font size of the
+    /// user when its two lines do not fit (issue 1568). The preview is about
+    /// the cursor, so a whole line in a small box is worth more than the size.
+    /// Returns whether the text must be fed again, because a grid that was too
+    /// small for a moment can have moved it.
+    private func fitText(scale: Double) -> Bool {
+        guard kind.isStill, let surface else { return false }
+        let settings = Preferences.shared.terminalSettings
+        let backing = convertToBacking(bounds).size
+        func key() -> TextFit {
+            let cells = ghostty_surface_size(surface)
+            return TextFit(
+                wanted: settings.fontSize,
+                cell: CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px)),
+                area: PreviewSurfaceText.area(in: backing, settings: settings, scale: scale)
+            )
+        }
+        var now = key()
+        guard now != fitted?.key else { return false }
+        let old = fitted
+        // libghostty starts with the font size of the config, and keeps a size
+        // that an action set over a reload.
+        var size = now.size(from: fitted?.size ?? settings.fontSize)
+        while true {
+            let action = "set_font_size:\(size)"
+            ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
+            now = key()
+            if now.isFit || size <= TextFit.smallest { break }
+            size = max(size - 1, TextFit.smallest)
+        }
+        fitted = (size, now)
+        return old != nil && old?.key.cell != now.cell
     }
 
     /// The renderer sleeps while the Settings window is hidden or covered, as
@@ -297,10 +369,10 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             feed(text.bytes)
             cursorCell = text.cursor
         case .prompt:
-            feed(PreviewSurfaceText.prompt)
+            feed(PreviewSurfaceText.clear + PreviewSurfaceText.prompt)
             syncPromptCursor()
         case .program:
-            feed(PreviewSurfaceText.program)
+            feed(PreviewSurfaceText.clear + PreviewSurfaceText.program)
         }
     }
 
@@ -432,6 +504,34 @@ enum PreviewSurfaceText {
     static let prompt = "\u{1B}[?7l\u{1B}[32m~\u{1B}[39m $ echo Hello"
     static let program = "\u{1B}[?7l\u{1B}[2m1\u{1B}[22m # Hello\r\n\u{1B}[2m2\u{1B}[22m\u{1B}[1;5H"
 
+    /// Home, and an empty screen and scrollback.
+    static let clear = "\u{1B}[H\u{1B}[2J\u{1B}[3J"
+
+    /// The space that the two texts need: both lines of the editor, and the
+    /// prompt with its cursor.
+    static let stillRows = 2
+    static let stillColumns = 15
+
+    /// The height of the still previews in points: 48 points for the text, and
+    /// the window padding of the user.
+    static func stillHeight(settings: TerminalSettings) -> CGFloat {
+        max(72, 48 + padding(of: settings).height)
+    }
+
+    /// The part of a still preview of `backing` pixels that the text can have.
+    static func area(in backing: CGSize, settings: TerminalSettings, scale: Double) -> CGSize {
+        let padding = padding(of: settings)
+        return CGSize(width: backing.width - padding.width * scale, height: backing.height - padding.height * scale)
+    }
+
+    /// The window padding of both sides in points.
+    private static func padding(of settings: TerminalSettings) -> CGSize {
+        CGSize(
+            width: settings.paddingX + (settings.onlyInFile.secondPaddingX ?? settings.paddingX),
+            height: settings.paddingY + (settings.onlyInFile.secondPaddingY ?? settings.paddingY)
+        )
+    }
+
     /// What the shell integration of zsh, bash, fish and elvish sends at the
     /// prompt (DECSCUSR): with Default, a bar with the blink of the settings.
     /// With a chosen shape it sends nothing (`shellCursorFlag`), so the cursor
@@ -487,7 +587,7 @@ final class PreviewSurfaceContainer: NSView {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.paintTheme()
-                self?.preview.syncPromptCursor()
+                self?.preview.configDidChange()
             }
         }
     }
@@ -540,6 +640,25 @@ final class PreviewSurfaceContainer: NSView {
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         preview.enclosingScrollView?.flashScrollers()
+    }
+}
+
+/// The two still previews of Settings → Appearance → Cursor. With Default,
+/// they have different shapes. VoiceOver reads each as one picture.
+struct CursorPreviews: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            preview(.prompt, label: Text("Preview of the cursor at a prompt"))
+            preview(.program, label: Text("Preview of the cursor in a program"))
+        }
+        .frame(height: PreviewSurfaceText.stillHeight(settings: Preferences.shared.terminalSettings))
+    }
+
+    private func preview(_ kind: PreviewSurfaceView.Kind, label: Text) -> some View {
+        PreviewSurface(kind: kind)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isImage)
     }
 }
 

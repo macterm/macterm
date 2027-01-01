@@ -1181,14 +1181,7 @@ private struct AppearanceSettings: View {
             }
 
             Section("Cursor") {
-                // With Default, the two have different shapes.
-                HStack(spacing: 8) {
-                    PreviewSurface(kind: .prompt)
-                        .accessibilityLabel(Text("Preview of the cursor at a prompt"))
-                    PreviewSurface(kind: .program)
-                        .accessibilityLabel(Text("Preview of the cursor in a program"))
-                }
-                .frame(height: 72)
+                CursorPreviews()
                 Picker("Shape", selection: $preferences.terminalCursorShape) {
                     ForEach(CursorShape.allCases) { shape in
                         Text(shape.displayName).tag(shape)
