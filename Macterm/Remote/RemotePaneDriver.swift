@@ -92,6 +92,12 @@ final class RemotePaneDriver {
             await session?.flushHeldInput()
         }
 
+        /// `PaneSession.heldInputSent` of the view's session.
+        @MainActor
+        func heldInputSent() async {
+            await session?.heldInputSent()
+        }
+
         nonisolated func sendInput(_ data: Data) {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.driver?.route(data, from: self) } }
         }

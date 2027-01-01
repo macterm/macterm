@@ -2879,6 +2879,61 @@ struct AppStateTests {
     }
 
     @Test
+    func a_close_waits_until_the_shell_has_the_typed_text() async throws {
+        let state = makeAppState()
+        let p = seedProject(state)
+        let ws = try #require(state.liveTabs[p.id])
+        let tab = try #require(ws.activeTab)
+        let other = state.addTab(ws, projectPath: "/tmp")
+        var isSent = false
+        var waits = 0
+        state.paneCanHoldTypedText = { pane in tab.splitRoot.allPanes().contains { $0.id == pane.id } }
+        state.typedTextSent = { _ in
+            waits += 1
+            while !isSent, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        state.requestCloseTab(tab.id, projectID: p.id)
+        // A second press waits with the first one.
+        state.requestCloseTab(tab.id, projectID: p.id)
+        await waitUntil { waits == 1 }
+        #expect(ws.tabs.count == 2)
+        // The tab of the press closes, not the one that is active now.
+        state.selectTab(other.id, projectID: p.id)
+        isSent = true
+        await waitUntil { ws.tabs.count == 1 }
+        #expect(ws.tabs.map(\.id) == [other.id])
+        #expect(waits == 1)
+    }
+
+    @Test
+    func a_close_is_dropped_when_the_shell_never_has_the_typed_text() async throws {
+        let state = makeAppState()
+        let p = seedProject(state)
+        let ws = try #require(state.liveTabs[p.id])
+        let tab = try #require(ws.activeTab)
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        _ = state.addTab(ws, projectPath: "/tmp")
+        pane.typedAt = .now
+        state.paneCanHoldTypedText = { $0.typedAt != nil }
+        state.typedTextLimit = .milliseconds(50)
+        state.typedTextSent = { _ in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        state.requestClosePane(pane.id, projectID: p.id)
+        // Keys after the close never go to the pane.
+        #expect(pane.closeWaitsForText)
+        await waitUntil { !pane.closeWaitsForText }
+        #expect(ws.tabs.count == 2)
+        // The next one does not wait.
+        state.requestClosePane(pane.id, projectID: p.id)
+        #expect(ws.tabs.count == 1)
+    }
+
+    @Test
     func requestRemoveProject_idle_with_tabs_removes_with_no_question() throws {
         let state = makeAppState()
         let store = makeProjectStore(state)

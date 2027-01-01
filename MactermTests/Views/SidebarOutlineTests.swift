@@ -408,6 +408,10 @@ struct SidebarOutlineTests {
         defer { window.close() }
         let outline = coordinator.outline
         coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        // The rows take the keys only in a window that shows (issue 1536).
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
         window.makeFirstResponder(nil)
 
         coordinator.update(config(tree([t1]), selection: [.project(a)], expanded: [a], log: log))

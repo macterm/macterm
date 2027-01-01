@@ -1109,6 +1109,20 @@ final class SidebarOutlineView: NSOutlineView {
     /// info comes with an exit, not with the end of a drag.
     var onDropOver: ((Bool, (any NSDraggingInfo)?) -> Void)?
 
+    /// Refuses the keys in a window that the user does not see: one that is
+    /// not on the screen, or that the launch holds with no alpha
+    /// (`WindowAppearance.holdUntilRestored`). No user chose the sidebar
+    /// there. At each order front, right before the
+    /// window shows, AppKit gives the keys of a window with no key view to
+    /// its first key view: these rows, or their scroll view or clip view,
+    /// which pass the keys on to the rows. Text that the user typed at a
+    /// launch then went to type-select, which opened the project screen of
+    /// another project (issue 1536).
+    override func becomeFirstResponder() -> Bool {
+        guard let window, window.isVisible, window.alphaValue > 0 else { return false }
+        return super.becomeFirstResponder()
+    }
+
     override func mouseDown(with event: NSEvent) {
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)
