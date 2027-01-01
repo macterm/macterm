@@ -106,6 +106,11 @@ final class WindowState: Identifiable {
     /// commands, the CLI) that mean "the window the user is in".
     var sidebarVisible = true
 
+    /// How far the title bar is down over the content in full screen, in
+    /// points: the height of the menu bar while it shows, else 0
+    /// (`WindowAppearance.titleBarDrop`). Not saved.
+    var titleBarDrop: CGFloat = 0
+
     /// Whether this window shows the Project Insights panel
     /// (`ProjectMemoryPanel`). Each window opens and closes it on its own.
     /// It is saved as `WindowSnapshot.projectMemoryPanelVisible`. Toggle

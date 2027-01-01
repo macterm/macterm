@@ -254,6 +254,28 @@ struct SidebarOutlineTests {
         #expect(log.scrolls.isEmpty)
     }
 
+    /// The title bar of a full screen comes down over the rows and goes back
+    /// (issue 1498). The rows keep their place under the inset, also when the
+    /// top row is part of the way under it, and at the start of the rows.
+    @Test(arguments: [0, 7, 205] as [CGFloat])
+    func a_change_of_the_top_inset_moves_the_rows_by_the_same_distance(scrolled: CGFloat) throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let manyRoots = (0 ..< 60).map { _ in SidebarOutlineNode(item: .project(UUID())) }
+        coordinator.update(config(manyRoots, expanded: [], topInset: 60, log: log))
+        coordinator.outline.layoutSubtreeIfNeeded()
+        let clip = try #require(coordinator.outline.enclosingScrollView).contentView
+        clip.scroll(to: NSPoint(x: 0, y: scrolled - 60))
+        let top = log.scrolls.last
+        #expect(clip.bounds.minY == scrolled - 60)
+
+        for inset in [70, 90, 75, 60] as [CGFloat] {
+            coordinator.update(config(manyRoots, expanded: [], scrollPosition: top, topInset: inset, log: log))
+            #expect(clip.bounds.minY == scrolled - inset, "inset \(inset)")
+        }
+    }
+
     /// A scroll of the user back to the start reports the first row, so a
     /// later restore does not bring back the row of the last scroll.
     @Test

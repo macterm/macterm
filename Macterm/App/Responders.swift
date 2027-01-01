@@ -1,4 +1,5 @@
 import AppKit
+import GhosttyKit
 
 // The main `handleKeyEvent` used to be a 140-line cascade of if-statements in
 // MactermApp.swift. These responders own focused slices of that logic and get
@@ -409,5 +410,42 @@ final class SidebarKeyResponder: KeyResponder {
             appState.perform(action, in: windowState, store: projectStore)
         }
         return .handled
+    }
+}
+
+/// ghostty's `toggle_fullscreen` chord (⌃⌘F) in a main window where no
+/// terminal has the keys: a project screen, the welcome view, the sidebar, a
+/// Markdown pane, the palette (issue 1498). ghostty runs its keybinds only for
+/// the terminal that has the keys, and the Enter Full Screen item of AppKit
+/// has fn+F only. A terminal with the keys keeps the chord. This responder is
+/// the last one, so a keybind of the user on the same chord wins.
+@MainActor
+final class FullScreenKeyResponder: KeyResponder {
+    private let appState: AppState
+
+    init(appState: AppState) {
+        self.appState = appState
+    }
+
+    func handle(_ event: NSEvent) -> KeyDisposition {
+        guard let window = event.window, appState.windowRegistry.state(for: window) != nil,
+              !(window.firstResponder is GhosttyTerminalNSView),
+              Self.isFullScreenChord(event, in: GhosttyApp.shared.config)
+        else { return .passThrough }
+        // A held chord is one request.
+        if !event.isARepeat { window.toggleFullScreen(nil) }
+        return .handled
+    }
+
+    /// Whether `event` is the chord that ghostty reports for the action. It
+    /// is one chord: ghostty's second default, ⌘↩, stays with the terminal. A
+    /// named key (Return, an arrow) never matches.
+    static func isFullScreenChord(_ event: NSEvent, in config: ghostty_config_t?) -> Bool {
+        guard let config else { return false }
+        let action = "toggle_fullscreen"
+        let trigger = ghostty_config_menu_trigger(config, action, UInt(action.utf8.count))
+        guard let key = GhosttyKeyEquivalent.key(of: trigger) else { return false }
+        return HotkeyRegistry.eventToken(event) == key
+            && event.modifierFlags.intersection(HotkeyRegistry.comparableModifierMask) == GhosttyKeyEquivalent.modifiers(of: trigger.mods)
     }
 }

@@ -166,24 +166,75 @@ struct GhosttyCallbacksTests {
     /// in the shell already (UI review 1489).
     @Test
     func prompt_surface_title_asks_before_the_key_press_ends() throws {
-        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "prompt-title-test")
+        let (view, window) = try manualSurface()
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        var asked = false
+        view.onPromptTitle = { asked = true }
+        view.sendBindingAction("prompt_surface_title")
+        #expect(asked)
+    }
+
+    /// A window that counts the requests and never goes to full screen.
+    private final class CountingWindow: NSWindow {
+        var toggles = 0
+        override func toggleFullScreen(_: Any?) {
+            toggles += 1
+        }
+    }
+
+    /// ghostty runs the keybind again for each repeat of a held chord. The
+    /// window then went in and out of full screen (UI review 1548).
+    @Test
+    func a_held_full_screen_chord_toggles_one_time() async throws {
+        let (view, window) = try manualSurface()
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        func event(_ type: NSEvent.EventType, isRepeat: Bool = false) throws -> NSEvent {
+            try #require(type == .keyDown
+                ? NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [.command, .control], timestamp: 0, windowNumber: 0, context: nil,
+                    characters: "f", charactersIgnoringModifiers: "f", isARepeat: isRepeat, keyCode: 3
+                )
+                : NSEvent.otherEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                    subtype: 0, data1: 0, data2: 0
+                ))
+        }
+        /// Makes `event` the current event of the app, as in its key press.
+        func take(_ event: NSEvent) {
+            NSApp.postEvent(event, atStart: true)
+            _ = NSApp.nextEvent(matching: .any, until: .distantPast, inMode: .default, dequeue: true)
+        }
+        try take(event(.keyDown))
+        view.sendBindingAction("toggle_fullscreen")
+        for _ in 0 ..< 3 {
+            try take(event(.keyDown, isRepeat: true))
+            #expect(NSApp.currentEvent?.type == .keyDown)
+            view.sendBindingAction("toggle_fullscreen")
+        }
+        // No other test sees a held key.
+        try take(event(.applicationDefined))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(window.toggles == 1)
+    }
+
+    private func manualSurface() throws -> (GhosttyTerminalNSView, CountingWindow) {
+        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "callbacks-test")
         view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         view.holdSurfaceCreation()
-        let window = NSWindow(
+        let window = CountingWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400),
             styleMask: .borderless, backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
         window.contentView = view
-        defer {
-            view.destroySurface()
-            window.close()
-        }
         try #require(view.makeManualSurfaceForTesting(callbacks: true))
-        var asked = false
-        view.onPromptTitle = { asked = true }
-        view.sendBindingAction("prompt_surface_title")
-        #expect(asked)
+        return (view, window)
     }
     #endif
 }
