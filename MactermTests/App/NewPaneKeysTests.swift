@@ -204,8 +204,9 @@ struct NewPaneKeysTests {
         desk.focus(old, in: window)
         try await waitUntil { desk.given.isEmpty && keys.holdsText(for: new) }
         // Another split ends this wait, and not the text of the first one.
-        keys.expect(pane: UUID())
-        desk.show(UUID(), in: window)
+        let next = UUID()
+        desk.show(next, in: window)
+        keys.expect(pane: next)
         #expect(type("b") == [.handled])
         desk.views.insert(new)
         try await waitUntil { desk.given == ["a"] }
