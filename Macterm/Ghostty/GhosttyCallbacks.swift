@@ -531,11 +531,12 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // next. Moving it after the completion call, or making it
             // synchronous, breaks that.
             let recorded = text ?? ""
+            let pastedAt = ContinuousClock.now
             // A paste that waits for the user is recorded at the Yes
             // (`GhosttyTerminalNSView.askAboutClipboard`).
             DispatchQueue.main.async {
                 guard view.clipboardRequest == nil else { return }
-                view.surfaceDidPasteText(recorded)
+                view.surfaceDidPasteText(recorded, at: pastedAt)
             }
         }
 
