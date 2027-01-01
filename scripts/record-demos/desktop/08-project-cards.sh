@@ -1,14 +1,13 @@
 #!/bin/bash
 # 08-project-cards.sh: demo 8 of design 012 §5, on the desktop. Project
-# cards: Customize, a smaller size from the menu of a card, a card from the
-# gallery in the free place, and Done. The screen is full before the take
-# (cards.yaml): the cards of four extensions (GitHub, Claude Code, Docker,
-# Git) and CPU and Network, with 40 s of history. The extension cards read
-# made-up data of one project (cards/): stub commands on the copy's PATH, a
-# fixture repository, and made-up Claude sessions. Before the resize, the
-# worker container comes up and a third file changes. A change of the layout
-# runs the cards again, and Git Status runs each 15 s, so the Containers and
-# Status cards change during the take.
+# cards: Customize, a card from the gallery in the free place, and Done. The
+# last frame has the layout of Ethan's own project screen (issue 1574): the
+# project card, CPU, Memory, Network and Disk, GitHub Pull Requests and Git
+# Branches. The take starts with that layout without Disk, with 40 s of
+# history. The extension cards read made-up data of one project (cards/):
+# stub commands on the copy's PATH and a fixture repository. Before the add,
+# the check of pull request #412 passes; the add runs the cards again, so its
+# dot goes from yellow to green.
 #
 #   scripts/record-demos/desktop/08-project-cards.sh <path/to/Macterm Debug.app>
 #
@@ -26,14 +25,10 @@ FX=${FX:-420} FY=${FY:-120} FW=${FW:-1120} FH=${FH:-700}
 ROW_X=${ROW_X:-$((FX + 70))} ROW_Y=${ROW_Y:-$((FY + 76))}
 CUSTOMIZE_X=${CUSTOMIZE_X:-$((FX + 1058))} BAR_Y=${BAR_Y:-$((FY + 672))}
 PLUS_X=${PLUS_X:-$((FX + 1019))} DONE_X=${DONE_X:-$((FX + 1074))}
-# CPU gets Small, and a free place of one column shows at its right. The point
-# is high in the card, so that the menu stays in the frame.
-SIZE_X=${SIZE_X:-$((FX + 516))} SIZE_Y=${SIZE_Y:-$((FY + 440))}
-# Small, in the menu of that card.
-MENU_X=${MENU_X:-$((SIZE_X + 46))} MENU_Y=${MENU_Y:-$((SIZE_Y + 40))}
-# In the gallery: the Add button of Disk (Small by default), and Done. Disk
-# goes in the free place.
-ADD_X=${ADD_X:-$((FX + 482))} ADD_Y=${ADD_Y:-$((FY + 518))}
+# In the gallery: the Add button of Disk (Small by default), and Done. The
+# gallery leaves out the cards of the screen, so Disk comes right after
+# Shortcuts. Disk goes in the free place at the right of Network.
+ADD_X=${ADD_X:-$((FX + 482))} ADD_Y=${ADD_Y:-$((FY + 207))}
 SHEET_DONE_X=${SHEET_DONE_X:-$((FX + 918))} SHEET_DONE_Y=${SHEET_DONE_Y:-$((FY + 633))}
 FIXTURE=/tmp/macterm-take-fixture
 REPO=$FIXTURE/acme-api
@@ -120,19 +115,17 @@ for e in claude-code docker git github; do
   cp -R "$DESK_LIB_DIR/../../../extensions/$e" "$DESK_DIR/home/.config/macterm/extensions/"
 done
 # One row is 61 pt, and a card is 1 or 2 columns of the 4 (CardLattice):
-# the 700 pt window shows 8 rows, and the cards fill them. The project card is
-# not there: the title bar and the sidebar name the project. CPU is in the
-# middle row, so that the menu of its size stays in the frame. seen has every
-# card, so that Macterm adds none.
+# the 700 pt window shows 8 rows. The layout of Ethan's project screen,
+# without Disk (column 3, row 1), which the take adds. seen has every card, so
+# that Macterm adds none.
 cat >"$DESK_DIR/home/.config/macterm/cards.yaml" <<'YAML'
 screen:
-  - {card: github/Pull Requests, size: large, column: 0, row: 0}
-  - {card: claude-code/Sessions, size: large, column: 2, row: 0}
-  - {card: macterm/cpu, size: medium, column: 0, row: 4}
-  - {card: git/Status, size: small, column: 2, row: 4}
-  - {card: macterm/network, size: small, column: 3, row: 4}
-  - {card: docker/Containers, size: medium, column: 0, row: 6}
-  - {card: git/Branches, size: medium, column: 2, row: 6}
+  - {card: macterm/project, size: wide, column: 0, row: 0}
+  - {card: macterm/cpu, size: small, column: 0, row: 1}
+  - {card: macterm/memory, size: small, column: 1, row: 1}
+  - {card: macterm/network, size: small, column: 2, row: 1}
+  - {card: github/Pull Requests, size: large, column: 0, row: 3}
+  - {card: git/Branches, size: large, column: 2, row: 3}
 seen: [macterm/project, macterm/shortcuts, macterm/cpu, macterm/memory, macterm/network, macterm/disk, macterm/ports,
   github/Pull Requests, github/Issues, claude-code/Sessions, docker/Containers, git/Status, git/Branches, git/Worktrees]
 YAML
@@ -168,38 +161,28 @@ go $((FX + FW - 200)) $((FY + FH - 90))
 sleep 0.5
 
 press "$CUSTOMIZE_X" "$BAR_Y"
-sleep 0.6
-step # 2
-# The worker comes up, and a third file changes: the next run of the cards
-# shows it.
-touch "$MADE_UP_DIR/worker-up"
-printf 'changed\n' >>"$REPO/src/webhooks.go"
-# Close on the lower cards, with room for the menu of CPU.
-focus $((FX + 310)) $((FY + 260)) 704 440
-go "$SIZE_X" "$SIZE_Y" 0.6
-sleep 0.6
-mouse click "$SIZE_X" "$SIZE_Y" right
 sleep 0.8
-step # 3
-press "$MENU_X" "$MENU_Y"
-sleep 1.4
-step # 4
-focus full
-sleep 0.2
+step # 2
+# The check of #412 passes: the add runs the cards again and shows it.
+touch "$MADE_UP_DIR/ci-done"
 press "$PLUS_X" "$BAR_Y"
 sleep 1.4
-step # 5
+step # 3
 press "$ADD_X" "$ADD_Y" # Disk
 sleep 0.6
-step # 6
+step # 4
 press "$SHEET_DONE_X" "$SHEET_DONE_Y"
-sleep 1.2
-step # 7
+# Close on the top cards: Disk comes, and the dot of #412 turns green.
+focus $((FX + 310)) $((FY + 60)) 704 440
+sleep 2.8
+step # 5
+focus full
+sleep 1.6
 press "$DONE_X" "$BAR_Y"
 sleep 0.4
 go $((FX + FW - 200)) $((FY + FH - 90))
-sleep 1.5
-step # 8
+sleep 2
+step # 6
 
 END=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "${TAKE_REC_MARK:-0}")
 desk_rec_stop

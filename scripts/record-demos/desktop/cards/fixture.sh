@@ -2,8 +2,8 @@
 # The made-up project of the Project cards clip (desktop/08-project-cards.sh):
 # one repository and the Claude Code sessions of it. The cards of the clip
 # tell one story: the branch feature/webhook-retries is pull request #412
-# (cards/gh-data/prs.json), the newest Claude session, and the worker
-# container that restarts (cards/bin/docker).
+# (cards/gh-data/prs.json), whose check passes during the take (cards/bin/gh).
+# The other branches are the other pull requests and the Claude sessions.
 #
 #   cards/fixture.sh <repository folder> <HOME of the copy>
 #
@@ -32,8 +32,10 @@ commit 1900000 src/server.go "Serve the health check"
 commit 1200000 src/orders.go "List orders"
 git clone -q --bare "$repo" "$repo.git"
 git remote add origin "$repo.git"
-for b in "release/1.14:900000" "feature/csv-export:540000" "fix/login-redirect:259200" \
-  "feature/rate-limits:72000" "feature/webhook-retries:10800"; do
+# Enough branches to fill a Large Branches card.
+for b in "release/1.14:900000" "feature/csv-export:540000" "feature/billing-migration:420000" \
+  "fix/login-redirect:259200" "chore/go-1.24:180000" "feature/rate-limits:72000" \
+  "feature/audit-log:36000" "fix/flaky-orders-test:14400" "feature/webhook-retries:10800"; do
   name=${b%%:*} age=${b##*:}
   git switch -q -c "$name" main
   commit "$age" "src/$(echo "$name" | tr / -).go" "Work on $name"
@@ -43,11 +45,11 @@ git fetch -q origin
 git switch -q main
 commit 7200 src/orders.go "Page the order list"
 git push -q origin main
-for b in main release/1.14 feature/csv-export fix/login-redirect feature/rate-limits feature/webhook-retries; do
+for b in $(git for-each-ref --format='%(refname:lstrip=2)' refs/heads); do
   git branch -q -u "origin/$b" "$b"
 done
 # The branch of the clip: one commit that is not pushed, and two changed
-# files. The take changes a third file (08-project-cards.sh).
+# files.
 git switch -q feature/webhook-retries
 commit 1800 src/webhooks.go "Back off between retries"
 printf 'changed\n' >>src/server.go

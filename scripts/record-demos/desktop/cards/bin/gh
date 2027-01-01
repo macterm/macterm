@@ -1,7 +1,8 @@
 #!/bin/sh
 # A stand-in for gh with a made-up repository (desktop/08-project-cards.sh).
 # It has no login and makes no request: it puts the made-up data of
-# $MADE_UP_DIR through the --jq filter of the caller.
+# $MADE_UP_DIR through the --jq filter of the caller. A check of #412 runs
+# until the take writes $MADE_UP_DIR/ci-done.
 [ "${1-}" = --made-up ] && { echo made-up; exit 0; }
 data=${MADE_UP_DIR:?made-up gh: MADE_UP_DIR is not set}
 filter=. state=open
@@ -23,4 +24,8 @@ case "$kind" in
   *) echo "made-up gh: $kind" >&2; exit 1 ;;
 esac
 [ "$state" = open ] || { echo '[]' | jq -c "$filter"; exit 0; }
-jq -c "map(.createdAt = ((now - .age) | todate)) | $filter" "$data/gh-data/$file"
+running=true
+[ ! -e "$data/ci-done" ] || running=false
+jq -c --argjson running "$running" "map(.createdAt = ((now - .age) | todate)
+  | if .number == 412 and \$running then .statusCheckRollup[1] = {__typename: \"CheckRun\", status: \"IN_PROGRESS\", conclusion: null} else . end)
+  | $filter" "$data/gh-data/$file"
