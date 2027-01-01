@@ -78,7 +78,7 @@ struct CardLatticeTests {
     @Test
     func a_large_card_finds_the_nearest_free_square() {
         let occupied = [Self.area(0, 0, Self.medium), Self.area(2, 2, Self.small)]
-        // (1, 1) and (2, 0) cover the small card; (0, 1) is in the first ring and free.
+        // (1, 2) and (2, 0) cover the small card; (0, 2) is in the first ring and free.
         #expect(CardLattice.nearestFree(Self.large, to: Cell(column: 1, row: 0), columns: 6, occupied: occupied) == Cell(
             column: 0,
             row: 2
@@ -132,7 +132,7 @@ struct CardLatticeTests {
     @Test
     func a_span_wider_than_the_window_is_cut_to_its_width() {
         let laid = CardLattice.layout([Self.area(0, 0, Self.large), Self.area(2, 0, Self.small)], columns: 1)
-        #expect(laid == [Self.area(0, 0, DesktopWidgetSpan(columns: 1, rows: 2)), Self.area(0, 4, Self.small)])
+        #expect(laid == [Self.area(0, 0, DesktopWidgetSpan(columns: 1, rows: 4)), Self.area(0, 4, Self.small)])
         for (index, area) in laid.enumerated() {
             #expect(!laid.enumerated().contains { $0.offset != index && $0.element.overlaps(area) })
         }

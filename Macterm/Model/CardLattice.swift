@@ -84,19 +84,21 @@ enum CardLattice {
         let lastColumn = max(1, columns) - span.columns
         let start = Cell(column: min(max(target.column, 0), lastColumn), row: wholeCellRow(max(target.row, 0)))
         let bottom = occupied.map { $0.cell.row + $0.span.rows }.max() ?? 0
-        // At the distance down to `bottom`, the cell under `start` is free.
-        let reach = max(lastColumn, bottom - start.row, 0)
+        // The distance is in whole cells: one cell down is as near as one
+        // cell to the side. At the distance down to `bottom`, the cell
+        // under `start` is free.
+        let reach = max(lastColumn, (bottom - start.row + rowsPerCell - 1) / rowsPerCell, 0)
         for distance in 0 ... reach {
             var best: (cell: Cell, score: Int)?
-            for row in max(0, start.row - distance) ... start.row + distance where row.isMultiple(of: rowsPerCell) {
+            for cellRow in max(-start.row / rowsPerCell, -distance) ... distance {
+                let row = start.row + cellRow * rowsPerCell
                 for column in max(0, start.column - distance) ... min(lastColumn, start.column + distance)
-                    where max(abs(column - start.column), abs(row - start.row)) == distance
+                    where max(abs(column - start.column), abs(cellRow)) == distance
                 {
                     let area = Area(cell: Cell(column: column, row: row), span: span)
                     guard !occupied.contains(where: area.overlaps) else { continue }
                     let dx = column - start.column
-                    let dy = row - start.row
-                    let score = dx * dx + dy * dy
+                    let score = dx * dx + cellRow * cellRow
                     if best.map({ score < $0.score }) ?? true { best = (area.cell, score) }
                 }
             }

@@ -157,8 +157,9 @@ struct CardEditingTests {
         )
         arrangement.drop("a/Large", at: Cell(column: 0, row: 0), columns: 4, drawn: Self.drawn(arrangement, columns: 4))
         // The two small cards take the place that the large card left, in
-        // reading order.
-        #expect(arrangement.screen.map(\.cell) == [Cell(column: 2, row: 0), Cell(column: 3, row: 0), Cell(column: 0, row: 0)])
+        // reading order. The second goes to the free cell nearest to it in
+        // whole cells: one cell down and right, not two cells right.
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 2, row: 0), Cell(column: 2, row: 2), Cell(column: 0, row: 0)])
         #expect(!Self.overlaps(arrangement))
     }
 

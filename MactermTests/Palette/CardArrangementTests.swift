@@ -202,7 +202,8 @@ struct CardArrangementTests {
         var stored = Self.stored
         stored.seen.removeAll { $0 == "macterm/shortcuts" }
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
-        #expect(resolved.screen == Self.stored.screen + [Self.placed("macterm/shortcuts", .wide, 0, 2)])
+        // The first free place of 4 columns: under the large card.
+        #expect(resolved.screen == Self.stored.screen + [Self.placed("macterm/shortcuts", .wide, 0, 6)])
     }
 
     // MARK: - A card that replaces an older one (issue 1365)
