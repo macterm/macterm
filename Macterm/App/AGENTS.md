@@ -237,7 +237,7 @@ Sparkle shows no window. `Updater` drives Sparkle with its own user driver (`Upd
 Pinned tabs belong to no project of the tree. The sidebar shows them above the projects. They are the tabs of a **hidden project** of the model (design/010 §11): `alias: pinned`, `sidebar: top`, `removable: false`. The app makes it at the first pin, at the first New Pinned Tab, or at a launch that has records (`ensurePinnedProject`), and finds it by its alias (`AppState.pinnedProjectID`). Each pinned tab is a `PinnedTabRecord`: a durable declaration (`LayoutTab`) and, while it is loaded, a live tab of the pinned project with the record's id. All the logic is in `AppState+PinnedTabs.swift`. A branch on "pinned" asks whether a tab has a record (`pinnedRecord`), never an id or a kind.
 
 - Pin and Unpin are `moveTab`s (`tab.move`). They never kill anything. `syncPinnedRecordsWithModel` pins a tab that was born in the pinned project. New Pinned Tab (`AppState.createPinnedTab`) makes such a tab, with no origin project.
-- **Closing a pinned tab is an unload. It is never a removal**. The sessions end. The record stays as a dimmed row. When Macterm starts again, it starts the tab again at once. Unpin is the path for removal. The one exception is What's New (see What's New in Macterm).
+- **Closing a pinned tab is an unload. It is never a removal**. The sessions end. The record stays as a dimmed row. When Macterm starts again, it starts the tab again at once. Unpin is the path for removal. The one exception is What's New (see What's New in Macterm v2).
   - The same unload happens when the own sessions of a tab die (`paneProcessExited`).
   - The code calls this state "unloaded" (`unloadPinnedTab`). The GUI never does: the dimmed row's tooltip says "Not running".
 - The persistence has two layers.
@@ -332,24 +332,25 @@ Desktop widgets are terminals on the desktop (`DesktopWidget`, `AppState+Desktop
   - Their sessions are claims, as every pane of the model is. They are bound in `session list`. They are rows in the quit prompt for the case with no persistence. The pane verbs of the CLI address them through a bare `--session` (`server/src/cli/panes.zig`).
   - When the shell of a widget exits, the widget starts again in a new session (`desktopWidgetShellExited`). It does not close.
 
-## What's New in Macterm (design 019 §6, §7)
+## What's New in Macterm v2 (design 019 §6, §7)
 
 What's New is a Markdown file of the app in a pane (`WhatsNew`, `AppState+WhatsNew.swift`): `Macterm/WhatsNew/<language>/WhatsNew.md` for en, ko and zh-Hans, and the clips that the three files share in `Macterm/WhatsNew/clips`. The build copies the folder with its structure (a folder reference in `project.yml`).
 
 - **The model names it, not a path** (`Pane.whatsNewFile`). `Pane.localMarkdownURL` gives the file in the first of the user's languages that has one, as Foundation picks the app's language (`WhatsNew.language`). A link from it writes a path; a return to the file keeps the name.
-- **It opens one time, at the update to v2** (`WhatsNew.launchAction`, from `MainWindow`'s launch task).
-  - A launch with no recorded version opens it: the update from v1, or a v2 build from before What's New.
-  - A fresh install records the version and shows nothing. A fresh install is the launch whose first-run seed ran and whose import found no v1 file (`AppState.isFreshInstall`).
-  - An older recorded version opens it again. Increase `WhatsNew.version` when the file has news.
+- **It opens by itself one time only, at the update from v1** (Ethan, issue 1577, `WhatsNew.launchAction`, from `MainWindow`'s launch task).
+  - A launch with no record opens it: the update from v1, or a v2 build from before What's New.
+  - A fresh install records `WhatsNew.seenMark` and shows nothing. A fresh install is the launch whose first-run seed ran and whose import found no v1 file (`AppState.isFreshInstall`).
+  - An open that fails records `WhatsNew.notShownMark`, so the next launch opens it. A launch with no window opens it when the first window becomes key (`AppState.openPendingWhatsNew`).
+  - Every other record shows nothing, also the version that a v2 build before issue 1577 recorded. A later change of the file never opens it again.
   - A launch whose import failed or whose model did not read decides nothing.
-  - An open that fails records `WhatsNew.notShownVersion`, so the next launch opens it. A launch with no window opens it when the first window becomes key (`AppState.openPendingWhatsNew`).
   - A hermetic run never opens it and writes nothing (`WhatsNew.Store.live`).
-- **It opens as a pinned tab, selected, in the key window** (Ethan, issue 1010, `AppState.showWhatsNew`). The tab's name is the short "What's New" (`Pane.displayTitle`), so the pinned row shows it whole at the default sidebar width. The version is recorded when the pane is in the model. Help → What's New in Macterm (`AppCommand.whatsNew`) does the same, and selects a tab or a pinned row that shows it already.
+- **It opens as a pinned tab, selected, in the key window** (Ethan, issue 1010, `AppState.showWhatsNew`). The tab's name is the short "What's New" (`Pane.displayTitle`), so the pinned row shows it whole at the default sidebar width. `WhatsNew.seenMark` is recorded when the pane is in the model. Help → What's New in Macterm v2 (`AppCommand.whatsNew`) does the same, and selects a tab or a pinned row that shows it already.
 - **Closing it removes it** (`AppState.closesPinnedTabForGood`): its pinned record goes, so no dimmed row stays and no launch starts it again. This is the one pinned tab whose close is not an unload: it has no session, and it must not open again by itself. A close from the CLI or another client removes the record at the next save (`AppState.forgetClosedWhatsNewRecords`). While it is open, it stays across a relaunch as every pinned tab does. Unpin moves it to a project as any pinned tab. A tab that the user split is the user's own pinned tab: the live tab decides (`AppState.showsOnlyWhatsNew`).
 - **Closing that tab goes back to what the window showed before** (`WindowState.tabOfItsOwn`, `AppState.windowsReturning`): the earlier tab, or the earlier project screen. Only while the window shows the tab at the close. Other tab closes keep the server's choice of the next tab.
 - **The bar under the document** (`WhatsNewSessionsBar`): one line and End Old Sessions, only while v1 remote panes named sessions (`AppState.showsEndOldSessionsBar`, `Macterm/Remote/AGENTS.md`) and the user did not end them. A click hides it at once for good (`Preferences.endedV1HostSessions`). A host that did not end its sessions gets a toast. Closing the pane ends nothing.
-- **The file starts with the README's title block** (Ethan, UI review of issue 1010): the app icon (`Macterm/WhatsNew/icon.png`, 80 pt), the title and one line, centered with HTML `align="center"`, which the Markdown view already draws. The icon is a paragraph of its own above the `<h1>`, so the paragraph space separates it from the title (UI review 1108: 128 pt was too big and too close).
-- **Each feature in the file has its clip, and a feature with no demo is not in it** (Ethan). No text says "Macterm 2". The text stays at a high level, and the changes are two lines. `WhatsNewTests` requires the same headings, list items and clips in the same order in each language, and no line that is still English. `scripts/check-whatsnew-clips.py` (CI job Agents Map) refuses a clip that no file names, a clip that a file names and that is not there, a clip over 400 KB and clips over 5 MB together. Over the budget, cut the demo shorter.
+- **The file starts with the README's title block** (Ethan, UI review of issue 1010): the app icon (`Macterm/WhatsNew/icon.png`, 80 pt), the title "What's New in Macterm v2" (Ethan, issue 1577) and one line, centered with HTML `align="center"`, which the Markdown view already draws. The icon is a paragraph of its own above the `<h1>`, so the paragraph space separates it from the title (UI review 1108: 128 pt was too big and too close).
+- **The headings of the English file are in Title Case** (Ethan, 2027-01-02). Korean and Chinese have no case.
+- **Each feature in the file has its clip, and a feature with no demo is not in it** (Ethan). Only the title and the command name v2. The text stays at a high level, and the changes are two lines. `WhatsNewTests` requires the same headings, list items and clips in the same order in each language, and no line that is still English. `scripts/check-whatsnew-clips.py` (CI job Agents Map) refuses a clip that no file names, a clip that a file names and that is not there, a clip over 400 KB and clips over 5 MB together. Over the budget, cut the demo shorter.
 
 ## First-run seed
 

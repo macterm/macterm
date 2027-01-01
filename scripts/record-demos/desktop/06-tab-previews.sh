@@ -1,5 +1,5 @@
 #!/bin/bash
-# 06-tab-previews.sh: the Tab previews clip of What's New, on the desktop.
+# 06-tab-previews.sh: the Tab Previews clip of What's New, on the desktop.
 # The pointer rests on a tab whose program draws, so that the preview changes
 # live. Then it goes down over two more tabs, and the preview slides from row
 # to row. The last tab has a Markdown pane.

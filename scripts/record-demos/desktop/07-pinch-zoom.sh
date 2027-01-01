@@ -1,5 +1,5 @@
 #!/bin/bash
-# 07-pinch-zoom.sh: the Pinch to zoom clip of What's New, on the desktop. A
+# 07-pinch-zoom.sh: the Pinch to Zoom clip of What's New, on the desktop. A
 # full-screen program with small text gets a zoom in at the pointer, a move
 # over the picture and a zoom out. With MARKDOWN=1, a Markdown pane beside it
 # gets the same zoom (issue 1090). `pane pinch` of a Debug build sends the pinch in small steps.

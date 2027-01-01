@@ -568,8 +568,10 @@ final class Preferences {
         set { defaults.set(newValue, forKey: Keys.endedV1Sessions) }
     }
 
-    /// The version of What's New that the user saw (`WhatsNew.version`), or
-    /// nil before the first launch that decided it (`WhatsNew.launchAction`).
+    /// The record of What's New (`WhatsNew.seenMark`, `WhatsNew.notShownMark`),
+    /// or nil before the first launch that decided it (`WhatsNew.launchAction`).
+    /// The key keeps its old name: a v2 build before issue 1577 wrote its
+    /// version there, and that value counts as seen.
     /// A read-through, as `hasSeededFirstRun`.
     var whatsNewSeenVersion: Int? {
         get { defaults.object(forKey: Keys.whatsNewSeenVersion) as? Int }
