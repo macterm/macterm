@@ -20,6 +20,8 @@ struct TerminalThemePopUp: NSViewRepresentable {
     let isLightSide: Bool
     @Binding var selection: String
     let catalog: TerminalThemeCatalog
+    /// The space of the theme colors (`TerminalBehavior.colorSpace`).
+    var colorSpace: NSColorSpace = .sRGB
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -37,6 +39,7 @@ struct TerminalThemePopUp: NSViewRepresentable {
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
+            || coordinator.parent.colorSpace != colorSpace
         coordinator.parent = self
         button.isEnabled = context.environment.isEnabled
         if changed { coordinator.fill(button) }
@@ -91,7 +94,7 @@ struct TerminalThemePopUp: NSViewRepresentable {
         private func item(_ name: String, colors: TerminalThemeCatalog.Colors?) -> NSMenuItem {
             let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
             item.representedObject = name
-            item.image = colors.map(TerminalThemeSwatch.image)
+            item.image = colors.map { TerminalThemeSwatch.image($0, in: parent.colorSpace) }
             return item
         }
 

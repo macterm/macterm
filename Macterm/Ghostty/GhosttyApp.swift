@@ -241,7 +241,7 @@ final class GhosttyApp {
             configured: windowTheme,
             override: windowThemeOverride,
             system: system,
-            backgroundIsLight: (read(Keys.background) ?? Self.fallbackBackground).prefersDarkForeground
+            backgroundIsLight: (readColor(Keys.background) ?? Self.fallbackBackground).prefersDarkForeground
         )
     }
 
@@ -478,11 +478,12 @@ final class GhosttyApp {
     /// Before the first surface reports (e.g. the launch window) they fall back
     /// to the side in use as libghostty merges it (`splitThemeColors`, issue
     /// #38), then to libghostty's app-global getters, which are correct only for
-    /// a theme with one side.
+    /// a theme with one side. Each is in `programColorSpace`, so it is the color
+    /// that the renderer draws.
     var backgroundColor: NSColor {
         if let rgb = resolvedColors?.background { return nsColor(rgb) }
         if let rgb = splitThemeColors(terminalScheme)?.background { return nsColor(rgb) }
-        return read(Keys.background) ?? Self.fallbackBackground
+        return readColor(Keys.background) ?? Self.fallbackBackground
     }
 
     /// The color space in which the renderer reads the colors of the theme
@@ -518,14 +519,14 @@ final class GhosttyApp {
     var foregroundColor: NSColor {
         if let rgb = resolvedColors?.foreground { return nsColor(rgb) }
         if let rgb = splitThemeColors(terminalScheme)?.foreground { return nsColor(rgb) }
-        return read(Keys.foreground) ?? .white
+        return readColor(Keys.foreground) ?? .white
     }
 
     func paletteColor(at index: Int) -> NSColor? {
         guard (0 ..< 256).contains(index) else { return nil }
         if let rgb = resolvedColors?.palette[index] { return nsColor(rgb) }
         if let rgb = splitThemeColors(terminalScheme)?.palette[index] { return nsColor(rgb) }
-        return read(Keys.palette)?[index]
+        return read(Keys.palette)?[index].withNumbers(in: programColorSpace)
     }
 
     /// The alpha of the overlay that dims an unfocused split pane, derived
@@ -562,7 +563,7 @@ final class GhosttyApp {
         if let colors = resolvedColors ?? splitThemeColors(terminalScheme) {
             return colors.unfocusedSplitFill.map(nsColor)
         }
-        return read(Keys.unfocusedSplitFill)
+        return readColor(Keys.unfocusedSplitFill)
     }
 
     // MARK: - Config keys
@@ -573,6 +574,11 @@ final class GhosttyApp {
     private func read<T>(_ key: GhosttyConfigKey<T>) -> T? {
         guard let config = themePreview?.config ?? config else { return nil }
         return key.read(from: config)
+    }
+
+    /// A color of the config, with its numbers read as the renderer reads them.
+    private func readColor(_ key: GhosttyConfigKey<NSColor>) -> NSColor? {
+        read(key)?.withNumbers(in: programColorSpace)
     }
 
     /// Keys read only here. Keys a Macterm type interprets live on that
@@ -1021,5 +1027,6 @@ final class GhosttyApp {
 
     private func nsColor(_ rgb: ResolvedColors.RGB) -> NSColor {
         NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
+            .withNumbers(in: programColorSpace)
     }
 }

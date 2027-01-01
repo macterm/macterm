@@ -121,10 +121,10 @@ struct GhosttyTerminalNSViewProgramColorTests {
 
     /// A finalized config with `background`, which the probe's surface can
     /// take as a change of the theme. The caller frees it.
-    private func config(background: String) throws -> ghostty_config_t {
+    private func config(background: String, colorSpace: String = "srgb") throws -> ghostty_config_t {
         let file = TestRunFolder.url
             .appendingPathComponent("macterm-program-color-\(UUID().uuidString).conf")
-        try "background = \(background)\n".write(to: file, atomically: true, encoding: .utf8)
+        try "background = \(background)\nwindow-colorspace = \(colorSpace)\n".write(to: file, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: file) }
         let config = try #require(ghostty_config_new())
         ghostty_config_load_file(config, file.path)
@@ -209,6 +209,54 @@ struct GhosttyTerminalNSViewProgramColorTests {
         try await probe.settle(1)
 
         #expect(probe.view.reportedBackgroundColor == reported)
+    }
+
+    /// The theme background that the pane fill and the frame take is the color
+    /// that the renderer draws, and the color of a program with the same
+    /// numbers, with Display P3 colors off and on (issue 1519).
+    @Test(arguments: [false, true])
+    func the_theme_background_is_the_color_that_the_renderer_draws(displayP3: Bool) async throws {
+        let probe = try probe()
+        defer { probe.close() }
+        let theme = try config(background: "#224fbc", colorSpace: displayP3 ? "display-p3" : "srgb")
+        defer { ghostty_config_free(theme) }
+        probe.reload(theme)
+        // A full block in reverse video draws in the background color.
+        probe.feed(Self.blocks("\u{1B}[7m"))
+        try await probe.settle(1)
+        let drawn = try #require(probe.pixel())
+
+        // No wait from here: the settings are shared with the other tests.
+        let preferences = Preferences.shared
+        let app = GhosttyApp.shared
+        let saved = (preferences.terminalDisplayP3Colors, app.resolvedColors)
+        defer {
+            preferences.terminalDisplayP3Colors = saved.0
+            app.resolvedColors = saved.1
+        }
+        preferences.terminalDisplayP3Colors = displayP3
+        var colors = GhosttyApp.readColors(from: theme)
+        colors.unfocusedSplitFill = colors.background
+        app.resolvedColors = colors
+
+        // The frame of the renderer is Display P3.
+        let background = try #require(app.backgroundColor.usingColorSpace(.displayP3))
+        let shown: Pixel = (
+            Int((background.redComponent * 255).rounded()),
+            Int((background.greenComponent * 255).rounded()),
+            Int((background.blueComponent * 255).rounded())
+        )
+        #expect(Self.near(shown, drawn), "\(shown), the renderer draws \(drawn)")
+        let program = NSColor(srgbRed: 0x22 / 255, green: 0x4F / 255, blue: 0xBC / 255, alpha: 1)
+            .withNumbers(in: app.programColorSpace)
+        #expect(app.backgroundColor.distance(to: program) < 0.001)
+        #expect(app.unfocusedSplitFill.distance(to: program) < 0.001)
+        #expect(app.foregroundColor.colorSpace == app.programColorSpace)
+        #expect(app.paletteColor(at: 4)?.colorSpace == app.programColorSpace)
+        // With no color from a surface, the config of the app gives them.
+        app.resolvedColors = nil
+        #expect(app.backgroundColor.colorSpace == app.programColorSpace)
+        #expect(app.paletteColor(at: 4)?.colorSpace == app.programColorSpace)
     }
 
     /// A reset and a reload cross on the main queue: the reset still drops
