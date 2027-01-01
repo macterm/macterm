@@ -318,10 +318,13 @@ final class NewPaneKeys: KeyResponder {
 
     /// Keeps the text of `typed`, up to a shortcut, for the view of `pane`,
     /// which does not have the keys. With an input method the keys have no
-    /// text of their own, and are dropped.
+    /// text of their own, and are dropped. So is a text with a dead key, which
+    /// has no characters: the rest of it would run without that key.
     private func leave(_ typed: ArraySlice<NSEvent>, for pane: UUID, _ app: App) {
         guard !app.composesText() else { return }
-        left += typed.prefix { !isChord($0, app) }.map { ($0, pane) }
+        let text = typed.prefix { !isChord($0, app) }
+        guard text.allSatisfy({ $0.characters?.isEmpty == false }) else { return }
+        left += text.map { ($0, pane) }
     }
 
     private func giveLeft(_ app: App) {

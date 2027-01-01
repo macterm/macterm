@@ -60,7 +60,6 @@ struct NewPaneKeysTests {
         var givenTo: [UUID] = []
         /// The panes that have a view.
         var views: Set<UUID> = []
-        /// The panes that got the last of their keys.
         var onSend: (String) -> Void = { _ in }
 
         func show(_ pane: UUID?, in window: NSWindow) {
@@ -246,6 +245,15 @@ struct NewPaneKeysTests {
         try await waitUntil { desk.sent.joined() == "b" }
         #expect(!keys.holdsText(for: new))
         #expect(desk.given.isEmpty)
+    }
+
+    @Test
+    func a_dead_key_before_a_click_drops_the_text() {
+        split()
+        #expect(type("a") == [.handled])
+        #expect(keys.handle(PaneKeyEvent.press("", in: window)) == .handled)
+        keys.sendTextBeforeClose(of: new)
+        #expect(!keys.holdsText(for: new))
     }
 
     @Test

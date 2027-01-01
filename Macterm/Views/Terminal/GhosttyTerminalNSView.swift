@@ -585,7 +585,6 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     private var _markedRange: NSRange = .init(location: NSNotFound, length: 0)
-    /// The text of the composition, while `hasMarkedText`.
     private var accessibilityScreenContentsCache: (
         contents: String,
         expiresAt: ContinuousClock.Instant
@@ -1437,7 +1436,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// `interpretKeyEvents` leaves macOS pointed at it, and the next key typed
     /// in the pane that has the keys is then inserted here too.
     func takeHeldKey(_ event: NSEvent) {
-        sendToTerminal(event, composes: window?.firstResponder === self)
+        // The first responder of a window that is not key has no keys either.
+        sendToTerminal(event, composes: window?.isKeyWindow == true && window?.firstResponder === self)
     }
 
     private func sendToTerminal(_ event: NSEvent, composes: Bool) {
@@ -1507,6 +1507,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         if composes {
             inputContext?.takeOver()
             interpretKeyEvents([translationEvent])
+        } else if let text = translationEvent.characters, !filterSpecial(text).isEmpty {
+            // With option-as-alt the key's own characters are not its text.
+            keyTextAccumulator = [text]
         }
         currentKeyEvent = nil
 
