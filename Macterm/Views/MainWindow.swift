@@ -950,7 +950,7 @@ struct MainWindow: View {
 }
 
 /// What a window with no project shows. In a small pane area it gets
-/// tighter, then it drops the hints.
+/// tighter, then it drops the hints that do not fit.
 struct WelcomeView: View {
     private struct Hint: Identifiable {
         let id: HotkeyAction

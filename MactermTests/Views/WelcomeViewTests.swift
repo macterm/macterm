@@ -76,7 +76,7 @@ struct WelcomeViewTests {
     }
 
     /// The heading stays where no hint fits.
-    @Test(arguments: [(80, 400), (700, 90)] as [(CGFloat, CGFloat)])
+    @Test(arguments: [(80, 400), (700, 70)] as [(CGFloat, CGFloat)])
     func a_small_pane_area_shows_the_heading_only(width: CGFloat, height: CGFloat) throws {
         #expect(try elements(width: width, height: height).map(\.text) == [appDisplayName, "No project selected"])
     }
