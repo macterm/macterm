@@ -37,6 +37,7 @@ struct SidebarOverlayPanel: View {
                 .frame(width: SplitDividerMetrics.bandThickness)
             }
             .padding(GlassPanelMetrics.sidePanelInset)
+            .modifier(BelowTitleBar(scrollsUnder: false))
             // With the title bar hidden, SwiftUI keeps the titlebar's safe area.
             // Ignore it, so the inset counts from the window top, as the detail
             // column (and the Project Insights panel in it) does.

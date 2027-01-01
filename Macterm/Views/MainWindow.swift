@@ -165,6 +165,7 @@ struct MainWindow: View {
             // Innermost, before `ignoresSafeArea`, so the padding insets
             // the rows while the sidebar surface still reaches the edge.
             .safeAreaPadding(.top, chromeHidden ? 8 : 0)
+            .modifier(BelowTitleBar(scrollsUnder: true))
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
@@ -319,7 +320,11 @@ struct MainWindow: View {
             },
             shouldHideOnClose: { appState.appDelegate?.hidesInsteadOfClosing($0) ?? true },
             onWindowHidden: { appState.windowWillHide($0) },
-            onWindowFrameChanged: { appState.windowFrameDidChange($0) }
+            onWindowFrameChanged: { appState.windowFrameDidChange($0) },
+            onTitleBarDrop: { window, drop in
+                guard let state = appState.windowRegistry.state(for: window), state.titleBarDrop != drop else { return }
+                state.titleBarDrop = drop
+            }
         ))
         .overlay {
             CommandPaletteMount(isVisible: windowState.isCommandPaletteVisible)
@@ -1749,6 +1754,23 @@ private struct FlatPillChrome: ViewModifier {
     }
 }
 
+/// Keeps the sidebar clear of the window buttons while the menu bar shows in
+/// full screen (`WindowState.titleBarDrop`). A view of its own reads the
+/// value, because the value changes at each frame of the slide.
+struct BelowTitleBar: ViewModifier {
+    @Environment(WindowState.self)
+    private var windowState
+    /// True for rows that scroll under the title bar: only their start moves.
+    /// False for a panel, which moves as a whole.
+    let scrollsUnder: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.top, scrollsUnder ? 0 : windowState.titleBarDrop)
+            .safeAreaPadding(.top, scrollsUnder ? windowState.titleBarDrop : 0)
+    }
+}
+
 private struct WindowStyler: NSViewRepresentable {
     /// Mirrors `Preferences.hideTitleBar`. The toolbar hide is SwiftUI-side
     /// (`.toolbar(.hidden, for: .windowToolbar)` in `MainWindow`); the title
@@ -1778,6 +1800,8 @@ private struct WindowStyler: NSViewRepresentable {
     /// The window moved or resized — what `AppState` records as the frame the
     /// next launch reopens it at (#496).
     var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
+    /// The title bar of the full screen moved (`WindowState.titleBarDrop`).
+    var onTitleBarDrop: (NSWindow, CGFloat) -> Void = { _, _ in }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(initialSidebarVisible: $initialSidebarVisible)
@@ -1823,6 +1847,7 @@ private struct WindowStyler: NSViewRepresentable {
         coordinator.shouldHideOnClose = shouldHideOnClose
         coordinator.onWindowHidden = onWindowHidden
         coordinator.onWindowFrameChanged = onWindowFrameChanged
+        coordinator.onTitleBarDrop = onTitleBarDrop
         onWindowAttached(window)
         // Record the frame it attached at (or was just restored to), so a
         // window that is never moved still reopens where it was.
@@ -1851,6 +1876,7 @@ private struct WindowStyler: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSWindowDelegate {
         nonisolated(unsafe) private var observer: Any?
+        nonisolated(unsafe) private var titleBarObserver: Any?
         nonisolated(unsafe) weak var swiftuiDelegate: (any NSWindowDelegate)?
         private var initialSidebarVisible: Binding<Bool?>
         private var didSyncInitialSidebarVisibility = false
@@ -1900,12 +1926,30 @@ private struct WindowStyler: NSViewRepresentable {
                 guard let window else { return }
                 MainActor.assumeIsolated { WindowAppearance.sync(window: window) }
             }
+            // AppKit moves the title bar's own window at each frame of the
+            // slide. It makes that window at the start of a full screen, so
+            // the window of the buttons is read at each move.
+            titleBarObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didMoveNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self, weak window] note in
+                let moved = (note.object as? NSWindow).map { ObjectIdentifier($0) }
+                MainActor.assumeIsolated {
+                    guard let self, let window,
+                          let host = window.standardWindowButton(.closeButton)?.window,
+                          host !== window, moved == ObjectIdentifier(host)
+                    else { return }
+                    self.onTitleBarDrop(window, WindowAppearance.titleBarDrop(in: window))
+                }
+            }
         }
 
         var onWindowBecameKey: (NSWindow) -> Void = { _ in }
         var shouldHideOnClose: (NSWindow) -> Bool = { _ in true }
         var onWindowHidden: (NSWindow) -> Void = { _ in }
         var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
+        var onTitleBarDrop: (NSWindow, CGFloat) -> Void = { _, _ in }
 
         func windowDidResize(_ notification: Notification) {
             if let window = notification.object as? NSWindow { onWindowFrameChanged(window) }
@@ -1930,15 +1974,28 @@ private struct WindowStyler: NSViewRepresentable {
             swiftuiDelegate?.windowDidBecomeMain?(notification)
         }
 
+        func windowWillEnterFullScreen(_ notification: Notification) {
+            if let window = notification.object as? NSWindow { WindowAppearance.suspendTitleBarTransparency(in: window) }
+            swiftuiDelegate?.windowWillEnterFullScreen?(notification)
+        }
+
         func windowDidEnterFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
             WindowAppearance.sync(window: window)
+            onTitleBarDrop(window, WindowAppearance.titleBarDrop(in: window))
             swiftuiDelegate?.windowDidEnterFullScreen?(notification)
+        }
+
+        func windowWillExitFullScreen(_ notification: Notification) {
+            // The rows are at their windowed place before the animation.
+            if let window = notification.object as? NSWindow { onTitleBarDrop(window, 0) }
+            swiftuiDelegate?.windowWillExitFullScreen?(notification)
         }
 
         func windowDidExitFullScreen(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
             WindowAppearance.sync(window: window)
+            onTitleBarDrop(window, 0)
             swiftuiDelegate?.windowDidExitFullScreen?(notification)
         }
 
@@ -1977,6 +2034,7 @@ private struct WindowStyler: NSViewRepresentable {
 
         deinit {
             if let observer { NotificationCenter.default.removeObserver(observer) }
+            if let titleBarObserver { NotificationCenter.default.removeObserver(titleBarObserver) }
         }
     }
 }
