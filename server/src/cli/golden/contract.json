@@ -1,7 +1,7 @@
 {
   "commands" : [
     {
-      "abstract" : "Control a running Macterm: projects, tabs, panes, zmx sessions.",
+      "abstract" : "Control a running Macterm: projects, tabs, panes, sessions.",
       "arguments" : [
 
       ],
@@ -408,7 +408,7 @@
       "usage" : "macterm project rename <project> <name> [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Remove a project and every project inside it. This kills the zmx sessions of their panes.",
+      "abstract" : "Remove a project and every project inside it. This kills the sessions of their panes.",
       "arguments" : [
         {
           "abstract" : "Project name, path of names (quote it: \"Work>api\"), UUID, or index.",
@@ -990,7 +990,7 @@
       "usage" : "macterm tab rename <tab> [<title>] [--reset] [--project <project>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Close a tab. This kills the zmx sessions of its panes.",
+      "abstract" : "Close a tab. This kills the sessions of its panes.",
       "arguments" : [
         {
           "abstract" : "Tab title, UUID, or index (tab:3).",
@@ -2164,7 +2164,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2268,7 +2268,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2395,7 +2395,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2500,7 +2500,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2553,7 +2553,7 @@
       "usage" : "macterm pane focus [--direction <direction>] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Close a pane. This kills its zmx session.",
+      "abstract" : "Close a pane. This kills its session.",
       "arguments" : [
 
       ],
@@ -2595,7 +2595,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2717,7 +2717,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2818,7 +2818,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2912,7 +2912,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3028,7 +3028,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3144,7 +3144,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3260,7 +3260,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3365,7 +3365,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3476,7 +3476,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3570,7 +3570,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3670,7 +3670,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3781,7 +3781,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3903,7 +3903,7 @@
           "value" : "pane"
         },
         {
-          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "abstract" : "Target pane by session name (restart-stable).",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3955,7 +3955,7 @@
       "usage" : "macterm open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Inspect and kill terminal sessions that zmx runs.",
+      "abstract" : "Inspect and kill terminal sessions.",
       "arguments" : [
 
       ],
@@ -3986,7 +3986,7 @@
       "usage" : "macterm session <subcommand>"
     },
     {
-      "abstract" : "List live zmx sessions.",
+      "abstract" : "List live sessions.",
       "arguments" : [
 
       ],
@@ -4036,7 +4036,7 @@
       "usage" : "macterm session list [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Show one zmx session.",
+      "abstract" : "Show one session.",
       "arguments" : [
         {
           "abstract" : "Session name (macterm-<slug>-<hex>).",
@@ -4092,7 +4092,7 @@
       "usage" : "macterm session info <name> [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Kill a zmx session. Its shell ends, and the shell of a connected pane exits.",
+      "abstract" : "Kill a session. Its shell ends, and the shell of a connected pane exits.",
       "arguments" : [
         {
           "abstract" : "Session name (macterm-<slug>-<hex>).",

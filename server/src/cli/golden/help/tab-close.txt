@@ -1,4 +1,4 @@
-OVERVIEW: Close a tab. This kills the zmx sessions of its panes.
+OVERVIEW: Close a tab. This kills the sessions of its panes.
 
 USAGE: macterm tab close <tab> [--project <project>] [--force] [--socket <socket>] [--json]
 

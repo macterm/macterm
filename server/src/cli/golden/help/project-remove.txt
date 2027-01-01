@@ -1,5 +1,5 @@
-OVERVIEW: Remove a project and every project inside it. This kills the zmx
-sessions of their panes.
+OVERVIEW: Remove a project and every project inside it. This kills the sessions
+of their panes.
 
 USAGE: macterm project remove <project> [--force] [--socket <socket>] [--json]
 

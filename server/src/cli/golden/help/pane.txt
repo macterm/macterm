@@ -15,7 +15,7 @@ SUBCOMMANDS:
                           pane that you are in.
   focus                   Focus a pane, or its neighbor in a direction. This
                           selects its tab and brings the window forward.
-  close                   Close a pane. This kills its zmx session.
+  close                   Close a pane. This kills its session.
   run                     Type a command into the shell of a live pane. Add a
                           newline.
   key                     Send a single key press to a live pane.
