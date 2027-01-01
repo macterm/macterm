@@ -246,8 +246,8 @@ actor PaneSession: PaneInputRoute {
     private var flushes: [CheckedContinuation<Void, Never>] = []
     /// The calls of `heldInputSent` that wait.
     private var sentWaits: [CheckedContinuation<ContinuousClock.Instant?, Never>] = []
-    /// When `heldInput` last went to the shell.
-    private var releasedAt: ContinuousClock.Instant?
+    /// When the last input was written to the session.
+    private let writtenAt = OSAllocatedUnfairLock<ContinuousClock.Instant?>(initialState: nil)
     private var holdTimer: Task<Void, Never>?
     /// A claim that came before the first attach.
     private var claimPending = false
@@ -321,7 +321,7 @@ actor PaneSession: PaneInputRoute {
 
     /// Returns when no input waits for the attach or the shell, and what
     /// waited is written. Unlike `flushHeldInput`, it sends nothing earlier.
-    /// The result is when the last input that waited went, nil when none did.
+    /// The result is when the last input was written.
     nonisolated func heldInputSent() async -> ContinuousClock.Instant? {
         await withCheckedContinuation { commands.yield(.heldInputSent($0)) }
     }
@@ -370,7 +370,10 @@ actor PaneSession: PaneInputRoute {
     private func endSentWaits() {
         let waiting = sentWaits
         sentWaits = []
-        output.async { [releasedAt] in waiting.forEach { $0.resume(returning: releasedAt) } }
+        output.async { [writtenAt] in
+            let last = writtenAt.withLock { $0 }
+            waiting.forEach { $0.resume(returning: last) }
+        }
     }
 
     private func flush(_ done: CheckedContinuation<Void, Never>) {
@@ -476,7 +479,8 @@ actor PaneSession: PaneInputRoute {
             // Too much to wait: what waits goes first, then this.
             releaseHeldInput()
         }
-        output.async { [host, name] in
+        output.async { [host, name, writtenAt] in
+            defer { writtenAt.withLock { $0 = .now } }
             do { try channel.sendInput(data) } catch ProtocolFrame.FrameError.tooLarge {
                 // A paste over the frame limit never fits: the link is fine.
                 logger.info("pane \(name, privacy: .public): input too large")
@@ -913,8 +917,8 @@ actor PaneSession: PaneInputRoute {
         let held = heldInput
         heldInput = []
         heldBeforeAttach = 0
-        releasedAt = .now
-        output.async { [host, name] in
+        output.async { [host, name, writtenAt] in
+            defer { writtenAt.withLock { $0 = .now } }
             for (index, data) in held.enumerated() {
                 do { try channel.sendInput(data) } catch ProtocolFrame.FrameError.tooLarge {
                     logger.info("pane \(name, privacy: .public): held input too large")

@@ -465,7 +465,7 @@ struct PaneSessionTests {
             let sent = try #require(await session.heldInputSent())
             #expect(start.duration(to: sent) >= .milliseconds(500))
             try await host.waitFor { $0.screen.contains("got-hi") }
-            // Nothing waits now, and the time is still the end of the hold.
+            // Nothing waits now, and the time is still the one of the write.
             #expect(await session.heldInputSent() == sent)
             session.stop()
         }
