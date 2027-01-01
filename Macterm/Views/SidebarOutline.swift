@@ -153,6 +153,8 @@ struct SidebarOutline: NSViewRepresentable {
             outline.columnAutoresizingStyle = .noColumnAutoresizing
             outline.allowsMultipleSelection = true
             outline.allowsEmptySelection = true
+            // Text is for a terminal (`SidebarTyping`).
+            outline.allowsTypeSelect = false
             outline.floatsGroupRows = false
             outline.autosaveExpandedItems = false
             outline.backgroundColor = .clear
@@ -362,11 +364,6 @@ struct SidebarOutline: NSViewRepresentable {
         func rename(row: Int) {
             guard row >= 0, let config, let entry = outline.item(atRow: row) as? Entry else { return }
             config.onRename(entry.item)
-        }
-
-        func outlineView(_: NSOutlineView, typeSelectStringFor _: NSTableColumn?, item: Any) -> String? {
-            guard let entry = item as? Entry else { return nil }
-            return config?.title(entry.item)
         }
 
         // MARK: Drag and drop
@@ -1105,6 +1102,10 @@ final class SidebarHostingCell: NSTableCellView {
 final class SidebarOutlineView: NSOutlineView {
     /// The row of the last press, or -1.
     private(set) var pressedRow = -1
+    /// The selection at the last text that went nowhere (`SidebarTyping`).
+    /// Return and Cmd-Delete belong to that text, not to the rows, until the
+    /// user clicks a row, presses an arrow or changes the selection.
+    var typedNowhereOn: Set<SidebarItem>?
     /// A drag comes over the rows (true) or leaves them (false). The drag
     /// info comes with an exit, not with the end of a drag.
     var onDropOver: ((Bool, (any NSDraggingInfo)?) -> Void)?
@@ -1120,10 +1121,12 @@ final class SidebarOutlineView: NSOutlineView {
     /// another project (issue 1536).
     override func becomeFirstResponder() -> Bool {
         guard let window, window.isVisible, window.alphaValue > 0 else { return false }
+        typedNowhereOn = nil
         return super.becomeFirstResponder()
     }
 
     override func mouseDown(with event: NSEvent) {
+        typedNowhereOn = nil
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)
     }

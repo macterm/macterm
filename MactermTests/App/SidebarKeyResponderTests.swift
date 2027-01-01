@@ -464,4 +464,119 @@ struct SidebarKeyResponderTests {
         #expect(h.store.projects.map(\.id) == [h.project.id])
         #expect(h.windowState.sidebar.renameTarget == nil)
     }
+
+    /// A view of the harness's tab that is in the window, as its pane is.
+    private func showPane(in h: Harness) throws -> GhosttyTerminalNSView {
+        let tabID = try #require(h.tabID)
+        let pane = try #require(h.state.model.tab(tabID)?.splitRoot.allPanes().first)
+        let view = SurfaceRegistry.shared.ensureView(of: pane)
+        h.window.contentView?.addSubview(view)
+        return view
+    }
+
+    private func type(_ text: String, in h: Harness) {
+        for character in text {
+            press(0, String(character), in: h)
+        }
+    }
+
+    /// Issue 1561: "text" and Return after a click on a project became the
+    /// name of a project.
+    @Test
+    func text_on_a_project_row_goes_nowhere_and_its_return_renames_nothing() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let second = try #require(h.store.create(name: "infra", path: "/tmp"))
+        await settle { h.outline.numberOfRows >= 3 }
+        try await select(.project(h.project.id), in: h)
+
+        type("infra", in: h)
+        press(36, "\r", in: h)
+        commandDelete(in: h)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(h.windowState.sidebar.renameTarget == nil)
+        #expect(h.windowState.sidebar.selection == [.project(h.project.id)], "text selects no other row")
+        #expect(h.store.projects.map(\.id) == [h.project.id, second.id])
+        #expect(h.sidebarHasKeys)
+    }
+
+    /// After that text, an arrow is for the rows again, also one that moves
+    /// nothing.
+    @Test
+    func return_renames_again_after_an_arrow() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        try await select(.project(h.project.id), in: h)
+        type("a", in: h)
+        press(36, "\r", in: h)
+        #expect(h.windowState.sidebar.renameRequest == nil)
+
+        press(126, "\u{F700}", [.function, .numericPad], in: h)
+        press(36, "\r", in: h)
+        await settle { h.windowState.sidebar.renameTarget != nil }
+        #expect(h.windowState.sidebar.renameTarget == .project(h.project.id))
+    }
+
+    @Test
+    func text_on_a_tab_row_gives_its_pane_the_keys() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        let view = try showPane(in: h)
+        defer { view.removeFromSuperview() }
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+        try #require(h.sidebarHasKeys)
+
+        let key = try #require(keyEvent(0, "a", [], repeats: false, in: h))
+        #expect(h.responder.handle(key) == .passThrough, "the pane gets the text from AppKit")
+        #expect(h.window.firstResponder === view)
+        press(36, "\r", in: h)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(h.windowState.sidebar.renameTarget == nil)
+        #expect(h.window.firstResponder === view)
+    }
+
+    /// The pane of a tab can come some frames after the click.
+    @Test
+    func text_waits_for_the_pane_of_a_clicked_tab() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+
+        type("ls", in: h)
+        press(36, "\r", in: h)
+        #expect(h.sidebarHasKeys)
+        let view = try showPane(in: h)
+        defer { view.removeFromSuperview() }
+        var typed = 0
+        view.onInteraction = { typed += 1 }
+        await settle { typed == 3 }
+        #expect(typed == 3, "the pane gets the text and its Return")
+        #expect(h.window.firstResponder === view)
+        #expect(h.windowState.sidebar.renameTarget == nil)
+    }
+
+    @Test
+    func only_characters_and_dead_keys_are_text() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        func isText(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) throws -> Bool {
+            try SidebarTyping.isText(#require(keyEvent(code, characters, flags, repeats: false, in: h)))
+        }
+        #expect(try isText(0, "a"))
+        #expect(try isText(0, "A", .shift))
+        #expect(try isText(49, " "))
+        #expect(try isText(15, "ㄱ"))
+        #expect(try isText(14, "", .option))
+        #expect(try !isText(36, "\r"))
+        #expect(try !isText(48, "\t"))
+        #expect(try !isText(53, "\u{1B}"))
+        #expect(try !isText(51, "\u{7F}"))
+        #expect(try !isText(125, "\u{F701}", [.function, .numericPad]))
+        #expect(try !isText(0, "a", .command))
+        #expect(try !isText(0, "\u{1}", .control))
+    }
 }
