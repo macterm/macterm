@@ -146,6 +146,8 @@ struct TerminalPaintRegion: Equatable {
 /// for the same double-layer reason the tint is.
 struct TintCutout {
     private let mask = CAShapeLayer()
+    /// The refill of each region.
+    private var refills: [CAShapeLayer] = []
     private(set) var regions: [TerminalPaintRegion] = []
 
     /// Returns true when the regions actually changed — this runs on every
@@ -160,12 +162,14 @@ struct TintCutout {
     /// `refill`, a sibling above it. Regions are in `container`'s coordinates;
     /// `alpha` is the opacity the tint itself is drawn at.
     @MainActor
-    func apply(to tint: NSView, refill: NSView, alpha: CGFloat, in container: NSView) {
+    mutating func apply(to tint: NSView, refill: NSView, alpha: CGFloat, in container: NSView) {
         // The refills show with the frame that they belong to, with no fade.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        refill.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
+        while refills.count > regions.count {
+            refills.removeLast().removeFromSuperlayer()
+        }
         guard let layer = tint.layer else { return }
         guard !regions.isEmpty else {
             layer.mask = nil
@@ -179,19 +183,22 @@ struct TintCutout {
         mask.frame = tint.bounds
         mask.fillRule = .evenOdd
         mask.fillColor = NSColor.black.cgColor
-        mask.path = path
-        layer.mask = mask
+        // A frame with other paint changes only the refill of its pane. The
+        // mask has the size of the window, so it costs more to draw again.
+        if mask.path != path { mask.path = path }
+        if layer.mask !== mask { layer.mask = mask }
 
-        for region in regions {
-            let margin = CAShapeLayer()
+        for (index, region) in regions.enumerated() {
+            if index == refills.count { refills.append(CAShapeLayer()) }
+            let margin = refills[index]
             let outline = CGMutablePath()
             outline.addRect(refill.convert(region.frame, from: container))
             region.painted.forEach { outline.addRect(refill.convert($0, from: container)) }
             margin.frame = refill.bounds
             margin.fillRule = .evenOdd
             margin.fillColor = region.color.copy(alpha: alpha)
-            margin.path = outline
-            refill.layer?.addSublayer(margin)
+            if margin.path != outline { margin.path = outline }
+            if margin.superlayer !== refill.layer { refill.layer?.addSublayer(margin) }
         }
     }
 }

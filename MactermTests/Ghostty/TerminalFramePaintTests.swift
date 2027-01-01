@@ -38,7 +38,7 @@ struct TerminalFramePaintTests {
         }
 
         func rects() -> [CGRect] {
-            TerminalFramePaint.rects(width: width, height: height, cell: cell, isPainted: isPainted)
+            paintedRects(width: width, height: height, cell: cell, isPainted: isPainted)
         }
 
         /// The number of rects that cover a pixel.
@@ -76,7 +76,7 @@ struct TerminalFramePaintTests {
     /// size is no multiple of a cell.
     @Test
     func paint_goes_up_to_the_edges_of_the_frame() {
-        let rects = TerminalFramePaint.rects(width: 101, height: 67, cell: (8, 17)) { _, _ in true }
+        let rects = paintedRects(width: 101, height: 67, cell: (8, 17)) { _, _ in true }
         #expect(rects == [CGRect(x: 0, y: 0, width: 101, height: 67)])
     }
 
@@ -127,5 +127,23 @@ struct TerminalFramePaintTests {
         let minimum = AdaptiveTerminalBackgroundDetector.minimumPaintedAlpha(windowOpacity: 0.9)
         #expect(TerminalFramePaint.rects(in: surface, cell: (8, 16), minimumAlpha: minimum) == [painted])
         #expect(TerminalFramePaint.rects(in: surface, cell: (8, 16), minimumAlpha: 240).isEmpty)
+    }
+}
+
+/// The rects of a frame that has paint where `isPainted` says so.
+private func paintedRects(
+    width: Int, height: Int, cell: (width: Int, height: Int), isPainted: (_ x: Int, _ y: Int) -> Bool
+) -> [CGRect] {
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    for y in 0 ..< height {
+        for x in 0 ..< width where isPainted(x, y) {
+            bytes[(y * width + x) * 4 + 3] = 204
+        }
+    }
+    return bytes.withUnsafeBytes { bytes in
+        guard let base = bytes.baseAddress else { return [] }
+        return TerminalFramePaint.rects(
+            in: .init(base: base, width: width, height: height, bytesPerRow: width * 4, minimumAlpha: 196), cell: cell
+        )
     }
 }

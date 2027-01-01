@@ -1,3 +1,4 @@
+import Accelerate
 import CoreVideo
 import Foundation
 import IOSurface
@@ -29,10 +30,25 @@ enum TerminalFramePaint {
         var seed: UInt32 = 0
         guard IOSurfaceLock(surface, [.readOnly], &seed) == kIOReturnSuccess else { return [] }
         defer { IOSurfaceUnlock(surface, [.readOnly], &seed) }
-        let alpha = UnsafeRawPointer(IOSurfaceGetBaseAddress(surface)) + 3
-        let minimum = max(1, minimumAlpha)
-        return rects(width: width, height: height, cell: cell) { x, y in
-            alpha.load(fromByteOffset: y * bytesPerRow + x * 4, as: UInt8.self) >= minimum
+        return rects(
+            in: Pixels(
+                base: UnsafeRawPointer(IOSurfaceGetBaseAddress(surface)), width: width, height: height, bytesPerRow: bytesPerRow,
+                minimumAlpha: max(1, minimumAlpha)
+            ),
+            cell: cell
+        )
+    }
+
+    /// The pixels of a frame, 4 bytes for each, with the alpha as the last one.
+    struct Pixels {
+        let base: UnsafeRawPointer
+        let width: Int
+        let height: Int
+        let bytesPerRow: Int
+        let minimumAlpha: UInt8
+
+        func isPainted(_ x: Int, _ y: Int) -> Bool {
+            base.load(fromByteOffset: y * bytesPerRow + x * 4 + 3, as: UInt8.self) >= minimumAlpha
         }
     }
 
@@ -52,52 +68,43 @@ enum TerminalFramePaint {
         )
     }
 
-    /// The points in each direction that a cell has at least. The paint must
-    /// cover a square of them.
-    private static let pointsPerCell = 4
+    /// The pixel rows that are read of each row of cells, at least. Paint must
+    /// fill this number of them.
+    private static let linesPerCell = 5
 
-    /// The rects of a frame whose pixels `isPainted` tells. It reads a grid of
-    /// points first, and then the pixels at the edges that the grid finds.
-    static func rects(
-        width: Int,
-        height: Int,
-        cell: (width: Int, height: Int),
-        isPainted: (_ x: Int, _ y: Int) -> Bool
-    ) -> [CGRect] {
-        let xStep = max(1, cell.width / pointsPerCell)
-        let yStep = max(1, cell.height / pointsPerCell)
-        let columns = (width + xStep - 1) / xStep
-        let rows = (height + yStep - 1) / yStep
-        let spans = spans(columns: columns, rows: rows) { isPainted($0 * xStep, $1 * yStep) }
+    /// The rects of a frame. It reads some lines of pixels for each row of cells,
+    /// and then the lines at the edges that these find. A program that scrolls
+    /// runs this for each frame, so Accelerate does the work on the pixels: it
+    /// is also fast in a Debug build, where a loop over them takes 30 times as
+    /// long.
+    static func rects(in pixels: Pixels, cell: (width: Int, height: Int)) -> [CGRect] {
+        let step = max(1, cell.height / linesPerCell)
+        // The smallest paint: most of the width of a cell, and its lines. Both
+        // are odd, as Accelerate needs them.
+        let smallest = (width: max(1, cell.width * 3 / 4) | 1, lines: linesPerCell)
+        let bands = bands(in: pixels, step: step, smallest: smallest)
+        let xStep = max(1, cell.width / 4)
 
-        // The rows of points with the same spans are one band.
-        var bands: [Band] = []
-        for (row, spans) in spans.enumerated() {
-            if bands.last?.spans == spans {
-                bands[bands.count - 1].last = row * yStep
-            } else {
-                bands.append(Band(spans: spans, first: row * yStep, last: row * yStep))
+        /// Whether the line `y` has paint at points of each span.
+        func isPainted(_ spans: [Range<Int>], _ y: Int) -> Bool {
+            spans.allSatisfy { span in
+                stride(from: span.lowerBound, to: span.upperBound, by: max(xStep, span.count / 16)).allSatisfy { pixels.isPainted($0, y) }
             }
         }
 
-        /// The first pixel row of the later one of two bands.
+        /// The first line of the later one of two bands.
         func edge(_ above: Band, _ below: Band) -> Int {
-            func points(of spans: [Range<Int>], without other: [Range<Int>]) -> [Int] {
-                spans.flatMap { span in
-                    span.filter { column in !other.contains { $0.contains(column) } }.map { $0 * xStep }
-                }
-            }
-            let ending = points(of: above.spans, without: below.spans)
+            let ending = subtract(below.spans, from: above.spans)
             if !ending.isEmpty {
                 var y = above.last + 1
-                while y < below.first, ending.allSatisfy({ isPainted($0, y) }) {
+                while y < below.first, isPainted(ending, y) {
                     y += 1
                 }
                 return y
             }
-            let starting = points(of: below.spans, without: above.spans)
+            let starting = subtract(above.spans, from: below.spans)
             var y = below.first
-            while y - 1 > above.last, starting.allSatisfy({ isPainted($0, y - 1) }) {
+            while y - 1 > above.last, isPainted(starting, y - 1) {
                 y -= 1
             }
             return y
@@ -106,94 +113,96 @@ enum TerminalFramePaint {
         var result: [CGRect] = []
         var top = 0
         for (index, band) in bands.enumerated() {
-            let bottom: Int = if index + 1 < bands.count {
-                edge(band, bands[index + 1])
-            } else {
-                // The last pixels are after the last point.
-                edge(band, Band(spans: [], first: height, last: height))
-            }
-            let points = Array(stride(from: band.first, through: band.last, by: yStep))
+            // The last lines of the frame can be after the last one that is read.
+            let next = index + 1 < bands.count ? bands[index + 1] : Band(spans: [], first: pixels.height, last: pixels.height)
+            let bottom = edge(band, next)
             for span in band.spans {
-                var left = span.lowerBound * xStep
-                let before = left - xStep
-                while left > 0, left - 1 > before, points.allSatisfy({ isPainted(left - 1, $0) }) {
-                    left -= 1
-                }
-                var right = (span.upperBound - 1) * xStep
-                let after = min(width, right + xStep)
-                while right + 1 < after, points.allSatisfy({ isPainted(right + 1, $0) }) {
-                    right += 1
-                }
-                result.append(CGRect(x: left, y: top, width: right + 1 - left, height: bottom - top))
+                result.append(CGRect(x: span.lowerBound, y: top, width: span.count, height: bottom - top))
             }
             top = bottom
         }
         return result
     }
 
+    /// Lines with the same paint.
     private struct Band {
-        /// The columns of points with paint.
+        /// The columns of pixels with paint, in order.
         var spans: [Range<Int>]
-        /// The pixel rows of the first and the last points.
+        /// The first and the last line that was read.
         var first: Int
         var last: Int
     }
 
-    /// For each row of points, the columns that are in a painted square of
-    /// `pointsPerCell` points.
-    private static func spans(
-        columns: Int,
-        rows: Int,
-        isPainted: (_ column: Int, _ row: Int) -> Bool
-    ) -> [[Range<Int>]] {
-        let side = pointsPerCell
-        guard columns >= side, rows >= side else { return Array(repeating: [], count: rows) }
-        // How many rows up to this one have paint at each column and at the
-        // `side - 1` columns after it, `side` at most.
-        var depth = [UInt8](repeating: 0, count: columns)
-        // 1 at the first column of a painted square, in each row of the square.
-        var cover = [UInt8](repeating: 0, count: columns * rows)
-        // Each frame runs this for some 100,000 points, so without the checks
-        // of an array.
-        depth.withUnsafeMutableBufferPointer { depth in
-            cover.withUnsafeMutableBufferPointer { cover in
-                for row in 0 ..< rows {
-                    let line = row * columns
-                    var run = 0
-                    for column in stride(from: columns - 1, through: 0, by: -1) {
-                        run = isPainted(column, row) ? run + 1 : 0
-                        depth[column] = run >= side ? min(depth[column] + 1, UInt8(side)) : 0
-                        guard depth[column] == side else { continue }
-                        cover[line + column] = 1
-                        // The square of the row above covers the rows above.
-                        guard cover[line - columns + column] == 0 else { continue }
-                        for back in 1 ..< side {
-                            cover[line - back * columns + column] = 1
-                        }
-                    }
-                }
+    /// The parts of `spans` that are not in `other`. Both are in order.
+    private static func subtract(_ other: [Range<Int>], from spans: [Range<Int>]) -> [Range<Int>] {
+        var result: [Range<Int>] = []
+        for span in spans {
+            var start = span.lowerBound
+            for hole in other where hole.overlaps(span) {
+                if hole.lowerBound > start { result.append(start ..< hole.lowerBound) }
+                start = max(start, hole.upperBound)
+            }
+            if start < span.upperBound { result.append(start ..< span.upperBound) }
+        }
+        return result
+    }
+
+    /// Each `step`th line of `pixels`, without the paint that is smaller than
+    /// `smallest`, in bands.
+    private static func bands(in pixels: Pixels, step: Int, smallest: (width: Int, lines: Int)) -> [Band] {
+        let lines = (pixels.height + step - 1) / step
+        // A border without paint, so that paint at an edge of the frame must
+        // have the smallest size too.
+        let border = (x: smallest.width / 2, y: smallest.lines / 2)
+        let rowBytes = pixels.width + 2 * border.x
+        let size = rowBytes * (lines + 2 * border.y)
+        guard let paint = calloc(size, 1), let scratch = calloc(size, 1) else { return [] }
+        defer {
+            free(paint)
+            free(scratch)
+        }
+        func buffer(_ data: UnsafeMutableRawPointer, width: Int, lines: Int, rowBytes: Int) -> vImage_Buffer {
+            vImage_Buffer(data: data, height: vImagePixelCount(lines), width: vImagePixelCount(width), rowBytes: rowBytes)
+        }
+        // This thread only: the work is less than a start of other threads.
+        let flags = vImage_Flags(kvImageDoNotTile)
+        let firstLine = paint + border.y * rowBytes + border.x
+        var source = buffer(
+            UnsafeMutableRawPointer(mutating: pixels.base), width: pixels.width, lines: lines, rowBytes: pixels.bytesPerRow * step
+        )
+        var inner = buffer(firstLine, width: pixels.width, lines: lines, rowBytes: rowBytes)
+        let isPaint = (0 ... 255).map { UInt8($0) >= pixels.minimumAlpha ? UInt8.max : 0 }
+        var all = buffer(paint, width: rowBytes, lines: lines + 2 * border.y, rowBytes: rowBytes)
+        var eroded = buffer(scratch, width: rowBytes, lines: lines + 2 * border.y, rowBytes: rowBytes)
+        let (height, width) = (vImagePixelCount(smallest.lines), vImagePixelCount(smallest.width))
+        guard vImageExtractChannel_ARGB8888(&source, &inner, 3, flags) == kvImageNoError,
+              vImageTableLookUp_Planar8(&inner, &inner, isPaint, flags) == kvImageNoError,
+              vImageMin_Planar8(&all, &eroded, nil, 0, 0, height, width, flags) == kvImageNoError,
+              vImageMax_Planar8(&eroded, &all, nil, 0, 0, height, width, flags) == kvImageNoError
+        else { return [] }
+
+        var bands: [Band] = []
+        for line in 0 ..< lines {
+            let start = firstLine + line * rowBytes
+            if line > 0, memcmp(start, start - rowBytes, pixels.width) == 0 {
+                bands[bands.count - 1].last = line * step
+            } else {
+                bands.append(Band(spans: spans(in: start, count: pixels.width), first: line * step, last: line * step))
             }
         }
-        return cover.withUnsafeBufferPointer { cover in
-            (0 ..< rows).map { row in
-                var spans: [Range<Int>] = []
-                var column = 0
-                while column < columns {
-                    guard cover[row * columns + column] == 1 else {
-                        column += 1
-                        continue
-                    }
-                    // Two squares that touch are one span.
-                    let start = column
-                    var end = column + side
-                    while column < columns, column <= end {
-                        if cover[row * columns + column] == 1 { end = column + side }
-                        column += 1
-                    }
-                    spans.append(start ..< end)
-                }
-                return spans
-            }
+        return bands
+    }
+
+    /// The ranges of a line of bytes that are not 0. Each byte is 0 or 255.
+    private static func spans(in line: UnsafeMutableRawPointer, count: Int) -> [Range<Int>] {
+        var spans: [Range<Int>] = []
+        var x = 0
+        while x < count, let start = memchr(line + x, 255, count - x) {
+            let first = start - line
+            let last = memchr(start, 0, count - first).map { $0 - line } ?? count
+            spans.append(first ..< last)
+            x = last
         }
+        return spans
     }
 }
