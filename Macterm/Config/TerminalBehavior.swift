@@ -10,13 +10,11 @@ import AppKit
 /// `window-colorspace`.
 ///
 /// Macterm writes them in `macterm-overrides.conf` at every load
-/// (`MactermConfig.overridesBody`), as `TerminalSettings`. Each default is the
-/// behavior that Macterm had before the settings, so an update changes no
-/// terminal: a bar at the prompt and a block in programs, a cursor that
+/// (`MactermConfig.overridesBody`), as `TerminalSettings`. Each default but
+/// `copiesOnSelect` is the behavior that Macterm had before the settings: a bar at the prompt and a block in programs, a cursor that
 /// blinks, both Option keys as Alt, a Dock bounce and badge with no sound,
 /// unfocused splits at 0.7, a new tab in the project folder and a new split
-/// in the folder of its pane, a copy to the clipboard on a selection,
-/// ghostty's scroll speeds, the font's line height with its ligatures, no
+/// in the folder of its pane, ghostty's scroll speeds, the font's line height with its ligatures, no
 /// focus that follows the pointer, and sRGB colors.
 struct TerminalBehavior: Equatable {
     var cursorShape: CursorShape
@@ -37,7 +35,8 @@ struct TerminalBehavior: Equatable {
     /// `copy-on-select = clipboard` when on, `none` when off. A selection
     /// goes to the general pasteboard: Macterm writes both clipboards of
     /// libghostty there (`GhosttyCallbacks.writeClipboard`), so ghostty's
-    /// default, `primary`, copied each selection before the setting too.
+    /// default, `primary`, copied each selection before the setting. Off by
+    /// default (issue 1567).
     var copiesOnSelect: Bool
     /// The `precision:` part of `mouse-scroll-multiplier`: a trackpad or a
     /// Magic Mouse.
@@ -66,7 +65,7 @@ struct TerminalBehavior: Equatable {
         dimsUnfocusedSplits: true,
         newTabFolder: .project,
         newSplitFolder: .pane,
-        copiesOnSelect: true,
+        copiesOnSelect: false,
         trackpadScrollSpeed: MouseScrollMultiplier.default.precision,
         wheelScrollSpeed: MouseScrollMultiplier.default.discrete,
         lineHeight: 100,
