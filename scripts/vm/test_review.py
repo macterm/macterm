@@ -38,13 +38,13 @@ class FakeVM:
                 return code, out
         return 0, ""
 
-    def steps(self, steps):
-        self.steps_run.append(steps)
-        for verb, args in steps:
-            if verb == "shot":
-                open(args[0], "w").close()
+    def steps(self, lines):
+        self.steps_run.append(lines)
+        for line in lines:
+            if line.startswith("shot "):
+                open(line[5:], "w").close()
         if self.on_steps:
-            self.on_steps(steps)
+            self.on_steps(lines)
 
     def stream(self, command, path):
         self.stream_path = path
@@ -180,13 +180,18 @@ class ApplyTests(unittest.TestCase):
         vm = FakeVM([("^cat ~", 0, "version: 1\n")])
         self.assertFalse(review.apply_settings(vm, ["font-size=20"], SCHEMA, sleep=lambda s: None))
         command, stdin = vm.commands[-1]
-        self.assertIn("mv ~/.config/macterm/.settings.yaml.new ~/.config/macterm/settings.yaml", command)
+        self.assertIn("mv ~/.config/macterm/.settings.new ~/.config/macterm/settings.yaml", command)
         self.assertEqual(stdin, "version: 1\nterminal:\n  font-size: 20\n")
 
     def test_no_write_when_nothing_changes(self):
         vm = FakeVM([("^cat ~", 0, "version: 1\nterminal:\n  font-size: 20\n")])
         review.apply_settings(vm, ["font-size=20"], SCHEMA, sleep=lambda s: None)
-        self.assertEqual(len(vm.commands), 1)
+        self.assertFalse(any("mv " in c for c, _ in vm.commands))
+
+    def test_the_debug_app_has_its_own_file(self):
+        vm = FakeVM([("CFBundleIdentifier", 0, "com.thdxg.macterm.debug\n")])
+        review.apply_settings(vm, ["font-size=20"], SCHEMA, sleep=lambda s: None)
+        self.assertTrue(vm.commands[-1][0].endswith("mv ~/.config/macterm/.settings.new ~/.config/macterm/settings.debug.yaml"))
 
     def test_dark_opens_the_app_again_only_when_it_changes(self):
         vm = FakeVM([("^defaults read -g", 1, "does not exist"), ("^pgrep", 0, "")])
@@ -212,12 +217,13 @@ class SettingsTests(unittest.TestCase):
     WINDOW = [{"owner": "Macterm Debug", "layer": 0, "x": 300, "y": 100, "w": 630, "h": 600}]
 
     def vm(self, key=True, panes=("Appearance",)):
-        vm = FakeVM([("^pgrep", 0, ""), ("window list --json", 0, json.dumps({"windows": [{"focused": not key}]})),
-                     ("^osascript", 0, json.dumps(self.WINDOW))])
+        terminals = [{"focused": True}] * (1 if key else 2)
+        vm = FakeVM([("^pgrep", 0, ""), ("window list --json", 0, json.dumps({"windows": terminals})),
+                     ("^osascript", 0, json.dumps(self.WINDOW * 2))])
         order = iter(panes)
 
         def on_steps(steps):
-            if steps and steps[0] == ("key", ("down",)):
+            if steps == ["key down"]:
                 pane = next(order, None)
                 if pane:
                     with open(vm.stream_path, "a") as log:
@@ -230,9 +236,24 @@ class SettingsTests(unittest.TestCase):
         clock = Clock()
         window = review.open_settings(vm, "quick terminal", sleep=clock.sleep, clock=clock)
         self.assertEqual(window["x"], 300)
-        self.assertEqual(vm.steps_run[0], [("key", ("cmd-,",))])
-        self.assertEqual(vm.steps_run[1][0], ("click", (720, 324, False)))
-        self.assertEqual(vm.steps_run[2:], [[("key", ("down",))]] * 3)
+        self.assertEqual(vm.steps_run[0], ["key cmd-,"])
+        self.assertEqual(vm.steps_run[1][0], "click 360 168")
+        self.assertEqual(vm.steps_run[2:], [["key down"]] * 3)
+
+    def test_a_late_line_of_the_click_does_not_count_as_a_down(self):
+        vm = self.vm(panes=("Appearance", "Animations"))
+        step = vm.on_steps
+
+        def on_steps(lines):
+            if lines[0].startswith("click"):
+                # The pane before was Updates: the click opens General.
+                with open(vm.stream_path, "a") as log:
+                    log.write("pane General opened in 30 ms\n")
+            step(lines)
+        vm.on_steps = on_steps
+        clock = Clock()
+        review.open_settings(vm, "Animations", sleep=clock.sleep, clock=clock)
+        self.assertEqual(vm.steps_run[2:], [["key down"]] * 2)
 
     def test_a_pane_that_does_not_open_is_an_error(self):
         vm = self.vm(panes=("Appearance",))

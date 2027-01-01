@@ -224,7 +224,7 @@ of the wrong thing.
 | `app [<name>]` | quits the app in the VM, opens it again and waits until its CLI answers (60 s). The name (default `Macterm Debug`) stays for the later verbs of the slot. |
 | `set <key>=<value> ...` | a key of `settings.yaml` by its name (`font-size`) or with its section (`terminal.font-size`); an empty value removes the key (`cursor-shape=` is the default); `theme` sets the light and the dark theme; `appearance=dark\|light` and `language=<code>\|system` (`ko`, `zh-Hans`). The app reads the file at once. For `appearance` and `language`, the app opens again. The schema (`assets/settings.schema.json`) checks each value first. |
 | `settings <pane>` | opens Settings at a pane: `General`, `Appearance`, `Quick Terminal` ... Prints the frame of the window in points. |
-| `macterm <args...>` | the CLI of the app in the VM: `macterm project add ~/dev`, `macterm tab new`. |
+| `macterm <args...>` | the CLI of the app in the VM: `macterm project create ~/dev`, `macterm project select dev`, `macterm tab new`. |
 | `keycheck [<checkout>]` | the server key of the VM against `scripts/build-server.sh key` of the checkout (default: the checkout of this folder). |
 | `shots <plan> [--vary <key>=<a>,<b> ...] [--out <dir>] [--crop window\|<x>,<y>,<w>,<h>]` | runs the plan one time for each set of values, then puts all pictures in `<dir>/sheet.png` at half size, each with its name. Prints each picture and the sheet. |
 | `sheet <out.png> <in.png> ... [--columns <n>]` | pictures in one sheet at half size (no slot). |
@@ -247,16 +247,26 @@ vm -s 1 shots plan.txt --vary appearance=dark,light --vary cursor-shape=,block,b
   --vary font-size=20,36 --crop window --out shots
 ```
 
+Measured on 2027-01-02 (slot 1, the app of `main` b49e6e61): the pictures of
+review 1573, the Appearance pane for 4 cursor shapes × dark and light × 20 and
+36 pt, with `--crop window`: 16 pictures and the sheet in 107 s.
+
+`appearance` changes the look of macOS. The window of Macterm follows the
+background of the terminal theme (`window-theme`), so with the default theme
+the window stays dark in light mode. For a light window, set a light theme too
+(`--vary appearance=light --vary light-theme=...`, or `set theme=...`).
+
 How it finds things:
 
-- `settings` presses Command-comma and waits until no terminal window of the
-  app is the key window (`macterm window list`); the front window of the app
-  (`CGWindowListCopyWindowInfo`, which needs no permission) is then Settings.
+- `settings` presses Command-comma and waits until the app has one window
+  more (`CGWindowListCopyWindowInfo`, which needs no permission) than its
+  terminal windows (`macterm window list`); the front window is then Settings.
   It clicks the first row of the sidebar and presses Down one row at a time.
   The app logs each pane that opens (`SettingsPaneTimer`), so the verb stops at
   the right pane also where Intelligence is not in the list.
 - `app` waits for `macterm status`, and `keycheck` reads its server line.
-- `set` writes `settings.yaml` in one step (a new file and a rename), so the
+- `set` writes the settings file of the app (`settings.debug.yaml` for the
+  Debug app, by its bundle id) in one step (a new file and a rename), so the
   watcher of the app never reads half a file.
 
 ## Traps

@@ -33,13 +33,15 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 
 import vnc
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = os.path.join(HERE, "..", "..", "assets", "settings.schema.json")
-SETTINGS_FILE = "~/.config/macterm/settings.yaml"
+# The Debug app has its own file (SettingsFileLocation.debugFilename).
+SETTINGS_FILES = {False: "settings.yaml", True: "settings.debug.yaml"}
 DEFAULT_APP = "Macterm Debug"
 # Settings → its sidebar, in order (SettingsPane.visible). Intelligence shows
 # only where Apple Intelligence runs: the VM asks the app.
@@ -49,8 +51,10 @@ START_SECONDS = 60
 # The first row of the Settings sidebar, in points from the top left of the
 # window: under the title bar, in the middle of the 190 pt sidebar.
 ROW_X = 60
-FIRST_ROW_Y = 62
+FIRST_ROW_Y = 68
 PANE_SECONDS = 5
+# The log of the app is quiet this long after the last pane opened.
+QUIET = 0.6
 # A beat for the app to read an edit of settings.yaml.
 FILE_BEAT = 1.0
 
@@ -86,18 +90,16 @@ class VM:
         with open(path, "w") as out:
             return subprocess.Popen([self.vm, "-s", self.slot, "ssh", command], stdout=out, stderr=subprocess.STDOUT)
 
-    def steps(self, steps):
-        """Run vnc.py steps on one connection."""
-        if not steps:
+    def steps(self, lines):
+        """Run step lines of vnc.py on one connection. A child process for
+        each list: vncdotool opens one connection in each process."""
+        if not lines:
             return
-        with open(self.password_file) as file:
-            password = file.read().split("\n")[0]
-        import logging
-        import warnings
-        warnings.filterwarnings("ignore")
-        logging.disable(logging.CRITICAL)
-        from vncdotool import api
-        vnc.drive(api, self.port, password, steps)
+        result = self._run([sys.executable, os.path.join(HERE, "vnc.py"), self.port, self.password_file, "steps"],
+                           input="".join(line + "\n" for line in lines), stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, timeout=900)
+        if result.returncode != 0:
+            raise Failure(result.stdout.strip() or "vnc.py exit %d" % result.returncode)
 
     @property
     def app(self):
@@ -272,6 +274,16 @@ def remove_key(rows, section, key):
     return rows[:start + 1] + body + rows[end:]
 
 
+def app_id(vm, name):
+    _, ident = vm.ssh("defaults read %s/Contents/Info CFBundleIdentifier" % bundle(name))
+    return ident.strip()
+
+
+def settings_file(vm, name):
+    """The settings file of the app, from ~."""
+    return "~/.config/macterm/" + SETTINGS_FILES[app_id(vm, name).endswith(".debug")]
+
+
 def system_commands(vm, system, name):
     """The shell commands for appearance and language."""
     commands = []
@@ -280,8 +292,7 @@ def system_commands(vm, system, name):
     elif system.get("appearance") == "light":
         commands.append("defaults delete -g AppleInterfaceStyle 2>/dev/null || true")
     if "language" in system:
-        _, ident = vm.ssh("defaults read %s/Contents/Info CFBundleIdentifier" % bundle(name))
-        ident = shlex.quote(ident.strip())
+        ident = shlex.quote(app_id(vm, name))
         if system["language"] == "system":
             commands.append("defaults delete %s AppleLanguages 2>/dev/null || true" % ident)
         else:
@@ -296,8 +307,7 @@ def read_system(vm, system, name):
         code, _ = vm.ssh("defaults read -g AppleInterfaceStyle", check=False)
         now["appearance"] = "dark" if code == 0 else "light"
     if "language" in system:
-        _, ident = vm.ssh("defaults read %s/Contents/Info CFBundleIdentifier" % bundle(name))
-        code, out = vm.ssh("defaults read %s AppleLanguages" % shlex.quote(ident.strip()), check=False)
+        code, out = vm.ssh("defaults read %s AppleLanguages" % shlex.quote(app_id(vm, name)), check=False)
         found = re.findall(r'"?([A-Za-z][\w-]*)"?', out) if code == 0 else []
         now["language"] = found[0] if found else "system"
     return now
@@ -308,12 +318,13 @@ def apply_settings(vm, words, schema=None, sleep=time.sleep):
     lines, system = parse_settings(words, schema)
     name = vm.app
     if lines:
-        _, text = vm.ssh("cat %s 2>/dev/null || true" % SETTINGS_FILE)
+        path = settings_file(vm, name)
+        _, text = vm.ssh("cat %s 2>/dev/null || true" % path)
         new = update_yaml(text, lines)
         if new != text:
             # A new file in place of the old one: the watcher never reads half.
-            vm.ssh("mkdir -p ~/.config/macterm && cat >~/.config/macterm/.settings.yaml.new && "
-                   "mv ~/.config/macterm/.settings.yaml.new %s" % SETTINGS_FILE, stdin=new)
+            vm.ssh("mkdir -p ~/.config/macterm && cat >~/.config/macterm/.settings.new && "
+                   "mv ~/.config/macterm/.settings.new %s" % path, stdin=new)
             sleep(FILE_BEAT)
     if system:
         changed = {k: v for k, v in system.items() if read_system(vm, {k: v}, name).get(k) != v}
@@ -358,45 +369,46 @@ def windows(vm, name):
     return [w for w in json.loads(out) if w["owner"] == name and w["layer"] == 0 and w["w"] > 100 and w["h"] > 100]
 
 
-def settings_is_key(vm, name):
-    """True when no terminal window of the app is the key window: a window of
-    the app's own (Settings) is in front."""
+def terminal_windows(vm, name):
+    """The count of terminal windows of the app (`macterm window list`)."""
     code, out = vm.ssh("%s window list --json" % cli(name), check=False)
-    if code != 0:
-        return False
     try:
-        data = json.loads(out)
+        data = json.loads(out) if code == 0 else None
     except ValueError:
-        return False
-    rows = data.get("windows", data) if isinstance(data, dict) else data
-    return not any(row.get("focused") for row in rows)
+        data = None
+    if data is None:
+        raise Failure("the CLI of %s gives no window list: %s" % (name, out.strip()))
+    return len(data.get("windows", []) if isinstance(data, dict) else data)
 
 
 def open_settings(vm, pane, sleep=time.sleep, clock=time.monotonic):
     """Open Settings and choose a pane in its sidebar. Gives the frame of the
     Settings window in points.
 
-    The window server gives the frame of each window; the CLI says when no
-    terminal window is the key window, so the front window is Settings. The
+    The window server gives the frame of each window of the app, front
+    first. When it has one window more than the CLI has terminal windows,
+    the front one is Settings: Command-comma puts it in front. The
     app logs each pane that opens (SettingsPaneTimer), so a pane that did not
     open is an error, not a picture of another pane."""
     name = vm.app
     target = PANES[pane_index(pane)]
     if not app_runs(vm, name):
         raise Failure("%s does not run (vm app)" % name)
-    vm.steps([("key", ("cmd-,",))])
+    terminals = terminal_windows(vm, name)
+    vm.steps(["key cmd-,"])
     end = clock() + PANE_SECONDS
     window = None
     while clock() < end:
         sleep(0.3)
-        if settings_is_key(vm, name):
-            front = windows(vm, name)
-            if front:
-                window = front[0]
-                break
+        front = windows(vm, name)
+        if len(front) > terminals:
+            window = front[0]
+            break
     if window is None:
         raise Failure("Settings did not open")
-    log = os.path.join(vm.run_dir, "settings-log")
+    # A file of its own: a stream of an earlier call can still write.
+    handle, log = tempfile.mkstemp(prefix="settings-log-", dir=vm.run_dir)
+    os.close(handle)
     stream = vm.stream("/usr/bin/log stream --level debug --style compact --predicate %s"
                        % shlex.quote('category == "SettingsPaneTimer"'), log)
     try:
@@ -406,18 +418,30 @@ def open_settings(vm, pane, sleep=time.sleep, clock=time.monotonic):
             with open(log) as file:
                 return re.findall(r"pane (.+?) opened", file.read())
 
+        def quiet(seen):
+            """Wait until no new pane opens for QUIET seconds: a line of the
+            log can come late."""
+            end = clock() + PANE_SECONDS
+            last = clock()
+            while clock() < end and clock() - last < QUIET:
+                sleep(0.1)
+                now = opened()
+                if len(now) != len(seen):
+                    seen, last = now, clock()
+            return seen
+
         # A click on the first row (General) gives the list the keys. Then
         # Down moves the choice one row at a time, and the log names each
         # pane: a pane that this Mac does not list (Intelligence) is skipped.
-        vm.steps([("click", vnc.points(window["x"] + ROW_X, window["y"] + FIRST_ROW_Y) + (False,)), ("wait", (0.4,))])
-        seen = opened()
+        vm.steps(["click %d %d" % (window["x"] + ROW_X, window["y"] + FIRST_ROW_Y)])
+        seen = quiet(opened())
         if target == PANES[0]:
             if seen and seen[-1] != PANES[0]:
                 raise Failure("the click on General opened %s" % seen[-1])
             return window
         for _ in range(len(PANES)):
             count = len(seen)
-            vm.steps([("key", ("down",))])
+            vm.steps(["key down"])
             end = clock() + PANE_SECONDS
             while clock() < end and len(seen) == count:
                 sleep(0.2)
@@ -425,12 +449,14 @@ def open_settings(vm, pane, sleep=time.sleep, clock=time.monotonic):
             if len(seen) == count:
                 raise Failure("no pane opened after %s; the app opened %s" % (
                     seen[-1] if seen else "General", ", ".join(seen) or "no pane"))
+            seen = quiet(seen)
             if seen[-1] == target:
                 return window
         raise Failure("the pane %s did not open; the app opened %s" % (target, ", ".join(seen)))
     finally:
         stream.terminate()
         stream.wait()
+        os.remove(log)
 
 
 # ── keycheck ───────────────────────────────────────────────────────────────
@@ -524,17 +550,18 @@ def variants(axes):
     return out
 
 
-def rename_shots(steps, out_dir, label):
-    """Put each picture of the steps in out_dir, with the label first."""
+def rename_shots(lines, out_dir, label):
+    """Put each picture of the step lines in out_dir, with the label first."""
     renamed, files = [], []
-    for verb, args in steps:
+    for line in lines:
+        verb, _, rest = line.strip().partition(" ")
         if verb == "shot":
-            base = os.path.basename(args[0])
-            path = os.path.join(out_dir, "%s-%s" % (label, base) if label else base)
-            renamed.append((verb, (path,)))
+            base = os.path.basename(rest.strip())
+            path = os.path.abspath(os.path.join(out_dir, "%s-%s" % (label, base) if label else base))
+            renamed.append("shot " + path)
             files.append(path)
         else:
-            renamed.append((verb, args))
+            renamed.append(line)
     return renamed, files
 
 
@@ -550,9 +577,8 @@ def run_plan(vm, blocks, out_dir, label, settings=None, schema=None, sleep=time.
             elif kind == "settings":
                 open_settings(vm, body[0], sleep=sleep)
             else:
-                steps = vnc.parse_steps([line for _, line in body])
-                steps, shots = rename_shots(steps, out_dir, label)
-                vm.steps(steps)
+                lines, shots = rename_shots([line for _, line in body], out_dir, label)
+                vm.steps(lines)
                 for shot in shots:
                     if not os.path.isfile(shot):
                         raise Failure("the picture %s was not made" % shot)
@@ -708,8 +734,8 @@ def main(argv=None, env=os.environ):
             print(out)
         else:
             raise Failure("unknown verb %s" % verb)
-    except (Failure, ValueError) as e:
-        raise SystemExit("vm %s: %s" % (verb, e))
+    except (Failure, ValueError, OSError, subprocess.SubprocessError) as e:
+        raise SystemExit("vm %s: %s" % (verb, str(e) or type(e).__name__))
 
 
 if __name__ == "__main__":
