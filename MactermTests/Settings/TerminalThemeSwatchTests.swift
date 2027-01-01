@@ -173,8 +173,8 @@ struct TerminalThemeSwatchTests {
 
     /// A fast scroll of the open menu draws many swatches, each in new
     /// colors, in the image view of a menu item. The string draw of issue 1582
-    /// threw in this loop within 2,000 draws in each of 4 runs of a scratch
-    /// program; the glyph draw gave no exception in 600,000.
+    /// threw in most runs of this loop, but not in all of them, and the
+    /// exception stops the test host.
     @Test(.timeLimit(.minutes(1)))
     func many_swatches_draw() throws {
         let view = NSImageView(frame: NSRect(origin: .zero, size: TerminalThemeSwatch.size))

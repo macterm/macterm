@@ -28,9 +28,9 @@ import AppKit
 /// It has no accessibility description, so VoiceOver reads the name of the
 /// item only.
 ///
-/// The letter is one glyph, found one time, that the handler draws with no
-/// text engine (`Glyph`). A handler that made the font and measured a string
-/// at each draw stopped the app in a fast scroll of the open menu: the text
+/// The letter is one glyph, found one time (`Glyph`). The handler makes no
+/// font and no string. A handler that made the font and measured a string at
+/// each draw stopped the app in a fast scroll of the open menu: the text
 /// engine threw on a nil value in the attributes of the string (issue 1582).
 enum TerminalThemeSwatch {
     static let tileSize = NSSize(width: 16, height: 16)
@@ -76,9 +76,11 @@ enum TerminalThemeSwatch {
     }
 
     /// The glyph of `letter` in `font`, with its place in the tile, found one
-    /// time. A draw makes no font and no string: it gives the glyph to Core
-    /// Text in the current fill color, as the text engine does for one letter,
-    /// so the pixels are those of a drawn string.
+    /// time. A draw gives the glyph and the stored font to Core Text in the
+    /// current fill color, so the pixels are those of a drawn string.
+    ///
+    /// It is `@unchecked Sendable` because of the `CTFont`, which is immutable
+    /// and safe to use from any thread.
     struct Glyph: @unchecked Sendable {
         let font: CTFont
         let glyph: CGGlyph
@@ -102,19 +104,21 @@ enum TerminalThemeSwatch {
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             var glyph = glyph
             var position = position
-            context.saveGState()
+            // The graphics state does not hold the text matrix.
+            let textMatrix = context.textMatrix
             context.textMatrix = .identity
             CTFontDrawGlyphs(font, &glyph, &position, 1, context)
-            context.restoreGState()
+            context.textMatrix = textMatrix
         }
     }
 
-    /// The start of the baseline of a letter `width` wide in `bounds`: where
-    /// the string draw of UI reviews 1180 and 1200 put it. That draw put the
-    /// bottom of the line at the middle of `bounds`, less half the height of
-    /// the capital and the descent. The text engine rounds the descent of its
-    /// line up to a whole point, so the baseline is a little higher than the
-    /// descent of the font gives.
+    /// The start of the baseline of a letter `width` wide in `bounds`, at the
+    /// place where the string draw of UI reviews 1180 and 1200 put it.
+    ///
+    /// That draw put the bottom of its line at
+    /// `bounds.midY - capHeight / 2 + descender`. The text engine puts the
+    /// baseline above the bottom of the line by the descent, rounded up to a
+    /// whole point.
     static func baseline(width: CGFloat, font: NSFont, in bounds: NSRect) -> CGPoint {
         let lineBottom = bounds.midY - font.capHeight / 2 + font.descender
         return CGPoint(x: bounds.midX - width / 2, y: lineBottom + (-font.descender).rounded(.up))
