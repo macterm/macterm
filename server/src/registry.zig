@@ -490,7 +490,7 @@ pub fn entryGone(s: *Server, e: *Entry) void {
     };
     e.waiters.clearRetainingCapacity();
     // A session that ended before its state gets none of its early input.
-    if (e.state == null) expireSession(s, e.id);
+    if (e.state == null) expireSession(s, e.id, .ended);
     answerLists(s);
     startReplacements(s, e);
 }
@@ -683,7 +683,7 @@ pub fn spawnDone(s: *Server, sp: *Spawn) void {
     const text = if (ready) errorText("") else errorText(sp.answer.items);
     std.log.warn("server: session {s} did not start: {s}", .{ sp.id, text });
     for (sp.waiters.items) |w| peers.replyError(s, w.peer, w.re, .start_failed, text);
-    expireSession(s, sp.id);
+    expireSession(s, sp.id, .{ .failed = text });
 }
 
 pub fn create(s: *Server, p: *Peer, re: u64, args: m.SessionCreate.Args) void {
@@ -858,7 +858,7 @@ fn holdUntilStarted(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input)
     if (!waits) return hold(s, p, re, id, input);
     if (s.early_input.items.len >= max_early_input) {
         input.deinit(s.gpa);
-        return peers.replyError(s, p.id, re, .busy, "Too much input waits for sessions that start.");
+        return peers.replyErrorHint(s, p.id, re, .busy, "Too much input waits for new panes.", "Wait until the new panes show their shells, then try again.");
     }
     const owned = s.gpa.dupe(u8, id) catch {
         input.deinit(s.gpa);
@@ -903,18 +903,20 @@ pub fn expireEarlyInput(s: *Server, now: i64) void {
             i += 1;
             continue;
         }
-        expireSession(s, e.id);
+        expireSession(s, e.id, if (now < e.deadline) .app_gone else .timeout);
     }
 }
 
-pub fn expireSession(s: *Server, id: []const u8) void {
+pub fn expireSession(s: *Server, id: []const u8, why: EarlyEnd) void {
+    var buf: [512]u8 = undefined;
+    const text = why.text(&buf);
     var i: usize = 0;
     while (i < s.early_input.items.len and !std.mem.eql(u8, s.early_input.items[i].id, id)) i += 1;
     if (i == s.early_input.items.len) return;
     // The first item's id is the key: it is freed after the others.
     const first = s.early_input.orderedRemove(i);
     defer first.deinit(s.gpa);
-    peers.replyErrorHint(s, first.peer, first.re, .starting, early_refusal, early_hint);
+    peers.replyErrorHint(s, first.peer, first.re, text.code, text.message, text.hint);
     while (i < s.early_input.items.len) {
         const e = s.early_input.items[i];
         if (!std.mem.eql(u8, e.id, first.id)) {
@@ -923,13 +925,40 @@ pub fn expireSession(s: *Server, id: []const u8) void {
         }
         _ = s.early_input.orderedRemove(i);
         defer e.deinit(s.gpa);
-        peers.replyErrorHint(s, e.peer, e.re, .starting, early_refusal, early_hint);
+        peers.replyErrorHint(s, e.peer, e.re, text.code, text.message, text.hint);
     }
 }
 
-/// The error of input for a pane whose session did not start.
-pub const early_refusal = "The session of the pane did not start.";
-pub const early_hint = "Show the tab of the pane in Macterm, then try again.";
+/// Why early input ends with an error, and the error of each case. The
+/// app shows no error for a start that fails, so the text carries the
+/// server's reason.
+pub const EarlyEnd = union(enum) {
+    /// The session did not start in `start_wait_ms`: no window shows the
+    /// pane's tab, so the app did not make its session.
+    timeout,
+    /// The app quit, so nothing makes the session.
+    app_gone,
+    /// The start failed, with the server's reason.
+    failed: []const u8,
+    /// The session ended before it was ready.
+    ended,
+
+    pub const Text = struct { code: m.ErrorCode, message: []const u8, hint: []const u8 };
+
+    /// The text of the error. `buf` holds the message of `failed`.
+    pub fn text(why: EarlyEnd, buf: []u8) Text {
+        return switch (why) {
+            .timeout => .{ .code = .starting, .message = "The session of the pane did not start.", .hint = "Show the tab of the pane in Macterm, then try again." },
+            .app_gone => .{ .code = .no_app, .message = "Macterm quit before the session of the pane started.", .hint = "Start Macterm, then try again." },
+            .failed => |reason| .{
+                .code = .start_failed,
+                .message = std.fmt.bufPrint(buf, "The session of the pane did not start: {s}", .{reason}) catch "The session of the pane did not start.",
+                .hint = "Correct the cause, then open a new pane.",
+            },
+            .ended => .{ .code = .start_failed, .message = "The session of the pane stopped before it was ready.", .hint = "Open a new pane, then try again." },
+        };
+    }
+};
 
 /// The first deadline of early input, or null.
 pub fn earlyDeadline(s: *const Server) ?i64 {

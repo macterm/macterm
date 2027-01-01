@@ -1,4 +1,4 @@
-OVERVIEW: Show one zmx session.
+OVERVIEW: Show one session.
 
 USAGE: macterm session info <name> [--socket <socket>] [--json]
 

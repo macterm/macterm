@@ -1,4 +1,4 @@
-OVERVIEW: List live zmx sessions.
+OVERVIEW: List live sessions.
 
 USAGE: macterm session list [--socket <socket>] [--json]
 
