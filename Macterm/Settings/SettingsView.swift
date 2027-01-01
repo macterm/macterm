@@ -2,28 +2,46 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The panes of the settings window, in sidebar order. Titles are the
-/// user-visible sidebar labels — Title Case, matching the macOS convention the
-/// rest of the app's menus follow. The raw value is an identifier; `title` is
-/// the label in the user's language.
+/// The panes of the settings window. Titles are the user-visible sidebar
+/// labels — Title Case, matching the macOS convention the rest of the app's
+/// menus follow. The raw value is an identifier; `title` is the label in the
+/// user's language. `groups` has their order in the sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general = "General"
+    case updates = "Updates"
     case appearance = "Appearance"
     case animations = "Animations"
-    case intelligence = "Intelligence"
     case quickTerminal = "Quick Terminal"
     case widgets = "Widgets"
+    case keymaps = "Keymaps"
     case passwords = "Password Manager"
     case extensions = "Extensions"
-    case keymaps = "Keymaps"
-    case updates = "Updates"
+    case intelligence = "Intelligence"
 
     var id: String { rawValue }
 
-    /// The panes this Mac lists. Intelligence is macOS 26 and later only:
-    /// every feature in it needs that system.
-    static var visible: [SettingsPane] {
-        allCases.filter { $0 != .intelligence || ProjectMemory.isSupported }
+    /// The groups of the sidebar, in order, with a gap between them and no
+    /// header, as in System Settings. Each pane is in one group.
+    static let groups: [[SettingsPane]] = [
+        [.general, .updates],
+        [.appearance, .animations],
+        [.quickTerminal, .widgets],
+        [.keymaps, .passwords, .extensions, .intelligence],
+    ]
+
+    /// The groups with the panes that this Mac lists. A group with none is
+    /// left out, so it makes no gap.
+    static var visibleGroups: [[SettingsPane]] {
+        groups.map { $0.filter(\.isVisible) }.filter { !$0.isEmpty }
+    }
+
+    /// The panes that this Mac lists, in sidebar order.
+    static var visible: [SettingsPane] { visibleGroups.flatMap(\.self) }
+
+    /// Intelligence is macOS 26 and later only: every feature in it needs
+    /// that system.
+    var isVisible: Bool {
+        self != .intelligence || ProjectMemory.isSupported
     }
 
     var title: String {
@@ -84,9 +102,13 @@ struct SettingsView: View {
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             List(selection: timedSelection) {
-                ForEach(SettingsPane.visible) { pane in
-                    NavigationLink(value: pane) {
-                        Label(pane.title, systemImage: pane.symbol)
+                ForEach(SettingsPane.visibleGroups, id: \.first) { group in
+                    Section {
+                        ForEach(group) { pane in
+                            NavigationLink(value: pane) {
+                                Label(pane.title, systemImage: pane.symbol)
+                            }
+                        }
                     }
                 }
             }

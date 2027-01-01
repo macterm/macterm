@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings → Intelligence: the features that learn from what the user does,
 /// and Apple Intelligence. Listed only on macOS 26 and later
-/// (`SettingsPane.visible`).
+/// (`SettingsPane.isVisible`).
 struct IntelligenceSettings: View {
     @State
     private var preferences = Preferences.shared
