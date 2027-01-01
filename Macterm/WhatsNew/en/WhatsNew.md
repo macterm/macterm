@@ -2,10 +2,10 @@
   <img src="../icon.png" width="80" alt="" />
 </p>
 
-<h1 align="center">What's New in Macterm</h1>
+<h1 align="center">What's New in Macterm v2</h1>
 
 <p align="center">
-  The new features and changes of this version.
+  The new features and changes since version 1.
 </p>
 
 ## Nested projects

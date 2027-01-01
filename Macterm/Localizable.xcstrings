@@ -15993,18 +15993,18 @@
         }
       }
     },
-    "What's New in Macterm" : {
+    "What's New in Macterm v2" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm의 새로운 기능"
+            "value" : "Macterm v2의 새로운 기능"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 的新功能"
+            "value" : "Macterm v2 的新功能"
           }
         }
       }

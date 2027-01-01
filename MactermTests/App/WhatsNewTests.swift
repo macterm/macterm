@@ -2,7 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The files of What's New in Macterm and the rule of a launch (design 019
+/// The files of What's New in Macterm v2 and the rule of a launch (design 019
 /// §6).
 struct WhatsNewTests {
     private static let folder = URL(fileURLWithPath: #filePath)
@@ -94,16 +94,20 @@ struct WhatsNewTests {
     }
 
     @Test
-    func no_recorded_version_opens_it_and_a_fresh_install_does_not() {
-        #expect(WhatsNew.launchAction(seen: nil, freshInstall: false, current: 1) == .open)
-        #expect(WhatsNew.launchAction(seen: nil, freshInstall: true, current: 1) == .record)
+    func no_record_opens_it_and_a_fresh_install_does_not() {
+        #expect(WhatsNew.launchAction(seen: nil, freshInstall: false) == .open)
+        #expect(WhatsNew.launchAction(seen: nil, freshInstall: true) == .record)
     }
 
+    /// It opens by itself one time only (issue 1577): a record of any
+    /// version, also one that a v2 tip wrote, shows nothing. Only an open
+    /// that failed is tried again.
     @Test
-    func a_later_version_with_news_opens_it_one_time() {
-        #expect(WhatsNew.launchAction(seen: 1, freshInstall: false, current: 2) == .open)
-        #expect(WhatsNew.launchAction(seen: 2, freshInstall: false, current: 2) == .nothing)
-        #expect(WhatsNew.launchAction(seen: 2, freshInstall: true, current: 2) == .nothing)
-        #expect(WhatsNew.launchAction(seen: 3, freshInstall: false, current: 2) == .nothing)
+    func any_record_but_a_failed_open_shows_nothing() {
+        #expect(WhatsNew.launchAction(seen: WhatsNew.seenMark, freshInstall: false) == .nothing)
+        #expect(WhatsNew.launchAction(seen: WhatsNew.seenMark, freshInstall: true) == .nothing)
+        #expect(WhatsNew.launchAction(seen: 2, freshInstall: false) == .nothing)
+        #expect(WhatsNew.launchAction(seen: -1, freshInstall: false) == .nothing)
+        #expect(WhatsNew.launchAction(seen: WhatsNew.notShownMark, freshInstall: false) == .open)
     }
 }

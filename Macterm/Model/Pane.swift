@@ -75,7 +75,7 @@ final class Pane: Identifiable {
         return RemoteFile(destination: target.destination, path: markdownFile)
     }
 
-    /// The pane shows What's New in Macterm: a file of the app, which the
+    /// The pane shows What's New in Macterm v2: a file of the app, which the
     /// user does not edit.
     var showsWhatsNew: Bool { markdownFile == Self.whatsNewFile }
 
