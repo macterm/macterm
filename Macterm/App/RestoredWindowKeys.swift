@@ -178,11 +178,19 @@ final class RestoredWindowKeys: KeyResponder {
         }
     }
 
-    /// A key goes to a document. Tab there moves the focus to the next view,
-    /// as the user asks.
-    private func endHoldAtDocument(_ window: NSWindow) {
-        if focusedView(window).map(isDocument) == true { withoutPane.removeObject(forKey: window) }
+    /// During the hold, a document gets only the keys that scroll it. Tab and
+    /// Return would move the keys to another view, and then the arrows do not
+    /// scroll it (UI review 1555).
+    private func isLost(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard withoutPane.object(forKey: window) != nil, !Self.isChord(event),
+              focusedView(window).map(isDocument) == true
+        else { return false }
+        return !(event.specialKey.map(Self.scrollKeys.contains) ?? (event.characters == " "))
     }
+
+    private static let scrollKeys: Set<NSEvent.SpecialKey> = [
+        .upArrow, .downArrow, .leftArrow, .rightArrow, .pageUp, .pageDown, .home, .end,
+    ]
 
     /// The app starts. Its keys wait for the first window.
     func awaitLaunchWindow() {
@@ -360,7 +368,7 @@ final class RestoredWindowKeys: KeyResponder {
                 )
             }
             givingKeys.removeFirst()
-            endHoldAtDocument(target)
+            if isLost(event, in: target) { continue }
             isSending = true
             if router?.dispatch(event) != true { target.sendEvent(event) }
             isSending = false
@@ -505,7 +513,7 @@ final class RestoredWindowKeys: KeyResponder {
               || (!Self.isChord(event) && waitsForPane(key))
         else {
             if Self.isWindowCycle(event) { noteCycle(from: key) }
-            if let key { endHoldAtDocument(key) }
+            if let key, isLost(event, in: key) { return .handled }
             return .passThrough
         }
         target = key

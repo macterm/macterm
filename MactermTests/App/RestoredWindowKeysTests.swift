@@ -943,15 +943,31 @@ struct RestoredWindowKeysTests {
         #expect(try !press("\u{F701}"))
     }
 
-    /// Tab moves the focus from a Markdown pane to the sidebar, also at once.
+    /// Tab and Return of the launch moved the keys from a Markdown pane to
+    /// another view, and then the arrows did not scroll it (UI review 1555).
     @Test
-    func a_document_passes_tab_on() async throws {
+    func a_document_gets_only_the_keys_of_a_launch_that_scroll_it() async throws {
         try enter(.showsWithNoPane)
-        #expect(try press("\u{F701}"))
+        for key in ["a", "\t", "\r", "\u{F701}", "\u{1B}", " "] {
+            #expect(try press(key))
+        }
         launch.focusedPane = NSTextView()
-        try await waitUntil { launch.typed == "\u{F701}" }
-        launch.focusedPane = NSOutlineView()
+        try await waitUntil { launch.typed == "\u{F701} " }
+        #expect(try press("\t"))
+        #expect(try press("\r"))
         #expect(try !press("\u{F701}"))
+        #expect(launch.typed == "\u{F701} ")
+    }
+
+    /// After the launch, Tab moves the focus as the user asks.
+    @Test
+    func a_document_passes_tab_on_after_the_launch() async throws {
+        try enter(.showsWithNoPane)
+        launch.focusedPane = NSTextView()
+        #expect(try press("\t"))
+        try await Task.sleep(for: .seconds(2))
+        #expect(try !press("\t"))
+        launch.focusedPane = NSOutlineView()
         #expect(try !press("\r"))
     }
 
