@@ -1,0 +1,4 @@
+#!/bin/sh
+# A stand-in for Claude Code (desktop/08-project-cards.sh). The Sessions card
+# reads the made-up session files in ~/.claude/projects of the copy's HOME.
+echo made-up

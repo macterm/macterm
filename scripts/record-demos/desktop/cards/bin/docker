@@ -1,0 +1,24 @@
+#!/bin/sh
+# A stand-in for docker with made-up containers (desktop/08-project-cards.sh).
+# The worker container restarts until the take writes $MADE_UP_DIR/worker-up.
+data=${MADE_UP_DIR:?made-up docker: MADE_UP_DIR is not set}
+case "$1" in
+  --made-up) echo made-up; exit 0 ;;
+  info) echo "Server: made-up docker"; exit 0 ;;
+  ps) ;;
+  *) echo "made-up docker: $*" >&2; exit 1 ;;
+esac
+if [ -e "$data/worker-up" ]; then
+  worker='"Up 1 second","state":null'
+else
+  worker='"Restarting (1) 8 seconds ago","state":"warning"'
+fi
+# The format of the Containers card (extensions/docker/palettes/docker.yaml).
+cat <<EOF
+{"id":"3f9a1c2b7d41","name":"acme-api","image":"ghcr.io/acme/api:1.14.2","status":"Up 3 hours (healthy)","state":null}
+{"id":"a07c9b1e4d52","name":"worker","image":"ghcr.io/acme/worker:1.14.2","status":$worker}
+{"id":"8b2e4d6f1a93","name":"acme-web","image":"ghcr.io/acme/web:1.14.2","status":"Up 3 hours","state":null}
+{"id":"c41d7e9a2f08","name":"postgres","image":"postgres:17","status":"Up 3 hours (healthy)","state":null}
+{"id":"5e8f0a3b6c27","name":"redis","image":"redis:7.4-alpine","status":"Up 3 hours","state":null}
+{"id":"d93b2f6e8a14","name":"mailpit","image":"axllent/mailpit:v1.21","status":"Up 2 hours","state":null}
+EOF
