@@ -2908,6 +2908,19 @@ struct AppStateTests {
     }
 
     @Test
+    func the_wait_of_a_close_counts_from_the_last_key() {
+        let typed = ContinuousClock.now
+        func wait(releasedAfter: Duration?) -> Duration {
+            typed.duration(to: Pane.textIsRead(typedAt: typed, releasedAt: releasedAfter.map { typed + $0 }))
+        }
+        #expect(wait(releasedAfter: nil) == .milliseconds(150))
+        // The session held the text for the shell.
+        #expect(wait(releasedAfter: .seconds(1)) == .milliseconds(1100))
+        // An older hold does not shorten the time of a new key.
+        #expect(wait(releasedAfter: .seconds(-3)) == .milliseconds(150))
+    }
+
+    @Test
     func a_close_is_dropped_when_the_shell_never_has_the_typed_text() async throws {
         let state = makeAppState()
         let p = seedProject(state)

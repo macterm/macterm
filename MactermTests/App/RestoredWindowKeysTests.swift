@@ -1040,7 +1040,7 @@ struct RestoredWindowKeysTests {
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
             isForText: { !($0 is NSOutlineView) },
             isDocument: { $0 is NSTextView },
-            canCycle: { _ in true },
+            canCycle: { _, _ in true }, cycleShortcut: { .standard },
             cycleDelay: .zero,
             paneLimit: .milliseconds(20)
         )

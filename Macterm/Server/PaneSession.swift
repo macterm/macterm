@@ -172,7 +172,7 @@ actor PaneSession: PaneInputRoute {
         case visible(Bool)
         case finish(CheckedContinuation<Finished, Never>)
         case flush(CheckedContinuation<Void, Never>)
-        case heldInputSent(CheckedContinuation<Void, Never>)
+        case heldInputSent(CheckedContinuation<ContinuousClock.Instant?, Never>)
     }
 
     /// Clears the screen, the scrollback and the cursor.
@@ -245,7 +245,9 @@ actor PaneSession: PaneInputRoute {
     /// The calls of `flushHeldInput` that wait for the first attach.
     private var flushes: [CheckedContinuation<Void, Never>] = []
     /// The calls of `heldInputSent` that wait.
-    private var sentWaits: [CheckedContinuation<Void, Never>] = []
+    private var sentWaits: [CheckedContinuation<ContinuousClock.Instant?, Never>] = []
+    /// When `heldInput` last went to the shell.
+    private var releasedAt: ContinuousClock.Instant?
     private var holdTimer: Task<Void, Never>?
     /// A claim that came before the first attach.
     private var claimPending = false
@@ -319,7 +321,8 @@ actor PaneSession: PaneInputRoute {
 
     /// Returns when no input waits for the attach or the shell, and what
     /// waited is written. Unlike `flushHeldInput`, it sends nothing earlier.
-    nonisolated func heldInputSent() async {
+    /// The result is when the last input that waited went, nil when none did.
+    nonisolated func heldInputSent() async -> ContinuousClock.Instant? {
         await withCheckedContinuation { commands.yield(.heldInputSent($0)) }
     }
 
@@ -367,7 +370,7 @@ actor PaneSession: PaneInputRoute {
     private func endSentWaits() {
         let waiting = sentWaits
         sentWaits = []
-        output.async { waiting.forEach { $0.resume() } }
+        output.async { [releasedAt] in waiting.forEach { $0.resume(returning: releasedAt) } }
     }
 
     private func flush(_ done: CheckedContinuation<Void, Never>) {
@@ -910,6 +913,7 @@ actor PaneSession: PaneInputRoute {
         let held = heldInput
         heldInput = []
         heldBeforeAttach = 0
+        releasedAt = .now
         output.async { [host, name] in
             for (index, data) in held.enumerated() {
                 do { try channel.sendInput(data) } catch ProtocolFrame.FrameError.tooLarge {

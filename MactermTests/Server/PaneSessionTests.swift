@@ -462,11 +462,11 @@ struct PaneSessionTests {
             session.sendInput(Data("hi\n".utf8))
             let start = ContinuousClock.now
             session.start()
-            await session.heldInputSent()
-            #expect(start.duration(to: .now) >= .milliseconds(500))
+            let sent = try #require(await session.heldInputSent())
+            #expect(start.duration(to: sent) >= .milliseconds(500))
             try await host.waitFor { $0.screen.contains("got-hi") }
-            // Nothing waits now.
-            await session.heldInputSent()
+            // Nothing waits now, and the time is still the end of the hold.
+            #expect(await session.heldInputSent() == sent)
             session.stop()
         }
     }
@@ -482,10 +482,10 @@ struct PaneSessionTests {
                 endpoint: TestServerEndpoint(server)
             )
             session.sendInput(Data("held".utf8))
-            async let waited: Void = session.heldInputSent()
+            async let waited = session.heldInputSent()
             try await Task.sleep(for: .milliseconds(50))
             session.stop()
-            await waited
+            #expect(await waited == nil)
         }
     }
 

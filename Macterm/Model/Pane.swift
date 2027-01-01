@@ -589,11 +589,24 @@ final class Pane: Identifiable {
     /// typed. At once for a remote pane that still connects: its close never
     /// waits for a login.
     func typedTextSent() async {
+        guard let typedAt else { return }
         // A key gets to the session through libghostty's own thread.
-        try? await Task.sleep(for: .milliseconds(50))
-        await link?.heldInputSent()
-        try? await Task.sleep(for: .milliseconds(100))
+        try? await Task.sleep(until: typedAt + Self.keyTime, clock: .continuous)
+        let released = await link?.heldInputSent()
+        try? await Task.sleep(until: Self.textIsRead(typedAt: typedAt, releasedAt: released), clock: .continuous)
     }
+
+    /// When the shell has the text. The times count from the last key and from
+    /// the end of the session's hold, not from the close, so a close some
+    /// tenths of a second after the last key does not wait.
+    static func textIsRead(
+        typedAt: ContinuousClock.Instant, releasedAt: ContinuousClock.Instant?
+    ) -> ContinuousClock.Instant {
+        max(typedAt + keyTime, releasedAt ?? typedAt) + readTime
+    }
+
+    private static let keyTime: Duration = .milliseconds(50)
+    private static let readTime: Duration = .milliseconds(100)
 
     func recordUserInteraction() {
         // Typing into or clicking the pane is the user looking at it — the
