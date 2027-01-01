@@ -1,5 +1,18 @@
 import SwiftUI
 
+enum IntelligenceEntries {
+    static let enableInsights = SettingsEntry(
+        "Enable Project Insights",
+        description: "Shows where you left off in each project, its Git branches, and the commands to run next."
+    )
+    static let projectInsights = SettingsSection("Project Insights", [enableInsights])
+
+    static let model = SettingsEntry("On-device model")
+    static let appleIntelligence = SettingsSection("Apple Intelligence", [model])
+
+    static let sections = [projectInsights, appleIntelligence]
+}
+
 /// Settings → Intelligence: the features that learn from what the user does,
 /// and Apple Intelligence. Listed only on macOS 26 and later
 /// (`SettingsPane.isVisible`).
@@ -8,7 +21,7 @@ struct IntelligenceSettings: View {
     private var preferences = Preferences.shared
 
     var body: some View {
-        Form {
+        SettingsForm(.intelligence) {
             Section {
                 // It links the Project Insights page, the only feature in the
                 // pane, so that section has no docs button of its own.
@@ -27,24 +40,25 @@ struct IntelligenceSettings: View {
 
             SettingsFileBanner()
 
-            Section {
+            Section(IntelligenceEntries.projectInsights) {
                 Toggle(isOn: projectInsights) {
-                    Text("Enable Project Insights").dimsWhenDisabled()
+                    Text(IntelligenceEntries.enableInsights.title).dimsWhenDisabled()
                     Text(projectInsightsCaption).settingsDescription()
                 }
                 .disabled(!modelIsAvailable)
                 .inSettingsFile()
-            } header: {
-                Text("Project Insights")
+                .settingsRow(IntelligenceEntries.enableInsights)
             }
 
-            Section("Apple Intelligence") {
-                LabeledContent("On-device model") {
+            Section(IntelligenceEntries.appleIntelligence) {
+                LabeledContent {
                     Text(modelStatus)
+                } label: {
+                    SettingsRowLabel(IntelligenceEntries.model)
                 }
+                .settingsRow(IntelligenceEntries.model)
             }
         }
-        .formStyle(.grouped)
         // Macterm also reads it again on each activation
         // (`ProjectMemory.attach`): the user turns Apple Intelligence on in
         // System Settings.
@@ -71,9 +85,7 @@ struct IntelligenceSettings: View {
     /// The description, and after it the reason when the model is not
     /// available, in one caption.
     private var projectInsightsCaption: String {
-        let description = String(
-            localized: "Shows where you left off in each project, its Git branches, and the commands to run next."
-        )
+        let description = IntelligenceEntries.enableInsights.description.map { String(localized: $0) } ?? ""
         guard !modelIsAvailable else { return description }
         return String(
             localized: "settings.intelligence.projectInsights.unavailableCaption",

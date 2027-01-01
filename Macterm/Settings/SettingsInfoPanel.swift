@@ -52,6 +52,7 @@ struct SettingsInfoBlock<Content: View>: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
+        .settingsNotice()
     }
 }
 

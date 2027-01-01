@@ -20,7 +20,7 @@ struct SettingsFileSection: View {
 
     var body: some View {
         let contents = file.store.contents
-        Section("Settings File") {
+        Section(GeneralEntries.settingsFile) {
             HStack(spacing: 8) {
                 Image(systemName: "doc.text")
                     .foregroundStyle(.secondary)
@@ -34,6 +34,7 @@ struct SettingsFileSection: View {
             }
             .onAppear { move = GhosttyMoveRecord.read(from: GhosttyMoveRecord.url()).flatMap { $0.hasNews ? $0 : nil } }
             .task(id: contents.values) { missing = await Self.missing(in: contents) }
+            .settingsPart(of: GeneralEntries.settingsFile)
 
             if let move, !move.items.isEmpty {
                 HStack {
@@ -44,23 +45,28 @@ struct SettingsFileSection: View {
                 .sheet(isPresented: $showsMove) {
                     GhosttyMoveSheet(record: move) { appState.openSettingsFile() }
                 }
+                .settingsPart(of: GeneralEntries.settingsFile)
             }
 
             if let error = file.writeError, file.isWritable {
                 SettingsFileProblemRow(title: Text("Macterm did not save your last change."), reason: SettingsFileText.reason(of: error))
+                    .settingsPart(of: GeneralEntries.settingsFile)
             }
 
             let problems = contents.problems
             ForEach(Array(problems.prefix(Self.mostProblems).enumerated()), id: \.offset) { _, problem in
                 SettingsFileProblemRow(title: Self.title(of: problem), reason: SettingsFileText.reason(of: problem.reason))
+                    .settingsPart(of: GeneralEntries.settingsFile)
             }
             if problems.count > Self.mostProblems {
                 Text("Other lines with a problem: \(problems.count - Self.mostProblems)")
                     .settingsSecondaryText()
+                    .settingsPart(of: GeneralEntries.settingsFile)
             }
 
             ForEach(missing, id: \.path) { key in
                 SettingsFileProblemRow(title: Text(verbatim: key.path), reason: SettingsFileText.isMissing(key))
+                    .settingsPart(of: GeneralEntries.settingsFile)
             }
         }
     }

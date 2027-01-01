@@ -1,6 +1,23 @@
 import AppKit
 import SwiftUI
 
+enum PasswordsEntries {
+    static let enable = SettingsEntry("Enable password manager")
+    static let authentication = SettingsEntry(
+        "Require authentication",
+        description: """
+        Asks for Touch ID, or your login password, before it fills in \
+        or shows a saved password.
+        """
+    )
+    static let prompts = SettingsSection(nil, [enable, authentication])
+
+    /// The pane has a search of its own for the saved passwords.
+    static let saved = SettingsSection("Saved Passwords")
+
+    static let sections = [prompts, saved]
+}
+
 /// Passwords settings: how the password manager behaves at a prompt, and the
 /// searchable list of what it has saved. Each saved password is filed under
 /// the command that asked for it plus the prompt it printed
@@ -19,7 +36,7 @@ struct PasswordsSettings: View {
     @State private var editor: PasswordEditorRequest?
 
     var body: some View {
-        Form {
+        SettingsForm(.passwords) {
             Section {
                 SettingsInfoPanel(
                     symbol: "key",
@@ -37,8 +54,11 @@ struct PasswordsSettings: View {
             SettingsFileBanner()
 
             Section {
-                Toggle("Enable password manager", isOn: $preferences.passwordManagerEnabled)
-                    .inSettingsFile()
+                Toggle(isOn: $preferences.passwordManagerEnabled) {
+                    SettingsRowLabel(PasswordsEntries.enable)
+                }
+                .inSettingsFile()
+                .settingsRow(PasswordsEntries.enable)
 
                 Group {
                     Picker(selection: $authentication) {
@@ -46,8 +66,7 @@ struct PasswordsSettings: View {
                             Text(option.displayName).tag(option.rawValue)
                         }
                     } label: {
-                        Text("Require authentication").dimsWhenDisabled()
-                        Text(Self.authenticationDescription).settingsDescription()
+                        SettingsRowLabel(PasswordsEntries.authentication, dims: true)
                     }
                     .onChange(of: authentication) { _, v in
                         Preferences.shared.passwordAutofillAuthentication = PasswordAutofillAuthentication(rawValue: v) ?? .untilLocked
@@ -55,16 +74,20 @@ struct PasswordsSettings: View {
                     }
                 }
                 .disabled(!preferences.passwordManagerEnabled)
+                .settingsRow(PasswordsEntries.authentication)
             }
 
             Section {
                 SettingsSearchField(text: $query, prompt: "Search saved passwords")
+                    .settingsPart(of: PasswordsEntries.saved)
                 if vault.entries.isEmpty {
                     Text("No saved passwords.")
                         .foregroundStyle(.secondary)
+                        .settingsPart(of: PasswordsEntries.saved)
                 } else if filtered.isEmpty {
                     Text("No saved passwords match “\(query)”.")
                         .foregroundStyle(.secondary)
+                        .settingsPart(of: PasswordsEntries.saved)
                 } else {
                     ForEach(filtered) { entry in
                         SavedPasswordRow(
@@ -73,13 +96,15 @@ struct PasswordsSettings: View {
                             onCopy: { copy(entry) },
                             onRemove: { pendingRemoval = entry }
                         )
+                        .settingsPart(of: PasswordsEntries.saved)
                     }
                 }
                 if let error = vault.lastError {
                     Text(error).settingsSecondaryText()
+                        .settingsPart(of: PasswordsEntries.saved)
                 }
             } header: {
-                DocsSectionHeader("Saved Passwords", docs: .savedPasswords) {
+                SettingsSectionHeader(PasswordsEntries.saved, docs: .savedPasswords) {
                     Button {
                         editor = .new()
                     } label: {
@@ -91,7 +116,6 @@ struct PasswordsSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .onAppear { vault.reload() }
         .sheet(item: $editor) { request in
             PasswordEditorSheet(request: request, vault: vault)
@@ -114,11 +138,6 @@ struct PasswordsSettings: View {
             Text("Macterm removes the password for “\(pendingRemoval?.id.title ?? "")” from your keychain.")
         }
     }
-
-    private static let authenticationDescription = String(localized: """
-    Asks for Touch ID, or your login password, before it fills in \
-    or shows a saved password.
-    """)
 
     private var filtered: [SavedPassword] {
         vault.entries(matching: query)

@@ -1,0 +1,220 @@
+import AppKit
+@testable import Macterm
+import SwiftUI
+import Testing
+
+/// The search of the Settings window: what it finds, and how a result opens.
+@MainActor
+@Suite(.serialized)
+struct SettingsSearchTests {
+    private let index = SettingsSearchIndex()
+
+    private func titles(_ query: String) -> [String] {
+        index.search(query).map(\.title)
+    }
+
+    // MARK: - What it finds
+
+    @Test
+    func a_pane_comes_first_for_its_name_and_brings_no_list_of_its_settings() {
+        #expect(titles("keymaps").first == "Keymaps")
+        #expect(titles("quick terminal") == ["Quick Terminal"])
+        #expect(index.search("appearance").first?.anchor == nil)
+    }
+
+    @Test
+    func a_setting_is_found_by_its_name_with_its_pane() throws {
+        let result = try #require(index.search("opacity").first)
+        #expect(result.title == "Background opacity")
+        #expect(result.pane == .appearance)
+        #expect(result.subtitle == "Appearance")
+        #expect(result.rows == [.entry(AppearanceEntries.opacity.id)])
+    }
+
+    @Test
+    func a_setting_is_found_by_a_word_of_its_description() {
+        #expect(titles("clipboard").contains("Copy on select"))
+        #expect(titles("touch id").contains("Require authentication"))
+        // The other forms of a description that changes.
+        #expect(titles("betas").contains("Update channel"))
+    }
+
+    @Test
+    func a_section_is_found_and_marks_all_of_its_rows() throws {
+        let result = try #require(index.search("tab switching").first)
+        #expect(result.title == "Tab Switching")
+        #expect(result.rows.contains(.entry(AppearanceEntries.tabPreviews.id)))
+        #expect(result.rows.contains(.entry(AppearanceEntries.recentTabs.id)))
+        #expect(titles("saved passwords").first == "Saved Passwords")
+    }
+
+    @Test
+    func the_words_of_a_pane_or_a_section_narrow_a_search() throws {
+        let result = try #require(index.search("quick width").first)
+        #expect(result.title == "Width")
+        #expect(index.search("cursor blink").first?.title == "Blink")
+    }
+
+    @Test
+    func two_settings_with_one_name_show_their_sections() {
+        let modes = index.search("mode").filter { $0.title == "Mode" }
+        #expect(modes.map(\.subtitle) == ["Quick Terminal › Position", "Quick Terminal › Size"])
+    }
+
+    /// A section with the name of its one setting or of its pane would be
+    /// the same result two times.
+    @Test
+    func no_result_is_there_two_times() {
+        #expect(titles("language").count { $0 == "Language" } == 1)
+        #expect(titles("widgets").count { $0 == "Widgets" } == 1)
+    }
+
+    @Test
+    func a_row_that_this_mac_does_not_show_is_not_found() {
+        #expect(titles("liquid glass").contains("Liquid Glass") == WindowAppearance.glassSupported)
+        #expect(titles("show project insights button").contains("Show Project Insights button") == ProjectMemory.isEnabled)
+        #expect(SettingsSearchIndex(panes: [.general]).search("intelligence").isEmpty)
+    }
+
+    /// The letters of a word can be apart in a name, as in the palette, but
+    /// not across the words of a description.
+    @Test
+    func letters_across_the_words_of_a_description_find_nothing() {
+        #expect(titles("zzzqqq").isEmpty)
+        #expect(!titles("gasp").contains("Auto-tile panes"))
+    }
+
+    // MARK: - The state
+
+    @Test
+    func the_arrow_keys_move_through_the_results_and_stop_at_the_ends() {
+        let navigation = SettingsNavigation()
+        navigation.query = "cursor"
+        #expect(navigation.results.count > 2)
+        #expect(navigation.selected == navigation.results.first)
+        navigation.moveSelection(by: -1)
+        #expect(navigation.selected == navigation.results.first)
+        navigation.moveSelection(by: 1)
+        #expect(navigation.selected == navigation.results[1])
+        for _ in navigation.results {
+            navigation.moveSelection(by: 1)
+        }
+        #expect(navigation.selected == navigation.results.last)
+        // A new query starts at its best result.
+        navigation.query = "cursor trail"
+        #expect(navigation.selected == navigation.results.first)
+    }
+
+    @Test
+    func a_result_opens_its_pane_and_keeps_the_search() {
+        let navigation = SettingsNavigation()
+        navigation.query = "opacity"
+        navigation.openSelected()
+        #expect(navigation.pane == .appearance)
+        #expect(navigation.opened?.result.title == "Background opacity")
+        #expect(navigation.query == "opacity")
+        // A click on a pane is a new choice: nothing scrolls there.
+        navigation.select(.general)
+        #expect(navigation.opened == nil)
+    }
+
+    @Test
+    func a_blank_query_is_no_search() {
+        let navigation = SettingsNavigation()
+        navigation.query = "  "
+        #expect(!navigation.isSearching)
+        #expect(navigation.results.isEmpty)
+    }
+
+    // MARK: - The window
+
+    /// A result at the end of a pane scrolls the pane and marks the row.
+    /// Each choice opens another pane, or the same pane again.
+    @Test
+    func a_result_scrolls_to_its_row_and_marks_it() async {
+        let navigation = SettingsNavigation()
+        let window = window(navigation)
+        defer { window.close() }
+        for entry in [AppearanceEntries.tabSwitcherPosition, GeneralEntries.appLanguage, GeneralEntries.reconnect] {
+            navigation.query = String(localized: entry.title)
+            navigation.openSelected()
+            #expect(await wait { navigation.marked == [.entry(entry.id)] })
+            #expect(await wait { (scroll(in: window)?.contentView.bounds.minY ?? 0) > 100 })
+        }
+        // The mark goes away by itself.
+        #expect(await wait { navigation.marked.isEmpty })
+    }
+
+    @Test
+    func the_keys_of_the_field_move_open_clear_and_leave() async throws {
+        let navigation = SettingsNavigation()
+        let window = window(navigation)
+        defer { window.close() }
+        #expect(await wait { field(in: window) != nil })
+        let field = try #require(field(in: window))
+        // Settings opens with the focus where it was before the search.
+        #expect(field.currentEditor() == nil)
+
+        let find = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "f", charactersIgnoringModifiers: "f", isARepeat: false, keyCode: 3
+        ))
+        #expect(window.performKeyEquivalent(with: find))
+        let editor = try #require(field.currentEditor() as? NSTextView)
+        editor.insertText("cursor", replacementRange: editor.selectedRange())
+        #expect(navigation.query == "cursor")
+        #expect(await wait { views(NSTableView.self, in: window).first?.numberOfRows == navigation.results.count })
+
+        editor.doCommand(by: #selector(NSResponder.moveDown))
+        #expect(navigation.selected == navigation.results[1])
+        editor.doCommand(by: #selector(NSResponder.insertNewline))
+        #expect(navigation.opened?.result == navigation.results[1] || navigation.pane == navigation.results[1].pane)
+        #expect(navigation.query == "cursor")
+
+        editor.doCommand(by: #selector(NSResponder.cancelOperation))
+        #expect(await wait { navigation.query.isEmpty })
+        #expect(field.currentEditor() != nil)
+        editor.doCommand(by: #selector(NSResponder.cancelOperation))
+        #expect(await wait { field.currentEditor() == nil })
+    }
+
+    private func window(_ navigation: SettingsNavigation) -> NSWindow {
+        let state = TestModel.appState()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 700, height: 600),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.keepOffTiling()
+        window.alphaValue = 0
+        window.contentView = NSHostingView(
+            rootView: SettingsView(navigation: navigation).environment(state).environment(TestModel.projectStore(state))
+        )
+        window.orderFrontRegardless()
+        return window
+    }
+
+    private func field(in window: NSWindow) -> NSSearchField? {
+        views(NSSearchField.self, in: window).first
+    }
+
+    /// The scroll view of the pane, which is wider than the sidebar.
+    private func scroll(in window: NSWindow) -> NSScrollView? {
+        views(NSScrollView.self, in: window).first { $0.frame.width > 300 && ($0.documentView?.frame.height ?? 0) > 600 }
+    }
+
+    private func views<View: NSView>(_: View.Type, in window: NSWindow) -> [View] {
+        func all(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap(all)
+        }
+        return window.contentView.map(all)?.compactMap { $0 as? View } ?? []
+    }
+
+    private func wait(for condition: () -> Bool) async -> Bool {
+        for _ in 0 ..< 250 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+}

@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+enum ExtensionsEntries {
+    /// The pane has a search of its own for the extensions.
+    static let gallery = SettingsSection(nil)
+
+    static let sections = [gallery]
+}
+
 /// Settings → Extensions: every extension as a card in one searchable grid —
 /// installed ones (folders in `~/.config/macterm/extensions/`,
 /// `CustomPaletteStore`) and the ones in Macterm's repository not installed
@@ -38,7 +45,7 @@ struct ExtensionsSettings: View {
         )
         // A grouped form, as in the other panes, so that the panel is the same row.
         // The gallery below it is one clear row, so it has no card of its own.
-        Form {
+        SettingsForm(.extensions) {
             Section {
                 SettingsInfoPanel(
                     symbol: "puzzlepiece.extension",
@@ -100,9 +107,9 @@ struct ExtensionsSettings: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                .tag(SettingsRow.part(of: ExtensionsEntries.gallery.id))
             }
         }
-        .formStyle(.grouped)
         .onAppear {
             appState.customPalettes.reloadIfChanged()
             registry.refresh()

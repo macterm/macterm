@@ -63,6 +63,7 @@ Coding agents can use your tabs and panes through the [MCP server](https://macte
 ## More Features
 
 - Set the terminal theme, font and window padding in Settings.
+- Press ⌘F in Settings to find a setting.
 - Context menus show the keybind of each action.
 - New extensions are available for GitHub and Tailscale.
 - Pick a color theme for the Dock icon.

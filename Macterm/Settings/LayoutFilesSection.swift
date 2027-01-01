@@ -37,6 +37,7 @@ struct LayoutFilesSection: View {
                 if layouts.isEmpty {
                     Text("No layout files.")
                         .foregroundStyle(.secondary)
+                        .settingsPart(of: GeneralEntries.layouts)
                 } else {
                     ForEach(layouts) { layout in
                         LayoutRow(
@@ -47,12 +48,13 @@ struct LayoutFilesSection: View {
                             onCreateProject: { createProject(from: layout) },
                             onRemove: { layoutPendingDeletion = layout }
                         )
+                        .settingsPart(of: GeneralEntries.layouts)
                     }
                 }
             }
-            folderRow
+            folderRow.settingsRow(GeneralEntries.layoutFolder)
         } header: {
-            DocsSectionHeader("Layouts", docs: .layouts)
+            SettingsSectionHeader(GeneralEntries.layouts, docs: .layouts)
         }
     }
 
@@ -60,7 +62,7 @@ struct LayoutFilesSection: View {
     /// of the section, because SwiftUI gives a modifier of a `Section` to
     /// each of its rows.
     private var folderRow: some View {
-        LabeledContent("Folder") {
+        LabeledContent {
             Button(ProjectFileStore.defaultDirectory().path(percentEncoded: false)) {
                 revealLayoutFolder()
             }
@@ -68,6 +70,8 @@ struct LayoutFilesSection: View {
             .linkPointer()
             .lineLimit(1)
             .truncationMode(.middle)
+        } label: {
+            SettingsRowLabel(GeneralEntries.layoutFolder)
         }
         // A Save Layout while the window is open changes the version: it can
         // create a file that the list does not know about yet.
