@@ -624,11 +624,11 @@ private struct TerminalSurface: NSViewRepresentable {
             appState?.setTabTitle(containing: pane.id, projectID: pane.projectID, title: title)
         }
         view.onAdaptiveBackgroundChange = { color in
-            let resolved = color?.usingColorSpace(.sRGB)?.cgColor
+            let resolved = color?.unclippedCGColor
             onAdaptiveBackgroundChange(resolved)
         }
         view.onProgramBackgroundChange = { [weak surface] color in
-            let resolved = color?.usingColorSpace(.sRGB)?.cgColor
+            let resolved = color?.unclippedCGColor
             guard let surface, surface.programBackgroundColor != resolved else { return }
             surface.programBackgroundColor = resolved
         }

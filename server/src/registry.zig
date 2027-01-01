@@ -80,6 +80,31 @@ pub const Input = union(enum) {
     }
 };
 
+/// Input for a local pane of the model whose session is not ready yet: the
+/// app makes the session after it made the pane (`tab new --run` and then
+/// `pane run` at once, issue 1542). It waits for the session's state, and
+/// then goes as other input (`hold`). The server owns `id` and `input`.
+pub const EarlyInput = struct {
+    peer: u64,
+    re: u64,
+    id: []u8,
+    input: Input,
+    deadline: i64,
+
+    pub fn deinit(e: EarlyInput, gpa: std.mem.Allocator) void {
+        gpa.free(e.id);
+        e.input.deinit(gpa);
+    }
+};
+
+/// How long input waits for the session of a new pane. The app makes it at
+/// once (`AppState.warmIfUnrendered`). The CLI waits longer
+/// (`client.replyTimeoutMs`), so it shows the error.
+pub const start_wait_ms = 5_000;
+
+/// The most early input that waits, for all sessions.
+const max_early_input = 256;
+
 /// The time after a wait's timeout that the server gives the session to
 /// answer. A session of an older build does not know `wait`: its waiter gets
 /// an error when this time ends.
@@ -298,7 +323,10 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
         state.pty_len = @min(st.pty.bytes.len, state.pty_buf.len);
         @memcpy(state.pty_buf[0..state.pty_len], st.pty.bytes[0..state.pty_len]);
         e.state = state;
-        if (first) answerCreates(s, e);
+        if (first) {
+            answerCreates(s, e);
+            releaseEarlyInput(s, e.id);
+        }
     } else if (std.mem.eql(u8, msg.t, m.Attention.name)) {
         const a = m.decodePane(m.Attention, arena, msg) catch return brokenEntry(s, e, "a bad attention");
         const changed = !std.meta.eql(e.attention, a);
@@ -428,6 +456,7 @@ pub fn refuseEntry(s: *Server, e: *Entry) void {
     e.state = null;
     e.conn.close();
     settle(s, e);
+    releaseEarlyInput(s, e.id);
 }
 
 pub fn announce(s: *Server, e: *Entry) void {
@@ -460,6 +489,8 @@ pub fn entryGone(s: *Server, e: *Entry) void {
         },
     };
     e.waiters.clearRetainingCapacity();
+    // A session that ended before its state gets none of its early input.
+    if (e.state == null) expireSession(s, e.id, .ended);
     answerLists(s);
     startReplacements(s, e);
 }
@@ -652,6 +683,7 @@ pub fn spawnDone(s: *Server, sp: *Spawn) void {
     const text = if (ready) errorText("") else errorText(sp.answer.items);
     std.log.warn("server: session {s} did not start: {s}", .{ sp.id, text });
     for (sp.waiters.items) |w| peers.replyError(s, w.peer, w.re, .start_failed, text);
+    expireSession(s, sp.id, .{ .failed = text });
 }
 
 pub fn create(s: *Server, p: *Peer, re: u64, args: m.SessionCreate.Args) void {
@@ -791,10 +823,148 @@ fn readsPassword(mode: m.TtyMode) bool {
 pub fn send(s: *Server, p: *Peer, re: u64, args: m.SessionSend.Args) void {
     if (args.text.bytes.len > m.send_max)
         return peers.replyError(s, p.id, re, .invalid_args, "The text is over 64 KiB.");
-    if (remoteHost(s, args.id) == null) _ = terminalEntry(s, p, re, args.id, true) orelse return;
+    if (remoteHost(s, args.id) == null and !startsSoon(s, args.id)) _ = terminalEntry(s, p, re, args.id, true) orelse return;
     const bytes = s.gpa.dupe(u8, args.text.bytes) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
-    hold(s, p, re, args.id, .{ .text = .{ .bytes = bytes, .submit = args.submit } });
+    holdUntilStarted(s, p, re, args.id, .{ .text = .{ .bytes = bytes, .submit = args.submit } });
+}
+
+/// The session `id` is not ready, and it will be: it starts now, or a local
+/// pane of the model names it and an app serves, which makes it. With no
+/// app nothing makes it, so the input fails at once, as before.
+fn startsSoon(s: *Server, id: []const u8) bool {
+    if (starting(s, id)) return true;
+    if (findEntry(s, id) != null) return false;
+    const pane = forward.modelPane(s, id) orelse return false;
+    return pane.host == null and s.app.app != null;
+}
+
+/// The session `id` starts now: its process does not answer yet.
+fn starting(s: *Server, id: []const u8) bool {
+    if (findEntry(s, id)) |e| return !e.listed();
+    for (s.spawns.items) |sp| if (std.mem.eql(u8, sp.id, id)) return true;
+    return false;
+}
+
+/// Holds input for a session that is not ready (`EarlyInput`), else asks
+/// the app now (`hold`). Input of one client keeps its order: input that
+/// comes while earlier input of the session waits, waits behind it. The
+/// server owns `input`.
+fn holdUntilStarted(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
+    var waits = startsSoon(s, id);
+    for (s.early_input.items) |e| if (std.mem.eql(u8, e.id, id)) {
+        waits = true;
+    };
+    if (!waits) return hold(s, p, re, id, input);
+    if (s.early_input.items.len >= max_early_input) {
+        input.deinit(s.gpa);
+        return peers.replyErrorHint(s, p.id, re, .busy, "Too much input waits for new panes.", "Wait until the new panes show their shells, then try again.");
+    }
+    const owned = s.gpa.dupe(u8, id) catch {
+        input.deinit(s.gpa);
+        return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
+    };
+    s.early_input.append(s.gpa, .{ .peer = p.id, .re = re, .id = owned, .input = input, .deadline = s.now() + start_wait_ms }) catch {
+        s.gpa.free(owned);
+        input.deinit(s.gpa);
+        return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
+    };
+}
+
+/// The session `id` is ready, or refused: its early input goes in order,
+/// first to the app (`hold`), then to the session.
+fn releaseEarlyInput(s: *Server, id: []const u8) void {
+    var i: usize = 0;
+    while (i < s.early_input.items.len) {
+        const e = s.early_input.items[i];
+        if (!std.mem.eql(u8, e.id, id)) {
+            i += 1;
+            continue;
+        }
+        _ = s.early_input.orderedRemove(i);
+        defer s.gpa.free(e.id);
+        const p = peers.findPeer(s, e.peer) orelse {
+            e.input.deinit(s.gpa);
+            continue;
+        };
+        hold(s, p, e.re, e.id, e.input);
+    }
+}
+
+/// Early input whose session did not start in `start_wait_ms` gets an
+/// error, and so does each later input of the same session. So does early
+/// input when the app left before it made the session: nothing makes it
+/// then. The input is never typed after its error.
+pub fn expireEarlyInput(s: *Server, now: i64) void {
+    var i: usize = 0;
+    while (i < s.early_input.items.len) {
+        const e = s.early_input.items[i];
+        if (now < e.deadline and (s.app.app != null or starting(s, e.id))) {
+            i += 1;
+            continue;
+        }
+        expireSession(s, e.id, if (now < e.deadline) .app_gone else .timeout);
+    }
+}
+
+pub fn expireSession(s: *Server, id: []const u8, why: EarlyEnd) void {
+    var buf: [512]u8 = undefined;
+    const text = why.text(&buf);
+    var i: usize = 0;
+    while (i < s.early_input.items.len and !std.mem.eql(u8, s.early_input.items[i].id, id)) i += 1;
+    if (i == s.early_input.items.len) return;
+    // The first item's id is the key: it is freed after the others.
+    const first = s.early_input.orderedRemove(i);
+    defer first.deinit(s.gpa);
+    peers.replyErrorHint(s, first.peer, first.re, text.code, text.message, text.hint);
+    while (i < s.early_input.items.len) {
+        const e = s.early_input.items[i];
+        if (!std.mem.eql(u8, e.id, first.id)) {
+            i += 1;
+            continue;
+        }
+        _ = s.early_input.orderedRemove(i);
+        defer e.deinit(s.gpa);
+        peers.replyErrorHint(s, e.peer, e.re, text.code, text.message, text.hint);
+    }
+}
+
+/// Why early input ends with an error, and the error of each case. The
+/// app shows no error for a start that fails, so the text carries the
+/// server's reason.
+pub const EarlyEnd = union(enum) {
+    /// The session did not start in `start_wait_ms`: no window shows the
+    /// pane's tab, so the app did not make its session.
+    timeout,
+    /// The app quit, so nothing makes the session.
+    app_gone,
+    /// The start failed, with the server's reason.
+    failed: []const u8,
+    /// The session ended before it was ready.
+    ended,
+
+    pub const Text = struct { code: m.ErrorCode, message: []const u8, hint: []const u8 };
+
+    /// The text of the error. `buf` holds the message of `failed`.
+    pub fn text(why: EarlyEnd, buf: []u8) Text {
+        return switch (why) {
+            .timeout => .{ .code = .starting, .message = "The session of the pane did not start.", .hint = "Show the tab of the pane in Macterm, then try again." },
+            .app_gone => .{ .code = .no_app, .message = "Macterm quit before the session of the pane started.", .hint = "Start Macterm, then try again." },
+            .failed => |reason| .{
+                .code = .start_failed,
+                .message = std.fmt.bufPrint(buf, "The session of the pane did not start: {s}", .{reason}) catch "The session of the pane did not start.",
+                .hint = "Correct the cause, then open a new pane.",
+            },
+            .ended => .{ .code = .start_failed, .message = "The session of the pane stopped before it was ready.", .hint = "Open a new pane, then try again." },
+        };
+    }
+};
+
+/// The first deadline of early input, or null.
+pub fn earlyDeadline(s: *const Server) ?i64 {
+    var next: ?i64 = null;
+    for (s.early_input.items) |e| next = @min(next orelse e.deadline, e.deadline);
+    return next;
 }
 
 /// Asks the app for the pane's view before the input goes, or sends it now
@@ -880,10 +1050,10 @@ fn lostEntry(s: *Server, peer: u64, re: u64, e: *Entry) void {
 pub fn sendKey(s: *Server, p: *Peer, re: u64, args: m.SessionKey.Args) void {
     if (chord.parse(args.chord) == null)
         return peers.replyError(s, p.id, re, .invalid_args, "The key combination does not parse.");
-    if (remoteHost(s, args.id) == null) _ = terminalEntry(s, p, re, args.id, true) orelse return;
+    if (remoteHost(s, args.id) == null and !startsSoon(s, args.id)) _ = terminalEntry(s, p, re, args.id, true) orelse return;
     const key = s.gpa.dupe(u8, args.chord) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
-    hold(s, p, re, args.id, .{ .key = .{ .chord = key, .option_as_alt = args.option_as_alt } });
+    holdUntilStarted(s, p, re, args.id, .{ .key = .{ .chord = key, .option_as_alt = args.option_as_alt } });
 }
 
 fn typeKey(s: *Server, peer: u64, re: u64, e: *Entry, key: []const u8, option_as_alt: ?m.OptionAsAlt) void {

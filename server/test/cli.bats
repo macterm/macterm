@@ -133,7 +133,10 @@ time.sleep(30)
 @test "version names the build" {
   run "$ZMX" version
   [ "$status" -eq 0 ]
-  [[ "${lines[0]}" == zmx* ]]
+  # A plain `zig build` has no build key in the version; `build-server.sh`
+  # adds `+thdxg.<key>`.
+  [[ "${lines[0]}" == macterm$'\t\t'1.0.1* ]]
+  [[ "$output" != *zmx* ]]
 }
 
 # Polls `macterm pane dump` until a line of its text is $2.
@@ -248,14 +251,14 @@ print("forked", state.get("foreground_forked"))'
   [ "$status" -eq 0 ]
   run "$ZMX" session info cli2
   [ "$status" -eq 1 ]
-  [[ "$output" == *'no zmx session named "cli2"'* ]]
+  [[ "$output" == *'no session named "cli2"'* ]]
 }
 
 @test "pane verbs name the session that the server does not have" {
   "$ZMX" _internal server
   run "$ZMX" pane dump --session nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *'no zmx session named "nope"'* ]]
+  [[ "$output" == *'no session named "nope"'* ]]
   run "$ZMX" pane run --session nope -- ls
   [ "$status" -eq 1 ]
 }

@@ -360,6 +360,13 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // (Ghostty.app uses its non-native mode there) and the incubator
             // is never on screen, so both decline.
             guard let view = surfaceView(from: target) else { return false }
+            // A held chord is one request. ghostty runs the keybind for each
+            // repeat, in the key event's own call.
+            let isRepeat = Thread.isMainThread && MainActor.assumeIsolated {
+                guard let event = NSApp.currentEvent else { return false }
+                return event.type == .keyDown && event.isARepeat
+            }
+            if isRepeat { return true }
             DispatchQueue.main.async {
                 guard let window = view.window, AppDelegate.isTerminalWindowCandidate(window) else { return }
                 window.toggleFullScreen(nil)

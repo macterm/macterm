@@ -1,4 +1,4 @@
-OVERVIEW: Close a pane. This kills its zmx session.
+OVERVIEW: Close a pane. This kills its session.
 
 It always needs --pane or --session. It never uses $MACTERM_SESSION, so a bare
 `macterm pane close` inside a pane closes nothing. To close the pane that you
@@ -11,7 +11,7 @@ OPTIONS:
                           the active project.
   --tab <tab>             Tab scope (title, UUID, or index).
   --pane <pane>           Target pane by UUID, or index within the tab (pane:2).
-  --session <session>     Target pane by zmx session name (restart-stable).
+  --session <session>     Target pane by session name (restart-stable).
   --force                 Close even if a program is running. While the app
                           runs, you need this only if Ask before closing is
                           When a program runs or Always in Settings.

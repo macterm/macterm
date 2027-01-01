@@ -356,7 +356,7 @@
         },
         "copy-on-select": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Copy selected text to the clipboard."
         },
         "trackpad-speed": {

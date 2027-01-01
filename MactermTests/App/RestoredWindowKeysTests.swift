@@ -7,6 +7,8 @@ final class FakeKeyWindow: NSWindow {
     var shows = false
     var hasKeys = false
     var focusedPane: NSResponder? = NSView()
+    /// nil while the window is hidden or has no project yet.
+    var showsPane: Bool? = true
     private(set) var fronted = 0
     var onFront: () -> Void = {}
     private(set) var typed = ""
@@ -76,6 +78,9 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
+            showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .zero
         )
@@ -262,6 +267,9 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
+            showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in desk.hasOtherWindow },
             cycleDelay: .milliseconds(200)
         )
@@ -518,9 +526,19 @@ struct RestoredWindowKeysTests {
         #expect(opening.typed.isEmpty)
         opening.focusedPane = NSView()
         try await waitUntil { opening.typed == "ab" }
-        opening.focusedPane = nil
-        // It had its pane: no key waits any more.
         #expect(try !press("c"))
+        // SwiftUI moves the view of the pane, and AppKit takes its keys.
+        opening.focusedPane = nil
+        #expect(try press("d"))
+        opening.focusedPane = NSView()
+        try await waitUntil { opening.typed == "abd" }
+        // It had its pane for a time: no key waits any more. The time starts
+        // at this key at the latest.
+        #expect(try !press("e"))
+        try await Task.sleep(for: .milliseconds(1100))
+        #expect(try !press("e"))
+        opening.focusedPane = nil
+        #expect(try !press("f"))
     }
 
     @Test
@@ -567,6 +585,9 @@ struct RestoredWindowKeysTests {
             keyWindow: { desk.key },
             sendChord: { desk.chords.append($0) },
             focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
+            showsPane: { ($0 as? FakeKeyWindow).flatMap(\.showsPane) },
             canCycle: { _ in true },
             cycleDelay: delay,
             paneLimit: paneLimit
@@ -729,15 +750,18 @@ struct RestoredWindowKeysTests {
         #expect(try !press("b"))
     }
 
-    /// No pane comes, so a key does not wait and does not hold a chord.
+    /// No pane comes, so a key waits for the project a second at most, and
+    /// does not hold Command-Q.
     @Test
-    func a_window_with_a_project_screen_holds_no_key() throws {
+    func a_window_with_a_project_screen_soon_holds_no_key() async throws {
         openTakingTheKeys()
         opening.focusedPane = nil
-        _ = keys.finish(opening, hasPane: false)
+        opening.showsPane = false
+        _ = keys.finish(opening)
         keys.giveKeys()
-        #expect(try !press("\u{1B}"))
+        #expect(try press("\u{1B}"))
         #expect(try !press("q", .command))
+        try await waitUntil { try !press("\u{1B}") }
     }
 
     /// Command-Q right after the user closed the only window.
@@ -764,5 +788,338 @@ struct RestoredWindowKeysTests {
         #expect(!keys.finish(opening))
         keys.giveKeys()
         #expect(launch.fronted == 1)
+    }
+
+    // MARK: - Each key of a launch (issue 1536)
+
+    /// Tab, Return, the arrows, Escape, Space and a letter.
+    static let controlKeys = ["\t", "\u{19}", "\r", "\u{F700}", "\u{F701}", "\u{F702}", "\u{F703}", "\u{1B}", " ", "n"]
+
+    enum Phase: CaseIterable {
+        /// The app has no window yet.
+        case noWindow
+        /// The launch window waits for its restore, and the sidebar or nothing has its keys.
+        case hidden
+        /// It shows, and its pane has no view yet.
+        case showsWithNoPane
+        /// AppKit gave the keys to the sidebar.
+        case sidebarHasKeys
+        /// The pane had the keys, and AppKit took them.
+        case paneMoves
+    }
+
+    private func enter(_ phase: Phase) throws {
+        launch.focusedPane = nil
+        launch.showsPane = nil
+        desk.key = nil
+        keys.awaitLaunchWindow()
+        if phase == .noWindow { return }
+        keys.launchWindowOpens(launch)
+        desk.key = launch
+        if phase == .hidden { return }
+        launch.showsPane = true
+        if phase == .sidebarHasKeys { launch.focusedPane = NSOutlineView() }
+        if phase == .paneMoves {
+            launch.focusedPane = NSView()
+            #expect(try !press("x"))
+            launch.focusedPane = nil
+        }
+    }
+
+    /// Every key waits, whatever has the keys of the window, and all go to the
+    /// pane in their order.
+    @Test(arguments: Phase.allCases)
+    func each_key_of_a_launch_waits_for_the_pane(phase: Phase) async throws {
+        try enter(phase)
+        for key in Self.controlKeys {
+            #expect(try press(key), "a control of the window got a key")
+        }
+        #expect(launch.typed.isEmpty)
+        if phase == .noWindow {
+            keys.launchWindowOpens(launch)
+            desk.key = launch
+        }
+        launch.showsPane = true
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(launch.typed.isEmpty)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == Self.controlKeys.joined() }
+        #expect(try !press("c"))
+    }
+
+    /// The pane never comes: the keys go nowhere, also after the wait. The
+    /// chords go on.
+    @Test
+    func a_key_that_no_pane_takes_is_dropped() async throws {
+        let desk = desk
+        let keys = RestoredWindowKeys(
+            keyWindow: { desk.key },
+            sendChord: { desk.chords.append($0) },
+            focusedView: { ($0 as? FakeKeyWindow)?.focusedPane },
+            isForText: { !($0 is NSOutlineView) },
+            isDocument: { $0 is NSTextView },
+            canCycle: { _ in true },
+            cycleDelay: .zero,
+            paneLimit: .milliseconds(20)
+        )
+        launch.focusedPane = nil
+        keys.launchWindowOpens(launch)
+        for _ in 0 ..< 3 {
+            for key in Self.controlKeys {
+                #expect(try press(key, to: keys))
+            }
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        #expect(launch.typed.isEmpty)
+        #expect(try !press("q", .command, to: keys))
+        launch.focusedPane = NSView()
+        #expect(try !press("a", to: keys))
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The window shows a project screen: the keys from before are dropped,
+    /// and Tab, the arrows and Return act in it.
+    @Test
+    func a_launch_window_with_a_project_screen_takes_its_keys_when_it_shows() async throws {
+        try enter(.hidden)
+        for key in Self.controlKeys {
+            #expect(try press(key))
+        }
+        launch.showsPane = false
+        try await waitUntil { try !press("\t") }
+        for key in Self.controlKeys {
+            #expect(try !press(key))
+        }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The project of the window comes a moment after the window: a launch
+    /// with no saved state. The sidebar has the keys for that time.
+    @Test
+    func a_window_with_no_project_yet_keeps_the_hold() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        launch.showsPane = false
+        launch.focusedPane = NSOutlineView()
+        #expect(try press("\r"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try press("b"))
+        launch.showsPane = true
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(launch.typed.isEmpty)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == "a\rb" }
+    }
+
+    /// The kept keys of a project screen never act on the sidebar's rows.
+    @Test
+    func the_kept_keys_never_reach_the_sidebar_of_a_project_screen() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        #expect(try press("\r"))
+        launch.showsPane = false
+        launch.focusedPane = NSOutlineView()
+        try await waitUntil { try !press("\u{F701}") }
+        #expect(!launch.typed.contains("a") && !launch.typed.contains("\r"))
+    }
+
+    /// Command-W never closes a tab in place of the text that was dropped.
+    @Test
+    func a_chord_is_dropped_with_the_text_that_no_pane_took() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        #expect(try press("w", .command))
+        try await Task.sleep(for: .milliseconds(2300))
+        #expect(desk.chords.isEmpty)
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func a_click_before_the_pane_drops_the_chord_with_the_text() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        #expect(try press("w", .command))
+        keys.clicked(in: launch)
+        launch.focusedPane = NSOutlineView()
+        try await waitUntil { try !press("\u{F701}") }
+        #expect(desk.chords.isEmpty)
+        #expect(!launch.typed.contains("a"))
+    }
+
+    /// Only the text is for a pane.
+    @Test
+    func a_chord_after_text_acts_on_a_project_screen() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        #expect(try press("t", .command))
+        launch.showsPane = false
+        try await waitUntil { desk.chords.count == 1 }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The hold of a project screen ends while another saved window opens.
+    @Test
+    func the_keys_of_a_project_screen_go_nowhere_while_another_window_opens() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        try enter(.hidden)
+        launch.showsPane = false
+        launch.focusedPane = NSOutlineView()
+        openTakingTheKeys()
+        #expect(try press("a"))
+        #expect(try press("\r"))
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func the_find_field_of_a_document_is_no_document() {
+        #expect(RestoredWindowKeys.isDocument(MarkdownTextView(frame: .zero, textContainer: nil), isInPane: { _ in true }))
+        #expect(!RestoredWindowKeys.isDocument(NSTextView(), isInPane: { _ in true }))
+    }
+
+    /// The user clicked the sidebar before the pane was there.
+    @Test
+    func a_click_ends_the_hold_of_its_window() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        keys.clicked(in: opening)
+        #expect(try press("b"))
+        keys.clicked(in: launch)
+        launch.focusedPane = NSOutlineView()
+        try await waitUntil { try !press("\r") }
+        #expect(try !press("\u{F701}"))
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// A click on the pane keeps the text from before it.
+    @Test
+    func a_click_on_the_pane_keeps_the_text() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        keys.clicked(in: launch)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == "a" }
+    }
+
+    /// The other saved windows open while the launch window has no pane.
+    @Test
+    func the_keys_wait_for_the_launch_window_while_another_opens() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        openTakingTheKeys()
+        #expect(try press("\t"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(try press("b"))
+        #expect(launch.typed.isEmpty)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == "a\tb" }
+        #expect(opening.typed.isEmpty)
+    }
+
+    /// The hold ends a second after the pane got the keys, with no key: a
+    /// focus that leaves the pane later is the user's.
+    @Test
+    func the_hold_ends_with_no_key() async throws {
+        try enter(.showsWithNoPane)
+        launch.focusedPane = NSView()
+        try await Task.sleep(for: .seconds(3))
+        launch.focusedPane = NSOutlineView()
+        #expect(try !press("\u{F701}"))
+    }
+
+    /// Tab and Return of the launch moved the keys from a Markdown pane to
+    /// another view, and then the arrows did not scroll it (UI review 1555).
+    @Test
+    func a_document_gets_only_the_keys_of_a_launch_that_scroll_it() async throws {
+        try enter(.showsWithNoPane)
+        for key in ["a", "\t", "\r", "\u{F701}", "\u{1B}", " "] {
+            #expect(try press(key))
+        }
+        launch.focusedPane = NSTextView()
+        try await waitUntil { launch.typed == "\u{F701} " }
+        #expect(try press("\t"))
+        #expect(try press("\r"))
+        #expect(try !press("\u{F701}"))
+        #expect(launch.typed == "\u{F701} ")
+    }
+
+    /// Recent Tab acts from a Markdown pane also during the launch.
+    @Test
+    func a_keybind_with_no_command_acts_from_a_document() async throws {
+        final class Taker: KeyResponder {
+            var count = 0
+            func handle(_ event: NSEvent) -> KeyDisposition {
+                guard event.modifierFlags.contains(.control) else { return .passThrough }
+                count += 1
+                return .handled
+            }
+        }
+        let router = KeyRouter()
+        let taker = Taker()
+        router.register(keys)
+        router.register(taker)
+        keys.router = router
+        try enter(.showsWithNoPane)
+        #expect(try press("\t", .control))
+        launch.focusedPane = NSTextView()
+        try await waitUntil { taker.count == 1 }
+        #expect(try press("\t", .control))
+        #expect(taker.count == 2)
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// After the launch, Tab moves the focus as the user asks.
+    @Test
+    func a_document_passes_tab_on_after_the_launch() async throws {
+        try enter(.showsWithNoPane)
+        launch.focusedPane = NSTextView()
+        #expect(try press("\t"))
+        try await Task.sleep(for: .seconds(2))
+        #expect(try !press("\t"))
+        launch.focusedPane = NSOutlineView()
+        #expect(try !press("\r"))
+    }
+
+    /// The user clicked a row, and then another saved window took the keys.
+    @Test
+    func a_key_after_a_click_goes_to_the_sidebar_while_another_window_opens() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        try enter(.showsWithNoPane)
+        keys.clicked(in: launch)
+        launch.focusedPane = NSOutlineView()
+        try await Task.sleep(for: .milliseconds(20))
+        openTakingTheKeys()
+        #expect(try press("\u{F701}"))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        #expect(launch.typed == "\u{F701}")
+    }
+
+    /// The server is slow. Command-Q does not wait. Another chord waits 2 s at
+    /// most, and is dropped with the text before it.
+    @Test
+    func a_chord_goes_with_the_text_of_a_slow_server() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        #expect(try press(",", .command))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(desk.chords.isEmpty)
+        // It goes with the text, and then a next one acts.
+        try await waitUntil { try !press(",", .command) }
+        #expect(desk.chords.isEmpty)
+        try await waitUntil { try press("b") && !press("q", .command) }
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func command_q_goes_on_before_the_first_window() throws {
+        try enter(.noWindow)
+        #expect(try press("a"))
+        #expect(try !press("q", .command))
     }
 }

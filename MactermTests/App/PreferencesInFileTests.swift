@@ -383,6 +383,31 @@ struct PreferencesInFileTests {
         #expect(defaults.object(forKey: Preferences.Keys.windowOpacity.name) == nil)
     }
 
+    /// Copy on select is off by default (issue 1567), so an on is a value of
+    /// the user, from Settings, from the file or from an earlier build.
+    @Test
+    func copy_on_select_stays_as_the_user_set_it() throws {
+        defer { removeFolder() }
+        #expect(!launch().terminalCopiesOnSelect)
+        for isOn in [true, false] {
+            let preferences = launch()
+            preferences.terminalCopiesOnSelect = isOn
+            preferences.file.flush()
+            #expect(text().contains("copy-on-select: \(isOn)\n"))
+            #expect(launch().terminalCopiesOnSelect == isOn)
+        }
+        try write("terminal:\n  copy-on-select: true\n")
+        #expect(launch().terminalCopiesOnSelect)
+    }
+
+    @Test
+    func an_old_copy_on_select_that_is_on_goes_in_the_file() {
+        defer { removeFolder() }
+        defaults.set(true, forKey: Preferences.Keys.terminalCopiesOnSelect.name)
+        #expect(launch().terminalCopiesOnSelect)
+        #expect(text().contains("copy-on-select: true\n"))
+    }
+
     @Test
     func not_set_removes_the_key() {
         defer { removeFolder() }

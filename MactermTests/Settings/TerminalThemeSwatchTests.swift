@@ -51,6 +51,21 @@ struct TerminalThemeSwatchTests {
         }
     }
 
+    /// With Display P3 colors on, the numbers of the theme are Display P3, as
+    /// in the terminal: a saturated tile is brighter than its sRGB numbers.
+    @Test
+    func the_tile_is_in_the_color_space_of_the_setting() throws {
+        let ocean = TerminalThemeCatalog.Colors(background: 0x224FBC, foreground: 0xFFFFFF)
+        let drawn = try pixels(TerminalThemeSwatch.image(ocean, in: .displayP3), in: .aqua)
+        let expected = try #require(
+            TerminalThemeCatalog.color(rgb: ocean.background).withNumbers(in: .displayP3).usingColorSpace(.sRGB)
+        )
+        let pixel = drawn[tileMiddleRow][2 * scale]
+        let blue = Int(pixel & 0xFF)
+        #expect(abs(blue - Int((expected.blueComponent * 255).rounded())) <= 1)
+        #expect(blue > 0xBC)
+    }
+
     /// The row of the middle of the tile, which is at the bottom of the image.
     private var tileMiddleRow: Int {
         Int((TerminalThemeSwatch.size.height - TerminalThemeSwatch.tileRect.midY) * CGFloat(scale))

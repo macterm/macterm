@@ -836,7 +836,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $preferences.terminalBellSound) {
                     Text("Play a sound")
-                    Text("Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too.")
+                    Text("Plays the alert sound of macOS.")
                         .settingsDescription()
                 }
             }
@@ -1124,12 +1124,22 @@ private struct AppearanceSettings: View {
 
             Section("Terminal") {
                 LabeledContent("Light theme") {
-                    TerminalThemePopUp(isLightSide: true, selection: $preferences.terminalLightTheme, catalog: themeCatalog)
-                        .fixedSize()
+                    TerminalThemePopUp(
+                        isLightSide: true,
+                        selection: $preferences.terminalLightTheme,
+                        catalog: themeCatalog,
+                        colorSpace: preferences.terminalBehavior.colorSpace
+                    )
+                    .fixedSize()
                 }
                 LabeledContent("Dark theme") {
-                    TerminalThemePopUp(isLightSide: false, selection: $preferences.terminalDarkTheme, catalog: themeCatalog)
-                        .fixedSize()
+                    TerminalThemePopUp(
+                        isLightSide: false,
+                        selection: $preferences.terminalDarkTheme,
+                        catalog: themeCatalog,
+                        colorSpace: preferences.terminalBehavior.colorSpace
+                    )
+                    .fixedSize()
                 }
                 LabeledContent("Font") {
                     TerminalFontPopUp(selection: $preferences.terminalFontFamily, catalog: fontCatalog)

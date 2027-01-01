@@ -74,7 +74,7 @@ pub const project_move_command: Command = .{
 
 pub const project_remove_command: Command = .{
     .name = "remove",
-    .abstract = "Remove a project and every project inside it. This kills the zmx sessions of their panes.",
+    .abstract = "Remove a project and every project inside it. This kills the sessions of their panes.",
     .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a pane of one of them has a running program. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." }} ++ cli.connection_options),
     .arguments = &.{project_argument},
 };
@@ -116,7 +116,7 @@ pub const tab_rename_command: Command = .{
 
 pub const tab_close_command: Command = .{
     .name = "close",
-    .abstract = "Close a tab. This kills the zmx sessions of its panes.",
+    .abstract = "Close a tab. This kills the sessions of its panes.",
     .options = &([_]Option{ scope_option, tab_force_option } ++ cli.connection_options),
     .arguments = &.{tab_argument},
 };
@@ -149,7 +149,7 @@ pub const pane_focus_command: Command = .{
 
 pub const pane_close_command: Command = .{
     .name = "close",
-    .abstract = "Close a pane. This kills its zmx session.",
+    .abstract = "Close a pane. This kills its session.",
     .discussion = "It always needs --pane or --session. It never uses $MACTERM_SESSION, so a bare `macterm pane close` inside a pane closes nothing. To close the pane that you are in, give its session name, the value of $MACTERM_SESSION, to --session.",
     .options = &([_]Option{ cli.project_option, cli.tab_option, cli.pane_option, cli.session_option, .{ .names = &.{"--force"}, .abstract = "Close even if a program is running. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." } } ++ cli.connection_options),
 };

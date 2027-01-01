@@ -19,9 +19,15 @@ const runtime = @import("runtime.zig");
 const Server = server.Server;
 const Peer = peers.Peer;
 
-/// How long the server waits for the app's answer: less than the 10 s that
-/// the CLI waits for a reply, so the CLI shows why it got none.
+/// How long the server waits for the app's answer. The CLI waits longer
+/// (`client.replyTimeoutMs`), so it shows why it got none.
 pub const answer_ms = 8_000;
+
+/// How much longer than its own time a request can wait while the app
+/// answers the requests before it (`State.due`). The CLI waits this long
+/// too (`client.replyTimeoutMs`), so a client never gives up on a request
+/// that the server still holds (issue 1554).
+pub const queue_ms = 30_000;
 
 /// The time that the app has for this request of action `M`: what the
 /// method says for its arguments (a login on a host), else `answer_ms`.
@@ -66,7 +72,10 @@ const Pending = struct {
     /// The client that asked, and the id of its request.
     peer: u64,
     re: u64,
-    deadline: i64,
+    /// When the server sent it, and how long the app may be silent after
+    /// that (`State.due`).
+    sent: i64,
+    wait_ms: i64,
     then: Then = .forward,
 };
 
@@ -79,6 +88,8 @@ pub const State = struct {
     pid: ?i64 = null,
     next_id: u64 = 1,
     pending: std.ArrayList(Pending) = .empty,
+    /// When the app answered last.
+    heard: i64 = 0,
 
     pub fn deinit(st: *State, gpa: std.mem.Allocator) void {
         for (st.pending.items) |w| w.then.deinit(gpa);
@@ -89,8 +100,19 @@ pub const State = struct {
     /// The first deadline of an action that waits, or null.
     pub fn deadline(st: *const State) ?i64 {
         var next: ?i64 = null;
-        for (st.pending.items) |w| next = @min(next orelse w.deadline, w.deadline);
+        for (st.pending.items) |w| next = @min(next orelse st.due(w), st.due(w));
         return next;
+    }
+
+    /// When a request fails because the app is silent: `wait_ms` after it
+    /// was sent, or after the app's last answer when that is later. The app
+    /// answers in order, so while it answers, a request that waits behind
+    /// others is in the app's queue, and that wait is not silence (issue
+    /// 1554: 300 `pane run` at once). A request waits at most `queue_ms`
+    /// more than its own time, so the server answers before the CLI stops
+    /// waiting.
+    pub fn due(st: *const State, w: Pending) i64 {
+        return @min(@max(w.sent, st.heard) + w.wait_ms, w.sent + w.wait_ms + queue_ms);
     }
 };
 
@@ -137,7 +159,7 @@ pub fn forward(s: *Server, p: *Peer, req: m.Request, wait_ms: i64) void {
     if (s.app.pending.items.len >= max_pending)
         return peers.replyError(s, p.id, req.id, .busy, "The Macterm app has too many actions to answer.");
     const id = s.app.next_id;
-    s.app.pending.append(s.gpa, .{ .id = id, .peer = p.id, .re = req.id, .deadline = s.now() + wait_ms }) catch
+    s.app.pending.append(s.gpa, .{ .id = id, .peer = p.id, .re = req.id, .sent = s.now(), .wait_ms = wait_ms }) catch
         return peers.replyError(s, p.id, req.id, .unavailable, "The server is out of memory.");
     s.app.next_id += 1;
     peers.sendControl(s, target, m.Request{ .id = id, .m = req.m, .a = req.a });
@@ -193,7 +215,7 @@ pub fn ask(s: *Server, peer: u64, re: u64, then: Then) void {
     const args = msgpack.encodeAlloc(s.gpa, m.PaneSurface.Args{ .id = id, .input = then == .input }) catch return proceed(s, peer, re, then, out_of_memory);
     defer s.gpa.free(args);
     const rid = s.app.next_id;
-    s.app.pending.append(s.gpa, .{ .id = rid, .peer = peer, .re = re, .deadline = s.now() + ask_ms, .then = then }) catch
+    s.app.pending.append(s.gpa, .{ .id = rid, .peer = peer, .re = re, .sent = s.now(), .wait_ms = ask_ms, .then = then }) catch
         return proceed(s, peer, re, then, out_of_memory);
     s.app.next_id += 1;
     peers.sendControl(s, target, m.Request{ .id = rid, .m = m.PaneSurface.name, .a = .{ .bytes = args } });
@@ -218,6 +240,7 @@ fn proceed(s: *Server, peer: u64, re: u64, then: Then, surface: Answer) void {
 /// action that waits, the client that asked gets it with its own id.
 pub fn answer(s: *Server, p: *Peer, res: m.Response) void {
     if (s.app.app != p.id) return;
+    s.app.heard = s.now();
     for (s.app.pending.items, 0..) |w, i| if (w.id == res.re) {
         // Ordered: held input of one client keeps its order.
         _ = s.app.pending.orderedRemove(i);
@@ -249,13 +272,13 @@ pub fn timers(s: *Server) void {
     var i: usize = 0;
     while (i < s.app.pending.items.len) {
         const w = s.app.pending.items[i];
-        if (t < w.deadline) {
+        if (t < s.app.due(w)) {
             i += 1;
             continue;
         }
         _ = s.app.pending.orderedRemove(i);
         if (w.then != .forward) {
-            std.log.warn("server: the app did not answer pane.surface in {d} ms", .{ask_ms});
+            std.log.warn("server: the app did not answer pane.surface: {d} ms of silence, or {d} ms in its queue", .{ ask_ms, ask_ms + queue_ms });
             proceed(s, w.peer, w.re, w.then, .{ .failed = .{ .code = .timeout, .message = "The Macterm app did not answer." } });
             continue;
         }

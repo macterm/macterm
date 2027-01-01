@@ -257,6 +257,9 @@ pub const Server = struct {
     app: app_relay.State = .{},
     /// The input that goes to a host's server (`forward.zig`).
     forwards: forward.State = .{},
+    /// Input for a local pane whose session is not ready yet, in order
+    /// (`registry.EarlyInput`).
+    early_input: std.ArrayList(registry.EarlyInput) = .empty,
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, dir: []const u8, fds: Bound) !Server {
         var epoch: u64 = undefined;
@@ -299,7 +302,9 @@ pub const Server = struct {
             if (s.idleExpired()) return;
             reactor.clear();
             try reactor.add(s.gpa, signal.sig_pipe[0], lib_posix.POLL.IN, .signal);
-            try reactor.add(s.gpa, s.listen_fd, lib_posix.POLL.IN, .listen);
+            // At the limit of clients, a new client waits in the backlog
+            // until one leaves: no client is closed (issue 1554).
+            if (peers.hasRoom(s)) try reactor.add(s.gpa, s.listen_fd, lib_posix.POLL.IN, .listen);
             for (s.peers.items) |p| try reactor.add(s.gpa, p.conn.fd, p.conn.events(p.pending() > 0), .{ .peer = p });
             for (s.entries.items) |e| try reactor.add(s.gpa, e.conn.fd, e.conn.events(false), .{ .entry = e });
             for (s.peers.items) |p| for (p.channels.items) |ch| if (ch.conn.fd >= 0) {
@@ -391,6 +396,7 @@ pub const Server = struct {
         var next: ?i64 = s.model.deadline();
         if (s.app.deadline()) |d| next = @min(next orelse d, d);
         if (s.forwards.deadline()) |d| next = @min(next orelse d, d);
+        if (registry.earlyDeadline(s)) |d| next = @min(next orelse d, d);
         if (s.idle_since) |since| next = @min(next orelse since + idle_exit_ms, since + idle_exit_ms);
         for (s.spawns.items) |sp| {
             const d = sp.started_at + spawn_ms;
@@ -479,6 +485,7 @@ pub const Server = struct {
 
     pub fn timers(s: *Server) void {
         const t = s.now();
+        registry.expireEarlyInput(s, t);
         for (s.entries.items) |e| {
             if (e.conn.dead) continue;
             if (e.kill_deadline) |d| if (t >= d) {
@@ -548,6 +555,9 @@ pub const Server = struct {
                 registry.cancelWaits(s, p.id);
                 app_relay.peerGone(s, p.id);
                 forward.peerGone(s, p.id);
+                // When the app left, nothing makes the sessions that early
+                // input waits for: it fails now, not at its deadline.
+                registry.expireEarlyInput(s, s.now());
                 // Nobody waits for its commands: they end now, and free
                 // their places (`max_runs`).
                 for (s.runs.items) |r| if (r.peer == p.id and !r.timed_out) {
