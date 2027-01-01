@@ -200,6 +200,15 @@ final class PaneLink {
         }
     }
 
+    /// Returns when no view holds input for the shell
+    /// (`PaneSession.heldInputSent`).
+    func heldInputSent() async {
+        for view in views {
+            await view.session?.heldInputSent()
+            await view.remote?.heldInputSent()
+        }
+    }
+
     /// The remote driver runs a plain ssh shell now.
     var runsPlainShell: Bool {
         driver?.runsPlainShell ?? false

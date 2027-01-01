@@ -111,8 +111,15 @@ final class RestoredWindowKeys: KeyResponder {
     var showsPane: (NSWindow) -> Bool?
     /// Whether Command-backtick has another window to go to.
     private let canCycle: (NSWindow) -> Bool
+    /// Calls back when the pane of a window gave its shell all the text that
+    /// it got. A pane holds text until it is attached to its session.
+    private let inputSent: (NSWindow, @escaping @MainActor () -> Void) -> Void
     private let cycleDelay: Duration
     private let paneLimit: Duration
+    private let inputPause: Duration
+    /// The last text of the hold, until a chord waited for it.
+    private var textAt: ContinuousClock.Instant?
+    private weak var textWindow: NSWindow?
 
     init(
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
@@ -122,8 +129,10 @@ final class RestoredWindowKeys: KeyResponder {
         isDocument: @escaping (NSResponder) -> Bool = { RestoredWindowKeys.isDocument($0) },
         showsPane: @escaping (NSWindow) -> Bool? = { _ in true },
         canCycle: @escaping (NSWindow) -> Bool = { RestoredWindowKeys.hasOtherWindow(than: $0) },
+        inputSent: @escaping (NSWindow, @escaping @MainActor () -> Void) -> Void = { RestoredWindowKeys.inputSent(in: $0, $1) },
         cycleDelay: Duration = RestoredWindowKeys.cycleDelay,
-        paneLimit: Duration = RestoredWindowKeys.paneLimit
+        paneLimit: Duration = RestoredWindowKeys.paneLimit,
+        inputPause: Duration = .milliseconds(100)
     ) {
         self.keyWindow = keyWindow
         self.sendChord = sendChord
@@ -132,8 +141,10 @@ final class RestoredWindowKeys: KeyResponder {
         self.isDocument = isDocument
         self.showsPane = showsPane
         self.canCycle = canCycle
+        self.inputSent = inputSent
         self.cycleDelay = cycleDelay
         self.paneLimit = paneLimit
+        self.inputPause = inputPause
     }
 
     /// A window that still opens is transparent.
@@ -141,6 +152,16 @@ final class RestoredWindowKeys: KeyResponder {
         NSApp.windows.contains {
             $0 !== window && $0.isVisible && $0.alphaValue > 0 && $0.canBecomeKey && $0.isOnActiveSpace
                 && AppDelegate.isTerminalWindowCandidate($0)
+        }
+    }
+
+    private static func inputSent(in window: NSWindow, _ done: @escaping @MainActor () -> Void) {
+        guard let link = (window.firstResponder as? GhosttyTerminalNSView)?.owningPane?.sessionLink else { return done() }
+        Task {
+            // A key gets to the session through libghostty's own thread.
+            try? await Task.sleep(for: .milliseconds(50))
+            await link.heldInputSent()
+            done()
         }
     }
 
@@ -325,6 +346,7 @@ final class RestoredWindowKeys: KeyResponder {
                 return giveKeys(after: { $0.cycleWait <= .zero }, limit: cycleWait, then: { _ in })
             }
             if Self.isChord(event) {
+                if waitsForInput(before: event) { return }
                 givingKeys.removeFirst()
                 let before = keyWindow()
                 let view = (before ?? target).flatMap(focusedView)
@@ -381,9 +403,48 @@ final class RestoredWindowKeys: KeyResponder {
             }
             givingKeys.removeFirst()
             isSending = true
-            if router?.dispatch(event) != true, !isLost(event, in: target) { target.sendEvent(event) }
+            if router?.dispatch(event) != true, !isLost(event, in: target) {
+                target.sendEvent(event)
+                noteText(in: target)
+            }
             isSending = false
         }
+    }
+
+    private func noteText(in window: NSWindow) {
+        textAt = .now
+        textWindow = window
+    }
+
+    /// Whether `chord` is for a window that got text in its hold. Command-W
+    /// closed the tab before the shell had that text. Command-Q and
+    /// Command-backtick end no shell.
+    private func followsText(_ chord: NSEvent, in window: NSWindow?) -> Bool {
+        guard let textAt, let window, window === textWindow, Self.isChord(chord),
+              !Self.isQuit(chord), !Self.isWindowCycle(chord)
+        else { return false }
+        return textAt.duration(to: .now) < Self.launchLimit
+    }
+
+    /// True when `giveKeys` goes on later, when the shell has the text. The
+    /// shell then gets `inputPause` to read it.
+    private func waitsForInput(before chord: NSEvent) -> Bool {
+        guard followsText(chord, in: keyWindow() ?? target), let window = textWindow else { return false }
+        var sentAt: ContinuousClock.Instant?
+        inputSent(window) { sentAt = .now }
+        if sentAt != nil, inputPause <= .zero {
+            textAt = nil
+            return false
+        }
+        giveKeys(
+            after: { [inputPause] _ in sentAt.map { $0.duration(to: .now) >= inputPause } ?? false },
+            limit: paneLimit + PaneSession.shellStartWait + inputPause,
+            then: {
+                $0.textAt = nil
+                if sentAt == nil { $0.dropKeys() }
+            }
+        )
+        return true
     }
 
     private func noteCycle(from window: NSWindow?) {
@@ -537,7 +598,7 @@ final class RestoredWindowKeys: KeyResponder {
         let isEarlyCycle = Self.isWindowCycle(event) && cycleWait > .zero
         guard let key,
               isEarlyCycle || isCyclePending(key) || (opened.map { event.window === $0 && key !== $0 } ?? false)
-              || (!Self.isChord(event) && waitsForPane(key))
+              || (!Self.isChord(event) && waitsForPane(key)) || followsText(event, in: key)
         else {
             if Self.isWindowCycle(event) { noteCycle(from: key) }
             if let key, isLost(event, in: key) {
@@ -546,6 +607,7 @@ final class RestoredWindowKeys: KeyResponder {
                 isSending = false
                 return .handled
             }
+            if let key, !Self.isChord(event), withoutPane.object(forKey: key) != nil, takesText(key) { noteText(in: key) }
             return .passThrough
         }
         target = key
