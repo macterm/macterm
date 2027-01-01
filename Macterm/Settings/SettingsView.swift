@@ -815,19 +815,6 @@ private struct GeneralSettings: View {
             }
             .inSettingsFile()
 
-            Section("Keyboard") {
-                Picker(selection: $preferences.terminalOptionAsAlt) {
-                    ForEach(OptionAsAlt.allCases) { option in
-                        Text(option.displayName).tag(option)
-                    }
-                } label: {
-                    Text("Option as Alt")
-                    Text("An Option key that does not send Alt types special characters.")
-                        .settingsDescription()
-                }
-            }
-            .inSettingsFile()
-
             Section("Bell") {
                 Toggle(isOn: $preferences.terminalBellAttention) {
                     Text("Show in the Dock")
@@ -1730,6 +1717,7 @@ private struct KeymapSettings: View {
         let context = rowContext()
         return Form {
             SettingsFileBanner()
+            optionKeySection
             copyModeSection
             passthroughSection
 
@@ -1824,6 +1812,26 @@ private struct KeymapSettings: View {
         case let .header(group, title): groupHeader(title, isExpanded: isExpanded(group))
         case let .action(action): keymapRow(title: action.title, binding: .action(action), context: context)
         case let .palette(entry): keymapRow(title: entry.pill.title, binding: .palette(entry.id), context: context)
+        }
+    }
+
+    private var optionKeySection: some View {
+        Section {
+            Picker(
+                selection: Binding(
+                    get: { Preferences.shared.terminalOptionAsAlt },
+                    set: { Preferences.shared.terminalOptionAsAlt = $0 }
+                )
+            ) {
+                ForEach(OptionAsAlt.allCases) { option in
+                    Text(option.displayName).tag(option)
+                }
+            } label: {
+                Text("Option as Alt")
+                Text("An Option key that does not send Alt types special characters.")
+                    .settingsDescription()
+            }
+            .inSettingsFile()
         }
     }
 

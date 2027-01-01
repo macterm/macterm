@@ -5373,22 +5373,6 @@
         }
       }
     },
-    "Keyboard" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "키보드"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "键盘"
-          }
-        }
-      }
-    },
     "Keychain: %@" : {
       "comment" : "A keychain error. The argument is the system message.",
       "localizations" : {

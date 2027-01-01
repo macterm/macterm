@@ -31,6 +31,12 @@ struct SettingsPaneTests {
         _ = try #require(await wait { menus(in: window).isEmpty ? nil : true })
         try await Task.sleep(for: .milliseconds(200))
 
+        // Option as Alt shows at the top, with no scroll (issue 1575).
+        let option = try #require(views(NSPopUpButton.self, in: window).first {
+            $0.titleOfSelectedItem == Preferences.shared.terminalOptionAsAlt.displayName
+        })
+        #expect(!option.visibleRect.isEmpty)
+
         // 600 points of window show about 15 rows of the 73.
         let first = menus(in: window)
         #expect(first.count < HotkeyAction.allCases.count / 2)
