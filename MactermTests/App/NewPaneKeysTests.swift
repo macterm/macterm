@@ -60,6 +60,8 @@ struct NewPaneKeysTests {
         var givenTo: [UUID] = []
         /// The panes that have a view.
         var views: Set<UUID> = []
+        /// The panes that got the last of their keys.
+        var finished: [UUID] = []
         var onSend: (String) -> Void = { _ in }
 
         func show(_ pane: UUID?, in window: NSWindow) {
@@ -100,7 +102,8 @@ struct NewPaneKeysTests {
                 desk.given.append(event.characters ?? "")
                 desk.givenTo.append(pane)
                 return true
-            }
+            },
+            gaveAll: { desk.finished.append($0) }
         )
         desk.key = window
         desk.show(old, in: window)
@@ -173,7 +176,9 @@ struct NewPaneKeysTests {
     func text_typed_before_a_click_still_goes_to_the_new_pane() async throws {
         split()
         #expect(type("ls") == [.handled, .handled])
+        // What follows a shortcut was for where it led.
         #expect(type("]", [.command]) == [.handled])
+        #expect(type("x") == [.handled])
         keys.clicked()
         #expect(type("b") == [.handled])
         desk.show(old, in: window)
@@ -184,14 +189,14 @@ struct NewPaneKeysTests {
 
         desk.views.insert(new)
         try await waitUntil { desk.given.count == 2 }
-        // The shortcut was for the pane that had the keys, so it is dropped.
         #expect(desk.given.joined() == "ls")
         #expect(desk.givenTo == [new, new])
+        #expect(desk.finished == [new])
         #expect(desk.sentTo == [old])
     }
 
     @Test
-    func a_click_on_another_pane_drops_only_the_keys_typed_before_it() async throws {
+    func a_click_on_another_pane_gets_only_the_keys_typed_after_it() async throws {
         split()
         #expect(type("a") == [.handled])
         keys.clicked()
@@ -203,7 +208,7 @@ struct NewPaneKeysTests {
     }
 
     @Test
-    func keys_typed_before_a_click_moves_the_focus_go_to_the_clicked_pane() async throws {
+    func keys_typed_after_a_click_go_to_the_clicked_pane_when_the_focus_moves() async throws {
         split()
         keys.clicked()
         #expect(type("ls") == [.handled, .handled])

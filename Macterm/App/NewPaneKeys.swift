@@ -9,7 +9,8 @@ import AppKit
 /// view has the keys: a chord does its normal thing there, and an input method
 /// composes. It sends no key to a pane that the window no longer shows.
 /// After a click, a field that has the keys keeps them, and the text typed
-/// before the click still goes to the pane that it was typed for.
+/// before the click still goes to the pane that it was typed for, up to the
+/// first shortcut.
 ///
 /// `RestoredWindowKeys` is before this responder, and it wins at a launch: a
 /// key that it holds comes here only when it sends it again. It drops the
@@ -47,6 +48,8 @@ final class NewPaneKeys: KeyResponder {
         /// Gives a key to the view of a pane that does not have the keys.
         /// false while the pane has no view yet.
         var give: @MainActor (NSEvent, UUID) -> Bool = { _, _ in true }
+        /// The pane got the last of its keys.
+        var gaveAll: @MainActor (UUID) -> Void = { _ in }
     }
 
     private static let checkInterval: Duration = .milliseconds(5)
@@ -264,10 +267,10 @@ final class NewPaneKeys: KeyResponder {
                 } else if let before = keysAtClick, front != pane || !app.keysAreLoose(window) {
                     // The click chose another place. What was typed before
                     // it was not for that place: its text goes to its own
-                    // pane. A shortcut acts where the keys are, so it is
-                    // dropped.
+                    // pane. A shortcut acts where the keys are, and the text
+                    // after it was for where it led, so both are dropped.
                     let typed = events.prefix(before)
-                    left += typed.filter { !isChord($0, app) }.map { ($0, pane) }
+                    left += typed.prefix { !isChord($0, app) }.map { ($0, pane) }
                     events.removeFirst(typed.count)
                     keysAtClick = 0
                     if let front, front != pane {
@@ -291,6 +294,7 @@ final class NewPaneKeys: KeyResponder {
     private func giveLeft(_ app: App) {
         while let next = left.first, app.give(next.event, next.pane) {
             left.removeFirst()
+            if !left.contains(where: { $0.pane == next.pane }) { app.gaveAll(next.pane) }
         }
     }
 
@@ -362,8 +366,12 @@ extension NewPaneKeys.App {
                     return false
                 }
                 // Not `sendEvent`, which is for the view that has the keys.
-                view.keyDown(with: event)
+                view.takeHeldKey(event)
                 return true
+            },
+            gaveAll: { [weak appState] id in
+                guard let pane = appState?.model.pane(id) else { return }
+                SurfaceRegistry.shared.view(of: pane)?.commitComposition()
             }
         )
     }
