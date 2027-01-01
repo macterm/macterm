@@ -1,0 +1,716 @@
+"""The common steps of a UI review in the macterm VM, over `vm` and `vnc.py`.
+
+`vm -s <n> <verb> ...` runs this file with the slot's VNC address and run
+folder in the environment (VM_SELF, VM_SLOT, VM_RUN, VNC_PORT, VNC_PASSWORD).
+
+  app [<name>]                 quit the app in the VM and open it again; waits
+                               until its CLI answers. The name (default
+                               "Macterm Debug") stays for the later verbs.
+  set <key>=<value> ...        change settings: a key of settings.yaml (its
+                               name, or section.name), theme (the light and
+                               the dark theme), appearance=dark|light and
+                               language=<code>|system. The app opens again when
+                               appearance or language changes.
+  settings <pane>              open Settings at a pane (General, Appearance, ...)
+  macterm <args...>            the CLI of the app in the VM
+  keycheck [<checkout>]        the server key of the VM against the build key
+                               of a checkout (default: this folder's checkout)
+  shots <plan> [--vary <key>=<v1>,<v2> ...] [--out <dir>] [--crop window|<x>,<y>,<w>,<h>]
+                               run the plan one time for each set of values and
+                               put every picture in <dir>/sheet.png at half size
+  sheet <out.png> <in.png> ... [--columns <n>]
+
+A plan is a step list of vnc.py with three more steps: `app`, `set ...` and
+`settings <pane>`. Each `shot <name>` of a plan becomes <dir>/<values>-<name>.
+
+A step that did not work stops the verb with the reason (exit 1): the app
+did not start, the pane did not open, a key is not a setting.
+"""
+import itertools
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+
+import vnc
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCHEMA = os.path.join(HERE, "..", "..", "assets", "settings.schema.json")
+SETTINGS_FILE = "~/.config/macterm/settings.yaml"
+DEFAULT_APP = "Macterm Debug"
+# Settings → its sidebar, in order (SettingsPane.visible). Intelligence shows
+# only where Apple Intelligence runs: the VM asks the app.
+PANES = ["General", "Appearance", "Animations", "Intelligence", "Quick Terminal", "Widgets",
+         "Password Manager", "Extensions", "Keymaps", "Updates"]
+START_SECONDS = 60
+# The first row of the Settings sidebar, in points from the top left of the
+# window: under the title bar, in the middle of the 190 pt sidebar.
+ROW_X = 60
+FIRST_ROW_Y = 62
+PANE_SECONDS = 5
+# A beat for the app to read an edit of settings.yaml.
+FILE_BEAT = 1.0
+
+
+class Failure(Exception):
+    """A step that did not work. The text is the reason."""
+
+
+# ── The VM ─────────────────────────────────────────────────────────────────
+
+
+class VM:
+    """The slot that `vm` gave: ssh through `vm`, VNC through vnc.py."""
+
+    def __init__(self, env=os.environ, run=subprocess.run):
+        self.vm = env["VM_SELF"]
+        self.slot = env["VM_SLOT"]
+        self.run_dir = env["VM_RUN"]
+        self.port = env.get("VNC_PORT")
+        self.password_file = env.get("VNC_PASSWORD")
+        self._run = run
+
+    def ssh(self, command, stdin=None, check=True, timeout=120):
+        """Run a shell command in the VM. Gives (code, output)."""
+        result = self._run([self.vm, "-s", self.slot, "ssh", command], input=stdin, timeout=timeout,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        if check and result.returncode != 0:
+            raise Failure("in the VM, %s: %s" % (command, result.stdout.strip() or "exit %d" % result.returncode))
+        return result.returncode, result.stdout
+
+    def stream(self, command, path):
+        """Start a command in the VM that writes to a file until it stops."""
+        with open(path, "w") as out:
+            return subprocess.Popen([self.vm, "-s", self.slot, "ssh", command], stdout=out, stderr=subprocess.STDOUT)
+
+    def steps(self, steps):
+        """Run vnc.py steps on one connection."""
+        if not steps:
+            return
+        with open(self.password_file) as file:
+            password = file.read().split("\n")[0]
+        import logging
+        import warnings
+        warnings.filterwarnings("ignore")
+        logging.disable(logging.CRITICAL)
+        from vncdotool import api
+        vnc.drive(api, self.port, password, steps)
+
+    @property
+    def app(self):
+        try:
+            with open(os.path.join(self.run_dir, "app")) as file:
+                return file.read().strip() or DEFAULT_APP
+        except FileNotFoundError:
+            return DEFAULT_APP
+
+    @app.setter
+    def app(self, name):
+        with open(os.path.join(self.run_dir, "app"), "w") as file:
+            file.write(name + "\n")
+
+
+def bundle(name):
+    return "~/Applications/%s.app" % shlex.quote(name)
+
+
+def cli(name):
+    return bundle(name) + "/Contents/Resources/bin/macterm"
+
+
+# ── app ────────────────────────────────────────────────────────────────────
+
+
+def app_runs(vm, name):
+    return vm.ssh("pgrep -x %s >/dev/null" % shlex.quote(name), check=False)[0] == 0
+
+
+def start_app(vm, name=None, sleep=time.sleep, clock=time.monotonic):
+    """Quit the app if it runs, open it, and wait until its CLI answers."""
+    name = name or vm.app
+    vm.app = name
+    code, _ = vm.ssh("test -d %s" % bundle(name), check=False)
+    if code != 0:
+        raise Failure("no %s.app in ~/Applications of the VM (vm install)" % name)
+    vm.ssh("pkill -x %s; for i in $(seq 50); do pgrep -x %s >/dev/null || exit 0; sleep 0.2; done; "
+           "echo the app did not quit; exit 1" % ((shlex.quote(name),) * 2))
+    vm.ssh("open -n %s" % bundle(name))
+    end = clock() + START_SECONDS
+    last = ""
+    while clock() < end:
+        code, last = vm.ssh("%s status" % cli(name), check=False)
+        if code == 0:
+            return last
+        sleep(1)
+    raise Failure("%s did not start in %d s: %s" % (name, START_SECONDS, last.strip() or "no answer"))
+
+
+# ── set ────────────────────────────────────────────────────────────────────
+
+
+def schema_keys(path=SCHEMA):
+    """{name: [(section, key, schema)]} and {"section.key": (section, key, schema)}."""
+    with open(path) as file:
+        schema = json.load(file)
+    defs = schema.get("$defs", {})
+    by_name, by_path = {}, {}
+    for section, value in schema["properties"].items():
+        for key, spec in value.get("properties", {}).items():
+            if "$ref" in spec:
+                spec = dict(defs.get(spec["$ref"].split("/")[-1], {}), **{k: v for k, v in spec.items() if k != "$ref"})
+            entry = (section, key, spec)
+            by_name.setdefault(key, []).append(entry)
+            by_path["%s.%s" % (section, key)] = entry
+    return by_name, by_path
+
+
+def yaml_value(spec, text, where):
+    """The YAML text of a value, checked against its schema. An empty value
+    is None: the key goes, and the app uses its default."""
+    if text == "":
+        return None
+    types = spec.get("type", [])
+    types = [types] if isinstance(types, str) else types
+    if "enum" in spec:
+        values = [json.dumps(v) if not isinstance(v, str) else v for v in spec["enum"]]
+        if text not in values:
+            raise Failure("%s takes %s" % (where, ", ".join(values)))
+    if "boolean" in types and text in ("true", "false"):
+        return text
+    if ("number" in types or "integer" in types) and re.fullmatch(r"-?\d+(\.\d+)?", text):
+        if "integer" in types and "number" not in types and "." in text:
+            raise Failure("%s takes a whole number" % where)
+        if not spec.get("minimum", float("-inf")) <= float(text) <= spec.get("maximum", float("inf")):
+            raise Failure("%s takes %s to %s" % (where, spec.get("minimum", "any"), spec.get("maximum", "any")))
+        return text
+    if "string" in types or "enum" in spec:
+        return json.dumps(text)
+    if types == [] and "oneOf" in spec:
+        return json.dumps(text)
+    raise Failure("%s takes %s, not %r" % (where, " or ".join(types) or "a value", text))
+
+
+RESTART_KEYS = ("appearance", "language")
+
+
+def parse_settings(words, schema=None):
+    """Turn key=value words into ([(section, key, yaml)], {restart key: value})."""
+    by_name, by_path = schema or schema_keys()
+    lines, system = [], {}
+    for word in words:
+        key, sep, value = word.partition("=")
+        if not sep or not key:
+            raise Failure("set takes key=value, not %r" % word)
+        if key == "appearance":
+            if value not in ("dark", "light"):
+                raise Failure("appearance takes dark or light")
+            system[key] = value
+        elif key == "language":
+            if not re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]+)*|system", value):
+                raise Failure("language takes a language code (en, ko, zh-Hans) or system")
+            system[key] = value
+        elif key == "theme":
+            for name in ("light-theme", "dark-theme"):
+                section, name, spec = by_name[name][0]
+                lines.append((section, name, yaml_value(spec, value, "theme")))
+        else:
+            entries = [by_path[key]] if key in by_path else by_name.get(key, [])
+            if not entries:
+                raise Failure("%s is not a setting of settings.yaml (assets/settings.schema.json)" % key)
+            if len(entries) > 1:
+                raise Failure("%s is in more than one section: %s" % (
+                    key, ", ".join("%s.%s" % (s, k) for s, k, _ in entries)))
+            section, name, spec = entries[0]
+            lines.append((section, name, yaml_value(spec, value, key)))
+    return lines, system
+
+
+def update_yaml(text, lines):
+    """Set section.key lines in the text of settings.yaml. The file has one
+    level of sections with two-space keys; Macterm writes it that way."""
+    rows = text.splitlines()
+    if not rows:
+        rows = ["version: 1"]
+    for section, key, value in lines:
+        if value is None:
+            rows = remove_key(rows, section, key)
+            continue
+        start = next((i for i, row in enumerate(rows) if re.fullmatch(r"%s:\s*" % re.escape(section), row)), None)
+        if start is None:
+            if any(re.match(r"%s:" % re.escape(section), row) for row in rows):
+                raise Failure("the section %s of settings.yaml is not a plain block; edit it by hand" % section)
+            rows += ["%s:" % section, "  %s: %s" % (key, value)]
+            continue
+        end = start + 1
+        while end < len(rows) and (rows[end].startswith(" ") or not rows[end].strip()):
+            end += 1
+        for i in range(start + 1, end):
+            if re.match(r"  %s:" % re.escape(key), rows[i]):
+                if i + 1 < end and rows[i + 1].startswith("    "):
+                    raise Failure("%s.%s of settings.yaml is not one line; edit it by hand" % (section, key))
+                rows[i] = "  %s: %s" % (key, value)
+                break
+        else:
+            rows.insert(end, "  %s: %s" % (key, value))
+    return "\n".join(rows) + "\n"
+
+
+def remove_key(rows, section, key):
+    """The rows without section.key; a section with no key left goes too."""
+    start = next((i for i, row in enumerate(rows) if re.fullmatch(r"%s:\s*" % re.escape(section), row)), None)
+    if start is None:
+        return rows
+    end = start + 1
+    while end < len(rows) and (rows[end].startswith(" ") or not rows[end].strip()):
+        end += 1
+    body = [row for row in rows[start + 1:end] if not re.match(r"  %s:" % re.escape(key), row)]
+    if not any(row.strip() for row in body):
+        return rows[:start] + rows[end:]
+    return rows[:start + 1] + body + rows[end:]
+
+
+def system_commands(vm, system, name):
+    """The shell commands for appearance and language."""
+    commands = []
+    if system.get("appearance") == "dark":
+        commands.append("defaults write -g AppleInterfaceStyle Dark")
+    elif system.get("appearance") == "light":
+        commands.append("defaults delete -g AppleInterfaceStyle 2>/dev/null || true")
+    if "language" in system:
+        _, ident = vm.ssh("defaults read %s/Contents/Info CFBundleIdentifier" % bundle(name))
+        ident = shlex.quote(ident.strip())
+        if system["language"] == "system":
+            commands.append("defaults delete %s AppleLanguages 2>/dev/null || true" % ident)
+        else:
+            commands.append("defaults write %s AppleLanguages -array %s" % (ident, shlex.quote(system["language"])))
+    return commands
+
+
+def read_system(vm, system, name):
+    """The values of appearance and language in the VM now."""
+    now = {}
+    if "appearance" in system:
+        code, _ = vm.ssh("defaults read -g AppleInterfaceStyle", check=False)
+        now["appearance"] = "dark" if code == 0 else "light"
+    if "language" in system:
+        _, ident = vm.ssh("defaults read %s/Contents/Info CFBundleIdentifier" % bundle(name))
+        code, out = vm.ssh("defaults read %s AppleLanguages" % shlex.quote(ident.strip()), check=False)
+        found = re.findall(r'"?([A-Za-z][\w-]*)"?', out) if code == 0 else []
+        now["language"] = found[0] if found else "system"
+    return now
+
+
+def apply_settings(vm, words, schema=None, sleep=time.sleep):
+    """set: write the settings, then open the app again where it must."""
+    lines, system = parse_settings(words, schema)
+    name = vm.app
+    if lines:
+        _, text = vm.ssh("cat %s 2>/dev/null || true" % SETTINGS_FILE)
+        new = update_yaml(text, lines)
+        if new != text:
+            # A new file in place of the old one: the watcher never reads half.
+            vm.ssh("mkdir -p ~/.config/macterm && cat >~/.config/macterm/.settings.yaml.new && "
+                   "mv ~/.config/macterm/.settings.yaml.new %s" % SETTINGS_FILE, stdin=new)
+            sleep(FILE_BEAT)
+    if system:
+        changed = {k: v for k, v in system.items() if read_system(vm, {k: v}, name).get(k) != v}
+        if changed:
+            vm.ssh(" && ".join(system_commands(vm, changed, name)))
+            if app_runs(vm, name):
+                start_app(vm, name, sleep=sleep)
+            return True
+    return False
+
+
+# ── settings ───────────────────────────────────────────────────────────────
+
+
+def pane_index(name, panes=PANES):
+    for i, pane in enumerate(panes):
+        if pane.lower() == name.lower():
+            return i
+    raise Failure("no Settings pane %r (%s)" % (name, ", ".join(panes)))
+
+
+WINDOWS = r'''
+ObjC.import("CoreGraphics");
+var list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0));
+var out = [];
+for (var i = 0; i < list.count; i++) {
+  var w = list.objectAtIndex(i), b = w.objectForKey("kCGWindowBounds");
+  out.push({owner: ObjC.unwrap(w.objectForKey("kCGWindowOwnerName")), layer: ObjC.unwrap(w.objectForKey("kCGWindowLayer")),
+            x: ObjC.unwrap(b.objectForKey("X")), y: ObjC.unwrap(b.objectForKey("Y")),
+            w: ObjC.unwrap(b.objectForKey("Width")), h: ObjC.unwrap(b.objectForKey("Height"))});
+}
+JSON.stringify(out);
+'''
+
+
+def windows(vm, name):
+    """The windows of the app on screen, front first, in points. The window
+    server gives frames with no permission; the titles need one."""
+    code, out = vm.ssh("osascript -l JavaScript -e %s" % shlex.quote(WINDOWS), check=False)
+    if code != 0:
+        raise Failure("the window list of the VM does not read: %s" % out.strip())
+    return [w for w in json.loads(out) if w["owner"] == name and w["layer"] == 0 and w["w"] > 100 and w["h"] > 100]
+
+
+def settings_is_key(vm, name):
+    """True when no terminal window of the app is the key window: a window of
+    the app's own (Settings) is in front."""
+    code, out = vm.ssh("%s window list --json" % cli(name), check=False)
+    if code != 0:
+        return False
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return False
+    rows = data.get("windows", data) if isinstance(data, dict) else data
+    return not any(row.get("focused") for row in rows)
+
+
+def open_settings(vm, pane, sleep=time.sleep, clock=time.monotonic):
+    """Open Settings and choose a pane in its sidebar. Gives the frame of the
+    Settings window in points.
+
+    The window server gives the frame of each window; the CLI says when no
+    terminal window is the key window, so the front window is Settings. The
+    app logs each pane that opens (SettingsPaneTimer), so a pane that did not
+    open is an error, not a picture of another pane."""
+    name = vm.app
+    target = PANES[pane_index(pane)]
+    if not app_runs(vm, name):
+        raise Failure("%s does not run (vm app)" % name)
+    vm.steps([("key", ("cmd-,",))])
+    end = clock() + PANE_SECONDS
+    window = None
+    while clock() < end:
+        sleep(0.3)
+        if settings_is_key(vm, name):
+            front = windows(vm, name)
+            if front:
+                window = front[0]
+                break
+    if window is None:
+        raise Failure("Settings did not open")
+    log = os.path.join(vm.run_dir, "settings-log")
+    stream = vm.stream("/usr/bin/log stream --level debug --style compact --predicate %s"
+                       % shlex.quote('category == "SettingsPaneTimer"'), log)
+    try:
+        sleep(1)
+
+        def opened():
+            with open(log) as file:
+                return re.findall(r"pane (.+?) opened", file.read())
+
+        # A click on the first row (General) gives the list the keys. Then
+        # Down moves the choice one row at a time, and the log names each
+        # pane: a pane that this Mac does not list (Intelligence) is skipped.
+        vm.steps([("click", vnc.points(window["x"] + ROW_X, window["y"] + FIRST_ROW_Y) + (False,)), ("wait", (0.4,))])
+        seen = opened()
+        if target == PANES[0]:
+            if seen and seen[-1] != PANES[0]:
+                raise Failure("the click on General opened %s" % seen[-1])
+            return window
+        for _ in range(len(PANES)):
+            count = len(seen)
+            vm.steps([("key", ("down",))])
+            end = clock() + PANE_SECONDS
+            while clock() < end and len(seen) == count:
+                sleep(0.2)
+                seen = opened()
+            if len(seen) == count:
+                raise Failure("no pane opened after %s; the app opened %s" % (
+                    seen[-1] if seen else "General", ", ".join(seen) or "no pane"))
+            if seen[-1] == target:
+                return window
+        raise Failure("the pane %s did not open; the app opened %s" % (target, ", ".join(seen)))
+    finally:
+        stream.terminate()
+        stream.wait()
+
+
+# ── keycheck ───────────────────────────────────────────────────────────────
+
+
+def checkout_key(checkout, run=subprocess.run):
+    result = run([os.path.join(checkout, "scripts", "build-server.sh"), "key"], cwd=checkout,
+                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    if result.returncode != 0 or not result.stdout.strip():
+        raise Failure("the checkout %s gives no server key: %s" % (checkout, result.stderr.strip()))
+    return result.stdout.strip()
+
+
+def server_line(status):
+    """The server line of `macterm status`, or None."""
+    for line in status.splitlines():
+        if line.startswith("Server "):
+            return line
+    return None
+
+
+def keycheck(vm, checkout, run=subprocess.run):
+    """The server of the VM has the build key of the checkout."""
+    key = checkout_key(checkout, run)
+    code, status = vm.ssh("%s status" % cli(vm.app), check=False)
+    line = server_line(status)
+    if line is None:
+        raise Failure("no server line in `macterm status` of the VM: %s" % (status.strip() or "exit %d" % code))
+    if key not in line:
+        raise Failure("the VM runs %s, and the checkout's key is %s: quit each Macterm, stop the old "
+                      "server, and open only this build" % (line, key))
+    return "server key %s, the checkout's (%s)" % (key, line)
+
+
+# ── shots and the sheet ────────────────────────────────────────────────────
+
+HOST_STEPS = ("app", "set", "settings")
+
+
+def parse_plan(lines):
+    """A plan: vnc.py steps with app, set and settings between them. Gives
+    blocks: ("vnc", [line, ...]) or (verb, words). The vnc.py lines are
+    parsed now, so a bad line fails before the VM does anything."""
+    blocks = []
+    for number, raw in enumerate(lines, 1):
+        line = raw.rstrip("\r\n")
+        verb, _, rest = line.strip().partition(" ")
+        if verb in HOST_STEPS:
+            if verb == "settings" and not rest.strip():
+                raise Failure("line %d: settings takes a pane" % number)
+            if verb == "set":
+                if not rest.split():
+                    raise Failure("line %d: set takes key=value" % number)
+            blocks.append((verb, rest.split() if verb != "settings" else [rest.strip()], number))
+        else:
+            if blocks and blocks[-1][0] == "vnc":
+                blocks[-1][1].append((number, line))
+            else:
+                blocks.append(("vnc", [(number, line)], number))
+    for kind, body, _ in blocks:
+        if kind == "vnc":
+            # Check each line, with its own number.
+            text = [""] * (body[-1][0])
+            for number, line in body:
+                text[number - 1] = line
+            vnc.parse_steps(text)
+    return blocks
+
+
+def parse_vary(words):
+    """--vary key=a,b words → [(key, [a, b])]."""
+    axes = []
+    for word in words:
+        key, sep, values = word.partition("=")
+        # An empty value is one too: `cursor-shape=,block` is the default and block.
+        items = values.split(",")
+        if not sep or not key or items == [""]:
+            raise Failure("--vary takes key=value,value, not %r" % word)
+        axes.append((key, items))
+    return axes
+
+
+def variants(axes):
+    """Each set of values, the first axis outermost, with its label."""
+    if not axes:
+        return [("", [])]
+    out = []
+    for values in itertools.product(*[items for _, items in axes]):
+        label = "-".join(re.sub(r"[^\w.]+", "_", v) or "default" for v in values)
+        out.append((label, ["%s=%s" % (key, value) for (key, _), value in zip(axes, values)]))
+    return out
+
+
+def rename_shots(steps, out_dir, label):
+    """Put each picture of the steps in out_dir, with the label first."""
+    renamed, files = [], []
+    for verb, args in steps:
+        if verb == "shot":
+            base = os.path.basename(args[0])
+            path = os.path.join(out_dir, "%s-%s" % (label, base) if label else base)
+            renamed.append((verb, (path,)))
+            files.append(path)
+        else:
+            renamed.append((verb, args))
+    return renamed, files
+
+
+def run_plan(vm, blocks, out_dir, label, settings=None, schema=None, sleep=time.sleep):
+    """Run one pass of a plan. Gives the pictures, in order."""
+    files = []
+    for kind, body, number in blocks:
+        try:
+            if kind == "app":
+                start_app(vm, body[0] if body else None, sleep=sleep)
+            elif kind == "set":
+                (settings or apply_settings)(vm, body, schema)
+            elif kind == "settings":
+                open_settings(vm, body[0], sleep=sleep)
+            else:
+                steps = vnc.parse_steps([line for _, line in body])
+                steps, shots = rename_shots(steps, out_dir, label)
+                vm.steps(steps)
+                for shot in shots:
+                    if not os.path.isfile(shot):
+                        raise Failure("the picture %s was not made" % shot)
+                files += shots
+        except Failure as e:
+            raise Failure("%s, line %d: %s" % (label or "plan", number, e))
+    return files
+
+
+def crop_box(crop, window):
+    """The box of a picture to keep, in pixels (2 for each point)."""
+    if crop is None:
+        return None
+    if crop == "window":
+        if window is None:
+            raise Failure("--crop window needs a window of the app in front")
+        x, y, w, h = window["x"], window["y"], window["w"], window["h"]
+    else:
+        try:
+            x, y, w, h = (float(v) for v in crop.split(","))
+        except ValueError:
+            raise Failure("--crop takes window or x,y,w,h in points")
+    return tuple(int(round(v * 2)) for v in (x, y, x + w, y + h))
+
+
+def columns_for(count, axes):
+    """The pictures of one pass, once for each value of the last axis, go
+    across; without values, a square."""
+    if axes:
+        per_pass = max(1, count // len(variants(axes)))
+        return per_pass * len(axes[-1][1])
+    return max(1, int(round(count ** 0.5)))
+
+
+LABEL_PX = 28
+
+
+def sheet(out, files, columns, box=None, image_module=None):
+    """Put the pictures in one sheet at half size, each with its name under it."""
+    if image_module is None:
+        from PIL import Image, ImageDraw
+    else:
+        Image, ImageDraw = image_module
+    pictures = []
+    for path in files:
+        picture = Image.open(path).convert("RGB")
+        if box:
+            picture = picture.crop(box)
+        pictures.append(picture.resize((max(1, picture.width // 2), max(1, picture.height // 2))))
+    cell_w = max(p.width for p in pictures)
+    cell_h = max(p.height for p in pictures) + LABEL_PX
+    rows = (len(pictures) + columns - 1) // columns
+    canvas = Image.new("RGB", (cell_w * columns, cell_h * rows), "white")
+    draw = ImageDraw.Draw(canvas)
+    for i, (path, picture) in enumerate(zip(files, pictures)):
+        x, y = (i % columns) * cell_w, (i // columns) * cell_h
+        canvas.paste(picture, (x, y))
+        draw.text((x + 6, y + picture.height + 6), os.path.basename(path), fill="black")
+    canvas.save(out)
+    return out
+
+
+def shots(vm, plan_file, vary, out_dir, crop=None, columns=None, settings=None, schema=None, sleep=time.sleep):
+    with open(plan_file) as file:
+        blocks = parse_plan(file)
+    axes = parse_vary(vary)
+    passes = variants(axes)
+    # Check every value before the first picture.
+    for _, words in passes:
+        parse_settings(words, schema)
+    os.makedirs(out_dir, exist_ok=True)
+    files = []
+    window = None
+    for label, words in passes:
+        if words:
+            try:
+                (settings or apply_settings)(vm, words, schema)
+            except Failure as e:
+                raise Failure("%s: %s" % (label, e))
+        files += run_plan(vm, blocks, out_dir, label, settings=settings, schema=schema, sleep=sleep)
+        if crop == "window" and window is None:
+            front = windows(vm, vm.app)
+            window = front[0] if front else None
+    if not files:
+        raise Failure("the plan has no shot")
+    out = os.path.join(out_dir, "sheet.png")
+    sheet(out, files, columns or columns_for(len(files), axes), crop_box(crop, window))
+    return out, files
+
+
+# ── main ───────────────────────────────────────────────────────────────────
+
+
+def options(args, names):
+    """Split --name value options (each can repeat) from the other words."""
+    found, rest = {n: [] for n in names}, []
+    i = 0
+    while i < len(args):
+        if args[i] in names:
+            if i + 1 >= len(args):
+                raise Failure("%s takes a value" % args[i])
+            found[args[i]].append(args[i + 1])
+            i += 2
+        else:
+            rest.append(args[i])
+            i += 1
+    return found, rest
+
+
+def main(argv=None, env=os.environ):
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv:
+        raise SystemExit(__doc__)
+    verb, args = argv[0], argv[1:]
+    try:
+        if verb == "sheet":
+            found, rest = options(args, ["--columns"])
+            if len(rest) < 2:
+                raise Failure("sheet takes <out.png> <in.png> ...")
+            columns = int(found["--columns"][-1]) if found["--columns"] else columns_for(len(rest) - 1, [])
+            print(sheet(rest[0], rest[1:], columns))
+            return
+        vm = VM(env)
+        if verb == "app":
+            print(start_app(vm, args[0] if args else None).strip())
+        elif verb == "set":
+            if not args:
+                raise Failure("set takes key=value ...")
+            apply_settings(vm, args)
+        elif verb == "settings":
+            if len(args) != 1:
+                raise Failure("settings takes one pane name (quote a name with a space)")
+            window = open_settings(vm, args[0])
+            print("settings %s %d,%d,%d,%d" % (args[0], window["x"], window["y"], window["w"], window["h"]))
+        elif verb == "macterm":
+            code, out = vm.ssh(" ".join([cli(vm.app)] + [shlex.quote(a) for a in args]), check=False)
+            sys.stdout.write(out)
+            raise SystemExit(code)
+        elif verb == "keycheck":
+            checkout = args[0] if args else subprocess.run(
+                ["git", "rev-parse", "--show-toplevel"], stdout=subprocess.PIPE, universal_newlines=True).stdout.strip()
+            print(keycheck(vm, checkout))
+        elif verb == "shots":
+            found, rest = options(args, ["--vary", "--out", "--crop", "--columns"])
+            if len(rest) != 1:
+                raise Failure("shots takes one plan file")
+            out_dir = found["--out"][-1] if found["--out"] else "shots"
+            columns = int(found["--columns"][-1]) if found["--columns"] else None
+            out, files = shots(vm, rest[0], found["--vary"], out_dir,
+                               crop=found["--crop"][-1] if found["--crop"] else None, columns=columns)
+            for path in files:
+                print(path)
+            print(out)
+        else:
+            raise Failure("unknown verb %s" % verb)
+    except (Failure, ValueError) as e:
+        raise SystemExit("vm %s: %s" % (verb, e))
+
+
+if __name__ == "__main__":
+    main()

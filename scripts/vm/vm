@@ -23,6 +23,16 @@
 #   vm -s <n> click <x> <y> [double]   in points (1440x900)
 #   vm -s <n> steps [<file>] a list of steps on one VNC connection (stdin when
 #                            there is no file; vnc.py has the step names)
+#   vm -s <n> app [<name>]   open the app again; waits until its CLI answers
+#   vm -s <n> set <key>=<value> ...   settings.yaml keys, theme, appearance,
+#                            language; opens the app again where it must
+#   vm -s <n> settings <pane>          open Settings at a pane
+#   vm -s <n> macterm <args...>        the CLI of the app in the VM
+#   vm -s <n> keycheck [<checkout>]    the server key against a checkout
+#   vm -s <n> shots <plan> [--vary k=a,b ...] [--out <dir>] [--crop window|x,y,w,h]
+#                            a plan for each set of values, and one sheet
+#   vm sheet <out.png> <in.png> ...    pictures in one sheet at half size
+#                            (review.py has the details)
 #   vm -s <n> ip | status
 #   vm slots                 list the slots and who holds them
 #
@@ -155,6 +165,13 @@ vnc() {
   [ -f "$d/vnc" ] || { echo "vm: slot $slot not running (vm -s $slot up)" >&2; exit 1; }
   local port; port=$(sed -n 2p "$d/vnc")
   "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@"
+}
+
+# The verbs of review.py: the common steps of a UI review.
+review() {
+  local d; d="$(rundir "$slot")"
+  VM_SELF="$CODE_DIR/vm" VM_SLOT="$slot" VM_RUN="$d" VNC_PORT="$(sed -n 2p "$d/vnc" 2>/dev/null)" \
+    VNC_PASSWORD="$d/vnc" "$PY" "$CODE_DIR/review.py" "$@"
 }
 
 # Stop each vnc.py of slot $1, of every copy of this script. The path of the
@@ -368,5 +385,7 @@ case "$cmd" in
   key) pick_slot; vnc key "$@" ;;
   click) pick_slot; vnc click "$@" ;;
   steps) pick_slot; vnc steps "$@" ;;
+  app|set|settings|macterm|keycheck|shots) pick_slot; review "$cmd" "$@" ;;
+  sheet) "$PY" "$CODE_DIR/review.py" sheet "$@" ;;
   *) awk 'NR > 2 && !/^#/ {exit} NR > 2' "$0" >&2; exit 2 ;;
 esac
