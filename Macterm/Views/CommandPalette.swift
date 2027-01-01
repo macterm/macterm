@@ -343,6 +343,9 @@ struct CommandPalettePanel: View {
             // left (`WindowState.keepPaletteForNextOpen`).
             selectedIndex = restingIndex
             keptSelection = windowState.paletteSelection
+            if let nsWindow = appState.nsWindow(for: windowState) {
+                FocusRestoration.keepKeysForPalette(of: windowState, in: nsWindow)
+            }
             optionHeld = NSEvent.modifierFlags.contains(.option)
             eventMonitor = PaletteEventMonitor(
                 onFlags: { optionHeld = $0.contains(.option) },
