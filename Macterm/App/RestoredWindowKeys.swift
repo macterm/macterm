@@ -123,8 +123,9 @@ final class RestoredWindowKeys: KeyResponder {
     private static func hasOtherWindow(than window: NSWindow) -> Bool {
         guard NSApp.isActive, NSApp.modalWindow == nil else { return false }
         // A sheet and a popover belong to their window: the chord does not go
-        // from one to the other.
-        let own = root(of: window)
+        // from one to the other. From the quick terminal and a widget, it goes
+        // on from the main window.
+        let own = root(of: window is NSPanel ? NSApp.mainWindow ?? window : window)
         return NSApp.windows.contains {
             root(of: $0) !== own && $0.isVisible && $0.alphaValue > 0 && $0.canBecomeKey && $0.isOnActiveSpace
                 && AppDelegate.isTerminalWindowCandidate($0)
