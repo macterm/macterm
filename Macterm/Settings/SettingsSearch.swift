@@ -337,7 +337,7 @@ struct SettingsSidebar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     // The sidebar makes the selected row bold after it sets
                     // the height, and a long name then lost its end.
-                    Text(verbatim: result.title).fontWeight(.regular).lineLimit(2)
+                    Text(verbatim: result.title).fontWeight(.regular).lineLimit(nil)
                     if let subtitle = result.subtitle {
                         Text(verbatim: subtitle)
                             .font(.subheadline)
