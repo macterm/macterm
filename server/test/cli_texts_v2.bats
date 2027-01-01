@@ -36,10 +36,16 @@ assert not found, "zmx in the help of: %s" % ", ".join(found)
 PY
 }
 
-@test "cli texts: 300 pane run at the same time all reach the server while the app answers slowly" {
+# Many `pane run` at the same time against an app that takes 50 ms for
+# each answer (issue 1560). 64 answers in a row take 3.2 s, longer than the
+# 2 s in which the app must answer the server: while the app answers others,
+# a request that waits in its queue does not fail. More clients than the
+# server takes (64) wait in its backlog. Writes the count of busy clients to
+# "$RT/busy".
+many_pane_run() {
   export MACTERM_STATE_DIR="$RT/state"
   "$ZMX" _internal server
-  python3 - <<'PY'
+  COUNT="$1" python3 - <<'PY'
 import os, subprocess
 from run_order import App
 from v2client import Client
@@ -50,19 +56,33 @@ view = Client("many")
 view.attach()
 view.wait_msg("state")
 app.views["many"] = view
-# 300 answers take 15 s: the last clients wait in the backlog of the server
-# longer than the 5 s of a handshake. 64 answers in a row take 3.2 s, longer
-# than the 2 s in which the app must answer the server: while the app
-# answers others, a request that waits in its queue does not fail.
 app.delay = 0.05
-# Each client waits while the server asks the app, so more clients than
-# the server takes at once are connected.
+count = int(os.environ["COUNT"])
 procs = [subprocess.Popen([os.environ["ZMX"], "pane", "run", "--session", "many", "--", "echo %d" % i],
-                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) for i in range(300)]
-app.pump(lambda: all(p.poll() is not None for p in procs), timeout=60, what="300 pane run")
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) for i in range(count)]
+# A client waits at most 30 s for its turn and then 47 s for its reply.
+app.pump(lambda: all(p.poll() is not None for p in procs), timeout=120, what="%d pane run" % count)
+busy = "the server runs, but too many other commands use it now"
 errors = [p.stderr.read().decode() for p in procs if p.returncode != 0]
-assert not errors, "%d failed: %s" % (len(errors), errors[0])
+other = [e for e in errors if busy not in e]
+assert not other, "%d failed with another text: %s" % (len(other), other[0])
+with open(os.path.join(os.environ["RT"], "busy"), "w") as f:
+    f.write(str(len(errors)))
 PY
+}
+
+@test "cli texts: 100 pane run at the same time all work while the app answers slowly" {
+  # 100 answers take 5 s here, and less than 30 s on a slow Mac.
+  many_pane_run 100
+  [ "$(command cat "$RT/busy")" -eq 0 ]
+}
+
+@test "cli texts: of 300 pane run at the same time, each one works or says that the server is busy" {
+  # The rule, not the speed of the Mac: no client says that the server is
+  # not reachable, that the app did not answer or that the server stopped
+  # answering. On a slow Mac the last clients wait longer than 30 s for
+  # their turn and say that the server is busy.
+  many_pane_run 300
 }
 
 @test "cli texts: a command that waits 30 s for a busy server says that it is busy" {
