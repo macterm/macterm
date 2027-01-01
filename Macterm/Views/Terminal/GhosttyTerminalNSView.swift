@@ -1426,6 +1426,21 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         onInteraction?()
         // Text after Command-W is not for the pane that closes.
         if owningPane?.closeWaitsForText == true { return }
+        sendToTerminal(event, composes: true)
+    }
+
+    /// A key held for this pane while another one has the keys
+    /// (`NewPaneKeys`). The user does not touch this pane with it.
+    ///
+    /// A view without the keys never uses the input method. Its
+    /// `interpretKeyEvents` leaves macOS pointed at it, and the next key typed
+    /// in the pane that has the keys is then inserted here too.
+    func takeHeldKey(_ event: NSEvent) {
+        // The first responder of a window that is not key has no keys either.
+        sendToTerminal(event, composes: window?.isKeyWindow == true && window?.firstResponder === self)
+    }
+
+    private func sendToTerminal(_ event: NSEvent, composes: Bool) {
         guard let surface else { super.keyDown(with: event)
             return
         }
@@ -1489,8 +1504,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `characters(byApplyingModifiers:)` with those flags, so Option+b
         // yields "b" instead of "∫" when routed through interpretKeyEvents.
         let translationEvent = translatedEvent(for: event)
-        inputContext?.takeOver()
-        interpretKeyEvents([translationEvent])
+        if composes {
+            inputContext?.takeOver()
+            interpretKeyEvents([translationEvent])
+        } else if let text = translationEvent.characters, !filterSpecial(text).isEmpty {
+            // With option-as-alt the key's own characters are not its text.
+            keyTextAccumulator = [text]
+        }
         currentKeyEvent = nil
 
         var ke = buildKeyEvent(from: event, action: action)
