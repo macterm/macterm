@@ -1,12 +1,12 @@
 import AppKit
 
-/// The Dock-badge half of ghostty's `bell-features = attention` (Settings → General → Bell → Show in the Dock).
+/// The Dock badge: how many tabs have a bell that the user did not see. It
+/// is always on (Ethan, issue 1575), as ghostty's `bell-features = attention`.
 ///
 /// Ghostty.app badges its Dock tile with the number of WINDOWS holding an
 /// unacknowledged bell; Macterm's unit is the TAB, because tabs live in a
 /// sidebar rather than in windows and a tab is what the user goes and looks
-/// at. The derivation is pure — tab bell states plus the feature set in, a
-/// label out — and `apply` is the one place the AppKit write happens.
+/// at. The derivation is pure — tab bell states in, a label out — and `apply` is the one place the AppKit write happens.
 /// `AppState.syncDockBadge` glues the two together.
 enum BellBadge {
     /// Ghostty's cap: past this the label reads `99+`.
@@ -19,13 +19,10 @@ enum BellBadge {
         tabs.reduce(0) { $0 + ($1.hasUnseenBell ? 1 : 0) }
     }
 
-    /// The badge text for `bellTabCount` ringing tabs under `features`: nil —
-    /// no badge — unless `attention` is on AND something rang. The feature
-    /// gate lives here rather than at the write site so a config reload that
-    /// drops `attention` clears an existing badge by the same rule that would
-    /// have refused to show it.
-    static func label(bellTabCount: Int, features: GhosttyApp.BellFeatures) -> String? {
-        guard features.contains(.attention), bellTabCount > 0 else { return nil }
+    /// The badge text for `bellTabCount` ringing tabs: nil, no badge, when
+    /// nothing rang.
+    static func label(bellTabCount: Int) -> String? {
+        guard bellTabCount > 0 else { return nil }
         return bellTabCount > cap ? "\(cap)+" : String(bellTabCount)
     }
 

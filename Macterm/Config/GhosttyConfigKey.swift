@@ -62,7 +62,8 @@ extension GhosttyConfigKey where Value == Double {
 }
 
 extension GhosttyConfigKey where Value == CUnsignedInt {
-    /// A packed-struct key (a bit set such as `bell-features`), read as its
+    /// A packed-struct key (a bit set such as
+    /// `notify-on-command-finish-action`), read as its
     /// backing unsigned integer.
     static func packed(_ name: String) -> Self {
         Self(name) { config in
@@ -95,17 +96,6 @@ extension GhosttyConfigKey where Value == String {
             var ptr: UnsafePointer<CChar>?
             guard get(config, name, into: &ptr), let ptr else { return nil }
             return String(cString: ptr)
-        }
-    }
-
-    /// A `Path` key (`bell-audio-path`), which arrives as a
-    /// `ghostty_config_path_s`. Empty means unset and reads as nil.
-    static func path(_ name: String) -> Self {
-        Self(name) { config in
-            var value = ghostty_config_path_s()
-            guard get(config, name, into: &value), let ptr = value.path else { return nil }
-            let path = String(cString: ptr)
-            return path.isEmpty ? nil : path
         }
     }
 }

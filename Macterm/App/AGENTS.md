@@ -138,11 +138,11 @@ libghostty resolves a unicode binding such as `super+c` from the text before it 
   - With `false` or `always`, the surface's reading is the verdict for every pane, and no host is asked. A pane that no window drew warns only for `always`.
   - `ForegroundPolicy.needsConfirmClose` and `AppState.plainShellsToJudge` apply the rule.
   - A config reload updates each surface, then replaces the app's config (`GhosttyApp`). The next close reads the new value.
-- **`bell-features = attention` has two halves.**
-  - `GhosttyCallbacks.ringBell` does the app-level parts: the beep, `bell-audio-path` and `NSApp.requestUserAttention`. It rings once for the pane, from the session's `bell` message (`Pane.ringBell`), or from `GHOSTTY_ACTION_RING_BELL` on a surface whose session sends no bell (`GhosttyTerminalNSView.sessionSendsFacts`). The pane's bell flag comes from the session (`Pane.attention.bell`). `title` and `border` are UI for each tab that Macterm does not implement.
-  - The Dock badge is the second half. `BellBadge.label` is the pure rule from the count to the label (nil without `attention` or with nothing that rings, capped at `99+`). `BellBadge.apply` is the one AppKit write. `AppState.syncDockBadge` joins the two.
+- **A bell shows in the Dock and makes no sound. There is no setting** (Ethan, issue 1575). Macterm does not read `bell-features`.
+  - `GhosttyCallbacks.ringBell` bounces the Dock icon (`NSApp.requestUserAttention`). It rings once for the pane, from the session's `bell` message (`Pane.ringBell`), or from `GHOSTTY_ACTION_RING_BELL` on a surface whose session sends no bell (`GhosttyTerminalNSView.sessionSendsFacts`). The pane's bell flag comes from the session (`Pane.attention.bell`).
+  - The Dock badge is the second half. `BellBadge.label` is the pure rule from the count to the label (nil with nothing that rings, capped at `99+`). `BellBadge.apply` is the one AppKit write. `AppState.syncDockBadge` joins the two.
   - The badge counts **tabs**, not the windows of ghostty, because the user goes to a tab and looks at it.
-  - The badge is DERIVED. Code never writes it from the ring. For this reason, a config reload that drops `attention` clears a badge that is already up, and no code path needs to know about clearing.
+  - The badge is DERIVED. Code never writes it from the ring, so no code path needs to know about clearing.
   - What counts as seen follows the rule of Macterm for the done badge: a look at the pane (above). It does not follow the rule of ghostty about the next keypress. The badge therefore cannot disagree with the sidebar. A bell in the focused pane of the active tab of the active app is seen the moment that it rings. Everything else clears in the same way as the done badge: pane focus or input, a tab selection or the app that comes forward while the pane has the focus, and surface teardown.
   - Each change of the flags posts `.paneAttentionDidChange`, so clearing is derived again with no extra work.
 
