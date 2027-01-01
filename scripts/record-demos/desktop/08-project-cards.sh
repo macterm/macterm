@@ -20,10 +20,10 @@ APP=${1:?08-project-cards.sh <path/to/X.app>}
 source "$(dirname "$0")/lib.sh"
 
 # The frame of the clip (the take window).
-FX=${FX:-420} FY=${FY:-120} FW=${FW:-1120} FH=${FH:-700}
+FX=${FX:-420} FY=${FY:-120} FW=${FW:-1120} FH=${FH:-780}
 # The points of the steps, from the trial pictures (issue 1574, in the VM).
 ROW_X=${ROW_X:-$((FX + 70))} ROW_Y=${ROW_Y:-$((FY + 76))}
-CUSTOMIZE_X=${CUSTOMIZE_X:-$((FX + 1058))} BAR_Y=${BAR_Y:-$((FY + 672))}
+CUSTOMIZE_X=${CUSTOMIZE_X:-$((FX + 1058))} BAR_Y=${BAR_Y:-$((FY + FH - 28))}
 PLUS_X=${PLUS_X:-$((FX + 1019))} DONE_X=${DONE_X:-$((FX + 1074))}
 # In the gallery: the Add button of Disk (Small by default), and Done. The
 # gallery leaves out the cards of the screen, so Disk comes right after
@@ -115,18 +115,19 @@ done
 for e in claude-code docker git github; do
   cp -R "$DESK_LIB_DIR/../../../extensions/$e" "$DESK_DIR/home/.config/macterm/extensions/"
 done
-# One row is 61 pt, and a card is 1 or 2 columns of the 4 (CardLattice):
-# the 700 pt window shows 8 rows. The layout of Ethan's project screen,
-# without Disk (column 3, row 1), which the take adds. seen has every card, so
+# One cell is 2 rows of 61 pt, and every card is whole cells (issue 1580):
+# the project card and the small cards are one cell high, the large cards
+# two. The 780 pt window shows all 4 cells. The layout of Ethan's project
+# screen, without Disk (column 3, row 2), which the take adds. seen has every card, so
 # that Macterm adds none.
 cat >"$DESK_DIR/home/.config/macterm/cards.yaml" <<'YAML'
 screen:
   - {card: macterm/project, size: wide, column: 0, row: 0}
-  - {card: macterm/cpu, size: small, column: 0, row: 1}
-  - {card: macterm/memory, size: small, column: 1, row: 1}
-  - {card: macterm/network, size: small, column: 2, row: 1}
-  - {card: github/Pull Requests, size: large, column: 0, row: 3}
-  - {card: git/Branches, size: large, column: 2, row: 3}
+  - {card: macterm/cpu, size: small, column: 0, row: 2}
+  - {card: macterm/memory, size: small, column: 1, row: 2}
+  - {card: macterm/network, size: small, column: 2, row: 2}
+  - {card: github/Pull Requests, size: large, column: 0, row: 4}
+  - {card: git/Branches, size: large, column: 2, row: 4}
 seen: [macterm/project, macterm/shortcuts, macterm/cpu, macterm/memory, macterm/network, macterm/disk, macterm/ports,
   github/Pull Requests, github/Issues, claude-code/Sessions, docker/Containers, git/Status, git/Branches, git/Worktrees]
 YAML
