@@ -222,7 +222,7 @@ final class QuickTerminalService: NSObject {
         // session. After the order-front: the glass view sizes itself against
         // the panel's frame view, which wants the panel fully set up.
         WindowAppearance.syncPanel(panel)
-        appDelegate?.appState?.newPaneKeys.expectWindow(besides: windows)
+        appDelegate?.appState?.newPaneKeys.expectPanel(besides: windows)
         if let focusedID = splitState.focusedPaneID, let root = splitState.splitRoot {
             FocusRestoration.restoreFocus(to: focusedID, in: root, window: panel)
         }
@@ -296,6 +296,7 @@ final class QuickTerminalService: NSObject {
             NotificationCenter.default.removeObserver(self, name: NSWindow.didMoveNotification, object: panel)
             NotificationCenter.default.removeObserver(self, name: NSWindow.didResizeNotification, object: panel)
         }
+        appDelegate?.appState?.newPaneKeys.panelClosed()
         panel?.orderOut(nil)
         hostingView?.removeFromSuperview()
         hostingView = nil

@@ -256,6 +256,55 @@ struct NewPaneKeysTests {
         #expect(!keys.holdsText(for: new))
     }
 
+    /// The quick terminal opened and closed before any key (issue 1563).
+    @Test
+    func a_panel_that_closed_takes_no_later_keys() {
+        keys.expectPanel(besides: [window])
+        keys.panelClosed()
+        #expect(type("ls") == [.passThrough, .passThrough])
+    }
+
+    @Test
+    func text_for_a_panel_that_closes_goes_to_its_pane() async throws {
+        let panel = Self.makeWindow()
+        keys.expectPanel(besides: [window])
+        desk.key = panel
+        desk.show(new, in: panel)
+        #expect(type("ls", in: panel) == [.handled, .handled])
+        keys.panelClosed()
+        desk.key = window
+        #expect(type("x") == [.passThrough])
+        desk.views.insert(new)
+        try await waitUntil { desk.given.joined() == "ls" }
+        #expect(desk.givenTo == [new, new])
+        #expect(desk.sent.isEmpty)
+    }
+
+    @Test
+    func a_panel_that_opens_leaves_the_text_of_a_split_for_the_split() async throws {
+        let panel = Self.makeWindow()
+        let quick = UUID()
+        split()
+        #expect(type("a") == [.handled])
+        keys.expectPanel(besides: [window])
+        desk.key = panel
+        desk.show(quick, in: panel)
+        #expect(type("b", in: panel) == [.handled])
+        desk.views.insert(new)
+        desk.focus(quick, in: panel)
+        try await waitUntil { desk.given == ["a"] && desk.sent == ["b"] }
+        #expect(desk.givenTo == [new])
+        #expect(desk.sentTo == [quick])
+    }
+
+    @Test
+    func a_panel_that_closes_for_a_new_window_keeps_its_hold() {
+        keys.expectPanel(besides: [window])
+        keys.expectWindow(besides: [window])
+        keys.panelClosed()
+        #expect(type("a") == [.handled])
+    }
+
     @Test
     func the_chosen_window_chord_ends_the_wait() {
         keys.app?.isWindowCycle = { $0.characters == "§" }
