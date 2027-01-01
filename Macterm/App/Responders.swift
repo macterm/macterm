@@ -380,7 +380,7 @@ final class MainAppResponder: KeyResponder {
 /// terminal window. The window takes the keys before AppKit, and this
 /// responder runs after `MainAppResponder`, so a keybind of the user on
 /// either chord wins. A held key acts once. Text goes to the pane that the
-/// window shows, or nowhere (`SidebarTyping`), and Return and Cmd-Delete
+/// window shows, or nowhere (`SidebarTyping`), and the keys
 /// after text that went nowhere do nothing. Any other key goes on to the
 /// sidebar.
 @MainActor
@@ -405,14 +405,20 @@ final class SidebarKeyResponder: KeyResponder {
         if event.isARepeat, event.keyCode == heldKey { return .handled }
         heldKey = nil
         if typing.keep(event) { return .handled }
-        guard let window = event.window, let outline = window.firstResponder as? SidebarOutlineView,
+        guard let window = event.window, let outline = SidebarKeyFocus.outline(in: window),
               let windowState = appState.windowRegistry.state(for: window)
         else { return .passThrough }
         if SidebarTyping.isText(event) { return typing.type(event, on: outline, in: window, of: windowState) }
-        // An arrow also acts on the rows when the selection stays.
-        if (123 ... 126).contains(event.keyCode) { outline.typedNowhereOn = nil }
-        guard let key = SidebarKey.of(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return .passThrough }
-        if outline.typedNowhereOn == windowState.sidebar.selection { return .handled }
+        let key = SidebarKey.of(keyCode: event.keyCode, modifiers: event.modifierFlags)
+        if (123 ... 126).contains(event.keyCode) {
+            // An arrow acts on the rows, also when the selection stays.
+            outline.typedNowhereOn = nil
+        } else if outline.typedNowhereOn == windowState.sidebar.selection,
+                  key == .commandDelete || !event.modifierFlags.contains(.command)
+        {
+            return .handled
+        }
+        guard let key else { return .passThrough }
         guard let action = key.action(on: windowState.sidebar.selection) else { return .passThrough }
         heldKey = event.keyCode
         if !event.isARepeat {

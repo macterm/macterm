@@ -21,6 +21,17 @@ struct SidebarKeyResponderTests {
         /// key view after a click on the project row, and only there.
         var responderTrace: [String] = []
 
+        /// The characters of the keys that came while a terminal that takes
+        /// text had the keys.
+        var typedInPane = ""
+
+        override func sendEvent(_ event: NSEvent) {
+            if event.type == .keyDown, (firstResponder as? GhosttyTerminalNSView)?.surface != nil {
+                typedInPane += event.characters ?? ""
+            }
+            super.sendEvent(event)
+        }
+
         override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
             let before = firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
             let result = super.makeFirstResponder(responder)
@@ -470,11 +481,12 @@ struct SidebarKeyResponderTests {
         let tabID = try #require(h.tabID)
         let pane = try #require(h.state.model.tab(tabID)?.splitRoot.allPanes().first)
         let view = SurfaceRegistry.shared.ensureView(of: pane)
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
         h.window.contentView?.addSubview(view)
         return view
     }
 
-    private func type(_ text: String, in h: Harness) {
+    private func enter(_ text: String, in h: Harness) {
         for character in text {
             press(0, String(character), in: h)
         }
@@ -490,7 +502,9 @@ struct SidebarKeyResponderTests {
         await settle { h.outline.numberOfRows >= 3 }
         try await select(.project(h.project.id), in: h)
 
-        type("infra", in: h)
+        enter("infra", in: h)
+        press(36, "\r", in: h)
+        press(48, "\t", in: h)
         press(36, "\r", in: h)
         commandDelete(in: h)
         try? await Task.sleep(for: .milliseconds(300))
@@ -507,7 +521,7 @@ struct SidebarKeyResponderTests {
         let h = try await makeHarness()
         defer { h.close() }
         try await select(.project(h.project.id), in: h)
-        type("a", in: h)
+        enter("a", in: h)
         press(36, "\r", in: h)
         #expect(h.windowState.sidebar.renameRequest == nil)
 
@@ -546,17 +560,50 @@ struct SidebarKeyResponderTests {
         try await select(.project(h.project.id), in: h)
         try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
 
-        type("ls", in: h)
+        enter("ls", in: h)
         press(36, "\r", in: h)
         #expect(h.sidebarHasKeys)
         let view = try showPane(in: h)
         defer { view.removeFromSuperview() }
-        var typed = 0
-        view.onInteraction = { typed += 1 }
-        await settle { typed == 3 }
-        #expect(typed == 3, "the pane gets the text and its Return")
+        let window = try #require(h.window as? KeyWindow)
+        await settle { window.typedInPane.count >= 3 }
+        #expect(window.typedInPane == "ls\r", "the pane gets the text and its Return, in order")
         #expect(h.window.firstResponder === view)
         #expect(h.windowState.sidebar.renameTarget == nil)
+    }
+
+    /// A wait that ends with no pane drops all of the text, and what the user
+    /// types after it, so that no part of a command runs.
+    @Test(arguments: ["no pane", "a chord", "another selection"])
+    func text_with_no_pane_goes_nowhere(end: String) async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        let row = SidebarItem.tab(projectID: h.project.id, tabID: tabID)
+        try await select(.project(h.project.id), in: h)
+        try await select(row, in: h)
+        let outline = try #require(h.outline as? SidebarOutlineView)
+        let typing = SidebarTyping(appState: h.state, wait: 0.1)
+
+        let letter = try #require(keyEvent(0, "l", [], repeats: false, in: h))
+        #expect(typing.type(letter, on: outline, in: h.window, of: h.windowState) == .handled)
+        #expect(typing.keep(letter))
+        switch end {
+        case "a chord":
+            let paste = try #require(keyEvent(9, "v", .command, repeats: false, in: h))
+            #expect(!typing.keep(paste), "the chord acts")
+        case "another selection":
+            h.windowState.sidebar.selection = [.project(h.project.id)]
+        default:
+            break
+        }
+        await settle { outline.typedNowhereOn != nil }
+        #expect(outline.typedNowhereOn == [row])
+        #expect(!typing.keep(letter), "nothing waits")
+        let view = try showPane(in: h)
+        defer { view.removeFromSuperview() }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(h.window.firstResponder !== view)
     }
 
     @Test
@@ -571,6 +618,7 @@ struct SidebarKeyResponderTests {
         #expect(try isText(49, " "))
         #expect(try isText(15, "ㄱ"))
         #expect(try isText(14, "", .option))
+        #expect(try !isText(104, ""), "Kana")
         #expect(try !isText(36, "\r"))
         #expect(try !isText(48, "\t"))
         #expect(try !isText(53, "\u{1B}"))

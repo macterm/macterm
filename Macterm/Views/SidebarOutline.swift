@@ -30,7 +30,7 @@ struct SidebarOutline: NSViewRepresentable {
     let passesMouse: (SidebarItem, NSPoint, NSRect) -> Bool
     let onSelect: (Set<SidebarItem>) -> Void
     let onExpand: (UUID, Bool) -> Void
-    /// The words of a row, for type-select and for VoiceOver.
+    /// The words of a row, for VoiceOver.
     let title: (SidebarItem) -> String
     /// The items of the context menu for the rows that it acts on
     /// (`SidebarOutlineMenu.targets`). No rows: the menu of the empty space.
@@ -337,7 +337,7 @@ struct SidebarOutline: NSViewRepresentable {
             config.onScroll(top)
         }
 
-        // MARK: Menu, rename, type-select
+        // MARK: Menu, rename
 
         func menuNeedsUpdate(_ menu: NSMenu) {
             menu.removeAllItems()
@@ -749,6 +749,7 @@ struct SidebarOutline: NSViewRepresentable {
             let hidden = isCollapsing
                 ? config.selection.filter { item in entries[item].map { outline.row(forItem: $0) < 0 } ?? false }
                 : []
+            outline.typedNowhereOn = nil
             config.onSelect(Set(picked).union(hidden))
             // A selection of the user gives the sidebar the keys of its
             // window, so that the arrows, Return and Cmd-Delete go on to act
@@ -1103,8 +1104,8 @@ final class SidebarOutlineView: NSOutlineView {
     /// The row of the last press, or -1.
     private(set) var pressedRow = -1
     /// The selection at the last text that went nowhere (`SidebarTyping`).
-    /// Return and Cmd-Delete belong to that text, not to the rows, until the
-    /// user clicks a row, presses an arrow or changes the selection.
+    /// The keys after it belong to that text, not to the rows, until the user
+    /// clicks a row, presses an arrow or changes the selection.
     var typedNowhereOn: Set<SidebarItem>?
     /// A drag comes over the rows (true) or leaves them (false). The drag
     /// info comes with an exit, not with the end of a drag.
@@ -1117,11 +1118,10 @@ final class SidebarOutlineView: NSOutlineView {
     /// window shows, AppKit gives the keys of a window with no key view to
     /// its first key view: these rows, or their scroll view or clip view,
     /// which pass the keys on to the rows. Text that the user typed at a
-    /// launch then went to type-select, which opened the project screen of
+    /// launch then went to type-select (now off), which opened the project screen of
     /// another project (issue 1536).
     override func becomeFirstResponder() -> Bool {
         guard let window, window.isVisible, window.alphaValue > 0 else { return false }
-        typedNowhereOn = nil
         return super.becomeFirstResponder()
     }
 
