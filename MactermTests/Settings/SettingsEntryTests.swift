@@ -64,6 +64,8 @@ struct SettingsEntryTests {
         for _ in 0 ..< 100 where recorder.rows.isEmpty {
             try await Task.sleep(for: .milliseconds(20))
         }
+        // The rows that come after the first frame.
+        try await Task.sleep(for: .milliseconds(150))
         return recorder.rows
     }
 

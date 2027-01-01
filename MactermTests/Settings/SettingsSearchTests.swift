@@ -73,7 +73,32 @@ struct SettingsSearchTests {
     func a_row_that_this_mac_does_not_show_is_not_found() {
         #expect(titles("liquid glass").contains("Liquid Glass") == WindowAppearance.glassSupported)
         #expect(titles("show project insights button").contains("Show Project Insights button") == ProjectMemory.isEnabled)
-        #expect(SettingsSearchIndex(panes: [.general]).search("intelligence").isEmpty)
+        var isShown = false
+        let index = SettingsSearchIndex(panes: [.general]) { _ in
+            [SettingsSection("Group", [SettingsEntry("Zebra", isShown: { isShown })])]
+        }
+        #expect(index.search("zebra").isEmpty)
+        #expect(index.search("group").isEmpty)
+        isShown = true
+        #expect(index.search("zebra").map(\.title) == ["Zebra"])
+    }
+
+    /// Chinese has no spaces, so a description is one word. Its letters must
+    /// be together all the same.
+    @Test
+    func a_description_with_no_spaces_matches_only_letters_that_are_together() {
+        let index = SettingsSearchIndex(panes: [.general]) { _ in
+            [SettingsSection("Group", [SettingsEntry("Zebra", description: "将选中的文本复制到剪贴板。")])]
+        }
+        #expect(index.search("复制").map(\.title) == ["Zebra"])
+        #expect(index.search("选板").isEmpty)
+    }
+
+    /// The folder of the layouts is below their list, which can be long.
+    @Test
+    func a_section_with_a_list_scrolls_to_the_list() throws {
+        let result = try #require(index.search("layouts").first { $0.title == "Layouts" })
+        #expect(result.anchor == .part(of: GeneralEntries.layouts.id))
     }
 
     /// The letters of a word can be apart in a name, as in the palette, but
@@ -82,6 +107,7 @@ struct SettingsSearchTests {
     func letters_across_the_words_of_a_description_find_nothing() {
         #expect(titles("zzzqqq").isEmpty)
         #expect(!titles("gasp").contains("Auto-tile panes"))
+        #expect(!titles("gvsp").contains("Auto-tile panes"))
     }
 
     // MARK: - The state
@@ -135,7 +161,7 @@ struct SettingsSearchTests {
         let navigation = SettingsNavigation()
         let window = window(navigation)
         defer { window.close() }
-        for entry in [AppearanceEntries.tabSwitcherPosition, GeneralEntries.appLanguage, GeneralEntries.reconnect] {
+        for entry in [AppearanceEntries.tabSwitcherPosition, GeneralEntries.appLanguage, AppearanceEntries.opacity] {
             navigation.query = String(localized: entry.title)
             navigation.openSelected()
             #expect(await wait { navigation.marked == [.entry(entry.id)] })
@@ -217,7 +243,7 @@ struct SettingsSearchTests {
         @State private var isLate = false
 
         var body: some View {
-            SettingsForm(.general, lateRows: [isLate]) {
+            SettingsForm(.general) {
                 if isLate {
                     Section { SettingsInfoBlock(symbol: "star") { Text(verbatim: "Late") } }
                 }
@@ -225,6 +251,7 @@ struct SettingsSearchTests {
                 Section { Text(GeneralEntries.copyOnSelect.title).settingsRow(GeneralEntries.copyOnSelect) }
                 ForEach(30 ..< 60, id: \.self) { number in Section { Text(verbatim: "\(number)") } }
             }
+            .settingsLateRows(isLate)
             .task {
                 try? await Task.sleep(for: delay)
                 isLate = true
@@ -272,7 +299,8 @@ struct SettingsSearchTests {
         editor.doCommand(by: #selector(NSResponder.moveDown))
         #expect(navigation.selected == navigation.results[1])
         editor.doCommand(by: #selector(NSResponder.insertNewline))
-        #expect(navigation.opened?.result == navigation.results[1] || navigation.pane == navigation.results[1].pane)
+        #expect(navigation.pane == navigation.results[1].pane)
+        #expect(await wait { navigation.marked == navigation.results[1].rows })
         #expect(navigation.query == "cursor")
 
         editor.doCommand(by: #selector(NSResponder.cancelOperation))

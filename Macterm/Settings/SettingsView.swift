@@ -89,7 +89,7 @@ struct SettingsView: View {
         _navigation = State(initialValue: navigation)
     }
 
-    /// Sidebar width — the pane list is six short labels, so there's nothing to
+    /// Sidebar width — the names of the panes are short, and a result has two lines, so there's nothing to
     /// gain from resizing it, and dragging it narrow just truncates them.
     static let sidebarWidth: CGFloat = 190
 
@@ -770,7 +770,7 @@ enum GeneralEntries {
     static let remoteProjects = SettingsSection("Remote Projects", [reconnect])
 
     static let layoutFolder = SettingsEntry("Folder")
-    static let layouts = SettingsSection("Layouts", [layoutFolder])
+    static let layouts = SettingsSection("Layouts", [layoutFolder], startsWithList: true)
 
     static let appLanguage = SettingsEntry("Language")
     static let language = SettingsSection("Language", [appLanguage])
@@ -831,7 +831,7 @@ private struct GeneralSettings: View {
     private var notificationsBlocked: Bool = false
 
     var body: some View {
-        SettingsForm(.general, lateRows: [hasFullDiskAccess == false, notificationsBlocked]) {
+        SettingsForm(.general) {
             SettingsFileBanner()
 
             if hasFullDiskAccess == false {
@@ -1008,6 +1008,7 @@ private struct GeneralSettings: View {
                 .settingsRow(GeneralEntries.appLanguage)
             }
         }
+        .settingsLateRows([hasFullDiskAccess == false, notificationsBlocked])
         // Granting FDA happens in System Settings, so the state can only have
         // changed while this app was inactive — re-probe on every activation
         // rather than polling.
@@ -1522,9 +1523,6 @@ private struct AppearanceSettings: View {
 
 // MARK: - Animations
 
-/// Motion: what moves, and how. Smooth scrolling and split animations are on
-/// by default; the two cursor effects stay opt-in, since they change how the
-/// focused cursor is drawn.
 enum AnimationsEntries {
     static let smoothScrolling = SettingsEntry("Smooth scrolling")
     static let snapToRow = SettingsEntry(
@@ -1550,6 +1548,9 @@ enum AnimationsEntries {
     static let sections = [scrolling, cursor, splits]
 }
 
+/// Motion: what moves, and how. Smooth scrolling and split animations are on
+/// by default; the two cursor effects stay opt-in, since they change how the
+/// focused cursor is drawn.
 private struct AnimationsSettings: View {
     @Bindable private var preferences = Preferences.shared
 

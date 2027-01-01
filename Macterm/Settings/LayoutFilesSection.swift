@@ -37,7 +37,7 @@ struct LayoutFilesSection: View {
                 if layouts.isEmpty {
                     Text("No layout files.")
                         .foregroundStyle(.secondary)
-                        .settingsPart(of: GeneralEntries.layouts)
+                        .settingsFirstPart(of: GeneralEntries.layouts)
                 } else {
                     ForEach(layouts) { layout in
                         LayoutRow(
@@ -49,10 +49,13 @@ struct LayoutFilesSection: View {
                             onRemove: { layoutPendingDeletion = layout }
                         )
                         .settingsPart(of: GeneralEntries.layouts)
+                        .id(layout.id == layouts.first?.id ? AnyHashable(SettingsRow.part(of: GeneralEntries.layouts.id)) : layout.id)
                     }
                 }
             }
-            folderRow.settingsRow(GeneralEntries.layoutFolder)
+            folderRow
+                .settingsRow(GeneralEntries.layoutFolder)
+                .settingsLateRows(layouts?.count)
         } header: {
             SettingsSectionHeader(GeneralEntries.layouts, docs: .layouts)
         }

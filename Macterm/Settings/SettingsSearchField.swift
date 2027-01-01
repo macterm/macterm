@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// AppKit's search field for a Settings list (saved passwords, keybinds,
-/// extensions) — SwiftUI has no standalone one on macOS outside
+/// extensions) and for the search of Settings — SwiftUI has no standalone one on macOS outside
 /// `.searchable`, which would put it in the Settings window's toolbar.
 /// Every one is a `.large` control, for room around its text; a picker
 /// beside one takes `.large` too, so the two line up. The size goes through

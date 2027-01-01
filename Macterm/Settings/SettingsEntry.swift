@@ -38,16 +38,21 @@ struct SettingsSection: Identifiable {
     /// Nil for a section with no header. The search does not show it.
     let title: LocalizedStringResource?
     let entries: [SettingsEntry]
+    /// Whether a list is above the first entry. A result of the section then
+    /// scrolls to the `settingsFirstPart` and not to the entry.
+    let startsWithList: Bool
 
     init(
         _ title: LocalizedStringResource?,
         _ entries: [SettingsEntry] = [],
+        startsWithList: Bool = false,
         file: String = #fileID,
         line: Int = #line
     ) {
         id = "\(file):\(line)"
         self.title = title
         self.entries = entries
+        self.startsWithList = startsWithList || entries.isEmpty
     }
 }
 
@@ -95,16 +100,33 @@ extension View {
         modifier(SettingsRowMark(row: .part(of: section.id)))
     }
 
-    /// The first row of a `section` that has no entries: a result of the
+    /// The first row of a `section` that `startsWithList`: a result of the
     /// section scrolls to it. A form does not scroll to the header of a
     /// section.
     func settingsFirstPart(of section: SettingsSection) -> some View {
         settingsPart(of: section).id(SettingsRow.part(of: section.id))
     }
 
+    /// Says that rows of the pane come or go with `value` after the first
+    /// frame. They can move the result out of view, and a new first row in
+    /// the same frame as the scroll sends a grouped form back to its top.
+    /// Thus the form scrolls to the result again.
+    func settingsLateRows(_ value: some Equatable) -> some View {
+        modifier(SettingsLateRows(value: value))
+    }
+
     /// A row that the search does not find.
     func settingsNotice() -> some View {
         tag(SettingsRow.notice)
+    }
+}
+
+private struct SettingsLateRows<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: value) { navigation?.lateRowsChanged() }
     }
 }
 
@@ -197,16 +219,11 @@ extension Section where Parent == SettingsSectionHeader<EmptyView>, Content: Vie
 /// scrolls to the row and marks it. `SettingsView` sets the style of the form.
 struct SettingsForm<Content: View>: View {
     let pane: SettingsPane
-    /// Which rows are there, of the rows that can come after the first frame.
-    /// A row that comes before the others in the same frame as the scroll
-    /// sends a grouped form back to its top, so the form scrolls again.
-    let lateRows: [Bool]
     @ViewBuilder let content: Content
     @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
-    init(_ pane: SettingsPane, lateRows: [Bool] = [], @ViewBuilder content: () -> Content) {
+    init(_ pane: SettingsPane, @ViewBuilder content: () -> Content) {
         self.pane = pane
-        self.lateRows = lateRows
         self.content = content()
     }
 
@@ -218,7 +235,7 @@ struct SettingsForm<Content: View>: View {
                     // A new form has its rows at the end of this update.
                     DispatchQueue.main.async { navigation?.show(opened, in: proxy) }
                 }
-                .onChange(of: lateRows) {
+                .onChange(of: navigation?.lateRows) {
                     DispatchQueue.main.async { navigation?.scrollToMark(in: proxy) }
                 }
         }

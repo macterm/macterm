@@ -20,35 +20,45 @@ struct SettingsResult: Identifiable, Equatable {
 struct SettingsSearchIndex {
     private struct Record {
         let result: SettingsResult
-        /// Its own texts. At least one word of the query must be in them:
-        /// the name of a pane finds the pane and not each setting in it.
-        let own: [SearchText]
+        /// Its own names and descriptions. At least one word of the query must
+        /// be in them: the name of a pane finds the pane and not each setting
+        /// in it. In a description the letters of the word must be together,
+        /// because a description in Chinese has no spaces, so it is one field.
+        let names: [SearchText]
+        let descriptions: [String]
         let isShown: @MainActor () -> Bool
     }
 
     private let records: [Record]
     private let index: SearchIndex
 
-    init(panes: [SettingsPane] = SettingsPane.visible) {
+    init(panes: [SettingsPane] = SettingsPane.visible, sections: (SettingsPane) -> [SettingsSection] = { $0.sections }) {
         var records: [Record] = []
         var fields: [[SearchText]] = []
-        func add(_ result: SettingsResult, own: [String], context: [String], words: [String], isShown: @escaping @MainActor () -> Bool) {
+        func add(
+            _ result: SettingsResult,
+            own: [String],
+            context: [String],
+            descriptions: [String],
+            isShown: @escaping @MainActor () -> Bool
+        ) {
             // The engine finds the letters of a word also when they are apart.
             // In a whole description, most words match that way, so each
             // word of a description is a field.
-            let words = words.flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.map(SearchText.init)
+            let words = descriptions.flatMap { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.map(SearchText.init)
             let own = own.map(SearchText.init)
-            records.append(Record(result: result, own: own + words, isShown: isShown))
+            records.append(Record(result: result, names: own, descriptions: descriptions, isShown: isShown))
             fields.append(own + context.map(SearchText.init) + words)
         }
         for pane in panes {
             let paneNames = Self.names(pane.titleResource)
             add(
                 SettingsResult(id: pane.id, pane: pane, title: pane.title, subtitle: nil, anchor: nil, rows: []),
-                own: paneNames, context: [], words: [], isShown: { true }
+                own: paneNames, context: [], descriptions: [], isShown: { true }
             )
-            let titles = pane.sections.flatMap(\.entries).map { String(localized: $0.title) }
-            for section in pane.sections {
+            let sections = sections(pane)
+            let titles = sections.flatMap(\.entries).map { String(localized: $0.title) }
+            for section in sections {
                 let sectionNames = section.title.map(Self.names) ?? []
                 let entryTitles = section.entries.map { String(localized: $0.title) }
                 // A section with the name of its pane or of its one setting
@@ -57,10 +67,11 @@ struct SettingsSearchIndex {
                     add(
                         SettingsResult(
                             id: section.id, pane: pane, title: name, subtitle: pane.title,
-                            anchor: section.entries.first { $0.isShown() }.map { .entry($0.id) } ?? .part(of: section.id),
+                            anchor: section.startsWithList ? .part(of: section.id) : section.entries.first { $0.isShown() }
+                                .map { .entry($0.id) },
                             rows: Set(section.entries.map { .entry($0.id) } + [.part(of: section.id)])
                         ),
-                        own: sectionNames, context: paneNames, words: [],
+                        own: sectionNames, context: paneNames, descriptions: [],
                         isShown: { section.entries.isEmpty || section.entries.contains { $0.isShown() } }
                     )
                 }
@@ -73,7 +84,7 @@ struct SettingsSearchIndex {
                             anchor: .entry(entry.id), rows: [.entry(entry.id)]
                         ),
                         own: Self.names(entry.title), context: sectionNames + paneNames,
-                        words: ([entry.description].compactMap(\.self) + entry.words).flatMap(Self.names),
+                        descriptions: ([entry.description].compactMap(\.self) + entry.words).flatMap(Self.names),
                         isShown: entry.isShown
                     )
                 }
@@ -87,11 +98,14 @@ struct SettingsSearchIndex {
     func search(_ text: String) -> [SettingsResult] {
         let query = SearchQuery(text)
         guard !query.isEmpty else { return [] }
+        let words = text.split(whereSeparator: \.isWhitespace)
         let scratch = SearchScratch()
         return index.search(query).compactMap { match in
             let record = records[match.index]
             let hasOwnWord = query.terms.contains { term in
-                record.own.contains { SearchScoring.score(term, in: $0, scratch: scratch) != nil }
+                record.names.contains { SearchScoring.score(term, in: $0, scratch: scratch) != nil }
+            } || words.contains { word in
+                record.descriptions.contains { $0.localizedStandardContains(word) }
             }
             return hasOwnWord && record.isShown() ? record.result : nil
         }
@@ -192,6 +206,13 @@ final class SettingsNavigation {
         }
     }
 
+    /// Changes when rows come or go after the first frame (`settingsLateRows`).
+    private(set) var lateRows = 0
+
+    func lateRowsChanged() {
+        lateRows += 1
+    }
+
     /// Scrolls to the marked rows. Does nothing when the mark is gone.
     func scrollToMark(in proxy: ScrollViewProxy) {
         guard let markAnchor, !marked.isEmpty else { return }
@@ -254,6 +275,13 @@ struct SettingsSidebar: View {
                 }
             }
             .focused($listHasFocus)
+            // The list reports only a new selection, and the best result is
+            // selected already.
+            .onKeyPress(.return) {
+                guard navigation.isSearching else { return .ignored }
+                navigation.openSelected()
+                return .handled
+            }
             .overlay {
                 if navigation.isSearching, navigation.results.isEmpty {
                     ContentUnavailableView.search(text: navigation.query)
@@ -311,6 +339,7 @@ struct SettingsSidebar: View {
             // The list reports a click only when it changes the selection,
             // and the best result is selected before the click.
             .simultaneousGesture(TapGesture().onEnded(open))
+            .accessibilityAction(.default, open)
         }
     }
 }
