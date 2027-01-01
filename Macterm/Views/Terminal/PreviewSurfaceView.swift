@@ -344,8 +344,12 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         }
         var now = key()
         guard now != fitted?.key else { return }
-        if fitted?.size == now.wanted, now.isFit {
-            fitted?.key = now
+        // A step of a window resize mostly keeps the size. Set nothing then,
+        // because each new size shows for a moment.
+        if let fitted, now.isFit, now.wanted == fitted.key.wanted, now.cell == fitted.key.cell,
+           now.size(from: fitted.size) == fitted.size
+        {
+            self.fitted?.key = now
             return
         }
         // From the size of the user each time, so that the result does not
