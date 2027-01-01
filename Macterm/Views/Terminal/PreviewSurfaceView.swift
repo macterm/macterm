@@ -3,7 +3,7 @@ import GhosttyKit
 import SwiftUI
 
 /// A small real libghostty surface that shows fixed text: the previews of
-/// Settings → Animations. The renderer draws the animations through fork keys,
+/// Settings → Animations and of Settings → Appearance → Cursor. The renderer draws the animations through fork keys,
 /// so only a real surface shows their real look.
 ///
 /// The surface is manual (`manual_io`): no pty, no shell, no session. Macterm
@@ -14,7 +14,12 @@ import SwiftUI
 /// `GhosttyTerminalNSView`, so no tab, window, quit prompt or pane list counts
 /// it. `GhosttyApp` gives it each config reload (`liveSurfaces`). A toggle
 /// therefore applies to it at once. It takes the user's whole config, cursor
-/// style and blink included. The surface lives while the view is in a window.
+/// style and blink included.
+///
+/// The surface starts when the preview first shows in its window, so a pane
+/// of Settings opens with no wait for a preview that is further down. It
+/// lives while the view is in a window, and sleeps while the preview is
+/// scrolled out of view.
 ///
 /// The scroll preview sits in a pane's own `SurfaceScrollView`, so it has the
 /// pane's overlay scrollbar. `GhosttyCallbacks` sends it the scrollbar action
@@ -25,12 +30,18 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         case scroll
         /// A cursor that a click moves to the clicked cell.
         case cursor
+        /// The cursor at the prompt of a shell. It stands still.
+        case prompt
+        /// The cursor in a program, here an editor. It stands still.
+        case program
     }
 
     let kind: Kind
     nonisolated(unsafe) private(set) var surface: ghostty_surface_t?
     /// The cell of the cursor (0-based), which the preview sets itself.
     private var cursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 0)
+    /// The last cursor sequence that the prompt preview got.
+    private var promptCursor: String?
 
     @MainActor private static let liveViews = NSHashTable<PreviewSurfaceView>.weakObjects()
 
@@ -98,6 +109,8 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             return
         }
         createSurface()
+        // The place of the view is known only after the layout.
+        DispatchQueue.main.async { [weak self] in self?.syncVisibility() }
         let sync: @Sendable (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.syncFocus() }
         }
@@ -109,6 +122,9 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
                 if let window { WindowOcclusionReports.noteReport(from: window) }
                 self?.syncOcclusion()
             }
+        }
+        let move: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncVisibility() }
         }
         let center = NotificationCenter.default
         windowObservers = [
@@ -122,6 +138,33 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: occlusion
             ),
         ]
+        if let scroll = settingsScrollView {
+            windowObservers.append(center.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: move
+            ))
+            if let document = scroll.documentView {
+                windowObservers.append(center.addObserver(
+                    forName: NSView.frameDidChangeNotification, object: document, queue: .main, using: move
+                ))
+            }
+        }
+        syncOcclusion()
+    }
+
+    /// The scroll view of the Settings pane, not the one of the scroll preview.
+    private var settingsScrollView: NSScrollView? {
+        sequence(first: self as NSView) { $0.superview }.lazy
+            .compactMap { $0 as? NSScrollView }.first { !($0 is SurfaceScrollView) }
+    }
+
+    /// Some part of the preview is in the visible part of the Settings pane.
+    private var isInView: Bool {
+        !visibleRect.isEmpty
+    }
+
+    private func syncVisibility() {
+        if surface == nil { createSurface() }
+        syncFocus()
         syncOcclusion()
     }
 
@@ -131,7 +174,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     }
 
     func createSurface() {
-        guard surface == nil, window != nil, let app = GhosttyApp.shared.app else { return }
+        guard surface == nil, window != nil, isInView, let app = GhosttyApp.shared.app else { return }
         let backing = convertToBacking(bounds).size
         guard backing.width > 0, backing.height > 0 else { return }
 
@@ -176,6 +219,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         // A new surface starts with an empty accumulator.
         scrollAccumulator = ScrollAccumulator()
         lastScrollbarOffset = nil
+        promptCursor = nil
     }
 
     private func updateSize() {
@@ -204,12 +248,13 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     }
 
     /// The renderer sleeps while the Settings window is hidden or covered, as
-    /// a pane's renderer does (`SurfaceVisibility`).
+    /// a pane's renderer does (`SurfaceVisibility`), and while the preview is
+    /// scrolled out of view.
     private func syncOcclusion() {
         guard let surface else { return }
         let visible = SurfaceVisibility.isVisible(
             rendersForPreview: false,
-            hiddenInLayout: false,
+            hiddenInLayout: !isInView,
             windowIsVisible: window?.isVisible ?? false,
             windowReportsVisible: window?.occlusionState.contains(.visible) ?? false,
             windowHasReportedOcclusion: window.map(WindowOcclusionReports.hasReported) ?? false
@@ -218,10 +263,10 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     }
 
     /// The cursor animates and blinks only on a focused surface, as in a pane
-    /// of a key window.
+    /// of a key window. Out of view it has no focus, so no blink timer runs.
     private func syncFocus() {
         guard let surface else { return }
-        ghostty_surface_set_focus(surface, window?.isKeyWindow ?? false)
+        ghostty_surface_set_focus(surface, isInView && window?.isKeyWindow ?? false)
     }
 
     func syncColorScheme() {
@@ -249,7 +294,23 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             let text = PreviewSurfaceText.cursor()
             feed(text.bytes)
             cursorCell = text.cursor
+        case .prompt:
+            feed(PreviewSurfaceText.prompt)
+            syncPromptCursor()
+        case .program:
+            feed(PreviewSurfaceText.program)
         }
+    }
+
+    /// Gives the prompt the cursor that shell integration sets with the
+    /// settings of now. The program preview needs nothing: its cursor is the
+    /// one of the config.
+    func syncPromptCursor() {
+        guard kind == .prompt, surface != nil else { return }
+        let sequence = PreviewSurfaceText.promptCursor(for: Preferences.shared.terminalBehavior)
+        guard sequence != promptCursor else { return }
+        promptCursor = sequence
+        feed(sequence)
     }
 
     // MARK: - Input
@@ -364,6 +425,20 @@ enum PreviewSurfaceText {
         return (sentence + moveCursor(to: cursor), cursor)
     }
 
+    /// A shell and an editor, with no word for the user to read: what they are
+    /// must show at a glance. A line that is too long does not wrap.
+    static let prompt = "\u{1B}[?7l\u{1B}[32m~\u{1B}[39m $ echo Hello"
+    static let program = "\u{1B}[?7l\u{1B}[2m1\u{1B}[22m # Hello\r\n\u{1B}[2m2\u{1B}[22m\u{1B}[1;5H"
+
+    /// What the shell integration of zsh, bash, fish and elvish sends at the
+    /// prompt (DECSCUSR): with Default, a bar with the blink of the settings.
+    /// With a chosen shape it sends nothing (`shellCursorFlag`), so the cursor
+    /// is the one of the config, which `0` gives back.
+    static func promptCursor(for behavior: TerminalBehavior) -> String {
+        guard behavior.shellCursorFlag == "cursor" else { return "\u{1B}[0 q" }
+        return behavior.cursorBlink == .off ? "\u{1B}[6 q" : "\u{1B}[5 q"
+    }
+
     /// CUP to `cell` (1-based in the sequence).
     static func moveCursor(to cell: PreviewSurfaceGrid.Cell) -> String {
         "\u{1B}[\(cell.row + 1);\(cell.column + 1)H"
@@ -398,7 +473,9 @@ final class PreviewSurfaceContainer: NSView {
         layer?.borderWidth = 1
         let content: NSView = switch kind {
         case .scroll: SurfaceScrollView(surfaceView: preview)
-        case .cursor: preview
+        case .cursor,
+             .program,
+             .prompt: preview
         }
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
@@ -406,7 +483,10 @@ final class PreviewSurfaceContainer: NSView {
         configObserver = NotificationCenter.default.addObserver(
             forName: .mactermConfigDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.paintTheme() }
+            MainActor.assumeIsolated {
+                self?.paintTheme()
+                self?.preview.syncPromptCursor()
+            }
         }
     }
 

@@ -10188,6 +10188,38 @@
         }
       }
     },
+    "Preview of the cursor at a prompt" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프롬프트의 커서 미리보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示符处光标的预览"
+          }
+        }
+      }
+    },
+    "Preview of the cursor in a program" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로그램의 커서 미리보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "程序中光标的预览"
+          }
+        }
+      }
+    },
     "Previous Pane" : {
       "localizations" : {
         "ko" : {
@@ -16186,38 +16218,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "窗口"
-          }
-        }
-      }
-    },
-    "With Default, the cursor blinks, and a program can stop the blink. With On or Off, a program can change it only when it sets the cursor shape. An open shell keeps its prompt blink until it starts again." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기본값에서는 커서가 깜빡이고, 프로그램이 깜빡임을 멈출 수 있습니다. 켬이나 끔에서는 프로그램이 커서 모양을 설정할 때만 이를 바꿀 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트의 깜빡임을 유지합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择“默认”时，光标会闪烁，程序可以停止闪烁。选择“开”或“关”时，程序只有在设置光标形状时才能更改它。已打开的 shell 在重新启动前保留其提示符的闪烁。"
-          }
-        }
-      }
-    },
-    "With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기본값에서는 zsh, bash, fish, elvish의 프롬프트에 막대가, 프로그램에 블록이 표시됩니다. 셸이나 프로그램은 자체 모양을 설정할 수 있습니다. 열려 있는 셸은 다시 시작할 때까지 프롬프트 모양을 유지합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选择“默认”时，zsh、bash、fish 和 elvish 的提示符显示竖线，程序显示方块。shell 或程序可以设置自己的形状。已打开的 shell 在重新启动前保留其提示符的形状。"
           }
         }
       }
