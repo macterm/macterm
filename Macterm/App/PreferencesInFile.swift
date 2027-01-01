@@ -106,11 +106,6 @@ extension Preferences {
             old: Keys.terminalBellAttention
         )
         static let terminalBellSound = FilePreference("terminal.bell", word: "sound", \.terminalBellSound, old: Keys.terminalBellSound)
-        static let terminalDimsUnfocusedSplits = FilePreference(
-            "terminal.dim-unfocused-splits",
-            \.terminalDimsUnfocusedSplits,
-            old: Keys.terminalDimsUnfocusedSplits
-        )
         static let terminalNewTabFolder = FilePreference("terminal.new-tab-folder", \.terminalNewTabFolder, old: Keys.terminalNewTabFolder)
         static let terminalNewSplitFolder = FilePreference(
             "terminal.new-split-folder",
@@ -228,7 +223,6 @@ extension Preferences {
             AnyFilePreference(terminalOptionAsAlt),
             AnyFilePreference(terminalBellAttention),
             AnyFilePreference(terminalBellSound),
-            AnyFilePreference(terminalDimsUnfocusedSplits),
             AnyFilePreference(terminalNewTabFolder),
             AnyFilePreference(terminalNewSplitFolder),
             AnyFilePreference(terminalCopiesOnSelect),

@@ -7,8 +7,8 @@ import Testing
 struct TerminalBehaviorTests {
     /// Each default but copy on select (off, issue 1567) is the behavior
     /// that Macterm had before the settings: a shape and a blink that the
-    /// user did not set, both Option keys as Alt, the Dock bounce and badge
-    /// with no sound, and a dim of 0.7.
+    /// user did not set, both Option keys as Alt, and the Dock bounce and
+    /// badge with no sound.
     @Test
     func the_defaults_write_ghosttys_values() {
         #expect(TerminalBehavior.defaults.overrideLines == [
@@ -16,7 +16,6 @@ struct TerminalBehaviorTests {
             #"cursor-style-blink = """#,
             "macos-option-as-alt = true",
             "bell-features = attention,no-system",
-            "unfocused-split-opacity = 0.7",
             "tab-inherit-working-directory = false",
             "split-inherit-working-directory = true",
             "copy-on-select = none",
@@ -32,14 +31,13 @@ struct TerminalBehaviorTests {
     @Test
     func each_choice_writes_ghosttys_value() {
         let behavior = TerminalBehavior(
-            cursorShape: .bar, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
+            cursorShape: .bar, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true
         )
-        #expect(behavior.overrideLines.prefix(5) == [
+        #expect(behavior.overrideLines.prefix(4) == [
             #"cursor-style = "bar""#,
             #"cursor-style-blink = "false""#,
             "macos-option-as-alt = left",
             "bell-features = no-attention,system",
-            "unfocused-split-opacity = 1",
         ])
         #expect(behavior.shellCursorFlag == "no-cursor")
         #expect(Self.changed.overrideLines.suffix(8) == [
@@ -81,7 +79,6 @@ struct TerminalBehaviorTests {
         cursor-style-blink = false
         macos-option-as-alt = left
         bell-features = system,no-attention
-        unfocused-split-opacity = 0.4
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
         copy-on-select = clipboard
@@ -96,7 +93,6 @@ struct TerminalBehaviorTests {
         #expect(ghostty_config_diagnostics_count(defaults) == 0)
         #expect(GhosttyConfigKey.tag("cursor-style").read(from: defaults) == "block")
         #expect(GhosttyConfigKey.tag("macos-option-as-alt").read(from: defaults) == "true")
-        #expect(GhosttyConfigKey.double("unfocused-split-opacity").read(from: defaults) == 0.7)
         let bell = try GhosttyApp.BellFeatures(rawValue: #require(GhosttyConfigKey.packed("bell-features").read(from: defaults)))
         #expect(bell.contains(.attention))
         #expect(!bell.contains(.system))
@@ -118,7 +114,7 @@ struct TerminalBehaviorTests {
                 for option in OptionAsAlt.allCases {
                     let behavior = TerminalBehavior(
                         cursorShape: shape, cursorBlink: blink, optionAsAlt: option,
-                        bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
+                        bellAttention: false, bellSound: true
                     )
                     let config = try load(user + behavior.overrideLines.joined(separator: "\n"))
                     defer { ghostty_config_free(config) }
@@ -126,7 +122,6 @@ struct TerminalBehaviorTests {
                     #expect(GhosttyConfigKey.tag("cursor-style").read(from: config) == shape.rawValue)
                     #expect(GhosttyConfigKey.bool("cursor-style-blink").read(from: config) == (blink == .on))
                     #expect(GhosttyConfigKey.tag("macos-option-as-alt").read(from: config) == option.rawValue)
-                    #expect(GhosttyConfigKey.double("unfocused-split-opacity").read(from: config) == 1)
                     let bell = try GhosttyApp.BellFeatures(rawValue: #require(GhosttyConfigKey.packed("bell-features").read(from: config)))
                     #expect(bell.contains(.system))
                     #expect(!bell.contains(.attention))
@@ -263,15 +258,14 @@ struct TerminalBehaviorTests {
         cursor-style-blink = false
         macos-option-as-alt = right
         bell-features = no-attention,system
-        unfocused-split-opacity = 1
 
         """
         #expect(TerminalBehavior.copied(userConfigText: text) == TerminalBehavior(
-            cursorShape: .default, cursorBlink: .off, optionAsAlt: .right, bellAttention: false, bellSound: true, dimsUnfocusedSplits: false
+            cursorShape: .default, cursorBlink: .off, optionAsAlt: .right, bellAttention: false, bellSound: true
         ))
-        let other = "cursor-style-blink = true\nmacos-option-as-alt = false\nbell-features = true\nunfocused-split-opacity = 0.5\n"
+        let other = "cursor-style-blink = true\nmacos-option-as-alt = false\nbell-features = true\n"
         #expect(TerminalBehavior.copied(userConfigText: other) == TerminalBehavior(
-            cursorShape: .default, cursorBlink: .on, optionAsAlt: .off, bellAttention: true, bellSound: true, dimsUnfocusedSplits: true
+            cursorShape: .default, cursorBlink: .on, optionAsAlt: .off, bellAttention: true, bellSound: true
         ))
     }
 
@@ -285,7 +279,6 @@ struct TerminalBehaviorTests {
         cursor-style-blink = maybe
         bell-features = system
         bell-features =
-        unfocused-split-opacity = dim
         copy-on-select = clipboard
         copy-on-select =
         focus-follows-mouse = maybe
@@ -347,7 +340,7 @@ private extension TerminalBehavior {
     /// The settings of 1431 with the defaults of the later settings.
     init(
         cursorShape: CursorShape, cursorBlink: CursorBlink, optionAsAlt: OptionAsAlt,
-        bellAttention: Bool, bellSound: Bool, dimsUnfocusedSplits: Bool
+        bellAttention: Bool, bellSound: Bool
     ) {
         self = .defaults
         self.cursorShape = cursorShape
@@ -355,6 +348,5 @@ private extension TerminalBehavior {
         self.optionAsAlt = optionAsAlt
         self.bellAttention = bellAttention
         self.bellSound = bellSound
-        self.dimsUnfocusedSplits = dimsUnfocusedSplits
     }
 }

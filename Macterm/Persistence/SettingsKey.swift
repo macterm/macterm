@@ -130,7 +130,6 @@ extension SettingsKey {
         SettingsKey("terminal", "cursor-blink", .bool, .text("")),
         SettingsKey("terminal", "option-as-alt", .choice(["both", "left", "right", "off"]), .text("both")),
         SettingsKey("terminal", "bell", .words(["attention", "sound"]), .list(["attention"])),
-        SettingsKey("terminal", "dim-unfocused-splits", .bool, .bool(TerminalBehavior.defaults.dimsUnfocusedSplits)),
         SettingsKey("terminal", "new-tab-folder", .choice(["project", "pane"]), .text("project")),
         SettingsKey("terminal", "new-split-folder", .choice(["project", "pane"]), .text("pane")),
         SettingsKey("terminal", "copy-on-select", .bool, .bool(TerminalBehavior.defaults.copiesOnSelect)),
@@ -186,6 +185,10 @@ extension SettingsKey {
     /// keybind for one does nothing. The line stays in the file, with no
     /// message: the user made no mistake.
     static let removedActions: Set<String> = ["reload_ghostty_config", "open_macterm_config"]
+
+    /// The paths of the settings that a version of Macterm had and this one
+    /// does not. They have the rule of `removedActions`.
+    static let removedPaths: Set<String> = ["terminal.dim-unfocused-splits"]
 
     /// Whether `name` is a `HotkeyAction` or an extension's keybind.
     static func isBinding(_ name: String) -> Bool {

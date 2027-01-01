@@ -530,8 +530,9 @@ final class GhosttyApp {
     }
 
     /// The alpha of the overlay that dims an unfocused split pane, derived
-    /// from the loaded `unfocused-split-opacity` (the Dim unfocused splits
-    /// setting, `TerminalBehavior`). Ghostty defines that key as
+    /// from the loaded `unfocused-split-opacity`. Macterm has no setting for
+    /// it and writes no line: ghostty's default, 0.7, always applies (Ethan,
+    /// issue 1575). Ghostty defines that key as
     /// the unfocused *pane's* opacity (1 = no dimming; libghostty clamps it to
     /// 0.15…1 at load), so the overlay draws at its complement — the same
     /// reading Ghostty.app applies.

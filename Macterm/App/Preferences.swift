@@ -916,14 +916,6 @@ final class Preferences {
         }
     }
 
-    /// An unfocused split is dimmed.
-    var terminalDimsUnfocusedSplits: Bool {
-        didSet {
-            save(InFile.terminalDimsUnfocusedSplits, terminalDimsUnfocusedSplits)
-            terminalSettingDidChange()
-        }
-    }
-
     /// The folder of a new tab.
     var terminalNewTabFolder: WorkingFolder {
         didSet {
@@ -1006,7 +998,6 @@ final class Preferences {
             optionAsAlt: terminalOptionAsAlt,
             bellAttention: terminalBellAttention,
             bellSound: terminalBellSound,
-            dimsUnfocusedSplits: terminalDimsUnfocusedSplits,
             newTabFolder: terminalNewTabFolder,
             newSplitFolder: terminalNewSplitFolder,
             copiesOnSelect: terminalCopiesOnSelect,
@@ -1332,7 +1323,6 @@ final class Preferences {
         terminalOptionAsAlt = file.value(of: InFile.terminalOptionAsAlt)
         terminalBellAttention = file.value(of: InFile.terminalBellAttention)
         terminalBellSound = file.value(of: InFile.terminalBellSound)
-        terminalDimsUnfocusedSplits = file.value(of: InFile.terminalDimsUnfocusedSplits)
         terminalNewTabFolder = file.value(of: InFile.terminalNewTabFolder)
         terminalNewSplitFolder = file.value(of: InFile.terminalNewSplitFolder)
         terminalCopiesOnSelect = file.value(of: InFile.terminalCopiesOnSelect)
@@ -1605,9 +1595,6 @@ final class Preferences {
             "macterm.terminal.bellAttention", default: TerminalBehavior.defaults.bellAttention
         )
         static let terminalBellSound = PreferenceStorageKey("macterm.terminal.bellSound", default: TerminalBehavior.defaults.bellSound)
-        static let terminalDimsUnfocusedSplits = PreferenceStorageKey(
-            "macterm.terminal.dimsUnfocusedSplits", default: TerminalBehavior.defaults.dimsUnfocusedSplits
-        )
         static let terminalNewTabFolder = PreferenceStorageKey(
             "macterm.terminal.newTabFolder", default: TerminalBehavior.defaults.newTabFolder
         )

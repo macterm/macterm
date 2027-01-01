@@ -3762,22 +3762,6 @@
         }
       }
     },
-    "Dim unfocused splits" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "포커스 없는 분할 어둡게"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "调暗未聚焦的拆分"
-          }
-        }
-      }
-    },
     "Directories" : {
       "comment" : "Command palette: the section of folder rows in path mode",
       "localizations" : {
@@ -5900,6 +5884,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm %@ 已可在网站上获取"
+          }
+        }
+      }
+    },
+    "Macterm always dims unfocused splits, by its own amount." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 포커스 없는 분할을 항상 어둡게 합니다. 어두운 정도는 Macterm이 정합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 始终会调暗未聚焦的拆分，调暗的程度由 Macterm 决定。"
           }
         }
       }
@@ -17764,22 +17764,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”不在项目目录中。"
-          }
-        }
-      }
-    },
-    "“Dim unfocused splits” can only be on or off. Macterm dims them by its own amount." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“포커스 없는 분할 어둡게”는 켜거나 끌 수만 있습니다. 어두운 정도는 Macterm이 정합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“调暗未聚焦的拆分”只能打开或关闭。调暗的程度由 Macterm 决定。"
           }
         }
       }

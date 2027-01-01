@@ -383,6 +383,21 @@ struct PreferencesInFileTests {
         #expect(defaults.object(forKey: Preferences.Keys.windowOpacity.name) == nil)
     }
 
+    /// The line of a removed setting (issue 1575) stays as the user wrote
+    /// it, and a change in Settings writes the line of its own key only.
+    @Test
+    func the_line_of_a_removed_setting_stays_with_no_message() throws {
+        defer { removeFolder() }
+        let old = "# Mine\nterminal:\n  dim-unfocused-splits: false # no dim\n  font-size: 14\n  copy-on-select: true\n"
+        try write(old)
+        let preferences = launch()
+        #expect(preferences.file.contents.problems.isEmpty)
+        #expect(text() == old)
+        preferences.terminalCopiesOnSelect = false
+        preferences.file.flush()
+        #expect(text() == old.replacing("copy-on-select: true", with: "copy-on-select: false"))
+    }
+
     /// Copy on select is off by default (issue 1567), so an on is a value of
     /// the user, from Settings, from the file or from an earlier build.
     @Test

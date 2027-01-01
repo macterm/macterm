@@ -3,8 +3,8 @@ import AppKit
 /// The terminal keys that Macterm's Settings own after the theme and the
 /// font (issues 1431 and 1434, design 022): `cursor-style`,
 /// `cursor-style-blink`, the `cursor` flag of `shell-integration-features`,
-/// `macos-option-as-alt`, `bell-features`, `unfocused-split-opacity`,
-/// `tab-inherit-working-directory`, `split-inherit-working-directory`,
+/// `macos-option-as-alt`, `bell-features`, `tab-inherit-working-directory`,
+/// `split-inherit-working-directory`,
 /// `copy-on-select`, `mouse-scroll-multiplier`, `adjust-cell-height`,
 /// `font-feature` (the ligatures), `focus-follows-mouse` and
 /// `window-colorspace`.
@@ -13,8 +13,8 @@ import AppKit
 /// (`MactermConfig.overridesBody`), as `TerminalSettings`. Each default but
 /// `copiesOnSelect` is the behavior that Macterm had before the settings: a bar at the prompt and a block in programs, a cursor that
 /// blinks, both Option keys as Alt, a Dock bounce and badge with no sound,
-/// unfocused splits at 0.7, a new tab in the project folder and a new split
-/// in the folder of its pane, ghostty's scroll speeds, the font's line height with its ligatures, no
+/// a new tab in the project folder and a new split in the folder of its
+/// pane, ghostty's scroll speeds, the font's line height with its ligatures, no
 /// focus that follows the pointer, and sRGB colors.
 struct TerminalBehavior: Equatable {
     var cursorShape: CursorShape
@@ -26,8 +26,6 @@ struct TerminalBehavior: Equatable {
     var bellAttention: Bool
     /// `bell-features = system`: the alert sound of macOS.
     var bellSound: Bool
-    /// `unfocused-split-opacity`: `dimmedSplitOpacity` when on, 1 when off.
-    var dimsUnfocusedSplits: Bool
     /// `tab-inherit-working-directory`.
     var newTabFolder: WorkingFolder
     /// `split-inherit-working-directory`.
@@ -62,7 +60,6 @@ struct TerminalBehavior: Equatable {
         optionAsAlt: .both,
         bellAttention: true,
         bellSound: false,
-        dimsUnfocusedSplits: true,
         newTabFolder: .project,
         newSplitFolder: .pane,
         copiesOnSelect: false,
@@ -92,10 +89,6 @@ struct TerminalBehavior: Equatable {
         displayP3Colors ? .displayP3 : .sRGB
     }
 
-    /// Ghostty's default of `unfocused-split-opacity`: the opacity of an
-    /// unfocused split, so its dim is 0.3 of the fill color.
-    static let dimmedSplitOpacity = 0.7
-
     /// The lines of the overrides layer. An empty value resets a key of
     /// libghostty to its default.
     var overrideLines: [String] {
@@ -104,7 +97,6 @@ struct TerminalBehavior: Equatable {
             "cursor-style-blink = \"\(cursorBlink.configValue ?? "")\"",
             "macos-option-as-alt = \(optionAsAlt.rawValue)",
             "bell-features = \(bellAttention ? "attention" : "no-attention"),\(bellSound ? "system" : "no-system")",
-            "unfocused-split-opacity = \(dimsUnfocusedSplits ? TerminalSettings.format(Self.dimmedSplitOpacity) : "1")",
             "tab-inherit-working-directory = \(newTabFolder == .pane)",
             "split-inherit-working-directory = \(newSplitFolder == .pane)",
             "copy-on-select = \(copiesOnSelect ? "clipboard" : "none")",
@@ -163,7 +155,6 @@ struct TerminalBehavior: Equatable {
         Field("optionAsAlt", \.optionAsAlt),
         Field("bellAttention", \.bellAttention),
         Field("bellSound", \.bellSound),
-        Field("dimsUnfocusedSplits", \.dimsUnfocusedSplits),
         Field("newTabFolder", \.newTabFolder),
         Field("newSplitFolder", \.newSplitFolder),
         Field("copiesOnSelect", \.copiesOnSelect),
@@ -189,7 +180,6 @@ struct TerminalBehavior: Equatable {
     ///   is the keyboard layout's value (`MacosOptionAsAlt.resolve`).
     /// - A `bell-features` line with a flag that libghostty refuses set
     ///   nothing, so it copies nothing.
-    /// - Any opacity under 1 is on, at 0.7.
     /// - The tab folder: an empty value reset the defaults line of Macterm
     ///   (`false`), so ghostty's `true` applied.
     /// - A selection copies to the clipboard with each value but `none` and
@@ -222,9 +212,6 @@ struct TerminalBehavior: Equatable {
         if let bell = userBellValue(in: text) {
             behavior.bellAttention = flag("attention", in: bell, default: true)
             behavior.bellSound = flag("system", in: bell, default: false)
-        }
-        if let opacity = GhosttyConfigText.lastValue(of: "unfocused-split-opacity", inConfigText: text).flatMap(Double.init) {
-            behavior.dimsUnfocusedSplits = opacity < 1
         }
         if let tab = GhosttyConfigText.values(of: "tab-inherit-working-directory", inConfigText: text).last {
             behavior.newTabFolder = tab.isEmpty || GhosttyConfigText.trueLiterals.contains(tab) ? .pane : .project

@@ -170,6 +170,8 @@ enum GhosttyMoveText {
         case .noSetting:
             if isShortcut(item) {
                 String(localized: "This shortcut does not work now.")
+            } else if item.key == splitOpacity {
+                alwaysDims
             } else {
                 String(localized: "Macterm has no setting for this.")
             }
@@ -198,6 +200,12 @@ enum GhosttyMoveText {
         case let .newTheme(name):
             String(localized: "Your colors are in a new theme: “\(name)”.")
         }
+    }
+
+    private static let splitOpacity = "unfocused-split-opacity"
+
+    private static var alwaysDims: String {
+        String(localized: "Macterm always dims unfocused splits, by its own amount.")
     }
 
     /// The shortcuts of macOS, which work with no line.
@@ -240,8 +248,9 @@ enum GhosttyMoveText {
             return String(localized: """
             “Trackpad speed” and “Mouse wheel speed” can be \(lowest) to \(highest). Macterm uses the nearest speed.
             """)
-        case "unfocused-split-opacity":
-            return String(localized: "“Dim unfocused splits” can only be on or off. Macterm dims them by its own amount.")
+        case splitOpacity:
+            // In the list of a build that had a setting for the dim.
+            return alwaysDims
         case "cursor-style":
             return String(localized: "The cursor cannot be a hollow block. Macterm uses a block.")
         default:

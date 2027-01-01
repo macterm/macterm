@@ -74,6 +74,15 @@ struct SettingsFileContentsTests {
         #expect(SettingsKey.removedActions.allSatisfy { HotkeyAction(rawValue: $0) == nil })
     }
 
+    /// Any value: the line of a removed setting is not read.
+    @Test(arguments: ["false", "true", "[a]"])
+    func a_removed_setting_gives_no_problem(value: String) throws {
+        let contents = try SettingsFileContents(parsing: "terminal:\n  dim-unfocused-splits: \(value)\n  font-size: 14\n")
+        #expect(contents.problems.isEmpty)
+        #expect(try contents.values == [key("terminal", "font-size"): .number(14)])
+        #expect(Set(SettingsKey.all.map(\.path)).isDisjoint(with: SettingsKey.removedPaths))
+    }
+
     @Test
     func a_file_that_is_not_valid_gives_its_line() {
         let start = "version: 1\nkeys:\n  new_tab: cmd+t\n"

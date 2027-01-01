@@ -122,7 +122,9 @@ struct SettingsFileContents: Equatable {
             let line = nameNode.mark?.line
             guard let key = SettingsKey.named(group, name) else {
                 if group == SettingsKey.bindingsGroup, SettingsKey.removedActions.contains(name) { continue }
-                problems.append(SettingsProblem(path: "\(group).\(name)", line: line, reason: .unknownKey))
+                let path = "\(group).\(name)"
+                if SettingsKey.removedPaths.contains(path) { continue }
+                problems.append(SettingsProblem(path: path, line: line, reason: .unknownKey))
                 continue
             }
             let reading = key.read(valueNode)

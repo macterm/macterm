@@ -1163,7 +1163,6 @@ private struct AppearanceSettings: View {
                 Toggle("Font ligatures", isOn: $preferences.terminalFontLigatures)
                 TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
                 TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
-                Toggle("Dim unfocused splits", isOn: $preferences.terminalDimsUnfocusedSplits)
                 Toggle(isOn: $preferences.terminalDisplayP3Colors) {
                     Text("Display P3 colors")
                     Text("Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display.")

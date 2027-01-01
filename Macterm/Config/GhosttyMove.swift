@@ -318,12 +318,6 @@ struct GhosttyMove {
             ),
             .init(field: "bellAttention", path: "bell", value: .list(bell), key: "bell-features"),
             .init(
-                field: "dimsUnfocusedSplits",
-                path: "dim-unfocused-splits",
-                value: .bool(copied.dimsUnfocusedSplits),
-                key: "unfocused-split-opacity"
-            ),
-            .init(
                 field: "newTabFolder",
                 path: "new-tab-folder",
                 value: .text(copied.newTabFolder.rawValue),
@@ -386,12 +380,6 @@ struct GhosttyMove {
                 // The prompt showed a bar, and shows the underline now.
                 add(line, .onlyPart)
             }
-        }
-        if !changed.contains("unfocused-split-opacity"), let line = last("unfocused-split-opacity"),
-           let opacity = line.value.flatMap(Double.init),
-           opacity < 1, opacity != TerminalBehavior.dimmedSplitOpacity
-        {
-            add(line, .nearest(used: TerminalSettings.format(TerminalBehavior.dimmedSplitOpacity)))
         }
         let scroll = MouseScrollMultiplier.resolve(userConfigText: text)
         if scroll != copied.mouseScrollMultiplier, !changed.contains(MouseScrollMultiplier.key) {
