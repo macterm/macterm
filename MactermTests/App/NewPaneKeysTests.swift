@@ -61,7 +61,6 @@ struct NewPaneKeysTests {
         /// The panes that have a view.
         var views: Set<UUID> = []
         /// The panes that got the last of their keys.
-        var finished: [UUID] = []
         var onSend: (String) -> Void = { _ in }
 
         func show(_ pane: UUID?, in window: NSWindow) {
@@ -102,8 +101,7 @@ struct NewPaneKeysTests {
                 desk.given.append(event.characters ?? "")
                 desk.givenTo.append(pane)
                 return true
-            },
-            gaveAll: { desk.finished.append($0) }
+            }
         )
         desk.key = window
         desk.show(old, in: window)
@@ -191,7 +189,6 @@ struct NewPaneKeysTests {
         try await waitUntil { desk.given.count == 2 }
         #expect(desk.given.joined() == "ls")
         #expect(desk.givenTo == [new, new])
-        #expect(desk.finished == [new])
         #expect(desk.sentTo == [old])
     }
 
@@ -234,6 +231,21 @@ struct NewPaneKeysTests {
         desk.focus(new, in: window)
         try await waitUntil { desk.sent.joined() == "ls" }
         #expect(desk.sentTo == [new, new])
+    }
+
+    @Test
+    func with_an_input_method_the_text_before_a_click_is_dropped() async throws {
+        keys.app?.composesText = { true }
+        split()
+        #expect(type("a") == [.handled])
+        keys.clicked()
+        desk.show(old, in: window)
+        desk.focus(old, in: window)
+        #expect(type("b") == [.handled])
+        desk.views.insert(new)
+        try await waitUntil { desk.sent.joined() == "b" }
+        #expect(!keys.holdsText(for: new))
+        #expect(desk.given.isEmpty)
     }
 
     @Test

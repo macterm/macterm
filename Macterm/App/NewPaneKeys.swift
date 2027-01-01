@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 
 /// From Command-D, Command-T or Command-N, every key is for the new pane,
 /// also before its view has the keys (issue 1541). The view comes some frames
@@ -48,8 +49,9 @@ final class NewPaneKeys: KeyResponder {
         /// Gives a key to the view of a pane that does not have the keys.
         /// false while the pane has no view yet.
         var give: @MainActor (NSEvent, UUID) -> Bool = { _, _ in true }
-        /// The pane got the last of its keys.
-        var gaveAll: @MainActor (UUID) -> Void = { _ in }
+        /// An input method composes the text, so the characters of a key are
+        /// not the text that it types.
+        var composesText: @MainActor () -> Bool = { false }
         /// The key is the chord that goes to the next window, which the user
         /// can change (`RestoredWindowKeys`).
         var isWindowCycle: @MainActor (NSEvent) -> Bool = { _ in false }
@@ -247,7 +249,7 @@ final class NewPaneKeys: KeyResponder {
     /// click, and what follows a shortcut is dropped.
     func sendTextBeforeClose(of pane: UUID) {
         guard let app, case .pane(pane) = destination, !followsChord, !events.isEmpty else { return }
-        left += events.prefix { !isChord($0, app) }.map { ($0, pane) }
+        leave(events[...], for: pane, app)
         clear()
         startChecks()
     }
@@ -293,7 +295,7 @@ final class NewPaneKeys: KeyResponder {
                     // pane. A shortcut acts where the keys are, and the text
                     // after it was for where it led, so both are dropped.
                     let typed = events.prefix(before)
-                    left += typed.prefix { !isChord($0, app) }.map { ($0, pane) }
+                    leave(typed, for: pane, app)
                     events.removeFirst(typed.count)
                     keysAtClick = 0
                     if let front, front != pane {
@@ -314,10 +316,17 @@ final class NewPaneKeys: KeyResponder {
         check = nil
     }
 
+    /// Keeps the text of `typed`, up to a shortcut, for the view of `pane`,
+    /// which does not have the keys. With an input method the keys have no
+    /// text of their own, and are dropped.
+    private func leave(_ typed: ArraySlice<NSEvent>, for pane: UUID, _ app: App) {
+        guard !app.composesText() else { return }
+        left += typed.prefix { !isChord($0, app) }.map { ($0, pane) }
+    }
+
     private func giveLeft(_ app: App) {
         while let next = left.first, app.give(next.event, next.pane) {
             left.removeFirst()
-            if !left.contains(where: { $0.pane == next.pane }) { app.gaveAll(next.pane) }
         }
     }
 
@@ -392,9 +401,11 @@ extension NewPaneKeys.App {
                 view.takeHeldKey(event)
                 return true
             },
-            gaveAll: { [weak appState] id in
-                guard let pane = appState?.model.pane(id) else { return }
-                SurfaceRegistry.shared.view(of: pane)?.commitComposition()
+            composesText: {
+                guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+                      let value = TISGetInputSourceProperty(source, kTISPropertyInputSourceType)
+                else { return true }
+                return !CFEqual(Unmanaged<CFString>.fromOpaque(value).takeUnretainedValue(), kTISTypeKeyboardLayout)
             },
             isWindowCycle: { event in
                 !event.modifierFlags.isDisjoint(with: [.command, .control, .option])

@@ -586,7 +586,6 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     private var _markedRange: NSRange = .init(location: NSNotFound, length: 0)
     /// The text of the composition, while `hasMarkedText`.
-    private var markedString = ""
     private var accessibilityScreenContentsCache: (
         contents: String,
         expiresAt: ContinuousClock.Instant
@@ -1428,25 +1427,20 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         onInteraction?()
         // Text after Command-W is not for the pane that closes.
         if owningPane?.closeWaitsForText == true { return }
-        sendToTerminal(event)
+        sendToTerminal(event, composes: true)
     }
 
     /// A key held for this pane while another one has the keys
     /// (`NewPaneKeys`). The user does not touch this pane with it.
+    ///
+    /// A view without the keys never uses the input method. Its
+    /// `interpretKeyEvents` leaves macOS pointed at it, and the next key typed
+    /// in the pane that has the keys is then inserted here too.
     func takeHeldKey(_ event: NSEvent) {
-        sendToTerminal(event)
+        sendToTerminal(event, composes: window?.firstResponder === self)
     }
 
-    /// Sends the text that an input method still composes. A view without the
-    /// keys gets no later key that would end it.
-    func commitComposition() {
-        guard hasMarkedText() else { return }
-        let text = markedString
-        discardMarkedText()
-        insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
-    }
-
-    private func sendToTerminal(_ event: NSEvent) {
+    private func sendToTerminal(_ event: NSEvent, composes: Bool) {
         guard let surface else { super.keyDown(with: event)
             return
         }
@@ -1510,8 +1504,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `characters(byApplyingModifiers:)` with those flags, so Option+b
         // yields "b" instead of "∫" when routed through interpretKeyEvents.
         let translationEvent = translatedEvent(for: event)
-        inputContext?.takeOver()
-        interpretKeyEvents([translationEvent])
+        if composes {
+            inputContext?.takeOver()
+            interpretKeyEvents([translationEvent])
+        }
         currentKeyEvent = nil
 
         var ke = buildKeyEvent(from: event, action: action)
@@ -2583,7 +2579,6 @@ extension GhosttyTerminalNSView: @preconcurrency NSTextInputClient {
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         let text = (string as? String) ?? (string as? NSAttributedString)?.string ?? ""
         _markedRange = text.isEmpty ? NSRange(location: NSNotFound, length: 0) : NSRange(location: 0, length: text.utf16.count)
-        markedString = text
         guard let surface else { return }
         text.withCString { ghostty_surface_preedit(surface, $0, UInt(text.utf8.count)) }
     }
