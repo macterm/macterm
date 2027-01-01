@@ -7,15 +7,13 @@ import Testing
 struct TerminalBehaviorTests {
     /// Each default but copy on select (off, issue 1567) is the behavior
     /// that Macterm had before the settings: a shape and a blink that the
-    /// user did not set, both Option keys as Alt, and the Dock bounce and
-    /// badge with no sound.
+    /// user did not set, and both Option keys as Alt.
     @Test
     func the_defaults_write_ghosttys_values() {
         #expect(TerminalBehavior.defaults.overrideLines == [
             #"cursor-style = """#,
             #"cursor-style-blink = """#,
             "macos-option-as-alt = true",
-            "bell-features = attention,no-system",
             "tab-inherit-working-directory = false",
             "split-inherit-working-directory = true",
             "copy-on-select = none",
@@ -31,13 +29,12 @@ struct TerminalBehaviorTests {
     @Test
     func each_choice_writes_ghosttys_value() {
         let behavior = TerminalBehavior(
-            cursorShape: .bar, cursorBlink: .off, optionAsAlt: .left, bellAttention: false, bellSound: true
+            cursorShape: .bar, cursorBlink: .off, optionAsAlt: .left
         )
-        #expect(behavior.overrideLines.prefix(4) == [
+        #expect(behavior.overrideLines.prefix(3) == [
             #"cursor-style = "bar""#,
             #"cursor-style-blink = "false""#,
             "macos-option-as-alt = left",
-            "bell-features = no-attention,system",
         ])
         #expect(behavior.shellCursorFlag == "no-cursor")
         #expect(Self.changed.overrideLines.suffix(8) == [
@@ -78,7 +75,6 @@ struct TerminalBehaviorTests {
         cursor-style = underline
         cursor-style-blink = false
         macos-option-as-alt = left
-        bell-features = system,no-attention
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
         copy-on-select = clipboard
@@ -93,9 +89,6 @@ struct TerminalBehaviorTests {
         #expect(ghostty_config_diagnostics_count(defaults) == 0)
         #expect(GhosttyConfigKey.tag("cursor-style").read(from: defaults) == "block")
         #expect(GhosttyConfigKey.tag("macos-option-as-alt").read(from: defaults) == "true")
-        let bell = try GhosttyApp.BellFeatures(rawValue: #require(GhosttyConfigKey.packed("bell-features").read(from: defaults)))
-        #expect(bell.contains(.attention))
-        #expect(!bell.contains(.system))
         #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: defaults) == false)
         #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: defaults) == true)
         #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "none")
@@ -113,8 +106,7 @@ struct TerminalBehaviorTests {
             for blink in [CursorBlink.on, .off] {
                 for option in OptionAsAlt.allCases {
                     let behavior = TerminalBehavior(
-                        cursorShape: shape, cursorBlink: blink, optionAsAlt: option,
-                        bellAttention: false, bellSound: true
+                        cursorShape: shape, cursorBlink: blink, optionAsAlt: option
                     )
                     let config = try load(user + behavior.overrideLines.joined(separator: "\n"))
                     defer { ghostty_config_free(config) }
@@ -122,9 +114,6 @@ struct TerminalBehaviorTests {
                     #expect(GhosttyConfigKey.tag("cursor-style").read(from: config) == shape.rawValue)
                     #expect(GhosttyConfigKey.bool("cursor-style-blink").read(from: config) == (blink == .on))
                     #expect(GhosttyConfigKey.tag("macos-option-as-alt").read(from: config) == option.rawValue)
-                    let bell = try GhosttyApp.BellFeatures(rawValue: #require(GhosttyConfigKey.packed("bell-features").read(from: config)))
-                    #expect(bell.contains(.system))
-                    #expect(!bell.contains(.attention))
                 }
             }
         }
@@ -257,15 +246,14 @@ struct TerminalBehaviorTests {
         let text = """
         cursor-style-blink = false
         macos-option-as-alt = right
-        bell-features = no-attention,system
 
         """
         #expect(TerminalBehavior.copied(userConfigText: text) == TerminalBehavior(
-            cursorShape: .default, cursorBlink: .off, optionAsAlt: .right, bellAttention: false, bellSound: true
+            cursorShape: .default, cursorBlink: .off, optionAsAlt: .right
         ))
-        let other = "cursor-style-blink = true\nmacos-option-as-alt = false\nbell-features = true\n"
+        let other = "cursor-style-blink = true\nmacos-option-as-alt = false\n"
         #expect(TerminalBehavior.copied(userConfigText: other) == TerminalBehavior(
-            cursorShape: .default, cursorBlink: .on, optionAsAlt: .off, bellAttention: true, bellSound: true
+            cursorShape: .default, cursorBlink: .on, optionAsAlt: .off
         ))
     }
 
@@ -277,8 +265,6 @@ struct TerminalBehaviorTests {
         macos-option-as-alt = left
         macos-option-as-alt =
         cursor-style-blink = maybe
-        bell-features = system
-        bell-features =
         copy-on-select = clipboard
         copy-on-select =
         focus-follows-mouse = maybe
@@ -305,20 +291,6 @@ struct TerminalBehaviorTests {
         #expect(option("", layout: "com.apple.keylayout.US") == .both)
     }
 
-    /// A bell line with a flag that libghostty refuses set nothing.
-    @Test
-    func a_refused_bell_line_copies_nothing() {
-        #expect(TerminalBehavior.copied(userConfigText: "bell-features = system,bell\n") == .defaults)
-    }
-
-    /// A bell line keeps ghostty's default of each flag that it does not name.
-    @Test
-    func a_bell_line_starts_from_ghosttys_defaults() {
-        let copied = TerminalBehavior.copied(userConfigText: "bell-features = system\n")
-        #expect(copied.bellAttention)
-        #expect(copied.bellSound)
-    }
-
     /// Each stored value of the struct has a field, so the copy fills it.
     @Test
     func every_setting_has_a_field() {
@@ -339,14 +311,11 @@ struct TerminalBehaviorTests {
 private extension TerminalBehavior {
     /// The settings of 1431 with the defaults of the later settings.
     init(
-        cursorShape: CursorShape, cursorBlink: CursorBlink, optionAsAlt: OptionAsAlt,
-        bellAttention: Bool, bellSound: Bool
+        cursorShape: CursorShape, cursorBlink: CursorBlink, optionAsAlt: OptionAsAlt
     ) {
         self = .defaults
         self.cursorShape = cursorShape
         self.cursorBlink = cursorBlink
         self.optionAsAlt = optionAsAlt
-        self.bellAttention = bellAttention
-        self.bellSound = bellSound
     }
 }

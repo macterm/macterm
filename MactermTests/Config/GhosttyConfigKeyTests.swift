@@ -28,8 +28,6 @@ struct GhosttyConfigKeyTests {
     palette = 4=#0a0b0c
     unfocused-split-opacity = 0.25
     bell-features = audio,attention
-    bell-audio-path = /tmp/ding.wav
-    bell-audio-volume = 0.75
     macos-auto-secure-input = false
     macos-hidden = always
     window-theme = light
@@ -56,14 +54,12 @@ struct GhosttyConfigKeyTests {
 
         #expect(GhosttyConfigKey.bool("macos-auto-secure-input").read(from: config) == false)
         #expect(GhosttyConfigKey.double("unfocused-split-opacity").read(from: config) == 0.25)
-        #expect(GhosttyConfigKey.double("bell-audio-volume").read(from: config) == 0.75)
         // A packed struct's value is a set of modifiers over ghostty's default,
         // so assert the two bits the config named rather than the whole word.
         let bell = try #require(GhosttyConfigKey.packed("bell-features").read(from: config))
         #expect(bell & (1 << 1) != 0 && bell & (1 << 2) != 0)
         #expect(GhosttyConfigKey.tag("macos-hidden").read(from: config) == "always")
         #expect(GhosttyConfigKey.tag("window-theme").read(from: config) == "light")
-        #expect(GhosttyConfigKey.path("bell-audio-path").read(from: config) == "/tmp/ding.wav")
 
         let background = try #require(GhosttyConfigKey.color("background").read(from: config))
         #expect(Int(background.redComponent * 255) == 0x11)
@@ -83,8 +79,6 @@ struct GhosttyConfigKeyTests {
 
         // An unset `?[:0]const u8` is a null pointer behind a *true* return.
         #expect(GhosttyConfigKey.tag("title").read(from: config) == nil)
-        // An unset Path is an empty string, which reads as unset.
-        #expect(GhosttyConfigKey.path("bell-audio-path").read(from: config) == nil)
         // A key libghostty doesn't know fails the getter outright.
         #expect(GhosttyConfigKey.bool("no-such-macterm-key").read(from: config) == nil)
         #expect(GhosttyConfigKey.tag("no-such-macterm-key").read(from: config) == nil)

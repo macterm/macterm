@@ -99,13 +99,6 @@ extension Preferences {
             encode: { blink, _ in blink == .default ? nil : .bool(blink == .on) }
         )
         static let terminalOptionAsAlt = FilePreference("terminal.option-as-alt", \.terminalOptionAsAlt, old: Keys.terminalOptionAsAlt)
-        static let terminalBellAttention = FilePreference(
-            "terminal.bell",
-            word: "attention",
-            \.terminalBellAttention,
-            old: Keys.terminalBellAttention
-        )
-        static let terminalBellSound = FilePreference("terminal.bell", word: "sound", \.terminalBellSound, old: Keys.terminalBellSound)
         static let terminalNewTabFolder = FilePreference("terminal.new-tab-folder", \.terminalNewTabFolder, old: Keys.terminalNewTabFolder)
         static let terminalNewSplitFolder = FilePreference(
             "terminal.new-split-folder",
@@ -221,8 +214,6 @@ extension Preferences {
             AnyFilePreference(terminalCursorShape),
             AnyFilePreference(terminalCursorBlink),
             AnyFilePreference(terminalOptionAsAlt),
-            AnyFilePreference(terminalBellAttention),
-            AnyFilePreference(terminalBellSound),
             AnyFilePreference(terminalNewTabFolder),
             AnyFilePreference(terminalNewSplitFolder),
             AnyFilePreference(terminalCopiesOnSelect),

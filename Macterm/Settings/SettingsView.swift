@@ -815,20 +815,6 @@ private struct GeneralSettings: View {
             }
             .inSettingsFile()
 
-            Section("Bell") {
-                Toggle(isOn: $preferences.terminalBellAttention) {
-                    Text("Show in the Dock")
-                    Text("Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell.")
-                        .settingsDescription()
-                }
-                Toggle(isOn: $preferences.terminalBellSound) {
-                    Text("Play a sound")
-                    Text("Plays the alert sound of macOS.")
-                        .settingsDescription()
-                }
-            }
-            .inSettingsFile()
-
             Section("Closing") {
                 Picker(selection: $preferences.confirmCloseSurface) {
                     ForEach(ConfirmCloseSurface.allCases) { option in

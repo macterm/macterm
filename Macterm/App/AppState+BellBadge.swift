@@ -3,15 +3,13 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "BellBadge")
 
-/// The Dock badge for unacknowledged bells — `bell-features = attention`'s
-/// second half (the first, the dock bounce, is `GhosttyCallbacks.ringBell`).
+/// The Dock badge for unacknowledged bells (the Dock bounce is
+/// `GhosttyCallbacks.ringBell`).
 ///
 /// The badge is never written from the ring itself. It is DERIVED from the
 /// panes' session flags (`Pane.attention.bell`) by `syncDockBadge`, which runs
-/// when the flags change, when the config reloads (the feature may have come
-/// or gone), and at every structural save (a closed tab leaves the count).
-/// That is what lets a config reload that drops `attention` clear a badge
-/// that is already up, with no code path that knows about "clearing" at all.
+/// when the flags change and at every structural save (a closed tab leaves
+/// the count), so no code path knows about "clearing" at all.
 ///
 /// What counts as seen is Macterm's rule for the done badge, not ghostty's
 /// (ghostty clears at the next key or focus gain). A bell in the focused
@@ -71,9 +69,8 @@ extension AppState {
     /// pinned tabs included — they ring like any other) and write it only
     /// when it changed. A tab shown in two windows counts once.
     func syncDockBadge() {
-        let features = bellFeatures()
         let count = BellBadge.tabCount(model.allTabs.map(\.tab))
-        let label = BellBadge.label(bellTabCount: count, features: features)
+        let label = BellBadge.label(bellTabCount: count)
         guard label != dockBadgeLabel else { return }
         let text = label ?? "none"
         logger.debug("dock badge: \(text, privacy: .public) (\(count, privacy: .public) ringing tabs)")

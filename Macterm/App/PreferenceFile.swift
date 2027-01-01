@@ -51,17 +51,6 @@ extension FilePreference where Value == Bool {
             encode: { value, _ in .bool(value) }
         )
     }
-
-    /// One word of a list, which other preferences share.
-    init(_ path: String, word: String, _ property: ReferenceWritableKeyPath<Preferences, Value>, old: PreferenceStorageKey<Value>) {
-        self.init(path, property, old: old, decode: {
-            if case let .list(words) = $0 { words.contains(word) } else { nil }
-        }, encode: { value, current in
-            guard case let .list(words) = current else { return nil }
-            if words.contains(word) == value { return current }
-            return .list(value ? words + [word] : words.filter { $0 != word })
-        })
-    }
 }
 
 extension FilePreference where Value == Double {

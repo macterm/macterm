@@ -128,7 +128,7 @@ struct GhosttyMoveTests {
         cursor-style = bar
         cursor-style-blink = false
         macos-option-as-alt = left
-        bell-features = system,no-attention
+        bell-features = no-system,attention
         unfocused-split-opacity = 0.70
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
@@ -147,7 +147,7 @@ struct GhosttyMoveTests {
         #expect(settingLines(home) == [
             "confirm-close: always", "light-theme: Day", "dark-theme: Night", "font-family: [Menlo, Apple SD Gothic Neo]",
             "font-family-bold: Monaco", "font-size: 14.5", "padding-x: \"4,8\"", "padding-y: 6", "cursor-shape: bar",
-            "cursor-blink: false", "option-as-alt: left", "bell: [sound]", "new-tab-folder: pane",
+            "cursor-blink: false", "option-as-alt: left", "new-tab-folder: pane",
             "new-split-folder: project", "copy-on-select: true", "trackpad-speed: 2", "mouse-wheel-speed: 5", "line-height: 120",
             "font-ligatures: false", "focus-follows-mouse: true", "display-p3-colors: true", "smooth-cursor: true",
             "cursor-trail: true",
@@ -297,7 +297,7 @@ struct GhosttyMoveTests {
             Entry(10, "cursor-style", "block_hollow", .nearest(used: "block")),
             Entry(11, "unfocused-split-opacity", "0.5", .noSetting),
             Entry(12, "mouse-scroll-multiplier", "50", .nearest(used: "precision:10,discrete:10")),
-            Entry(13, "bell-features", "audio", .onlyPart),
+            Entry(13, "bell-features", "audio", .noSetting),
             Entry(14, "font-feature", "ss01, -calt", .onlyPart),
             Entry(15, "shell-integration-features", "sudo", .onlyPart),
             Entry(16, "background-opacity", "0.5", .settingStays),
@@ -324,7 +324,19 @@ struct GhosttyMoveTests {
         defer { home.remove() }
         let record = try move("unfocused-split-opacity = \(value)", in: home)
         #expect(record.items.map(Entry.init) == (isListed ? [Entry(1, "unfocused-split-opacity", value, .noSetting)] : []))
-        #expect(!settingLines(home).contains { $0.contains("dim") })
+    }
+
+    /// A bell shows in the Dock with no sound (issue 1575). libghostty starts
+    /// from its defaults, so `no-system` asks for the same bell.
+    @Test(arguments: [
+        ("system", true), ("audio", true), ("no-attention", true), ("border", true), ("true", true), ("false", true),
+        ("attention", false), ("no-system, no-audio", false), ("no-title", false), ("system,no-system", false), ("", false),
+    ])
+    func a_bell_line_is_on_the_list_when_it_asks_for_another_bell(value: String, isListed: Bool) throws {
+        let home = try Home()
+        defer { home.remove() }
+        let record = try move("bell-features = \(value)", in: home)
+        #expect(record.items.map(Entry.init) == (isListed ? [Entry(1, "bell-features", value, .noSetting)] : []))
     }
 
     /// The list is on the disk and on the screen.

@@ -77,7 +77,9 @@ struct SettingsFileContentsTests {
     /// Any value: the line of a removed setting is not read.
     @Test(arguments: ["false", "true", "[a]"])
     func a_removed_setting_gives_no_problem(value: String) throws {
-        let contents = try SettingsFileContents(parsing: "terminal:\n  dim-unfocused-splits: \(value)\n  font-size: 14\n")
+        let contents = try SettingsFileContents(parsing:
+            "terminal:\n  dim-unfocused-splits: \(value)\n  bell: \(value)\n  font-size: 14\n"
+        )
         #expect(contents.problems.isEmpty)
         #expect(try contents.values == [key("terminal", "font-size"): .number(14)])
         #expect(Set(SettingsKey.all.map(\.path)).isDisjoint(with: SettingsKey.removedPaths))

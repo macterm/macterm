@@ -900,22 +900,6 @@ final class Preferences {
         }
     }
 
-    /// The bell bounces the Dock icon and shows the Dock badge.
-    var terminalBellAttention: Bool {
-        didSet {
-            save(InFile.terminalBellAttention, terminalBellAttention)
-            terminalSettingDidChange()
-        }
-    }
-
-    /// The bell plays the alert sound of macOS.
-    var terminalBellSound: Bool {
-        didSet {
-            save(InFile.terminalBellSound, terminalBellSound)
-            terminalSettingDidChange()
-        }
-    }
-
     /// The folder of a new tab.
     var terminalNewTabFolder: WorkingFolder {
         didSet {
@@ -996,8 +980,6 @@ final class Preferences {
             cursorShape: terminalCursorShape,
             cursorBlink: terminalCursorBlink,
             optionAsAlt: terminalOptionAsAlt,
-            bellAttention: terminalBellAttention,
-            bellSound: terminalBellSound,
             newTabFolder: terminalNewTabFolder,
             newSplitFolder: terminalNewSplitFolder,
             copiesOnSelect: terminalCopiesOnSelect,
@@ -1321,8 +1303,6 @@ final class Preferences {
         terminalCursorShape = file.value(of: InFile.terminalCursorShape)
         terminalCursorBlink = file.value(of: InFile.terminalCursorBlink)
         terminalOptionAsAlt = file.value(of: InFile.terminalOptionAsAlt)
-        terminalBellAttention = file.value(of: InFile.terminalBellAttention)
-        terminalBellSound = file.value(of: InFile.terminalBellSound)
         terminalNewTabFolder = file.value(of: InFile.terminalNewTabFolder)
         terminalNewSplitFolder = file.value(of: InFile.terminalNewSplitFolder)
         terminalCopiesOnSelect = file.value(of: InFile.terminalCopiesOnSelect)
@@ -1591,10 +1571,6 @@ final class Preferences {
         static let terminalOptionAsAlt = PreferenceStorageKey(
             "macterm.terminal.optionAsAlt", default: TerminalBehavior.defaults.optionAsAlt
         )
-        static let terminalBellAttention = PreferenceStorageKey(
-            "macterm.terminal.bellAttention", default: TerminalBehavior.defaults.bellAttention
-        )
-        static let terminalBellSound = PreferenceStorageKey("macterm.terminal.bellSound", default: TerminalBehavior.defaults.bellSound)
         static let terminalNewTabFolder = PreferenceStorageKey(
             "macterm.terminal.newTabFolder", default: TerminalBehavior.defaults.newTabFolder
         )

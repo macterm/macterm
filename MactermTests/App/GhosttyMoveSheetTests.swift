@@ -73,6 +73,12 @@ struct GhosttyMoveSheetTests {
         #expect(try reason("unfocused-split-opacity = 1", why) == "Macterm always dims unfocused splits, by its own amount.")
     }
 
+    /// `onlyPart` is in the list of a build that had settings for the bell.
+    @Test(arguments: [GhosttyMoveItem.Reason.noSetting, .onlyPart])
+    func a_bell_line_says_what_a_bell_does(reason why: GhosttyMoveItem.Reason) throws {
+        #expect(try reason("bell-features = audio", why) == "A bell always shows in the Dock and never plays a sound in Macterm.")
+    }
+
     @Test
     func a_shortcut_says_that_it_does_not_work() throws {
         let stopped = "This shortcut does not work now."

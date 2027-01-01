@@ -172,6 +172,8 @@ enum GhosttyMoveText {
                 String(localized: "This shortcut does not work now.")
             } else if item.key == splitOpacity {
                 alwaysDims
+            } else if item.key == bell {
+                bellInTheDock
             } else {
                 String(localized: "Macterm has no setting for this.")
             }
@@ -206,6 +208,12 @@ enum GhosttyMoveText {
 
     private static var alwaysDims: String {
         String(localized: "Macterm always dims unfocused splits, by its own amount.")
+    }
+
+    private static let bell = "bell-features"
+
+    private static var bellInTheDock: String {
+        String(localized: "A bell always shows in the Dock and never plays a sound in Macterm.")
     }
 
     /// The shortcuts of macOS, which work with no line.
@@ -264,8 +272,9 @@ enum GhosttyMoveText {
             String(localized: "The cursor has this shape at the prompt too now. It was a bar there before.")
         case "font-feature":
             String(localized: "“Font ligatures” can only turn ligatures on or off.")
-        case "bell-features":
-            String(localized: "The “Bell” settings have only a part of this.")
+        case bell:
+            // In the list of a build that had settings for the bell.
+            bellInTheDock
         default:
             String(localized: "Macterm has a setting for only a part of this.")
         }
