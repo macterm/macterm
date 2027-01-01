@@ -56,15 +56,38 @@ enum SidebarKeyFocus {
     /// review 0836, and CI on an older macOS). So `outline` takes them
     /// again after the update, but only while no view has them: a pane or
     /// a field that took them keeps them.
-    static func giveKeys(to outline: NSOutlineView) {
+    static func giveKeys(to outline: SidebarOutlineView) {
         guard let window = outline.window else { return }
+        let taker = Taker(outline)
+        takers.setObject(taker, forKey: window)
         if window.firstResponder !== outline { window.makeFirstResponder(outline) }
         for delay in [0.0, 0.15] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak outline, weak window] in
-                guard let outline, let window, outline.window === window, hasNoKeyView(window) else { return }
+                guard let window else { return }
+                if delay > 0, takers.object(forKey: window) === taker { takers.removeObject(forKey: window) }
+                guard let outline, outline.window === window, hasNoKeyView(window) else { return }
                 window.makeFirstResponder(outline)
             }
         }
+    }
+
+    private final class Taker {
+        weak var outline: SidebarOutlineView?
+        init(_ outline: SidebarOutlineView) {
+            self.outline = outline
+        }
+    }
+
+    /// For each window, the rows that take the keys at this moment.
+    private static let takers = NSMapTable<NSWindow, Taker>.weakToStrongObjects()
+
+    /// The rows that have the keys of `window`, or that take them back: no
+    /// view has them for a moment after a click (`giveKeys`), and a key of that
+    /// moment must not get lost, or the terminal gets a part of a command.
+    static func outline(in window: NSWindow) -> SidebarOutlineView? {
+        if let outline = window.firstResponder as? SidebarOutlineView { return outline }
+        guard hasNoKeyView(window), let taker = takers.object(forKey: window)?.outline, taker.window === window else { return nil }
+        return taker
     }
 
     /// True when no view of `window` has its keys: the window itself is the
