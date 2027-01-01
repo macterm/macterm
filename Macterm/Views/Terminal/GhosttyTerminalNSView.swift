@@ -407,6 +407,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Unlike key-code inference, this distinguishes real content from an
     /// empty/whitespace clipboard or a remapped Command-V binding.
     func surfaceDidPasteText(_ text: String) {
+        owningPane?.typedAt = .now
         PasswordPromptMonitor.shared.viewDidPaste(self, text: text)
     }
 
@@ -1420,6 +1421,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     override func keyDown(with event: NSEvent) {
         onInteraction?()
+        // Text after Command-W is not for the pane that closes.
+        if owningPane?.closeWaitsForText == true { return }
         guard let surface else { super.keyDown(with: event)
             return
         }
@@ -1451,7 +1454,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             // Past the swallow and the shortcut check: this chord reaches
             // the tty, so the password capture sees it.
             if let input = PasswordKeyInput.from(event) {
-                PasswordPromptMonitor.shared.viewDidType(self, input: input)
+                reportTyped(input)
             }
             var ke = buildKeyEvent(from: event, action: action)
             let text = event.charactersIgnoringModifiers ?? event.characters ?? ""
@@ -1543,8 +1546,14 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             default:
                 input
             }
-            PasswordPromptMonitor.shared.viewDidType(self, input: typed)
+            reportTyped(typed)
         }
+    }
+
+    /// A key of the user goes to the tty now.
+    private func reportTyped(_ input: PasswordKeyInput) {
+        owningPane?.typedAt = .now
+        PasswordPromptMonitor.shared.viewDidType(self, input: input)
     }
 
     override func doCommand(by selector: Selector) {}
@@ -2521,6 +2530,7 @@ extension GhosttyTerminalNSView: @preconcurrency NSTextInputClient {
         if currentKeyEvent != nil {
             keyTextAccumulator.append(text)
         } else if let surface {
+            owningPane?.typedAt = .now
             text.withCString { ptr in
                 var ke = ghostty_input_key_s()
                 ke.action = GHOSTTY_ACTION_PRESS

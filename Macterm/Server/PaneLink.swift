@@ -200,6 +200,19 @@ final class PaneLink {
         }
     }
 
+    /// A close can wait for typed text only so long after the link was made
+    /// (`Pane.canHoldTypedText`). Later, the shell reads each key at once.
+    let madeAt = ContinuousClock.now
+
+    /// Returns when no view holds input for the shell
+    /// (`PaneSession.heldInputSent`).
+    func heldInputSent() async {
+        for view in views {
+            await view.session?.heldInputSent()
+            await view.remote?.heldInputSent()
+        }
+    }
+
     /// The remote driver runs a plain ssh shell now.
     var runsPlainShell: Bool {
         driver?.runsPlainShell ?? false

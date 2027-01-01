@@ -47,9 +47,9 @@ extern "c" fn unsetenv(name: [*:0]const u8) c_int;
 pub const step_ms = 5_000;
 /// The time from the start of the channel to the host's `hello`.
 pub const hello_ms = 5_000;
-/// The time for the forward. With the app's 2 s for `pane.surface` before
-/// it, the request stays under the 10 s that the CLI waits for a reply, so
-/// the CLI shows why it got none.
+/// The time for the forward. It comes after the app's `pane.surface`, and
+/// it is less than the 10 s that the CLI waits after the server's longest
+/// hold (`client.replyTimeoutMs`), so the CLI shows why it got none.
 pub const total_ms = 7_000;
 /// The most requests to hosts at one time.
 const max_forwards = 16;

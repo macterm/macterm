@@ -172,6 +172,7 @@ actor PaneSession: PaneInputRoute {
         case visible(Bool)
         case finish(CheckedContinuation<Finished, Never>)
         case flush(CheckedContinuation<Void, Never>)
+        case heldInputSent(CheckedContinuation<Void, Never>)
     }
 
     /// Clears the screen, the scrollback and the cursor.
@@ -243,6 +244,8 @@ actor PaneSession: PaneInputRoute {
     private var heldBeforeAttach = 0
     /// The calls of `flushHeldInput` that wait for the first attach.
     private var flushes: [CheckedContinuation<Void, Never>] = []
+    /// The calls of `heldInputSent` that wait.
+    private var sentWaits: [CheckedContinuation<Void, Never>] = []
     private var holdTimer: Task<Void, Never>?
     /// A claim that came before the first attach.
     private var claimPending = false
@@ -314,6 +317,12 @@ actor PaneSession: PaneInputRoute {
         await withCheckedContinuation { commands.yield(.flush($0)) }
     }
 
+    /// Returns when no input waits for the attach or the shell, and what
+    /// waited is written. Unlike `flushHeldInput`, it sends nothing earlier.
+    nonisolated func heldInputSent() async {
+        await withCheckedContinuation { commands.yield(.heldInputSent($0)) }
+    }
+
     /// Where the surface can resume now.
     var resumePoint: ResumePoint? {
         resume
@@ -348,7 +357,17 @@ actor PaneSession: PaneInputRoute {
             }
         case let .flush(done):
             flush(done)
+        case let .heldInputSent(done):
+            sentWaits.append(done)
+            if stopped || (pendingInput.isEmpty && heldInput.isEmpty) { endSentWaits() }
         }
+    }
+
+    /// Ends each `heldInputSent`, after the writes before it.
+    private func endSentWaits() {
+        let waiting = sentWaits
+        sentWaits = []
+        output.async { waiting.forEach { $0.resume() } }
     }
 
     private func flush(_ done: CheckedContinuation<Void, Never>) {
@@ -392,6 +411,7 @@ actor PaneSession: PaneInputRoute {
         stopped = true
         task?.cancel()
         endFlushes()
+        endSentWaits()
         holdTimer?.cancel()
         holdTimer = nil
         if let channel {
@@ -901,5 +921,6 @@ actor PaneSession: PaneInputRoute {
                 }
             }
         }
+        endSentWaits()
     }
 }
