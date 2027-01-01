@@ -750,6 +750,41 @@ struct RestoredWindowKeysTests {
         #expect(try !press("w", .command))
     }
 
+    /// Two quick chords go to AppKit at once. The text is for the window of the
+    /// last one, also when that is the first window again.
+    @Test
+    func the_text_after_two_quick_command_backticks_waits_for_the_last() async throws {
+        let next = FakeKeyWindow()
+        #expect(try !press("`", .command))
+        #expect(try !press("`", .command))
+        #expect(try press("a"))
+        desk.key = next
+        keys.noteKeysMoved(to: next)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(next.typed.isEmpty)
+        desk.key = launch
+        keys.noteKeysMoved(to: launch)
+        try await waitUntil { launch.typed == "a" }
+        #expect(next.typed.isEmpty)
+    }
+
+    /// AppKit dropped the second chord, so the window of the first one gets the
+    /// keys, and its Command-W counts.
+    @Test
+    func a_dropped_command_backtick_holds_the_text_for_a_short_time_only() async throws {
+        let next = FakeKeyWindow()
+        #expect(try !press("`", .command))
+        #expect(try !press("`", .command))
+        #expect(try press("a"))
+        #expect(try press("w", .command))
+        desk.key = next
+        keys.noteKeysMoved(to: next)
+        let start = ContinuousClock.now
+        try await waitUntil { next.typed == "a" && desk.chords.count == 1 }
+        #expect(start.duration(to: .now) < RestoredWindowKeys.cycleLimit)
+        #expect(launch.typed.isEmpty)
+    }
+
     /// The user holds the chord. A repeat goes to AppKit when it can move the
     /// keys, and none waits, so that no window comes after the user let go.
     @Test
@@ -760,7 +795,9 @@ struct RestoredWindowKeysTests {
         ))
         let next = FakeKeyWindow()
         #expect(try !press("`", .command))
-        #expect(keys.handle(held) == .handled)
+        #expect(keys.handle(held) == .passThrough)
+        desk.key = opening
+        keys.noteKeysMoved(to: opening)
         desk.key = next
         keys.windowBecameKey(next)
         try await Task.sleep(for: .milliseconds(50))
