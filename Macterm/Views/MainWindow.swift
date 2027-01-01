@@ -947,40 +947,57 @@ struct MainWindow: View {
 /// What a window with no project shows. In a small pane area it gets
 /// tighter, then it drops the hints.
 struct WelcomeView: View {
-    private func shortcutLabel(for action: HotkeyAction) -> String {
-        HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
+    private struct Hint: Identifiable {
+        let id: HotkeyAction
+        let label: String
+        let keys: String
     }
 
-    private var shortcuts: [(HotkeyAction, String)] {
-        [
+    /// An action with no key has no hint.
+    private var hints: [Hint] {
+        let labels: [(HotkeyAction, String)] = [
             (.openProject, String(localized: "New project")),
             (.newScratchTab, String(localized: "New scratch tab")),
             (.toggleCommandPalette, String(localized: "Command palette")),
             (.toggleSidebar, String(localized: "Toggle sidebar")),
         ]
+        return labels.compactMap { action, label in
+            let shortcut = HotkeyRegistry.selectedShortcutString(for: action)
+            guard !HotkeyRegistry.isUnbound(shortcut) else { return nil }
+            return Hint(id: action, label: label, keys: HotkeyRegistry.displayString(for: shortcut))
+        }
     }
 
     var body: some View {
+        let hints = hints
         // An overlay gives its container no smallest size, so the view never
         // makes the window wider (issue 1543).
         Color.clear.overlay {
             ViewThatFits {
                 VStack(spacing: 24) {
                     heading(size: 22)
-                    hints(labelWidth: 160)
+                    grid(hints, labelWidth: 160)
                 }
                 .padding(32)
-                VStack(spacing: 16) {
-                    heading(size: 15)
-                    hints(labelWidth: nil)
+                ForEach(Self.smallerSets(of: hints), id: \.self) { ids in
+                    VStack(spacing: 16) {
+                        heading(size: 15)
+                        grid(hints.filter { ids.contains($0.id) }, labelWidth: nil)
+                    }
+                    .padding(12)
                 }
-                .padding(12)
-                // The last one shows where nothing fits: its lines wrap.
+                // The last one shows where nothing fits: its lines truncate.
                 heading(size: 15)
-                    .multilineTextAlignment(.center)
                     .padding(8)
             }
         }
+    }
+
+    /// All hints, then each time without the one that has the longest keys,
+    /// so that one long key does not remove the others.
+    private static func smallerSets(of hints: [Hint]) -> [[HotkeyAction]] {
+        let byLength = hints.sorted { $0.keys.count < $1.keys.count }.map(\.id)
+        return byLength.indices.reversed().map { Array(byLength[...$0]) }
     }
 
     private func heading(size: CGFloat) -> some View {
@@ -992,24 +1009,25 @@ struct WelcomeView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
+        .lineLimit(1)
     }
 
-    /// The hints, all or none. With no `labelWidth`, the labels are as wide
-    /// as the longest one.
-    private func hints(labelWidth: CGFloat?) -> some View {
+    /// With no `labelWidth`, the labels are as wide as the longest one.
+    private func grid(_ hints: [Hint], labelWidth: CGFloat?) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-            ForEach(shortcuts, id: \.0) { action, label in
+            ForEach(hints) { hint in
                 GridRow {
-                    Text(label)
+                    Text(hint.label)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .frame(width: labelWidth, alignment: .leading)
-                    Text(shortcutLabel(for: action))
+                    Text(hint.keys)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.tertiary)
                 }
             }
         }
+        .lineLimit(1)
     }
 }
 

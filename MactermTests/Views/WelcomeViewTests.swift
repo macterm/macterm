@@ -42,8 +42,41 @@ struct WelcomeViewTests {
         #expect(try title(width: 160).height < large.height)
     }
 
-    /// The hints go as a whole where they do not fit.
-    @Test(arguments: [(80, 400), (120, 400), (700, 90)] as [(CGFloat, CGFloat)])
+    private func hints(width: CGFloat, commandPaletteKeys chord: String) throws -> [String] {
+        let name = HotkeyAction.toggleCommandPalette.rawValue
+        let keybinds = Preferences.shared.keybinds
+        let prior = keybinds.chord(name)
+        defer { keybinds.setChord(prior, for: name) }
+        keybinds.setChord(chord, for: name)
+        return try elements(width: width).map(\.text).filter(Self.hints.contains)
+    }
+
+    /// One long key removes its own hint only, and only where it does not fit
+    /// (UI review 1552).
+    @Test
+    func a_hint_with_long_keys_goes_alone() throws {
+        let chord = "ctrl+alt+shift+cmd+space"
+        #expect(try hints(width: 700, commandPaletteKeys: chord) == Self.hints)
+        #expect(try hints(width: 160, commandPaletteKeys: chord) == Self.hints.filter { $0 != "Command palette" })
+    }
+
+    @Test(arguments: [160, 700] as [CGFloat])
+    func an_action_with_no_key_has_no_hint(width: CGFloat) throws {
+        #expect(try hints(width: width, commandPaletteKeys: "none") == Self.hints.filter { $0 != "Command palette" })
+    }
+
+    /// The heading is two lines of one line each: a narrow pane area
+    /// truncates them and breaks no word.
+    @Test
+    func the_heading_keeps_its_lines_in_the_narrowest_pane_area() throws {
+        func heights(width: CGFloat) throws -> [CGFloat] {
+            try elements(width: width).prefix(2).map(\.frame.height)
+        }
+        #expect(try heights(width: 40) == heights(width: 160))
+    }
+
+    /// The heading stays where no hint fits.
+    @Test(arguments: [(80, 400), (700, 90)] as [(CGFloat, CGFloat)])
     func a_small_pane_area_shows_the_heading_only(width: CGFloat, height: CGFloat) throws {
         #expect(try elements(width: width, height: height).map(\.text) == [appDisplayName, "No project selected"])
     }
