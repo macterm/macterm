@@ -1990,10 +1990,10 @@ pub fn connect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
             var busy = false;
             for (attempts) |a| {
                 try w.print("\n  {s}: {s}", .{ a.path, a.reason });
-                busy = busy or a.reason.ptr == client.busy_reason.ptr;
+                busy = busy or a.busy;
             }
             if (busy)
-                try w.writeAll("\nWait until fewer commands run at the same time, then try again.")
+                try w.writeAll("\nIt can be busy with many other commands. Wait, then try again.")
             else if (pin == null or pin.?.len == 0)
                 try w.writeAll("\nIs Macterm running? Start it, or use --socket for a different location.");
             try output.writeError(ctx.err, text.written(), null);

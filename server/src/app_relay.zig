@@ -19,8 +19,8 @@ const runtime = @import("runtime.zig");
 const Server = server.Server;
 const Peer = peers.Peer;
 
-/// How long the server waits for the app's answer: less than the 10 s that
-/// the CLI waits for a reply, so the CLI shows why it got none.
+/// How long the server waits for the app's answer. The CLI waits longer
+/// (`client.replyTimeoutMs`), so it shows why it got none.
 pub const answer_ms = 8_000;
 
 /// How much longer than its own time a request can wait while the app
@@ -278,7 +278,7 @@ pub fn timers(s: *Server) void {
         }
         _ = s.app.pending.orderedRemove(i);
         if (w.then != .forward) {
-            std.log.warn("server: the app did not answer pane.surface in {d} ms", .{ask_ms});
+            std.log.warn("server: the app did not answer pane.surface: {d} ms of silence, or {d} ms in its queue", .{ ask_ms, ask_ms + queue_ms });
             proceed(s, w.peer, w.re, w.then, .{ .failed = .{ .code = .timeout, .message = "The Macterm app did not answer." } });
             continue;
         }

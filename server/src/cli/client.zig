@@ -69,8 +69,9 @@ fn nonEmpty(env: *const std.process.Environ.Map, key: []const u8) ?[]const u8 {
     return v;
 }
 
-/// A socket that did not lead to a server, and why.
-pub const Attempt = struct { path: []const u8, reason: []const u8 };
+/// A socket that did not lead to a server, and why. `busy`: a server runs
+/// there, but it did not take this client in `busy_wait_ms`.
+pub const Attempt = struct { path: []const u8, reason: []const u8, busy: bool = false };
 
 pub const Connect = union(enum) {
     ok: Connection,
@@ -91,40 +92,46 @@ pub fn connect(arena: std.mem.Allocator, paths: []const []const u8) error{OutOfM
 pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Role) error{OutOfMemory}!Connect {
     var attempts: std.ArrayList(Attempt) = .empty;
     for (paths) |path| {
-        // The time that this client waited for its turn: the refused
-        // connects and the wait for the hello share `busy_wait_ms`.
-        var waited: u32 = 0;
-        const fd = openWhileFull(path, &waited) catch |err| {
-            try attempts.append(arena, .{ .path = path, .reason = switch (err) {
-                error.NoFile => "no socket file",
-                error.NotASocket => "not a socket",
-                error.Unreadable => "cannot read the path",
-                error.Refused => "connection refused",
-                error.Busy => busy_reason,
-                error.Failed => "cannot connect",
-            } });
-            continue;
-        };
-        if (!runtime.allowPeer(runtime.peerUid(fd), std.c.getuid())) {
-            lib_posix.close(fd);
-            try attempts.append(arena, .{ .path = path, .reason = "the socket belongs to another user" });
-            continue;
-        }
-        var c: Connection = .{ .arena = arena, .fd = fd, .path = path, .pid = runtime.peerPid(fd), .role = role };
-        switch (try c.handshake(waited)) {
-            .ok => return .{ .ok = c },
-            .no_answer => {
+        // The refused connects, the wait for the hello and a new connect
+        // after a server closed the connection share this one deadline.
+        const deadline = nowMs() + busy_wait_ms;
+        while (true) {
+            const fd = openWhileFull(path, deadline) catch |err| {
+                try attempts.append(arena, .{ .path = path, .busy = err == error.Busy, .reason = switch (err) {
+                    error.NoFile => "no socket file",
+                    error.NotASocket => "not a socket",
+                    error.Unreadable => "cannot read the path",
+                    error.Refused => "connection refused",
+                    error.Busy => busy_reason,
+                    error.Failed => "cannot connect",
+                } });
+                break;
+            };
+            if (!runtime.allowPeer(runtime.peerUid(fd), std.c.getuid())) {
                 lib_posix.close(fd);
-                try attempts.append(arena, .{ .path = path, .reason = "no answer to the handshake" });
-            },
-            .busy => {
-                lib_posix.close(fd);
-                try attempts.append(arena, .{ .path = path, .reason = busy_reason });
-            },
-            .failed => |message| {
-                lib_posix.close(fd);
-                return .{ .failed = message };
-            },
+                try attempts.append(arena, .{ .path = path, .reason = "the socket belongs to another user" });
+                break;
+            }
+            var c: Connection = .{ .arena = arena, .fd = fd, .path = path, .pid = runtime.peerPid(fd), .role = role };
+            const result = try c.handshake(deadline);
+            if (result != .ok) lib_posix.close(fd);
+            switch (result) {
+                .ok => return .{ .ok = c },
+                .closed => {
+                    // A server that stops closes the clients in its backlog,
+                    // and the next server takes the socket (the app starts
+                    // it again).
+                    if (serverRuns(path) and nowMs() < deadline) {
+                        _ = std.c.poll(undefined, 0, 50);
+                        continue;
+                    }
+                    try attempts.append(arena, .{ .path = path, .reason = "the server closed the connection before its hello" });
+                },
+                .no_answer => try attempts.append(arena, .{ .path = path, .reason = "no answer to the handshake" }),
+                .busy => try attempts.append(arena, .{ .path = path, .reason = busy_reason, .busy = true }),
+                .failed => |message| return .{ .failed = message },
+            }
+            break;
         }
     }
     return .{ .no_server = attempts.items };
@@ -132,34 +139,45 @@ pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Ro
 
 /// How long the CLI waits for its turn while the server runs: in the
 /// server's backlog for the hello, and before that, while the backlog is
-/// full, for a connect that is not refused. The server takes the most
-/// clients that it takes (`peers.hasRoom`), and a client waits until one of
-/// them leaves. This wait is in our own queue, so it does not count as
-/// silence of the server or the app (issue 1554).
+/// full, for a connect that is not refused. The server takes at most 64
+/// clients (`peers.hasRoom`), and a client waits until one of them leaves.
+/// This wait is in our own queue, so it does not count as silence of the
+/// server or the app (issue 1560).
 const busy_wait_ms = 30_000;
 
 /// The reason of an attempt whose server runs but did not take the client.
-pub const busy_reason = "the server runs, but too many other commands use it now";
+/// The CLI cannot tell a busy server from a server that does not answer, so
+/// the text says what happened, not why.
+pub const busy_reason = "the server runs, but it did not take this command in 30 s";
+
+/// The time of the monotonic clock, in milliseconds.
+fn nowMs() i64 {
+    var ts: std.c.timespec = undefined;
+    _ = std.c.clock_gettime(.MONOTONIC, &ts);
+    return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1_000_000);
+}
 
 /// `open`, again while a server runs and refuses: its backlog is full,
 /// because many clients connect at the same time (issue 1554). A refused
 /// socket with no server that holds its lock is a socket that a server left,
 /// and it fails at once, so `until macterm status` still waits as before.
-fn openWhileFull(path: []const u8, waited: *u32) error{ NoFile, NotASocket, Unreadable, Refused, Busy, Failed }!i32 {
+fn openWhileFull(path: []const u8, deadline: i64) error{ NoFile, NotASocket, Unreadable, Refused, Busy, Failed }!i32 {
     var step: u32 = 5;
     while (true) {
         if (open(path)) |fd| return fd else |err| {
             if (err != error.Refused or !serverRuns(path)) return err;
-            if (waited.* >= busy_wait_ms) return error.Busy;
+            if (nowMs() >= deadline) return error.Busy;
         }
         _ = std.c.poll(undefined, 0, @intCast(step));
-        waited.* += step;
         step = @min(step * 2, 100);
     }
 }
 
 /// A server holds the lock next to the socket `path` (`server.lock_name`).
+/// Only for the server's own socket (`server.socket_name`): another socket
+/// in the same folder is not the server.
 fn serverRuns(path: []const u8) bool {
+    if (!std.mem.eql(u8, std.fs.path.basename(path), server.socket_name)) return false;
     var buf: [std.fs.max_path_bytes]u8 = undefined;
     const dir = std.fs.path.dirname(path) orelse ".";
     const lock = std.fmt.bufPrintSentinel(&buf, "{s}/{s}", .{ dir, server.lock_name }, 0) catch return false;
@@ -212,25 +230,33 @@ pub const Connection = struct {
     in: std.ArrayList(u8) = .empty,
     consumed: usize = 0,
     next_id: u64 = 1,
+    /// The server closed the connection, or a read failed.
+    closed: bool = false,
 
-    const Handshake = union(enum) { ok, no_answer, busy, failed: []const u8 };
+    const Handshake = union(enum) { ok, no_answer, busy, closed, failed: []const u8 };
 
-    /// The hello of both sides. `already` is the time that the client
-    /// waited for its turn before the connect (`busy_wait_ms`).
-    fn handshake(c: *Connection, already: u32) error{OutOfMemory}!Handshake {
+    /// The hello of both sides. While a server runs, the client waits in
+    /// its backlog for the hello until `deadline` (`busy_wait_ms`). A
+    /// connection that the server closed is `closed`, not a wait.
+    fn handshake(c: *Connection, deadline: i64) error{OutOfMemory}!Handshake {
         const mine = helloMessage(c.role);
-        c.sendControl(mine) catch return .no_answer;
-        var waited: u32 = already;
+        c.sendControl(mine) catch return .closed;
+        var first = true;
         while (true) {
-            const body = (c.nextMessage(handshake_timeout_ms) catch |err| switch (err) {
+            // The first read waits the usual time, also for a socket that
+            // no server holds; a later one waits at most to the deadline.
+            const left = @max(deadline - nowMs(), 1);
+            const timeout: i32 = if (first) handshake_timeout_ms else @intCast(@min(left, handshake_timeout_ms));
+            first = false;
+            const body = (c.nextMessage(timeout) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Protocol => return .{ .failed = try notProtocol(c.arena, c.path) },
                 error.NoReply => return .no_answer,
             }) orelse {
+                if (c.closed) return .closed;
                 // The client waits in the backlog of a server that runs.
                 if (!serverRuns(c.path)) return .no_answer;
-                waited += handshake_timeout_ms;
-                if (waited >= busy_wait_ms) return .busy;
+                if (nowMs() >= deadline) return .busy;
                 continue;
             };
             switch (m.decodeControl(c.arena, body) catch return .{ .failed = try notProtocol(c.arena, c.path) }) {
@@ -296,7 +322,7 @@ pub const Connection = struct {
     /// Input and an inspect wait for a new pane's session
     /// (`registry.start_wait_ms`) and then for the app's view in the same
     /// queue (`app_relay.ask_ms`).
-    pub fn replyTimeoutMs(comptime M: type, args: M.Args) i32 {
+    fn replyTimeoutMs(comptime M: type, args: M.Args) i32 {
         const held: i64 = if (comptime isAppAction(M))
             app_relay.answerMs(M, args) + app_relay.queue_ms
         else if (M == m.SessionSend or M == m.SessionKey or M == m.SessionInspect)
@@ -342,14 +368,23 @@ pub const Connection = struct {
                 return try c.arena.dupe(u8, p.frame.body);
             }
             var fds = [_]lib_posix.pollfd{.{ .fd = c.fd, .events = lib_posix.POLL.IN, .revents = 0 }};
-            const ready = lib_posix.poll(&fds, timeout_ms) catch return null;
+            const ready = lib_posix.poll(&fds, timeout_ms) catch {
+                c.closed = true;
+                return null;
+            };
             if (ready == 0) return null;
             var buf: [64 * 1024]u8 = undefined;
             const n = lib_posix.read(c.fd, &buf) catch |err| switch (err) {
                 error.WouldBlock => continue,
-                else => return null,
+                else => {
+                    c.closed = true;
+                    return null;
+                },
             };
-            if (n == 0) return null;
+            if (n == 0) {
+                c.closed = true;
+                return null;
+            }
             try c.in.appendSlice(c.arena, buf[0..n]);
         }
     }

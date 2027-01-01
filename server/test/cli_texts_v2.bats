@@ -41,7 +41,7 @@ PY
 # 2 s in which the app must answer the server: while the app answers others,
 # a request that waits in its queue does not fail. More clients than the
 # server takes (64) wait in its backlog. Writes the count of busy clients to
-# "$RT/busy".
+# "$RT/busy" and the count that worked to "$RT/worked".
 many_pane_run() {
   export MACTERM_STATE_DIR="$RT/state"
   "$ZMX" _internal server
@@ -62,12 +62,14 @@ procs = [subprocess.Popen([os.environ["ZMX"], "pane", "run", "--session", "many"
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) for i in range(count)]
 # A client waits at most 30 s for its turn and then 47 s for its reply.
 app.pump(lambda: all(p.poll() is not None for p in procs), timeout=120, what="%d pane run" % count)
-busy = "the server runs, but too many other commands use it now"
+busy = "the server runs, but it did not take this command in 30 s"
 errors = [p.stderr.read().decode() for p in procs if p.returncode != 0]
 other = [e for e in errors if busy not in e]
 assert not other, "%d failed with another text: %s" % (len(other), other[0])
 with open(os.path.join(os.environ["RT"], "busy"), "w") as f:
     f.write(str(len(errors)))
+with open(os.path.join(os.environ["RT"], "worked"), "w") as f:
+    f.write(str(count - len(errors)))
 PY
 }
 
@@ -81,8 +83,46 @@ PY
   # The rule, not the speed of the Mac: no client says that the server is
   # not reachable, that the app did not answer or that the server stopped
   # answering. On a slow Mac the last clients wait longer than 30 s for
-  # their turn and say that the server is busy.
+  # their turn and say that the server is busy. The first 64 always get a
+  # place.
   many_pane_run 300
+  [ "$(command cat "$RT/worked")" -ge 64 ]
+}
+
+@test "cli texts: a server that closes the connection before its hello is not a wait of 30 s" {
+  # A server that stops closes the clients in its backlog. The CLI connects
+  # again while a server holds the lock, and does not count the closed
+  # connection as time in the queue.
+  mkdir -p "$MACTERM_RUNTIME_DIR"
+  python3 - "$MACTERM_RUNTIME_DIR" <<'PY' &
+import fcntl, os, socket, sys, time
+d = sys.argv[1]
+lock = open(os.path.join(d, ".server.lock"), "w")
+fcntl.flock(lock, fcntl.LOCK_EX)
+s = socket.socket(socket.AF_UNIX)
+s.bind(os.path.join(d, ".server"))
+s.listen(8)
+open(os.path.join(d, "ready"), "w").close()
+# Read the hello of the first 5 connections and close them, then stop: no
+# lock holder.
+for _ in range(5):
+    c, _ = s.accept()
+    c.recv(65536)
+    c.close()
+s.close()
+lock.close()
+PY
+  local fake=$!
+  for _ in $(seq 50); do [ -e "$MACTERM_RUNTIME_DIR/ready" ] && break; sleep 0.1; done
+  local start=$SECONDS
+  run "$ZMX" status
+  local took=$((SECONDS - start))
+  kill "$fake" 2>/dev/null || true
+  wait "$fake" 2>/dev/null || true
+  [ "$status" -eq 2 ]
+  [ "$took" -le 5 ]
+  [[ "$output" != *"the server runs"* ]]
+  [[ "$output" == *"Is Macterm running?"* ]]
 }
 
 @test "cli texts: a command that waits 30 s for a busy server says that it is busy" {
@@ -102,8 +142,8 @@ PY
   wait "${pids[@]}" 2>/dev/null || true
   [ "$status" -eq 2 ]
   [ "$took" -ge 25 ] && [ "$took" -le 40 ]
-  [[ "$output" == *"the server runs, but too many other commands use it now"* ]]
-  [[ "$output" == *"Wait until fewer commands run at the same time, then try again."* ]]
+  [[ "$output" == *"the server runs, but it did not take this command in 30 s"* ]]
+  [[ "$output" == *"It can be busy with many other commands. Wait, then try again."* ]]
   [[ "$output" != *"Is Macterm running?"* ]]
 }
 
