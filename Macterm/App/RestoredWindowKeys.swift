@@ -62,9 +62,10 @@ final class RestoredWindowKeys: KeyResponder {
     /// text after the chord is not for this window.
     private weak var cycledFrom: NSWindow?
     private var cycledAt: ContinuousClock.Instant?
-    /// Some quick chords: the time of the first, and the moves that did not come.
-    private var firstCycledAt: ContinuousClock.Instant?
+    /// After some quick chords: the moves that did not come yet, and whether
+    /// one came.
     private var movesLeft = 0
+    private var movedSinceCycle = false
     /// When the last window that opened gave the keys back.
     private var finishedAt: ContinuousClock.Instant?
     /// When a window last got the keys.
@@ -189,7 +190,10 @@ final class RestoredWindowKeys: KeyResponder {
     func noteKeysMoved(to window: NSWindow) {
         keyedAt = .now
         if movesLeft > 1, !isLaunching {
+            // One move can come here two times.
+            guard window !== cycledFrom else { return }
             movesLeft -= 1
+            movedSinceCycle = true
             cycledFrom = window
             return
         }
@@ -303,7 +307,7 @@ final class RestoredWindowKeys: KeyResponder {
         let isNext = window.map(isCyclePending) ?? false
         cycledFrom = window.flatMap { canCycle($0, event) ? $0 : nil }
         movesLeft = isNext ? movesLeft + 1 : 1
-        if !isNext { firstCycledAt = .now }
+        if !isNext { movedSinceCycle = false }
         cycledAt = .now
     }
 
@@ -336,12 +340,6 @@ final class RestoredWindowKeys: KeyResponder {
         guard let cycledAt else { return .zero }
         guard !isLaunching, movedSinceCycle, let keyedAt else { return Self.cycleLimit - cycledAt.duration(to: .now) }
         return Self.nextMoveLimit - max(keyedAt, cycledAt).duration(to: .now)
-    }
-
-    /// The first of the chords that are not done moved the keys.
-    private var movedSinceCycle: Bool {
-        guard let keyedAt, let firstCycledAt else { return false }
-        return keyedAt > firstCycledAt
     }
 
     /// AppKit got Command-backtick, and `key` still has the keys. The keys

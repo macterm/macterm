@@ -759,6 +759,7 @@ struct RestoredWindowKeysTests {
         #expect(try !press("`", .command))
         #expect(try press("a"))
         desk.key = next
+        keys.windowBecameKey(next)
         keys.noteKeysMoved(to: next)
         try await Task.sleep(for: .milliseconds(50))
         #expect(next.typed.isEmpty)
