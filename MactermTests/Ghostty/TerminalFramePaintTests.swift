@@ -57,8 +57,6 @@ struct TerminalFramePaintTests {
         ["####....", "########", "..##..##", "#.#.#.#.", ".#.#.#.#"],
         // A single cell, and glyphs next to paint.
         ["........", "...#....", "H##H_#|#", "HHHHHHHH", "________", "||||||||"],
-        // Rows that are the same, with thin lines beside the paint.
-        ["#.|.##.|", "#.|.##.|", "#.|.##.|", "........", "|.|.|.|."],
         ["........", "........"],
     ], [8, 13, 17])
     func the_rects_are_the_painted_cells(rows: [String], cellWidth: Int) {
@@ -69,6 +67,33 @@ struct TerminalFramePaintTests {
         for y in 0 ..< frame.height {
             for x in 0 ..< frame.width where frame.layers(rects, x, y) != (frame.mark(x, y) == "#" ? 1 : 0) {
                 wrong.append("\(x),\(y)")
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) pixels, first \(wrong.prefix(5)), in \(rects)")
+    }
+
+    /// The smallest paint is 15 pixels wide and 5 read lines high here. Equal
+    /// lines take a shorter way than lines that differ, and both ways must find
+    /// the same.
+    @Test(arguments: [
+        ([CGRect(x: 10, y: 0, width: 15, height: 50)], true),
+        ([CGRect(x: 10, y: 0, width: 14, height: 50)], false),
+        ([CGRect(x: 10, y: 5, width: 40, height: 25)], true),
+        ([CGRect(x: 10, y: 5, width: 40, height: 20)], false),
+        // Lines with both columns and lines with one: no five of them are equal,
+        // but the end of the right column is.
+        ([CGRect(x: 0, y: 0, width: 20, height: 35), CGRect(x: 40, y: 20, width: 20, height: 55)], true),
+    ])
+    func paint_counts_from_the_smallest_size_up(columns: [CGRect], isPaint: Bool) {
+        let rects = paintedRects(width: 80, height: 75, cell: (20, 25)) { x, y in
+            columns.contains { $0.contains(CGPoint(x: x, y: y)) }
+        }
+        var wrong: [String] = []
+        for y in 0 ..< 75 {
+            for x in 0 ..< 80 {
+                let point = CGPoint(x: x, y: y)
+                let count = rects.count { $0.contains(point) }
+                if count != (isPaint && columns.contains { $0.contains(point) } ? 1 : 0) { wrong.append("\(x),\(y)") }
             }
         }
         #expect(wrong.isEmpty, "\(wrong.count) pixels, first \(wrong.prefix(5)), in \(rects)")

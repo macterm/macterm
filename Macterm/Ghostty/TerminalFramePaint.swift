@@ -181,8 +181,10 @@ enum TerminalFramePaint {
         else { return [] }
 
         // The search for the smallest paint costs more than all the rest, and
-        // most lines do not need it: in equal lines that are high enough, each
-        // span that is wide enough stays and each other one goes.
+        // the painted rows of a diff do not need it: in equal lines that are
+        // high enough, each span that is wide enough stays and each narrower
+        // one is removed. A narrower span is in no smallest paint, so the
+        // search in the other lines finds the same without it.
         var mixed: [Range<Int>] = []
         var line = 0
         while line < lines {
@@ -206,7 +208,7 @@ enum TerminalFramePaint {
         }
         // The first pass keeps the centers of the smallest paint, and the second
         // one makes them as large as the paint again. So the first one must
-        // also have the lines around the ones that the second one writes.
+        // also write the lines around those of the second one, which reads them.
         let (height, width) = (vImagePixelCount(smallest.lines), vImagePixelCount(smallest.width))
         for lines in mixed {
             let count = lines.count + 2 * border.y
