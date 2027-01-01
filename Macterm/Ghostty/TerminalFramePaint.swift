@@ -176,12 +176,50 @@ enum TerminalFramePaint {
         let isPaint = (0 ... 255).map { UInt8($0) >= pixels.minimumAlpha ? UInt8.max : 0 }
         var all = buffer(paint, width: rowBytes, lines: lines + 2 * border.y, rowBytes: rowBytes)
         var eroded = buffer(scratch, width: rowBytes, lines: lines + 2 * border.y, rowBytes: rowBytes)
-        let (height, width) = (vImagePixelCount(smallest.lines), vImagePixelCount(smallest.width))
         guard vImageExtractChannel_ARGB8888(&source, &inner, 3, flags) == kvImageNoError,
-              vImageTableLookUp_Planar8(&inner, &inner, isPaint, flags) == kvImageNoError,
-              vImageMin_Planar8(&all, &eroded, nil, 0, 0, height, width, flags) == kvImageNoError,
-              vImageMax_Planar8(&eroded, &all, nil, 0, 0, height, width, flags) == kvImageNoError
+              vImageTableLookUp_Planar8(&inner, &inner, isPaint, flags) == kvImageNoError
         else { return [] }
+
+        // The search for the smallest paint costs more than all the rest, and
+        // most lines do not need it: in equal lines that are high enough, each
+        // span that is wide enough stays and each other one goes.
+        var mixed: [Range<Int>] = []
+        var line = 0
+        while line < lines {
+            let start = firstLine + line * rowBytes
+            var end = line + 1
+            while end < lines, memcmp(start, firstLine + end * rowBytes, pixels.width) == 0 {
+                end += 1
+            }
+            if end - line >= smallest.lines {
+                for span in spans(in: start, count: pixels.width) where span.count < smallest.width {
+                    for equal in line ..< end {
+                        memset(firstLine + equal * rowBytes + span.lowerBound, 0, span.count)
+                    }
+                }
+            } else if let last = mixed.last, last.upperBound == line {
+                mixed[mixed.count - 1] = last.lowerBound ..< end
+            } else {
+                mixed.append(line ..< end)
+            }
+            line = end
+        }
+        // The first pass keeps the centers of the smallest paint, and the second
+        // one makes them as large as the paint again. So the first one must
+        // also have the lines around the ones that the second one writes.
+        let (height, width) = (vImagePixelCount(smallest.lines), vImagePixelCount(smallest.width))
+        for lines in mixed {
+            let count = lines.count + 2 * border.y
+            var centers = buffer(scratch + lines.lowerBound * rowBytes, width: rowBytes, lines: count, rowBytes: rowBytes)
+            guard vImageMin_Planar8(&all, &centers, nil, 0, vImagePixelCount(lines.lowerBound), height, width, flags) == kvImageNoError
+            else { return [] }
+        }
+        for lines in mixed {
+            let first = lines.lowerBound + border.y
+            var result = buffer(paint + first * rowBytes, width: rowBytes, lines: lines.count, rowBytes: rowBytes)
+            guard vImageMax_Planar8(&eroded, &result, nil, 0, vImagePixelCount(first), height, width, flags) == kvImageNoError
+            else { return [] }
+        }
 
         var bands: [Band] = []
         for line in 0 ..< lines {

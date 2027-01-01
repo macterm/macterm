@@ -57,6 +57,8 @@ struct TerminalFramePaintTests {
         ["####....", "########", "..##..##", "#.#.#.#.", ".#.#.#.#"],
         // A single cell, and glyphs next to paint.
         ["........", "...#....", "H##H_#|#", "HHHHHHHH", "________", "||||||||"],
+        // Rows that are the same, with thin lines beside the paint.
+        ["#.|.##.|", "#.|.##.|", "#.|.##.|", "........", "|.|.|.|."],
         ["........", "........"],
     ], [8, 13, 17])
     func the_rects_are_the_painted_cells(rows: [String], cellWidth: Int) {
