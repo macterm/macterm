@@ -318,6 +318,12 @@ final class MarkdownPlayerView: AVPlayerView {
         controlsStyle = video.showsControls ? .inline : .none
         videoGravity = .resizeAspect
         allowsPictureInPicturePlayback = false
+        // No Live Text or Visual Look Up on a paused frame (issue 1588). In
+        // the one sample of a hang at the close of a video, AVKit's analysis
+        // of the frame waited for a lock of MediaToolbox while the main
+        // thread waited for the player. It is not proven that the analysis
+        // causes the hang.
+        allowsVideoFrameAnalysis = false
         wantsLayer = true
         layer?.cornerRadius = Self.cornerRadius
         layer?.masksToBounds = true
