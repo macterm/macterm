@@ -1153,30 +1153,16 @@ private struct AppearanceSettings: View {
             }
 
             Section("Cursor") {
-                Picker(selection: $preferences.terminalCursorShape) {
+                CursorPreviews()
+                Picker("Shape", selection: $preferences.terminalCursorShape) {
                     ForEach(CursorShape.allCases) { shape in
                         Text(shape.displayName).tag(shape)
                     }
-                } label: {
-                    Text("Shape")
-                    Text("""
-                    With Default, the prompt of zsh, bash, fish and elvish shows a bar, and a program shows a block. \
-                    A shell or a program can set its own shape. An open shell keeps its prompt shape until it starts again.
-                    """)
-                    .settingsDescription()
                 }
-                Picker(selection: $preferences.terminalCursorBlink) {
+                Picker("Blink", selection: $preferences.terminalCursorBlink) {
                     ForEach(CursorBlink.allCases) { blink in
                         Text(blink.displayName).tag(blink)
                     }
-                } label: {
-                    Text("Blink")
-                    Text("""
-                    With Default, the cursor blinks, and a program can stop the blink. \
-                    With On or Off, a program can change it only when it sets the cursor shape. \
-                    An open shell keeps its prompt blink until it starts again.
-                    """)
-                    .settingsDescription()
                 }
             }
             .inSettingsFile()
@@ -1391,7 +1377,7 @@ private struct AnimationsSettings: View {
             Section {
                 PreviewSurface(kind: .cursor)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 72)
+                    .frame(height: PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings))
                     .accessibilityLabel(Text("Cursor preview"))
 
                 Toggle(isOn: $preferences.smoothCursor) {

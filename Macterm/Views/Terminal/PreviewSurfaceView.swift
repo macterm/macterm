@@ -3,8 +3,9 @@ import GhosttyKit
 import SwiftUI
 
 /// A small real libghostty surface that shows fixed text: the previews of
-/// Settings → Animations. The renderer draws the animations through fork keys,
-/// so only a real surface shows their real look.
+/// Settings → Animations and of Settings → Appearance → Cursor. The renderer
+/// draws the cursor, and the animations through fork keys, so only a real
+/// surface shows their real look.
 ///
 /// The surface is manual (`manual_io`): no pty, no shell, no session. Macterm
 /// feeds the text with `ghostty_surface_feed`. A write of the surface (a
@@ -14,7 +15,12 @@ import SwiftUI
 /// `GhosttyTerminalNSView`, so no tab, window, quit prompt or pane list counts
 /// it. `GhosttyApp` gives it each config reload (`liveSurfaces`). A toggle
 /// therefore applies to it at once. It takes the user's whole config, cursor
-/// style and blink included. The surface lives while the view is in a window.
+/// style and blink included.
+///
+/// The surface starts when the preview first shows in its window, so a pane
+/// of Settings opens with no wait for a preview that is further down. It
+/// lives while the view is in a window, and sleeps while the preview is
+/// scrolled out of view.
 ///
 /// The scroll preview sits in a pane's own `SurfaceScrollView`, so it has the
 /// pane's overlay scrollbar. `GhosttyCallbacks` sends it the scrollbar action
@@ -25,12 +31,58 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         case scroll
         /// A cursor that a click moves to the clicked cell.
         case cursor
+        /// The cursor at the prompt of a shell. It stands still.
+        case prompt
+        /// The cursor in a program, here an editor. It stands still.
+        case program
+
+        /// The columns that the text needs when it must fit the preview, with
+        /// the cursor. Nil for the scroll preview, which shows any rows.
+        @MainActor var fittedColumns: Int? {
+            switch self {
+            case .scroll: nil
+            case .cursor: PreviewSurfaceText.columns(of: PreviewSurfaceText.cursorSentence)
+            // The 14 characters of the prompt, and its cursor.
+            case .prompt,
+                 .program: 15
+            }
+        }
+    }
+
+    /// The font size that the user asks for, the cell that the surface has, and
+    /// the space for the text, in backing pixels.
+    struct TextFit: Equatable {
+        var columns: Int
+        /// The smallest font size of Settings.
+        static let smallest = TerminalSettings.fontSizeRange.lowerBound
+        var wanted: Double
+        var cell: CGSize
+        var area: CGSize
+
+        var isFit: Bool {
+            cell.width * CGFloat(columns) <= area.width
+                && cell.height * CGFloat(PreviewSurfaceText.fittedRows) <= area.height
+        }
+
+        /// The size that fits, when the cell is the one of `current`.
+        func size(from current: Double) -> Double {
+            guard cell.width > 0, cell.height > 0 else { return wanted }
+            let factor = min(
+                area.width / (cell.width * CGFloat(columns)),
+                area.height / (cell.height * CGFloat(PreviewSurfaceText.fittedRows))
+            )
+            return min(wanted, max((current * factor).rounded(.down), Self.smallest))
+        }
     }
 
     let kind: Kind
     nonisolated(unsafe) private(set) var surface: ghostty_surface_t?
     /// The cell of the cursor (0-based), which the preview sets itself.
-    private var cursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 0)
+    private var cursorCell = PreviewSurfaceText.firstCursorCell
+    /// The text size of a preview that fits its text, and what it was made for.
+    private var fitted: (size: Double, key: TextFit)?
+    /// The last cursor sequence that the prompt preview got.
+    private var promptCursor: String?
 
     @MainActor private static let liveViews = NSHashTable<PreviewSurfaceView>.weakObjects()
 
@@ -98,6 +150,8 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             return
         }
         createSurface()
+        // The place of the view is known only after the layout.
+        DispatchQueue.main.async { [weak self] in self?.syncVisibility() }
         let sync: @Sendable (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.syncFocus() }
         }
@@ -109,6 +163,9 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
                 if let window { WindowOcclusionReports.noteReport(from: window) }
                 self?.syncOcclusion()
             }
+        }
+        let move: @Sendable (Notification) -> Void = { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncVisibility() }
         }
         let center = NotificationCenter.default
         windowObservers = [
@@ -122,6 +179,34 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main, using: occlusion
             ),
         ]
+        if let scroll = settingsScrollView {
+            // A scroll, a resize of the window, and a change of the rows above.
+            windowObservers.append(center.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: move
+            ))
+            for view in [scroll.contentView, scroll.documentView].compactMap(\.self) {
+                windowObservers.append(center.addObserver(
+                    forName: NSView.frameDidChangeNotification, object: view, queue: .main, using: move
+                ))
+            }
+        }
+        syncOcclusion()
+    }
+
+    /// The scroll view of the Settings pane, not the one of the scroll preview.
+    private var settingsScrollView: NSScrollView? {
+        sequence(first: self as NSView) { $0.superview }.lazy
+            .compactMap { $0 as? NSScrollView }.first { !($0 is SurfaceScrollView) }
+    }
+
+    /// Some part of the preview is in the visible part of the Settings pane.
+    private var isInView: Bool {
+        !visibleRect.isEmpty
+    }
+
+    private func syncVisibility() {
+        if surface == nil { createSurface() }
+        syncFocus()
         syncOcclusion()
     }
 
@@ -131,7 +216,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     }
 
     func createSurface() {
-        guard surface == nil, window != nil, let app = GhosttyApp.shared.app else { return }
+        guard surface == nil, window != nil, isInView, let app = GhosttyApp.shared.app else { return }
         let backing = convertToBacking(bounds).size
         guard backing.width > 0, backing.height > 0 else { return }
 
@@ -151,6 +236,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             config.initial_height_px = UInt32(backing.height)
         }
         Self.enableManualIO(&config)
+        Self.watchGrid(&config)
         guard let surface = ghostty_surface_new(app, &config) else { return }
         self.surface = surface
 
@@ -158,7 +244,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         updateSize()
         syncFocus()
         syncOcclusion()
-        feedInitialText()
+        feedText()
     }
 
     /// A manual surface with writes that go nowhere. `nonisolated`, because
@@ -170,12 +256,38 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         config.manual_resize = { _, _, _, _, _ in }
     }
 
+    /// libghostty resizes the grid on its IO thread, some time after the call
+    /// that asks for it, and the text goes at once to the grid of that moment.
+    /// A grid that is too small moves the cursor or loses text. So each resize
+    /// feeds the text again. The callback holds the renderer lock until the
+    /// grid has its new size, so the feed waits for that, and must not run in
+    /// the callback. It names no surface (the userdata is nil): a second feed
+    /// of the same text changes nothing. A block of the run loop also runs when
+    /// a block of the main queue turns the run loop, as the tests do.
+    nonisolated private static func watchGrid(_ config: inout ghostty_surface_config_s) {
+        config.manual_resize = { _, _, _, _, _ in PreviewSurfaceView.gridWillResize() }
+    }
+
+    nonisolated private static func gridWillResize() {
+        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated {
+                for view in allLiveViews() where view.kind != .scroll {
+                    view.feedText()
+                }
+            }
+        }
+        CFRunLoopWakeUp(CFRunLoopGetMain())
+    }
+
     private func destroySurface() {
         if let surface { ghostty_surface_free(surface) }
         surface = nil
         // A new surface starts with an empty accumulator.
         scrollAccumulator = ScrollAccumulator()
         lastScrollbarOffset = nil
+        promptCursor = nil
+        fitted = nil
+        cursorCell = PreviewSurfaceText.firstCursorCell
     }
 
     private func updateSize() {
@@ -183,6 +295,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         let scale = Double(window.backingScaleFactor)
         layer?.contentsScale = CGFloat(scale)
         ghostty_surface_set_content_scale(surface, scale, scale)
+        fitText(scale: scale)
         // Gated as every pane resize is (`SurfaceSizeGate`): a sliver would
         // reflow the rows into fragments. The padding does not count: the
         // cursor preview is a few rows high, and a preview has no scrollback
@@ -203,13 +316,68 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         }
     }
 
+    /// A config reload can change the font, its line height and the padding.
+    func configDidChange() {
+        if kind != .scroll { updateSize() }
+        syncPromptCursor()
+    }
+
+    /// Makes the text of a preview smaller than the font size of the user
+    /// when its two lines do not fit (issue 1568). The preview is about
+    /// the cursor, so a whole line in a small box is worth more than the size.
+    private func fitText(scale: Double) {
+        guard let columns = kind.fittedColumns, let surface else { return }
+        let settings = Preferences.shared.terminalSettings
+        let backing = convertToBacking(bounds).size
+        func key() -> TextFit {
+            let cells = ghostty_surface_size(surface)
+            return TextFit(
+                columns: columns,
+                wanted: settings.fontSize,
+                cell: CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px)),
+                area: PreviewSurfaceText.area(in: backing, settings: settings, scale: scale)
+            )
+        }
+        func set(_ size: Double) {
+            let action = "set_font_size:\(size)"
+            ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
+        }
+        var now = key()
+        guard now != fitted?.key else { return }
+        // A step of a window resize mostly keeps the size. Set nothing then,
+        // because each new size shows for a moment.
+        if let fitted, now.isFit, now.wanted == fitted.key.wanted, now.cell == fitted.key.cell,
+           now.size(from: fitted.size) == fitted.size
+        {
+            self.fitted?.key = now
+            return
+        }
+        // From the size of the user each time, so that the result does not
+        // depend on the sizes before.
+        var size = now.wanted
+        set(size)
+        now = key()
+        if !now.isFit {
+            size = now.size(from: size)
+            set(size)
+            now = key()
+        }
+        while !now.isFit, size > TextFit.smallest {
+            size = max(size - 1, TextFit.smallest)
+            set(size)
+            now = key()
+        }
+        fitted = (size, now)
+    }
+
     /// The renderer sleeps while the Settings window is hidden or covered, as
-    /// a pane's renderer does (`SurfaceVisibility`).
+    /// a pane's renderer does (`SurfaceVisibility`), and while the preview is
+    /// scrolled out of view.
     private func syncOcclusion() {
         guard let surface else { return }
         let visible = SurfaceVisibility.isVisible(
             rendersForPreview: false,
-            hiddenInLayout: false,
+            hiddenInLayout: !isInView,
             windowIsVisible: window?.isVisible ?? false,
             windowReportsVisible: window?.occlusionState.contains(.visible) ?? false,
             windowHasReportedOcclusion: window.map(WindowOcclusionReports.hasReported) ?? false
@@ -218,10 +386,10 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     }
 
     /// The cursor animates and blinks only on a focused surface, as in a pane
-    /// of a key window.
+    /// of a key window. Out of view it has no focus, so no blink timer runs.
     private func syncFocus() {
         guard let surface else { return }
-        ghostty_surface_set_focus(surface, window?.isKeyWindow ?? false)
+        ghostty_surface_set_focus(surface, isInView && window?.isKeyWindow ?? false)
     }
 
     func syncColorScheme() {
@@ -241,15 +409,33 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         }
     }
 
-    private func feedInitialText() {
+    /// The text has no sequence that sends the app a message (a title, a
+    /// color, a bell): this feed is on the main thread, and it would wait
+    /// without end for room in a full mailbox, which only the main thread
+    /// empties.
+    func feedText() {
         switch kind {
         case .scroll:
             feed(PreviewSurfaceText.scroll())
         case .cursor:
-            let text = PreviewSurfaceText.cursor()
-            feed(text.bytes)
-            cursorCell = text.cursor
+            feed(PreviewSurfaceText.clear + PreviewSurfaceText.cursorSentence + PreviewSurfaceText.moveCursor(to: cursorCell))
+        case .prompt:
+            feed(PreviewSurfaceText.clear + PreviewSurfaceText.prompt)
+            syncPromptCursor()
+        case .program:
+            feed(PreviewSurfaceText.clear + PreviewSurfaceText.program)
         }
+    }
+
+    /// Gives the prompt the cursor that shell integration sets with the
+    /// settings of now. The program preview needs nothing: its cursor is the
+    /// one of the config.
+    func syncPromptCursor() {
+        guard kind == .prompt, surface != nil else { return }
+        let sequence = PreviewSurfaceText.promptCursor(for: Preferences.shared.terminalBehavior)
+        guard sequence != promptCursor else { return }
+        promptCursor = sequence
+        feed(sequence)
     }
 
     // MARK: - Input
@@ -354,14 +540,60 @@ enum PreviewSurfaceText {
         return text
     }
 
-    /// The text, and the cell of the cursor after it.
-    static func cursor() -> (bytes: String, cursor: PreviewSurfaceGrid.Cell) {
-        let sentence = String(
+    static var cursorSentence: String {
+        String(
             localized: "Click anywhere to move the cursor.",
             comment: "Text in the cursor preview of Settings → Animations"
         )
-        let cursor = PreviewSurfaceGrid.Cell(column: 0, row: 1)
-        return (sentence + moveCursor(to: cursor), cursor)
+    }
+
+    /// The cells of a sentence: a Korean or a Chinese character has two.
+    static func columns(of sentence: String) -> Int {
+        sentence.reduce(0) { $0 + ($1.isASCII ? 1 : 2) }
+    }
+
+    /// Under the sentence.
+    static let firstCursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 1)
+
+    /// A shell and an editor, with no word for the user to read: what they are
+    /// must show at a glance. A line that is too long does not wrap.
+    static let prompt = "\u{1B}[?7l\u{1B}[32m~\u{1B}[39m $ echo Hello"
+    static let program = "\u{1B}[?7l\u{1B}[2m1\u{1B}[22m # Hello\r\n\u{1B}[2m2\u{1B}[22m\u{1B}[1;5H"
+
+    /// Home, and an empty screen and scrollback.
+    static let clear = "\u{1B}[H\u{1B}[2J\u{1B}[3J"
+
+    /// The rows of a preview that fits its text: both lines of the editor, or
+    /// the sentence and the cursor under it.
+    static let fittedRows = 2
+
+    /// The height of such a preview in points: 48 points for the text, and
+    /// the window padding of the user.
+    static func fittedHeight(settings: TerminalSettings) -> CGFloat {
+        max(72, 48 + padding(of: settings).height)
+    }
+
+    /// The part of a preview of `backing` pixels that the text can have.
+    static func area(in backing: CGSize, settings: TerminalSettings, scale: Double) -> CGSize {
+        let padding = padding(of: settings)
+        return CGSize(width: backing.width - padding.width * scale, height: backing.height - padding.height * scale)
+    }
+
+    /// The window padding of both sides in points.
+    private static func padding(of settings: TerminalSettings) -> CGSize {
+        CGSize(
+            width: settings.paddingX + (settings.onlyInFile.secondPaddingX ?? settings.paddingX),
+            height: settings.paddingY + (settings.onlyInFile.secondPaddingY ?? settings.paddingY)
+        )
+    }
+
+    /// What the shell integration of zsh, bash, fish and elvish sends at the
+    /// prompt (DECSCUSR): with Default, a bar with the blink of the settings.
+    /// With a chosen shape it sends nothing (`shellCursorFlag`), so the cursor
+    /// is the one of the config, which `0` gives back.
+    static func promptCursor(for behavior: TerminalBehavior) -> String {
+        guard behavior.shellCursorFlag == "cursor" else { return "\u{1B}[0 q" }
+        return behavior.cursorBlink == .off ? "\u{1B}[6 q" : "\u{1B}[5 q"
     }
 
     /// CUP to `cell` (1-based in the sequence).
@@ -398,7 +630,9 @@ final class PreviewSurfaceContainer: NSView {
         layer?.borderWidth = 1
         let content: NSView = switch kind {
         case .scroll: SurfaceScrollView(surfaceView: preview)
-        case .cursor: preview
+        case .cursor,
+             .program,
+             .prompt: preview
         }
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
@@ -406,7 +640,10 @@ final class PreviewSurfaceContainer: NSView {
         configObserver = NotificationCenter.default.addObserver(
             forName: .mactermConfigDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.paintTheme() }
+            MainActor.assumeIsolated {
+                self?.paintTheme()
+                self?.preview.configDidChange()
+            }
         }
     }
 
@@ -458,6 +695,25 @@ final class PreviewSurfaceContainer: NSView {
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         preview.enclosingScrollView?.flashScrollers()
+    }
+}
+
+/// The two still previews of Settings → Appearance → Cursor. With Default,
+/// they have different shapes. VoiceOver reads each as one picture.
+struct CursorPreviews: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            preview(.prompt, label: Text("Preview of the cursor at a prompt"))
+            preview(.program, label: Text("Preview of the cursor in a program"))
+        }
+        .frame(height: PreviewSurfaceText.fittedHeight(settings: Preferences.shared.terminalSettings))
+    }
+
+    private func preview(_ kind: PreviewSurfaceView.Kind, label: Text) -> some View {
+        PreviewSurface(kind: kind)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isImage)
     }
 }
 

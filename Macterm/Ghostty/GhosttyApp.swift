@@ -459,9 +459,9 @@ final class GhosttyApp {
         return disabledCursor ? disabledCursorConfig ?? config : config
     }
 
-    /// Every live surface: the panes, and the previews of Settings →
-    /// Animations (`PreviewSurfaceView`), which take each config too. A pane
-    /// whose connection is lost takes the disabled cursor
+    /// Every live surface: the panes, and the previews of Settings
+    /// (`PreviewSurfaceView`), which take each config too. A pane whose
+    /// connection is lost takes the disabled cursor
     /// (`GhosttyTerminalNSView.isCursorDisabled`).
     private func liveSurfaces() -> [(surface: ghostty_surface_t, cursorDisabled: Bool)] {
         GhosttyTerminalNSView.allLiveViews().compactMap { view in view.surface.map { ($0, view.isCursorDisabled) } }
