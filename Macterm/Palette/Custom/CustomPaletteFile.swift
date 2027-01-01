@@ -393,6 +393,15 @@ struct CustomPalette: Equatable, Identifiable {
         var fixedIcon: String? {
             listing != nil && icon?.hasPrefix(".") == true ? nil : icon
         }
+
+        /// Whether this node lists the same things as `other`: the rows of
+        /// both listings enter one node (issue 1578). A node of written
+        /// items only is a menu, and lists the same things as no node.
+        func listsSameThings(as other: Node) -> Bool {
+            guard case let .enter(node) = listing?.outcome, case let .enter(otherNode) = other.listing?.outcome
+            else { return false }
+            return node == otherNode
+        }
     }
 
     struct Item: Equatable {
