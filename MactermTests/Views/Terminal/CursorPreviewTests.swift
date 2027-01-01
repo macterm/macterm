@@ -238,16 +238,7 @@ struct CursorPreviewTests {
         let window = window(with: [host])
         defer { close(window) }
         host.layoutSubtreeIfNeeded()
-        func get(_ name: String, of element: NSObject) -> Any? {
-            let selector = Selector(name)
-            return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
-        }
-        func elements(in element: NSObject) -> [String] {
-            (get("accessibilityChildren", of: element) as? [NSObject] ?? []).flatMap { child in
-                ["\(get("accessibilityRole", of: child) ?? "") \(get("accessibilityLabel", of: child) ?? "")"] + elements(in: child)
-            }
-        }
-        #expect(elements(in: host) == [
+        #expect(host.accessibilityElements.map { "\($0.role) \($0.text)" } == [
             "AXImage Preview of the cursor at a prompt", "AXImage Preview of the cursor in a program",
         ])
     }
