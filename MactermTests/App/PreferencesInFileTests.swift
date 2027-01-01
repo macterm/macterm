@@ -388,7 +388,7 @@ struct PreferencesInFileTests {
         let old = "# Mine\nterminal:\n  bell: [sound]\n  dim-unfocused-splits: false # no dim\n  font-size: 14\n  copy-on-select: true\n"
         try write(old)
         let preferences = launch()
-        #expect(preferences.file.contents.problems.isEmpty)
+        #expect(preferences.file.store.contents.problems.isEmpty)
         #expect(text() == old)
         preferences.terminalCopiesOnSelect = false
         preferences.file.flush()
