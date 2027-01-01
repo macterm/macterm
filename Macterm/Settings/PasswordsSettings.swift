@@ -79,7 +79,7 @@ struct PasswordsSettings: View {
 
             Section {
                 SettingsSearchField(text: $query, prompt: "Search saved passwords")
-                    .settingsPart(of: PasswordsEntries.saved)
+                    .settingsFirstPart(of: PasswordsEntries.saved)
                 if vault.entries.isEmpty {
                     Text("No saved passwords.")
                         .foregroundStyle(.secondary)

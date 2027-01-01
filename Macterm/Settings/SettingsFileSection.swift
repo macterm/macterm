@@ -34,7 +34,7 @@ struct SettingsFileSection: View {
             }
             .onAppear { move = GhosttyMoveRecord.read(from: GhosttyMoveRecord.url()).flatMap { $0.hasNews ? $0 : nil } }
             .task(id: contents.values) { missing = await Self.missing(in: contents) }
-            .settingsPart(of: GeneralEntries.settingsFile)
+            .settingsFirstPart(of: GeneralEntries.settingsFile)
 
             if let move, !move.items.isEmpty {
                 HStack {

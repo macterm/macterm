@@ -95,6 +95,13 @@ extension View {
         modifier(SettingsRowMark(row: .part(of: section.id)))
     }
 
+    /// The first row of a `section` that has no entries: a result of the
+    /// section scrolls to it. A form does not scroll to the header of a
+    /// section.
+    func settingsFirstPart(of section: SettingsSection) -> some View {
+        settingsPart(of: section).id(SettingsRow.part(of: section.id))
+    }
+
     /// A row that the search does not find.
     func settingsNotice() -> some View {
         tag(SettingsRow.notice)
@@ -160,18 +167,15 @@ struct SettingsSectionHeader<Accessory: View>: View {
 
     var body: some View {
         if let title = section.title {
-            Group {
-                if let docs {
-                    DocsSectionHeader(title, docs: docs) { accessory }
-                } else {
-                    HStack {
-                        Text(title)
-                        Spacer(minLength: 0)
-                        accessory
-                    }
+            if let docs {
+                DocsSectionHeader(title, docs: docs) { accessory }
+            } else {
+                HStack {
+                    Text(title)
+                    Spacer(minLength: 0)
+                    accessory
                 }
             }
-            .id(section.id)
         }
     }
 }

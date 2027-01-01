@@ -145,6 +145,27 @@ struct SettingsSearchTests {
         #expect(await wait { navigation.marked.isEmpty })
     }
 
+    /// A form does not scroll to the header of a section, so a section scrolls
+    /// to its first row: of an entry, or the part that is always there.
+    @Test
+    func a_section_scrolls_to_its_first_row() async throws {
+        let navigation = SettingsNavigation()
+        let window = window(navigation)
+        defer { window.close() }
+        for (section, pane) in [
+            (AppearanceEntries.tabSwitching, SettingsPane.appearance), (KeymapEntries.keybinds, .keymaps), (
+                GeneralEntries.layouts,
+                .general
+            ),
+        ] {
+            navigation.query = try String(localized: #require(section.title))
+            let result = try #require(navigation.results.first { $0.id == section.id })
+            navigation.open(result)
+            #expect(await wait { navigation.pane == pane && navigation.marked == result.rows })
+            #expect(await wait { (scroll(in: window)?.contentView.bounds.minY ?? 0) > 50 }, "\(result.title)")
+        }
+    }
+
     /// The mark is on the screen, not only in the state: a grouped form draws
     /// no `listRowBackground`.
     @Test

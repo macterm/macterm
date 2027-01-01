@@ -8,8 +8,8 @@ struct SettingsResult: Identifiable, Equatable {
     /// The pane of a section or of a setting, with the section when two
     /// settings of the pane have the same name.
     let subtitle: String?
-    /// The id to scroll to. Nil for a pane.
-    let anchor: AnyHashable?
+    /// The row to scroll to. Nil for a pane.
+    let anchor: SettingsRow?
     /// The rows that get the mark.
     let rows: Set<SettingsRow>
 }
@@ -56,7 +56,8 @@ struct SettingsSearchIndex {
                 if let name = sectionNames.first, name != pane.title, !entryTitles.contains(name) {
                     add(
                         SettingsResult(
-                            id: section.id, pane: pane, title: name, subtitle: pane.title, anchor: section.id,
+                            id: section.id, pane: pane, title: name, subtitle: pane.title,
+                            anchor: section.entries.first { $0.isShown() }.map { .entry($0.id) } ?? .part(of: section.id),
                             rows: Set(section.entries.map { .entry($0.id) } + [.part(of: section.id)])
                         ),
                         own: sectionNames, context: paneNames, words: [],
@@ -69,7 +70,7 @@ struct SettingsSearchIndex {
                     add(
                         SettingsResult(
                             id: entry.id, pane: pane, title: title, subtitle: subtitle,
-                            anchor: SettingsRow.entry(entry.id), rows: [.entry(entry.id)]
+                            anchor: .entry(entry.id), rows: [.entry(entry.id)]
                         ),
                         own: Self.names(entry.title), context: sectionNames + paneNames,
                         words: ([entry.description].compactMap(\.self) + entry.words).flatMap(Self.names),
@@ -147,7 +148,7 @@ final class SettingsNavigation {
     @ObservationIgnored private lazy var index = SettingsSearchIndex()
     @ObservationIgnored private var markEnd: Task<Void, Never>?
     /// Where the marked rows are, for `scrollToMark`.
-    @ObservationIgnored private var markAnchor: AnyHashable?
+    @ObservationIgnored private var markAnchor: SettingsRow?
 
     /// How long the mark stays before it fades.
     static let markTime = Duration.seconds(1.2)

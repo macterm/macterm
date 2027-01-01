@@ -1948,7 +1948,7 @@ private struct KeymapSettings: View {
             // table and a long one can be read a category at a time.
             Section(KeymapEntries.keybinds) {
                 SettingsSearchField(text: $query, prompt: "Search by action or keybind")
-                    .settingsPart(of: KeymapEntries.keybinds)
+                    .settingsFirstPart(of: KeymapEntries.keybinds)
                 if isSearching, groups.isEmpty, palettes.isEmpty {
                     Text("No keybinds match “\(query.trimmingCharacters(in: .whitespaces))”.")
                         .foregroundStyle(.secondary)
