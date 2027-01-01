@@ -21,7 +21,15 @@ vms="$HOME/vms"
 case "$1" in
   list) for f in "$vms"/*; do [ -f "$f" ] && echo "local $(basename "$f") $(cat "$f")"; done; true ;;
   clone) echo stopped >"$vms/$3" ;;
-  run) echo running >"$vms/$2"; echo "vnc://:secret@127.0.0.1:5901" ;;
+  run)
+    # $HOME/tart-fails: the count of runs that fail at the start.
+    fails=$(cat "$HOME/tart-fails" 2>/dev/null || echo 0)
+    if [ "$fails" -gt 0 ]; then
+      echo $((fails - 1)) >"$HOME/tart-fails"
+      echo "Error: Internal Virtualization error."
+      exit 1
+    fi
+    echo running >"$vms/$2"; echo "vnc://:secret@127.0.0.1:5901" ;;
   stop) echo stopped >"$vms/$2" ;;
   delete) rm "$vms/$2" ;;
   ip) echo 192.168.64.9 ;;
@@ -196,6 +204,38 @@ class SlotTests(unittest.TestCase):
         self.ok("-s", "2", "fresh", session="a")
         self.ok("-s", "2", "fresh", session="a")
         self.refused("-s", "2", "fresh", session="b")
+
+    def tart_fails(self, count):
+        with open(os.path.join(self.home, "tart-fails"), "w") as file:
+            file.write("%d\n" % count)
+
+    def test_fresh_tries_again_when_tart_does_not_start(self):
+        self.tart_fails(1)
+        result = self.ok("fresh")
+        self.assertIn("Internal Virtualization error.; one more try", result.stderr)
+        self.assertIn("slot 1 up", result.stdout)
+        self.assertEqual(len([line for line in self.changes() if line.startswith("tart run")]), 2)
+
+    def test_fresh_frees_the_slot_when_tart_fails_two_times(self):
+        self.tart_fails(2)
+        result = self.vm("fresh")
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("tart did not start macterm-run-1, and slot 1 is free again: "
+                      "Error: Internal Virtualization error.", result.stderr)
+        self.assertFalse(os.path.exists(self.lock(1)))
+        self.assertIn("tart delete macterm-run-1", self.changes())
+        self.assertIn("slot 1 free", self.ok("slots").stdout)
+
+    def test_up_gives_the_text_of_tart(self):
+        self.ok("fresh")
+        with open(os.path.join(self.home, "vms/macterm-run-1"), "w") as file:
+            file.write("stopped\n")
+        self.tart_fails(1)
+        result = self.vm("up")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("tart did not start macterm-run-1: Error: Internal Virtualization error.", result.stderr)
+        # `up` keeps the claim: the session can try again.
+        self.assertTrue(os.path.exists(self.lock(1)))
 
     def test_force_deletes_the_vm_of_another_session_and_names_it(self):
         self.ok("fresh", session="a", cwd="a")

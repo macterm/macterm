@@ -179,23 +179,46 @@ map_keys() {
     || echo "vm: home, end, pageup and pagedown do not work in this VM" >&2
 }
 
-up() {
-  local vm d; vm=$(vmname "$slot"); d=$(rundir "$slot")
-  exists_vm "$vm" || { echo "vm: no $vm (vm fresh)" >&2; exit 1; }
+# Start the clone of the slot and wait for its VNC address. Returns 1 when
+# tart ends before it gives one ("Internal Virtualization error"); its text is
+# in the log of the slot.
+start_vm() {
+  local vm d tart=""; vm=$(vmname "$slot"); d=$(rundir "$slot")
   if ! running_vm "$vm"; then
     rm -f "$d/vnc" "$d/log"
     nohup "$TART" run "$vm" --no-graphics --no-audio --vnc-experimental >"$d/log" 2>&1 &
+    tart=$!
     disown
   fi
   local url=""
   for _ in $(seq 1 90); do
     url=$(grep -o 'vnc://[^ ]*' "$d/log" 2>/dev/null | head -1 || true)
     [ -n "$url" ] && break
+    # Tart ended: the log has all that it wrote.
+    if [ -n "$tart" ] && ! kill -0 "$tart" 2>/dev/null; then
+      url=$(grep -o 'vnc://[^ ]*' "$d/log" 2>/dev/null | head -1 || true)
+      [ -n "$url" ] && break
+      return 1
+    fi
     sleep 2
   done
   [ -n "$url" ] || { echo "vm: no VNC address; see $d/log" >&2; exit 1; }
   ( umask 077
     printf '%s\n%s\n' "$(echo "$url" | sed -E 's#vnc://:([^@]*)@.*#\1#')" "$(echo "$url" | sed -E 's#.*:([0-9]+)$#\1#')" >"$d/vnc" )
+}
+
+# The text of tart in the log of the slot, on one line.
+tart_text() { tr '\n' ' ' <"$(rundir "$slot")/log" 2>/dev/null | sed 's/ *$//'; }
+
+up() {
+  local vm; vm=$(vmname "$slot")
+  exists_vm "$vm" || { echo "vm: no $vm (vm fresh)" >&2; exit 1; }
+  start_vm || { echo "vm: tart did not start $vm: $(tart_text)" >&2; exit 1; }
+  ready
+}
+
+# Wait for ssh in the VM, then map the keys.
+ready() {
   local addr=""
   for _ in $(seq 1 90); do
     addr=$(ip || true)
@@ -262,7 +285,21 @@ case "$cmd" in
     if exists_vm "$vm"; then "$TART" delete "$vm" >/dev/null 2>&1 || true; fi
     "$TART" clone "$BASE" "$vm"
     "$TART" set "$vm" --cpu "$CPUS" --memory "$MEMORY_MB" --random-mac >/dev/null
-    up
+    # Tart sometimes fails at the start ("Internal Virtualization error",
+    # issue 1579). Try one more time; then free the slot, so that a VM that
+    # does not run blocks no slot.
+    if ! start_vm; then
+      echo "vm: tart did not start $vm: $(tart_text); one more try" >&2
+      sleep 10
+      if ! start_vm; then
+        text=$(tart_text)
+        "$TART" delete "$vm" >/dev/null 2>&1 || true
+        rm -rf "$(rundir "$slot")"
+        echo "vm: tart did not start $vm, and slot $slot is free again: $text" >&2
+        exit 5
+      fi
+    fi
+    ready
     ;;
   slots)
     for n in $(seq 1 "$SLOTS"); do
