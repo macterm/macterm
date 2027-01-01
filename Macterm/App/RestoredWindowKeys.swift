@@ -181,7 +181,6 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     /// AppKit gave the keys to `window`, which can be Settings too.
-    /// Command-backtick reads this time.
     func noteKeysMoved(to window: NSWindow) {
         keyedAt = .now
         if opening == nil, giving == nil, window !== cycledFrom { cycledFrom = nil }
@@ -346,9 +345,11 @@ final class RestoredWindowKeys: KeyResponder {
         return true
     }
 
-    /// How long Command-backtick waits from now.
+    /// How long Command-backtick waits from now. Only a launch needs it: in an
+    /// idle app, AppKit takes the chord right after a window got the keys.
     private var cycleWait: Duration {
-        [finishedAt, keyedAt].compactMap(\.self).max().map { cycleDelay - $0.duration(to: .now) } ?? .zero
+        guard isLaunching else { return .zero }
+        return [finishedAt, keyedAt].compactMap(\.self).max().map { cycleDelay - $0.duration(to: .now) } ?? .zero
     }
 
     /// Up to the next chord. The text after that one follows its own rule.
