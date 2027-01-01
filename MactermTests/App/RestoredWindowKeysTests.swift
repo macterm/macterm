@@ -105,10 +105,10 @@ struct RestoredWindowKeysTests {
 
     private func press(
         _ characters: String = "a", _ flags: NSEvent.ModifierFlags = [], in window: NSWindow? = nil,
-        to other: RestoredWindowKeys? = nil
+        to other: RestoredWindowKeys? = nil, at time: TimeInterval = 0
     ) throws -> Bool {
         let event = try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: time,
             windowNumber: window?.windowNumber ?? 0, context: nil,
             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0
         ))
@@ -760,7 +760,9 @@ struct RestoredWindowKeysTests {
         #expect(try press("w", .command))
         #expect(try press("b"))
         #expect(try press("q", .command))
-        try await waitUntil { launch.typed == "ab" }
+        // The text after the dropped chord goes with it.
+        try await waitUntil { desk.chords.count == 1 }
+        #expect(launch.typed == "a")
         #expect(desk.chords.map(\.characters) == ["q"])
         try await waitUntil { try !press("c") }
     }
@@ -822,7 +824,9 @@ struct RestoredWindowKeysTests {
         keys.noteKeysMoved(to: next)
         try await Task.sleep(for: RestoredWindowKeys.nextMoveLimit + .milliseconds(20))
         desk.key = launch
+        // The app reports one move two times.
         keys.noteKeysMoved(to: launch)
+        keys.windowBecameKey(launch)
         #expect(try !press("a"))
         #expect(try !press("w", .command))
     }
@@ -833,16 +837,36 @@ struct RestoredWindowKeysTests {
         let next = FakeKeyWindow()
         #expect(try !press("`", .command))
         #expect(try press("t", .command))
-        #expect(try press("m"))
+        #expect(try press("m", at: 10))
         desk.key = next
         keys.noteKeysMoved(to: next)
         try await waitUntil { desk.chords.count == 1 }
         #expect(next.typed.isEmpty)
-        #expect(try press("a"))
+        #expect(try press("a", at: 11))
         #expect(next.typed.isEmpty)
         next.focusedPane = NSView()
         try await waitUntil { next.typed == "ma" }
         #expect(try !press("b"))
+    }
+
+    /// The focus does not move. The text waits as long as the user did, so the
+    /// repeats of a held chord keep their time.
+    @Test
+    func the_text_after_a_kept_chord_keeps_the_time_of_the_user() async throws {
+        let next = FakeKeyWindow()
+        #expect(try !press("`", .command))
+        for index in 0 ... 20 {
+            #expect(try press("=", .command, at: 10 + 0.01 * Double(index)))
+        }
+        #expect(try press("m", at: 10.25))
+        desk.key = next
+        keys.noteKeysMoved(to: next)
+        let start = ContinuousClock.now
+        try await waitUntil { next.typed == "m" }
+        #expect(desk.chords.count == 21)
+        #expect(start.duration(to: .now) >= .milliseconds(240))
+        // Each chord with the whole limit takes 10 s.
+        #expect(start.duration(to: .now) < .seconds(5))
     }
 
     /// The user holds the chord. A repeat goes to AppKit when it can move the
@@ -1222,6 +1246,25 @@ struct RestoredWindowKeysTests {
         keys.clicked(in: launch)
         launch.focusedPane = NSView()
         try await waitUntil { launch.typed == "a" }
+    }
+
+    /// The keys from before the first window keep the rules of the launch, also
+    /// after a click: the text after a chord is not for the old pane.
+    @Test
+    func a_click_keeps_the_rules_for_the_first_keys() async throws {
+        launch.focusedPane = nil
+        desk.key = nil
+        keys.awaitLaunchWindow()
+        #expect(try press("a"))
+        #expect(try press("t", .command, at: 10))
+        #expect(try press("l", at: 10.01))
+        keys.launchWindowOpens(launch)
+        desk.key = launch
+        keys.clicked(in: launch)
+        launch.focusedPane = NSView()
+        try await waitUntil { desk.chords.count == 1 }
+        try await waitUntil { try !press("b") }
+        #expect(launch.typed == "a")
     }
 
     /// The other saved windows open while the launch window has no pane.

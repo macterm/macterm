@@ -31,9 +31,9 @@ import AppKit
 /// The rule for Command-backtick applies at all times, not only at a launch
 /// (issue 1547). In an idle app, AppKit changes the key window about 0.1 s
 /// after the chord. A Command-W in that time closed the tab of the window that
-/// the user left. Only the keys of that time wait. The keys after a chord that
-/// waited wait as long again, or until the focus moved, so that the text after
-/// Command-T comes no closer to it than the user typed it. After a launch, text is
+/// the user left. Only the keys of that time wait. The text after a chord that
+/// waited goes on when the focus moved, or after the time that the user took
+/// between the two, so that it does not overtake the new pane of Command-T. After a launch, text is
 /// dropped only when the user went to another app in that time.
 ///
 /// The pane of a window of the launch takes the focus some tenths of a second
@@ -326,8 +326,10 @@ final class RestoredWindowKeys: KeyResponder {
     func noteKeysMoved(to window: NSWindow) {
         // The moves that AppKit dropped are not the ones of a later click.
         let isPending = cycleTimeLeft > .zero
+        // One move can come here two times, so the count goes too.
+        if !isPending { movesLeft = 0 }
         keyedAt = .now
-        if movesLeft > 1, isPending, !isLaunching {
+        if movesLeft > 1, !isLaunching {
             // One move can come here two times.
             guard window !== cycledFrom else { return }
             movesLeft -= 1
@@ -413,7 +415,10 @@ final class RestoredWindowKeys: KeyResponder {
                 }
                 target = keyWindow() ?? target
                 if isWindowCycle(event) { return giveKeys() }
-                let waited = Duration.seconds(ProcessInfo.processInfo.systemUptime - event.timestamp)
+                // No longer than the user took to the next key, so that the
+                // repeats of a held chord do not fall behind.
+                let next = givingKeys.first?.timestamp ?? .infinity
+                let waited = Duration.seconds(min(ProcessInfo.processInfo.systemUptime, next) - event.timestamp)
                 return giveKeys(
                     after: { $0.focusMoved(from: view, in: before) },
                     limit: min(waited, Self.focusLimit),
@@ -479,9 +484,12 @@ final class RestoredWindowKeys: KeyResponder {
         guard key == nil || key === from, cycleTimeLeft > .zero else {
             cycledFrom = nil
             // A chord moved nothing. A kept Command-W was for another window,
-            // and it must not close a tab of this one.
+            // and it must not close a tab of this one. The text after it can
+            // be for a new pane, so it goes too.
             if key === from, !isLaunching {
-                givingKeys.removeAll { isChord($0) && !Self.isQuit($0) && !isWindowCycle($0) }
+                let next = givingKeys.firstIndex(where: isWindowCycle) ?? givingKeys.count
+                let first = givingKeys[..<next].firstIndex { isChord($0) && !Self.isQuit($0) } ?? next
+                givingKeys = givingKeys[..<first] + givingKeys[first ..< next].filter(Self.isQuit) + givingKeys[next...]
             }
             // No key window: the app is not active.
             if let key { target = key } else { dropKeys() }
