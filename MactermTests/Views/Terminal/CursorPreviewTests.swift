@@ -2,6 +2,7 @@ import AppKit
 import GhosttyKit
 import IOSurface
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// The two previews of Settings → Appearance → Cursor, with real manual
@@ -202,7 +203,7 @@ struct CursorPreviewTests {
         )
         window.isReleasedWhenClosed = false
         for (index, view) in views.enumerated() {
-            if !(view is NSScrollView) { view.frame = NSRect(x: 300 * index, y: 0, width: 292, height: height) }
+            if !(view is NSScrollView) { view.frame = NSRect(x: CGFloat(300 * index), y: 0, width: 292, height: height) }
             window.contentView?.addSubview(view)
         }
         return window
