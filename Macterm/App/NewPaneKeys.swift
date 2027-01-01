@@ -50,6 +50,9 @@ final class NewPaneKeys: KeyResponder {
         var give: @MainActor (NSEvent, UUID) -> Bool = { _, _ in true }
         /// The pane got the last of its keys.
         var gaveAll: @MainActor (UUID) -> Void = { _ in }
+        /// The key is the chord that goes to the next window, which the user
+        /// can change (`RestoredWindowKeys`).
+        var isWindowCycle: @MainActor (NSEvent) -> Bool = { _ in false }
     }
 
     private static let checkInterval: Duration = .milliseconds(5)
@@ -139,7 +142,7 @@ final class NewPaneKeys: KeyResponder {
         }
         // These are for the app, not for a pane, and a copy of
         // Command-backtick moves no window.
-        if Self.leaves(event) {
+        if Self.leaves(event) || app.isWindowCycle(event) {
             clear()
             return .passThrough
         }
@@ -221,17 +224,35 @@ final class NewPaneKeys: KeyResponder {
                 if events.isEmpty, left.isEmpty { break }
             }
             // The view never took the keys: they were for no other place.
-            if !Task.isCancelled { self?.clear() }
+            guard !Task.isCancelled else { return }
+            self?.left = []
+            self?.clear()
         }
     }
 
     private func clear() {
         destination = nil
         events = []
-        left = []
         notBefore = nil
+        // Text that a click left for its pane still goes there.
+        guard left.isEmpty else { return }
         check?.cancel()
         check = nil
+    }
+
+    /// A close of `pane` must not overtake the text that waits for it
+    /// (`AppState.judgeClose`). The text goes to the pane's view, as after a
+    /// click, and what follows a shortcut is dropped.
+    func sendTextBeforeClose(of pane: UUID) {
+        guard let app, case .pane(pane) = destination, !followsChord, !events.isEmpty else { return }
+        left += events.prefix { !isChord($0, app) }.map { ($0, pane) }
+        clear()
+        startChecks()
+    }
+
+    /// Whether text for `pane` still waits for its view.
+    func holdsText(for pane: UUID) -> Bool {
+        left.contains { $0.pane == pane }
     }
 
     /// Sends the kept keys, as far as the place that they are for is ready.
@@ -372,6 +393,10 @@ extension NewPaneKeys.App {
             gaveAll: { [weak appState] id in
                 guard let pane = appState?.model.pane(id) else { return }
                 SurfaceRegistry.shared.view(of: pane)?.commitComposition()
+            },
+            isWindowCycle: { event in
+                !event.modifierFlags.isDisjoint(with: [.command, .control, .option])
+                    && WindowCycleShortcut.current?.matches(event) == true
             }
         )
     }

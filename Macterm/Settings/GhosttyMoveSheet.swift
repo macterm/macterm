@@ -170,6 +170,10 @@ enum GhosttyMoveText {
         case .noSetting:
             if isShortcut(item) {
                 String(localized: "This shortcut does not work now.")
+            } else if item.key == splitOpacity {
+                alwaysDims
+            } else if item.key == bell {
+                bellInTheDock
             } else {
                 String(localized: "Macterm has no setting for this.")
             }
@@ -198,6 +202,18 @@ enum GhosttyMoveText {
         case let .newTheme(name):
             String(localized: "Your colors are in a new theme: “\(name)”.")
         }
+    }
+
+    private static let splitOpacity = "unfocused-split-opacity"
+
+    private static var alwaysDims: String {
+        String(localized: "Macterm always dims unfocused splits, by its own amount.")
+    }
+
+    private static let bell = "bell-features"
+
+    private static var bellInTheDock: String {
+        String(localized: "A bell always shows in the Dock and never plays a sound in Macterm.")
     }
 
     /// The shortcuts of macOS, which work with no line.
@@ -240,8 +256,9 @@ enum GhosttyMoveText {
             return String(localized: """
             “Trackpad speed” and “Mouse wheel speed” can be \(lowest) to \(highest). Macterm uses the nearest speed.
             """)
-        case "unfocused-split-opacity":
-            return String(localized: "“Dim unfocused splits” can only be on or off. Macterm dims them by its own amount.")
+        case splitOpacity:
+            // In the list of a build that had a setting for the dim.
+            return alwaysDims
         case "cursor-style":
             return String(localized: "The cursor cannot be a hollow block. Macterm uses a block.")
         default:
@@ -255,8 +272,9 @@ enum GhosttyMoveText {
             String(localized: "The cursor has this shape at the prompt too now. It was a bar there before.")
         case "font-feature":
             String(localized: "“Font ligatures” can only turn ligatures on or off.")
-        case "bell-features":
-            String(localized: "The “Bell” settings have only a part of this.")
+        case bell:
+            // In the list of a build that had settings for the bell.
+            bellInTheDock
         default:
             String(localized: "Macterm has a setting for only a part of this.")
         }

@@ -1485,13 +1485,6 @@ final class AppState {
     @ObservationIgnored
     var paneIsInKeyWindow: (Pane) -> Bool = { SurfaceRegistry.shared.view(of: $0)?.window?.isKeyWindow == true }
 
-    /// The two seams of the Dock badge (`AppState+BellBadge.swift`), injectable
-    /// so tests can drive the feature set and read the label without the
-    /// loaded config or the hosting app's Dock tile. The
-    /// default writer is the ONE AppKit write, `BellBadge.apply`.
-    @ObservationIgnored
-    var bellFeatures: () -> GhosttyApp.BellFeatures = { GhosttyApp.shared.bellFeatures }
-
     /// Whether a new tab / split starts in the focused pane's cwd rather than
     /// the project directory (`Preferences.terminalNewTabFolder` and
     /// `terminalNewSplitFolder`), read from the loaded config. Injectable so tests drive both answers without
@@ -1551,6 +1544,9 @@ final class AppState {
     /// reason.
     @ObservationIgnored
     var openWithDefaultApp: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Writes the Dock badge (`AppState+BellBadge.swift`). Injectable so tests
+    /// read the label without the hosting app's Dock tile. The default is the
+    /// ONE AppKit write, `BellBadge.apply`.
     @ObservationIgnored
     var dockBadgeWriter: (String?) -> Void = { BellBadge.apply($0) }
     /// The label last handed to `dockBadgeWriter`, so a sync that changes
@@ -1831,16 +1827,12 @@ final class AppState {
                 }
             }),
             // The Dock badge (`BellBadge`) is derived state: derived again when
-            // a pane's attention flags change, and when a config reload may
-            // have brought the `attention` feature in or taken it out.
+            // a pane's attention flags change.
             (center, center.addObserver(
                 forName: .paneAttentionDidChange, object: nil, queue: .main
             ) { [weak self] note in
                 guard let paneID = note.object as? UUID else { return }
                 MainActor.assumeIsolated { self?.paneAttentionDidChange(paneID: paneID) }
-            }),
-            (center, center.addObserver(forName: .mactermConfigDidChange, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.syncDockBadge() }
             }),
         ]
         pollEventObservers = tokens.map(\.1)
@@ -2787,7 +2779,10 @@ final class AppState {
     /// 1536): it waits until the shell has it. When the shell does not get it
     /// in `typedTextLimit`, nothing closes, and the next request does not wait.
     func judgeClose(_ closing: [Pane], target: String, _ decide: @escaping @MainActor (Bool) -> Void) {
-        let typed = closing.filter(paneCanHoldTypedText)
+        for pane in closing {
+            newPaneKeys.sendTextBeforeClose(of: pane.id)
+        }
+        let typed = closing.filter { paneCanHoldTypedText($0) || newPaneKeys.holdsText(for: $0.id) }
         guard !typed.isEmpty else { return judgeCloseNow(closing, target: target, decide) }
         guard closesBeingJudged.insert(target).inserted else { return }
         for pane in typed {
@@ -2797,6 +2792,9 @@ final class AppState {
             var isSent = false
             let sending = Task {
                 for pane in typed {
+                    while newPaneKeys.holdsText(for: pane.id), !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(10))
+                    }
                     await typedTextSent(pane)
                 }
                 isSent = true

@@ -211,7 +211,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .openSettingsFile: "Open Settings File"
         case .toggleQuickTerminal: "Toggle Quick Terminal"
         case .checkForUpdate: "Check for Update"
-        case .whatsNew: "What's New in Macterm"
+        case .whatsNew: "What's New in Macterm v2"
         case .capturePaletteScreenshot: "Capture Palette"
         }
     }

@@ -690,13 +690,13 @@ struct MainWindowTests {
         #expect(emphasizedRows == 0, "a shown frame has an emphasized selected row")
     }
 
-    /// Text that the user types never goes to a sidebar that the user did not
-    /// choose: its type-select opens the project screen of another project
+    /// A key of the user never goes to a sidebar that the user did not
+    /// choose: an arrow opens the project screen of another project
     /// (issue 1536). AppKit gives the keys of a window to its first key view
     /// at each order front: at the launch, while the window is hidden, and
     /// when a hidden window comes back.
     @Test
-    func typed_text_does_not_open_another_project_from_the_sidebar() async throws {
+    func a_key_does_not_open_another_project_from_a_sidebar_that_no_user_chose() async throws {
         let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: true)]))
         // No folder, so no tab: no pane takes the keys.
         let north = TestModel.project(state, name: "north", path: "", select: false)
@@ -727,15 +727,15 @@ struct MainWindowTests {
             window.makeFirstResponder(nil)
         }
         window.makeKeyAndOrderFront(nil)
-        try window.sendEvent(keyDown("n", 45, in: window))
+        try window.sendEvent(keyDown("\u{F700}", 126, in: window))
         try await Task.sleep(for: .milliseconds(300))
         #expect(state.windows.first?.activeProjectID == south.id)
 
         // The keyboard still gets to the sidebar: Tab gives it the keys, and
-        // a letter then selects a row.
+        // an arrow then selects a row.
         window.selectNextKeyView(nil)
         #expect(window.firstResponder is NSOutlineView, "Tab gives the sidebar the keys")
-        try window.sendEvent(keyDown("n", 45, in: window))
+        try window.sendEvent(keyDown("\u{F700}", 126, in: window))
         try await Task.sleep(for: .milliseconds(300))
         #expect(state.windows.first?.activeProjectID == north.id)
     }

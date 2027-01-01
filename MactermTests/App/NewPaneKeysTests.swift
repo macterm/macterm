@@ -196,6 +196,82 @@ struct NewPaneKeysTests {
     }
 
     @Test
+    func text_for_the_new_pane_stays_when_its_focus_moves_again() async throws {
+        split()
+        #expect(type("a") == [.handled])
+        keys.clicked()
+        desk.show(old, in: window)
+        desk.focus(old, in: window)
+        try await waitUntil { desk.given.isEmpty && keys.holdsText(for: new) }
+        // Another split ends this wait, and not the text of the first one.
+        keys.expect(pane: UUID())
+        desk.show(UUID(), in: window)
+        #expect(type("b") == [.handled])
+        desk.views.insert(new)
+        try await waitUntil { desk.given == ["a"] }
+    }
+
+    @Test
+    func a_close_of_the_new_pane_sends_its_text_to_its_view() async throws {
+        split()
+        #expect(type("ls") == [.handled, .handled])
+        #expect(type("]", [.command]) == [.handled])
+
+        keys.sendTextBeforeClose(of: new)
+        #expect(keys.holdsText(for: new))
+        desk.views.insert(new)
+        try await waitUntil { !keys.holdsText(for: new) }
+        #expect(desk.given.joined() == "ls")
+        #expect(desk.sent.isEmpty)
+    }
+
+    @Test
+    func the_chosen_window_chord_ends_the_wait() {
+        keys.app?.isWindowCycle = { $0.characters == "§" }
+        split()
+        #expect(type("a") == [.handled])
+        #expect(type("§", [.option]) == [.passThrough])
+        #expect(type("b") == [.passThrough])
+    }
+
+    @Test
+    func a_close_waits_for_the_text_that_waits_for_its_pane() async throws {
+        let appState = TestModel.appState()
+        var shown: UUID?
+        var hasView = false
+        var given: [String] = []
+        appState.newPaneKeys.app = NewPaneKeys.App(
+            keyWindow: { [window] in window },
+            isReady: { _ in true },
+            pane: { _ in shown },
+            hasKeys: { _, _ in false },
+            keysAreLoose: { _ in true },
+            isShortcut: { _ in false },
+            isRecentTab: { _ in false },
+            send: { _ in },
+            give: { event, _ in
+                guard hasView else { return false }
+                given.append(event.characters ?? "")
+                return true
+            }
+        )
+        appState.typedTextSent = { _ in }
+        let scratch = try #require(appState.ensureScratchProject())
+        _ = try #require(appState.createTab(projectID: scratch, projects: []))
+        let pane = try #require(appState.focusedPane(for: scratch))
+        shown = pane.id
+        #expect(appState.newPaneKeys.handle(PaneKeyEvent.press("a", in: window)) == .handled)
+
+        var decided = false
+        appState.judgeClose([pane], target: "test") { _ in decided = true }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!decided)
+        hasView = true
+        try await waitUntil { decided }
+        #expect(given == ["a"])
+    }
+
+    @Test
     func a_click_on_another_pane_gets_only_the_keys_typed_after_it() async throws {
         split()
         #expect(type("a") == [.handled])

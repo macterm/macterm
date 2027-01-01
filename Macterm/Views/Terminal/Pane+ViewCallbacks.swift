@@ -121,15 +121,14 @@ extension Pane {
         NotificationHandler.shared.post(pane: self, title: title, body: body)
     }
 
-    /// The bell rang: the beep, the sound and the Dock bounce of the user's
-    /// `bell-features`, once for the pane (`GhosttyCallbacks.ringBell`).
+    /// The bell rang: one Dock bounce for the pane (`GhosttyCallbacks.ringBell`).
     func ringBell() {
         GhosttyCallbacks.ringBell()
     }
 
     /// Tells the user that a command finished, as ghostty's
     /// `notify-on-command-finish` keys say (`CommandFinishNotification`).
-    /// The `bell` action makes the sound of a bell but marks no tab: the end
+    /// The `bell` action bounces the Dock as a bell does but marks no tab: the end
     /// of a command already marks the pane Done. `exitCode` nil: not known.
     private func notifyCommandFinished(exitCode: Int?, duration: TimeInterval) {
         let actions = GhosttyApp.shared.commandFinishNotification

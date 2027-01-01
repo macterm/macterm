@@ -2908,6 +2908,35 @@ struct AppStateTests {
     }
 
     @Test
+    func the_wait_of_a_close_counts_from_the_last_key() {
+        let typed = ContinuousClock.now
+        func wait(writtenAfter: Duration?) -> Duration {
+            typed.duration(to: Pane.textIsRead(typedAt: typed, writtenAt: writtenAfter.map { typed + $0 }))
+        }
+        #expect(wait(writtenAfter: nil) == .milliseconds(150))
+        // The session held the text for the shell, or the write was slow.
+        #expect(wait(writtenAfter: .seconds(1)) == .milliseconds(1100))
+        // An older write does not shorten the time of a new key.
+        #expect(wait(writtenAfter: .seconds(-3)) == .milliseconds(150))
+    }
+
+    /// In a busy app, the last key gets to the session after the close.
+    @Test
+    func a_close_waits_for_the_write_of_the_last_key() async {
+        let typed = ContinuousClock.now
+        var asked = 0
+        let written = await Pane.write(of: typed) {
+            asked += 1
+            return asked < 4 ? typed - .seconds(1) : typed + .milliseconds(5)
+        }
+        #expect(written == typed + .milliseconds(5))
+        #expect(asked == 4)
+        // A key that sends nothing holds the close for a short time only.
+        #expect(await Pane.write(of: typed) { nil } == nil)
+        #expect(typed.duration(to: .now) >= .milliseconds(500))
+    }
+
+    @Test
     func a_close_is_dropped_when_the_shell_never_has_the_typed_text() async throws {
         let state = makeAppState()
         let p = seedProject(state)
