@@ -3,8 +3,9 @@ import GhosttyKit
 import SwiftUI
 
 /// A small real libghostty surface that shows fixed text: the previews of
-/// Settings → Animations and of Settings → Appearance → Cursor. The renderer draws the animations through fork keys,
-/// so only a real surface shows their real look.
+/// Settings → Animations and of Settings → Appearance → Cursor. The renderer
+/// draws the cursor, and the animations through fork keys, so only a real
+/// surface shows their real look.
 ///
 /// The surface is manual (`manual_io`): no pty, no shell, no session. Macterm
 /// feeds the text with `ghostty_surface_feed`. A write of the surface (a
@@ -139,12 +140,13 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             ),
         ]
         if let scroll = settingsScrollView {
+            // A scroll, a resize of the window, and a change of the rows above.
             windowObservers.append(center.addObserver(
                 forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main, using: move
             ))
-            if let document = scroll.documentView {
+            for view in [scroll.contentView, scroll.documentView].compactMap(\.self) {
                 windowObservers.append(center.addObserver(
-                    forName: NSView.frameDidChangeNotification, object: document, queue: .main, using: move
+                    forName: NSView.frameDidChangeNotification, object: view, queue: .main, using: move
                 ))
             }
         }

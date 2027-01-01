@@ -6,8 +6,8 @@ import Testing
 
 /// The two previews of Settings → Appearance → Cursor, with real manual
 /// surfaces in a window off the screen: the drawn shape is a fact of
-/// libghostty. The tests change the cursor settings that all suites share, so
-/// no test here is `async`.
+/// libghostty. The test that changes the cursor settings, which all suites
+/// share, is not `async`, so no other test runs before it puts them back.
 @MainActor
 @Suite(.serialized)
 struct CursorPreviewTests {
@@ -30,7 +30,7 @@ struct CursorPreviewTests {
         }
         #expect(shape(of: prompt.preview, expecting: .bar) == .bar)
         #expect(shape(of: program.preview, expecting: .block) == .block)
-        for chosen in [CursorShape.underline, .block, .bar] {
+        for chosen in [CursorShape.underline, .block, .bar, .underline] {
             preferences.terminalCursorShape = chosen
             #expect(shape(of: prompt.preview, expecting: chosen) == chosen)
             #expect(shape(of: program.preview, expecting: chosen) == chosen)
@@ -40,21 +40,26 @@ struct CursorPreviewTests {
         #expect(shape(of: program.preview, expecting: .block) == .block)
     }
 
-    /// Settings opens with no surface for a preview that is further down.
-    @Test
-    func a_preview_starts_when_it_scrolls_into_view() {
+    /// Settings opens with no surface for a preview that is further down. A
+    /// scroll and a larger window both bring it into view.
+    @Test(arguments: [false, true])
+    func a_preview_starts_when_it_comes_into_view(byResize: Bool) async {
         let container = PreviewSurfaceContainer(kind: .program)
         let document = FlippedView(frame: NSRect(x: 0, y: 0, width: 300, height: 2000))
-        container.frame = NSRect(x: 0, y: 1500, width: 300, height: 72)
+        container.frame = NSRect(x: 0, y: 450, width: 300, height: 72)
         document.addSubview(container)
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
         scroll.documentView = document
         let window = window(with: [scroll])
         defer { window.close() }
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        try? await Task.sleep(for: .milliseconds(50))
         #expect(container.preview.surface == nil)
 
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: 1400))
+        if byResize {
+            scroll.setFrameSize(NSSize(width: 300, height: 600))
+        } else {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
+        }
         #expect(container.preview.surface != nil)
     }
 

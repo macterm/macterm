@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// What the Keymaps pane builds when it opens (issue 1438). The real
+/// What a pane builds when it opens (issues 1438 and 1568). The real
 /// `SettingsView` runs in a window off the screen, because which rows a
 /// form builds is a fact of SwiftUI.
 @MainActor
@@ -11,23 +11,8 @@ import Testing
 struct SettingsPaneTests {
     @Test
     func keymaps_builds_the_rows_in_view_and_the_others_at_a_scroll() async throws {
-        let state = TestModel.appState()
-        let window = NSWindow(
-            contentRect: NSRect(x: -10000, y: -10000, width: 700, height: 600),
-            styleMask: [.titled, .resizable], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.keepOffTiling()
-        window.alphaValue = 0
-        window.contentView = NSHostingView(
-            rootView: SettingsView().environment(state).environment(TestModel.projectStore(state))
-        )
-        window.orderFrontRegardless()
+        let window = try await settings(at: .keymaps)
         defer { window.close() }
-
-        let sidebar = try #require(await wait { views(NSTableView.self, in: window).first { $0.numberOfRows > 0 } })
-        let row = try #require(SettingsPane.visible.firstIndex(of: .keymaps))
-        sidebar.selectRowIndexes([row], byExtendingSelection: false)
         _ = try #require(await wait { menus(in: window).isEmpty ? nil : true })
         try await Task.sleep(for: .milliseconds(200))
 
@@ -43,6 +28,53 @@ struct SettingsPaneTests {
         scroll.reflectScrolledClipView(scroll.contentView)
         let shown = Set(first.map(ObjectIdentifier.init))
         #expect(await wait { menus(in: window).contains { !shown.contains(ObjectIdentifier($0)) } ? true : nil } == true)
+    }
+
+    /// Each preview has its terminal once the user scrolls to it, in the
+    /// scroll view that SwiftUI makes for a form.
+    @Test(arguments: [
+        (SettingsPane.appearance, [PreviewSurfaceView.Kind.prompt, .program]),
+        (.animations, [.scroll, .cursor]),
+    ])
+    func the_previews_of_a_pane_start_at_a_scroll(pane: SettingsPane, kinds: [PreviewSurfaceView.Kind]) async throws {
+        let window = try await settings(at: pane)
+        defer { window.close() }
+        var started: Set<PreviewSurfaceView.Kind> = []
+        func look() {
+            started.formUnion(views(PreviewSurfaceView.self, in: window).filter { $0.surface != nil }.map(\.kind))
+        }
+        let scroll = try #require(await wait {
+            views(NSScrollView.self, in: window).first { $0.frame.width > 300 && ($0.documentView?.frame.height ?? 0) > 600 }
+        })
+        var top: CGFloat = 0
+        while started != Set(kinds), top < scroll.documentView?.frame.height ?? 0 {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: top))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try await Task.sleep(for: .milliseconds(100))
+            look()
+            top += 200
+        }
+        #expect(started == Set(kinds))
+    }
+
+    /// The Settings window with the pane selected in its sidebar.
+    private func settings(at pane: SettingsPane) async throws -> NSWindow {
+        let state = TestModel.appState()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 700, height: 600),
+            styleMask: [.titled, .resizable], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.keepOffTiling()
+        window.alphaValue = 0
+        window.contentView = NSHostingView(
+            rootView: SettingsView().environment(state).environment(TestModel.projectStore(state))
+        )
+        window.orderFrontRegardless()
+        let sidebar = try #require(await wait { views(NSTableView.self, in: window).first { $0.numberOfRows > 0 } })
+        let row = try #require(SettingsPane.visible.firstIndex(of: pane))
+        sidebar.selectRowIndexes([row], byExtendingSelection: false)
+        return window
     }
 
     /// The ⋯ menus: one for each keybind row that exists.
