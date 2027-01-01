@@ -10,7 +10,8 @@ struct TerminalThemeSwatchTests {
 
     /// The sRGB pixels of the swatch, drawn in `appearance`, as `0xRRGGBB`, a
     /// row at a time from the top.
-    private func pixels(_ image: NSImage, in appearance: NSAppearance.Name) throws -> [[UInt32]] {
+    private func pixels(_ image: NSImage, in appearance: NSAppearance.Name, scale: Int? = nil) throws -> [[UInt32]] {
+        let scale = scale ?? self.scale
         let size = TerminalThemeSwatch.size
         let width = Int(size.width) * scale
         let height = Int(size.height) * scale
@@ -115,5 +116,77 @@ struct TerminalThemeSwatchTests {
         // Above the tile.
         let space = Int(TerminalThemeSwatch.size.height - TerminalThemeSwatch.tileSize.height) * scale
         #expect(drawn[space / 2][side] != colors.background)
+    }
+
+    /// The font of `textDrawnSwatch`, made one time: a font made at each draw
+    /// is what made the string draw throw.
+    private let textFont = TerminalThemeSwatch.font
+
+    /// The swatch as a string draw made it before issue 1582: the letter
+    /// measured and drawn by the text engine.
+    private func textDrawnSwatch(_ colors: TerminalThemeCatalog.Colors, in space: NSColorSpace) -> NSImage {
+        let font = textFont
+        let image = NSImage(size: TerminalThemeSwatch.size, flipped: false) { _ in
+            let rect = TerminalThemeSwatch.tileRect
+            let radius = TerminalThemeSwatch.cornerRadius - 0.5
+            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius, yRadius: radius)
+            TerminalThemeCatalog.color(rgb: colors.background).withNumbers(in: space).setFill()
+            tile.fill()
+            let text = NSAttributedString(string: TerminalThemeSwatch.letter, attributes: [
+                .font: font,
+                .foregroundColor: TerminalThemeCatalog.color(rgb: colors.foreground).withNumbers(in: space),
+            ])
+            let width = text.size().width
+            let baseline = rect.midY - font.capHeight / 2
+            text.draw(at: NSPoint(x: rect.midX - width / 2, y: baseline + font.descender))
+            NSColor.separatorColor.setStroke()
+            tile.lineWidth = 1
+            tile.stroke()
+            return true
+        }
+        image.alignmentRect = TerminalThemeSwatch.alignmentRect
+        return image
+    }
+
+    /// The glyph draw has the pixels of the string draw that it replaced, at
+    /// 1x, 2x and 4x, with Display P3 colors off and on, in light and dark
+    /// mode.
+    @Test
+    func the_letter_has_the_pixels_of_a_drawn_string() throws {
+        let themes = [
+            TerminalThemeCatalog.Colors(background: 0x21222C, foreground: 0xF8F8F2),
+            TerminalThemeCatalog.Colors(background: 0xFDF6E3, foreground: 0x657B83),
+            TerminalThemeCatalog.Colors(background: 0x224FBC, foreground: 0xFF5555),
+        ]
+        for colors in themes {
+            for space in [NSColorSpace.sRGB, .displayP3] {
+                for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                    for scale in [1, 2, 4] {
+                        let drawn = try pixels(TerminalThemeSwatch.image(colors, in: space), in: appearance, scale: scale)
+                        let expected = try pixels(textDrawnSwatch(colors, in: space), in: appearance, scale: scale)
+                        #expect(drawn == expected, "\(colors) \(space.localizedName ?? "") \(appearance.rawValue) \(scale)x")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A fast scroll of the open menu draws many swatches, each in new
+    /// colors, in the image view of a menu item. The string draw of issue 1582
+    /// threw in most runs of this loop, but not in all of them, and the
+    /// exception stops the test host.
+    @Test(.timeLimit(.minutes(1)))
+    func many_swatches_draw() throws {
+        let view = NSImageView(frame: NSRect(origin: .zero, size: TerminalThemeSwatch.size))
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        for index in 0 ..< 20000 {
+            let value = UInt32(index) &* 2_654_435_761
+            let colors = TerminalThemeCatalog.Colors(background: value & 0xFFFFFF, foreground: ~value & 0xFFFFFF)
+            autoreleasepool {
+                view.image = TerminalThemeSwatch.image(colors, in: index.isMultiple(of: 2) ? .sRGB : .displayP3)
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+            }
+        }
+        #expect(TerminalThemeSwatch.Glyph.letter.glyph != 0)
     }
 }

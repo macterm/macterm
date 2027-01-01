@@ -174,11 +174,21 @@ struct CardEditChromeTests {
         /// The first and last column of all that draws, the outline too.
         let left: CGFloat
         let right: CGFloat
+        /// The end of the first run of the text's columns: the title icon of
+        /// a card with a box.
+        let firstRunEnd: CGFloat
+    }
+
+    /// A window of a screen at `scale`: 1x as on a CI runner, or 2x.
+    private final class ScaledWindow: NSWindow {
+        var scale: CGFloat = 1
+        override var backingScaleFactor: CGFloat { scale }
     }
 
     /// The ink of the project card, Shortcuts and an extension card, on the
-    /// real grid at `width`. It reads the rows under the remove button.
-    private static func ink(width: CGFloat, isEditing: Bool, appearance: NSAppearance.Name) throws -> [Ink] {
+    /// real grid at `width`, in a window at `scale`. It reads the rows under
+    /// the remove button.
+    private static func ink(width: CGFloat, isEditing: Bool, appearance: NSAppearance.Name, scale: CGFloat) throws -> [Ink] {
         let state = TestModel.appState()
         // A name that is longer than the card, so it goes to the right edge.
         let project = TestModel.project(state, name: String(repeating: "n", count: 200))
@@ -189,8 +199,8 @@ struct CardEditChromeTests {
         )
         let placed = [
             CardArrangement.Placed(card: CardOffer.project.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 0)),
-            CardArrangement.Placed(card: CardOffer.shortcuts.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 1)),
-            CardArrangement.Placed(card: counts.id, size: .medium, cell: CardLattice.Cell(column: 0, row: 2)),
+            CardArrangement.Placed(card: CardOffer.shortcuts.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 2)),
+            CardArrangement.Placed(card: counts.id, size: .medium, cell: CardLattice.Cell(column: 0, row: 4)),
         ]
         let layout = ProjectScreenGrid.layout(placed, width: width)
         let margin = ProjectScreenGrid.padding
@@ -203,10 +213,11 @@ struct CardEditChromeTests {
         .environment(state)
         .environment(WindowState(activeProjectID: project.id))
         .environment(TestModel.projectStore(state)))
-        let window = NSWindow(
+        let window = ScaledWindow(
             contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: view.fittingSize),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
+        window.scale = scale
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: appearance)
         window.contentView = view
@@ -215,6 +226,8 @@ struct CardEditChromeTests {
         defer { window.close() }
         view.layoutSubtreeIfNeeded()
         let (rep, scale) = try capture(view)
+        // The bitmap has the scale of the window, not of this Mac's screen.
+        try #require(scale == window.scale, "captured at \(scale)x")
         return try layout.frames.map { frame in
             let rect = frame.rect.offsetBy(dx: margin, dy: margin)
             // Under the button (14 pt) and over the bottom corners of the
@@ -223,45 +236,63 @@ struct CardEditChromeTests {
             /// The first and last drawn column in `range`, against the
             /// color of its first column.
             @MainActor
-            func drawn(_ range: ClosedRange<CGFloat>) throws -> (CGFloat, CGFloat) {
+            func drawn(_ range: ClosedRange<CGFloat>) throws -> (CGFloat, CGFloat, CGFloat) {
                 let columns = Int(range.lowerBound * scale) ..< Int(range.upperBound * scale)
                 let background = channels(of: rep, x: columns.lowerBound, y: rows.lowerBound)
                 let ink = columns.filter { x in
                     rows.contains { differ(channels(of: rep, x: x, y: $0), background, by: 0.1) }
                 }
+                let first = try #require(ink.first)
+                let runEnd = ink.enumerated().first { $0.element != first + $0.offset }.map { first + $0.offset } ?? (ink.last ?? first) + 1
                 return try (
-                    CGFloat(#require(ink.first)) / scale - rect.minX,
-                    CGFloat(#require(ink.last) + 1) / scale - rect.minX
+                    CGFloat(first) / scale - rect.minX,
+                    CGFloat(#require(ink.last) + 1) / scale - rect.minX,
+                    CGFloat(runEnd) / scale - rect.minX
                 )
             }
             // Inside the outline, and inside the edge of a box.
             let inner: CGFloat = CardOffer.owner(of: frame.card) == CardOffer.macterm ? 0 : 3
             let text = try drawn(rect.minX + inner ... rect.maxX - inner)
             let all = try drawn(rect.minX - 5 ... rect.maxX + 5)
-            return Ink(textLeft: text.0, textRight: text.1 - rect.width, left: all.0, right: all.1 - rect.width)
+            return Ink(textLeft: text.0, textRight: text.1 - rect.width, left: all.0, right: all.1 - rect.width, firstRunEnd: text.2)
         }
     }
 
-    /// The text of the own cards goes from edge to edge of the card, with no
-    /// inner space, and does not move when an edit starts or ends (Ethan, UI
-    /// review 1189). The outline of every card is on its edges in the grid,
+    /// The text of the own cards has the inset of the text of a card with
+    /// a box (issue 1580), and does not move when an edit starts or ends
+    /// (Ethan, UI review 1189). The outline of every card is on its edges in the grid,
     /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
-    /// columns and stacked.
-    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(900), 360, 300])
-    func the_text_and_every_outline_are_on_the_edges_of_the_grid(appearance: NSAppearance.Name, width: CGFloat) throws {
-        let live = try Self.ink(width: width, isEditing: false, appearance: appearance)
-        let editing = try Self.ink(width: width, isEditing: true, appearance: appearance)
+    /// columns and stacked, on a screen at 1x (as on a CI runner) and 2x.
+    @Test(arguments: [CGFloat(1), 2], [CGFloat(900), 360, 300])
+    func the_text_is_inset_and_every_outline_is_on_the_edges_of_the_grid(scale: CGFloat, width: CGFloat) throws {
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            try checkInk(scale: scale, width: width, appearance: appearance)
+        }
+    }
+
+    private func checkInk(scale: CGFloat, width: CGFloat, appearance: NSAppearance.Name) throws {
+        let live = try Self.ink(width: width, isEditing: false, appearance: appearance, scale: scale)
+        let editing = try Self.ink(width: width, isEditing: true, appearance: appearance, scale: scale)
         try #require(live.count == 3 && editing.count == 3)
         for (before, after) in zip(live, editing) {
             #expect(abs(before.textLeft - after.textLeft) <= 0.5, "\(before) \(after)")
             #expect(abs(before.textRight - after.textRight) <= 0.5, "\(before) \(after)")
         }
+        let inset = ExtensionCardMetrics.textInset
         for card in editing.prefix(2) {
             // A glyph starts up to 2 pt inside its own frame, and a cut name
-            // ends up to one letter before the edge.
-            #expect(card.textLeft >= -0.5 && card.textLeft <= 2, "\(card)")
-            #expect(card.textRight <= 0.5 && card.textRight >= -12, "\(card)")
+            // ends up to one letter before the inset.
+            #expect(card.textLeft >= inset - 0.5 && card.textLeft <= inset + 2, "\(card)")
+            #expect(card.textRight <= -inset + 0.5 && card.textRight >= -inset - 12, "\(card)")
         }
+        // The card under them starts its content at the same inset. Its
+        // first ink is its title icon, in the middle of a column of
+        // `ExtensionCardMetrics.titleIconWidth` that starts at the inset, so
+        // the middle of the glyph is the middle of that column. The left
+        // edge of the glyph is not: it depends on the glyph and the scale.
+        let under = editing[2]
+        let iconMiddle = (under.textLeft + under.firstRunEnd) / 2
+        #expect(abs(iconMiddle - (inset + ExtensionCardMetrics.titleIconWidth / 2)) <= 1, "\(under) at \(scale)x")
         for card in editing {
             #expect(abs(card.left + CardEditMetrics.lineWidth) <= 0.5, "\(card)")
             #expect(abs(card.right - CardEditMetrics.lineWidth) <= 0.5, "\(card)")

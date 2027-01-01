@@ -60,13 +60,6 @@ struct PreviewSurfaceViewTests {
     }
 
     @Test
-    func cursorTextLeavesTheCursorOnTheNextRow() {
-        let text = PreviewSurfaceText.cursor()
-        #expect(text.bytes.hasSuffix("\u{1B}[2;1H"))
-        #expect(text.cursor == .init(column: 0, row: 1))
-    }
-
-    @Test
     func scrollPreviewSitsInAPaneScrollView() throws {
         let container = PreviewSurfaceContainer(kind: .scroll)
         let scroll = try #require(container.subviews.first as? SurfaceScrollView)

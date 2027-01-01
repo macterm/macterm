@@ -400,6 +400,41 @@ struct PaneSessionTests {
         }
     }
 
+    @Test(arguments: [0.0, 0.05, 0.1, 0.15, 0.2, 0.3])
+    func text_that_comes_while_the_held_text_goes_out_arrives_one_time(markAfter: Double) async throws {
+        // Input runs across the release of the held text, with a flush and a
+        // view that is hidden and shown. The shell writes what it read.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let out = "\(TestRunFolder.path)/once-\(UInt32.random(in: 0 ... .max))"
+            let script = "stty -echo; printf up-%s ok; sleep \(markAfter); printf '\\033]133;B\\a'; "
+                + "head -n1 > \(out); printf wrote-%s ok; sleep 30"
+            let session = PaneSession(
+                name: "ps-once-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", script], env: []),
+                wantsForeground: false,
+                startWait: .seconds(3),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            let text = (0 ..< 100).map { String(format: "%03d.", $0) }.joined()
+            let bytes = Array(text.utf8)
+            session.sendInput(Data(bytes[0 ..< 3]))
+            session.start()
+            for start in stride(from: 3, to: bytes.count, by: 3) {
+                session.sendInput(Data(bytes[start ..< min(start + 3, bytes.count)]))
+                if start == 99 { session.setVisible(false) }
+                if start == 150 { session.setVisible(true) }
+                if start == 201 { await session.flushHeldInput() }
+                try await Task.sleep(for: .milliseconds(3))
+            }
+            session.sendInput(Data("\n".utf8))
+            try await host.waitFor { $0.screen.contains("wrote-ok") }
+            #expect(try String(contentsOfFile: out, encoding: .utf8) == text + "\n")
+            session.stop()
+        }
+    }
+
     @Test
     func a_terminal_reply_does_not_wait_for_the_held_text() async throws {
         // A shell can query the terminal before its first prompt and wait
@@ -462,11 +497,11 @@ struct PaneSessionTests {
             session.sendInput(Data("hi\n".utf8))
             let start = ContinuousClock.now
             session.start()
-            await session.heldInputSent()
-            #expect(start.duration(to: .now) >= .milliseconds(500))
+            let sent = try #require(await session.heldInputSent())
+            #expect(start.duration(to: sent) >= .milliseconds(500))
             try await host.waitFor { $0.screen.contains("got-hi") }
-            // Nothing waits now.
-            await session.heldInputSent()
+            // Nothing waits now, and the time is still the one of the write.
+            #expect(await session.heldInputSent() == sent)
             session.stop()
         }
     }
@@ -482,10 +517,10 @@ struct PaneSessionTests {
                 endpoint: TestServerEndpoint(server)
             )
             session.sendInput(Data("held".utf8))
-            async let waited: Void = session.heldInputSent()
+            async let waited = session.heldInputSent()
             try await Task.sleep(for: .milliseconds(50))
             session.stop()
-            await waited
+            #expect(await waited == nil)
         }
     }
 

@@ -8,7 +8,11 @@ import Foundation
 /// Macterm's own wide cards (`CardSize.wide`), so the maximum cannot be
 /// lower, and each row lines up with them.
 /// A row is half a cell high (`row`), so that two rows and their gap are
-/// one cell: a 134 pt card spans 2 rows, and a strip of one line spans 1.
+/// one cell: a 134 pt card spans 2 rows. A card stands on whole cells only
+/// (`rowsPerCell`, Ethan, issue 1580): each size spans an even number of
+/// rows (`CardSize.span`), and each place that this type gives starts on
+/// an even row, so no gap of half a cell stays. `cards.yaml` keeps the
+/// half rows, so an older Macterm reads the file and loses no card.
 /// A card has a stored cell (the top-left of its span) and stays there.
 /// Pure and in whole cells. The idea is
 /// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
@@ -20,6 +24,14 @@ enum CardLattice {
     static let gap: CGFloat = 12
     /// The height of a row: half a cell less half a gap.
     static let row: CGFloat = (cell - gap) / 2
+    /// The rows of one cell. A card starts and ends on a whole cell.
+    static let rowsPerCell = 2
+
+    /// `row` moved down to the start of the next whole cell, or `row`
+    /// when it starts a cell.
+    static func wholeCellRow(_ row: Int) -> Int {
+        (row + rowsPerCell - 1) / rowsPerCell * rowsPerCell
+    }
 
     struct Cell: Hashable, CustomStringConvertible {
         var column: Int
@@ -47,6 +59,7 @@ enum CardLattice {
 
     /// The first cell in reading order (row by row, left to right) where
     /// `span` fits in `columns` columns and overlaps nothing in `occupied`.
+    /// It starts on a whole cell.
     static func firstFree(_ span: DesktopWidgetSpan, columns: Int, occupied: [Area]) -> Cell {
         let span = fitted(span, columns: columns)
         let columns = max(1, columns)
@@ -56,33 +69,36 @@ enum CardLattice {
                 let area = Area(cell: Cell(column: column, row: row), span: span)
                 if !occupied.contains(where: area.overlaps) { return area.cell }
             }
-            row += 1
+            row += rowsPerCell
         }
     }
 
     /// The free cell nearest to `target` that holds `span` in `columns`
     /// columns. It searches square rings of growing size around `target`.
     /// In the first ring with a free cell, it takes the cell with the
-    /// shortest straight distance, then the first in reading order. Below
-    /// every occupied cell there is always room, so it always finds one.
+    /// shortest straight distance, then the first in reading order. It
+    /// gives a cell that starts on a whole cell only. Below every occupied
+    /// cell there is always room, so it always finds one.
     static func nearestFree(_ span: DesktopWidgetSpan, to target: Cell, columns: Int, occupied: [Area]) -> Cell {
         let span = fitted(span, columns: columns)
         let lastColumn = max(1, columns) - span.columns
-        let start = Cell(column: min(max(target.column, 0), lastColumn), row: max(target.row, 0))
+        let start = Cell(column: min(max(target.column, 0), lastColumn), row: wholeCellRow(max(target.row, 0)))
         let bottom = occupied.map { $0.cell.row + $0.span.rows }.max() ?? 0
-        // At the distance down to `bottom`, the cell under `start` is free.
-        let reach = max(lastColumn, bottom - start.row, 0)
+        // The distance is in whole cells: one cell down is as near as one
+        // cell to the side. At the distance down to `bottom`, the cell
+        // under `start` is free.
+        let reach = max(lastColumn, (bottom - start.row + rowsPerCell - 1) / rowsPerCell, 0)
         for distance in 0 ... reach {
             var best: (cell: Cell, score: Int)?
-            for row in max(0, start.row - distance) ... start.row + distance {
+            for cellRow in max(-start.row / rowsPerCell, -distance) ... distance {
+                let row = start.row + cellRow * rowsPerCell
                 for column in max(0, start.column - distance) ... min(lastColumn, start.column + distance)
-                    where max(abs(column - start.column), abs(row - start.row)) == distance
+                    where max(abs(column - start.column), abs(cellRow)) == distance
                 {
                     let area = Area(cell: Cell(column: column, row: row), span: span)
                     guard !occupied.contains(where: area.overlaps) else { continue }
                     let dx = column - start.column
-                    let dy = row - start.row
-                    let score = dx * dx + dy * dy
+                    let score = dx * dx + cellRow * cellRow
                     if best.map({ score < $0.score }) ?? true { best = (area.cell, score) }
                 }
             }

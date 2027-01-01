@@ -357,4 +357,24 @@ struct CommandPaletteTests {
         // More rows than the view holds, so the list scrolled.
         #expect(selections.count > 12)
     }
+
+    /// Keys that were held after a split arrive with no redraw between them
+    /// (issue 1541), so Return takes the text of the field, not the rows of
+    /// the last redraw.
+    @Test(arguments: ["", "nam"])
+    func return_right_after_typing_takes_all_of_the_text(drawn: String) async throws {
+        let h = try await makeHarness { state, store in
+            AppCommand.renameTab.inputScope(in: AppCommandContext(appState: state, projectStore: store))
+        }
+        defer { h.close() }
+        let tab = try #require(h.state.liveTabs[h.project.id]?.activeTab)
+        await settle { h.isSelected(tab.sidebarTitle) }
+        if !drawn.isEmpty { try await type(drawn, in: h) }
+        let editor = try #require(h.editor)
+        editor.insertText(drawn.isEmpty ? "named" : "ed", replacementRange: editor.selectedRange())
+        pressReturn(in: h)
+        await settle { !h.windowState.isCommandPaletteVisible }
+        #expect(!h.windowState.isCommandPaletteVisible, "the palette closed: \(h.report)")
+        #expect(tab.sidebarTitle == "named")
+    }
 }

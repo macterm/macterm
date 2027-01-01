@@ -2,13 +2,13 @@
   <img src="../icon.png" width="80" alt="" />
 </p>
 
-<h1 align="center">What's New in Macterm</h1>
+<h1 align="center">What's New in Macterm v2</h1>
 
 <p align="center">
-  The new features and changes of this version.
+  The new features and changes since version 1.
 </p>
 
-## Nested projects
+## Nested Projects
 
 A project can contain tabs and other projects.
 
@@ -20,25 +20,25 @@ A Markdown file opens beside your terminal.
 
 <video src="../clips/03-markdown-pane.mp4" autoplay loop></video>
 
-## Tab previews
+## Tab Previews
 
 Rest the pointer on a tab in the sidebar to see what is in it.
 
 <video src="../clips/06-tab-previews.mp4" autoplay loop></video>
 
-## Pinch to zoom
+## Pinch to Zoom
 
 Pinch on the trackpad to make the picture of a pane larger.
 
 <video src="../clips/07-pinch-zoom.mp4" autoplay loop></video>
 
-## Project cards
+## Project Cards
 
 The screen of a project shows cards that you add and arrange.
 
 <video src="../clips/08-project-cards.mp4" autoplay loop></video>
 
-## Remote projects
+## Remote Projects
 
 A remote host needs no set-up and only one login.
 
@@ -50,17 +50,17 @@ Project Insights shows where you stopped in a project. It uses Apple Intelligenc
 
 <video src="../clips/04-project-insights.mp4" autoplay loop></video>
 
-## Program status
+## Program Status
 
 A tab shows the status of its program.
 
 <video src="../clips/05-program-status.mp4" autoplay loop></video>
 
-## MCP server
+## MCP Server
 
 Coding agents can use your tabs and panes through the [MCP server](https://macterm.thdxg.dev/docs/cli#mcp-server) of Macterm.
 
-## More features
+## More Features
 
 - Set the terminal theme, font and window padding in Settings.
 - Context menus show the keybind of each action.

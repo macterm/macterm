@@ -92,9 +92,12 @@ final class RemotePaneDriver {
             await session?.flushHeldInput()
         }
 
+        @MainActor
+        var hasSession: Bool { session != nil }
+
         /// `PaneSession.heldInputSent` of the view's session.
         @MainActor
-        func heldInputSent() async {
+        func heldInputSent() async -> ContinuousClock.Instant? {
             await session?.heldInputSent()
         }
 

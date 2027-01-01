@@ -283,12 +283,10 @@ final class GhosttyCallbacks: @unchecked Sendable {
                 return false
             }
         case GHOSTTY_ACTION_RING_BELL:
-            // BEL. The `title`/`border` bell-features are per-tab UI Macterm
-            // doesn't implement; the app-level features (beep, custom sound,
-            // dock bounce) ring once for the pane: from the session's `bell`
-            // message (`Pane.ringBell`), or here for a surface whose session
-            // does not send it. The Dock badge, the `attention` feature's other
-            // half, reads the session's bell flag (`Pane.attention`).
+            // BEL. The Dock bounces once for the pane: from the session's
+            // `bell` message (`Pane.ringBell`), or here for a surface whose
+            // session does not send it. The Dock badge reads the session's
+            // bell flag (`Pane.attention`).
             guard target.tag == GHOSTTY_TARGET_SURFACE else { return false }
             guard let view = surfaceView(from: target) else { return true }
             DispatchQueue.main.async {
@@ -416,27 +414,14 @@ final class GhosttyCallbacks: @unchecked Sendable {
         }
     }
 
-    /// Ring the terminal bell per the user's `bell-features`: the system
-    /// beep, an optional custom sound, and a dock-bounce attention request
-    /// (which macOS shows only while the app is inactive). `attention`'s Dock
-    /// badge is not rung from here — it is derived state, kept current by
-    /// `AppState.syncDockBadge` from the panes' bell flags.
+    /// The bell of a terminal: the Dock icon bounces, which macOS shows only
+    /// while the app is not active. There is no sound and no setting (Ethan,
+    /// issue 1575), so Macterm does not read `bell-features`. The Dock badge
+    /// is not written from here: `AppState.syncDockBadge` derives it from the
+    /// panes' bell flags.
     @MainActor
     static func ringBell() {
-        let features = GhosttyApp.shared.bellFeatures
-        if features.contains(.system) {
-            NSSound.beep()
-        }
-        if features.contains(.audio),
-           let path = GhosttyApp.shared.bellAudioPath,
-           let sound = NSSound(contentsOfFile: path, byReference: false)
-        {
-            sound.volume = GhosttyApp.shared.bellAudioVolume
-            sound.play()
-        }
-        if features.contains(.attention) {
-            NSApp.requestUserAttention(.informationalRequest)
-        }
+        NSApp.requestUserAttention(.informationalRequest)
     }
 
     // MARK: - Open URL (GHOSTTY_ACTION_OPEN_URL)
@@ -546,11 +531,12 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // next. Moving it after the completion call, or making it
             // synchronous, breaks that.
             let recorded = text ?? ""
+            let pastedAt = ContinuousClock.now
             // A paste that waits for the user is recorded at the Yes
             // (`GhosttyTerminalNSView.askAboutClipboard`).
             DispatchQueue.main.async {
                 guard view.clipboardRequest == nil else { return }
-                view.surfaceDidPasteText(recorded)
+                view.surfaceDidPasteText(recorded, at: pastedAt)
             }
         }
 

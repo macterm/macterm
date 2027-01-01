@@ -148,8 +148,6 @@ struct PreferencesInFileTests {
         defaults.set("Menlo", forKey: Preferences.Keys.terminalFontFamily.name)
         defaults.set("off", forKey: Preferences.Keys.terminalCursorBlink.name)
         defaults.set("bar", forKey: Preferences.Keys.terminalCursorShape.name)
-        defaults.set(false, forKey: Preferences.Keys.terminalBellAttention.name)
-        defaults.set(true, forKey: Preferences.Keys.terminalBellSound.name)
     }
 
     private func checkOldValues(_ preferences: Preferences) {
@@ -163,8 +161,6 @@ struct PreferencesInFileTests {
         #expect(preferences.terminalFontFamily == "Menlo")
         #expect(preferences.terminalCursorBlink == .off)
         #expect(preferences.terminalCursorShape == .bar)
-        #expect(!preferences.terminalBellAttention)
-        #expect(preferences.terminalBellSound)
     }
 
     @Test
@@ -180,7 +176,6 @@ struct PreferencesInFileTests {
         }
         let contents = try SettingsFileContents(parsing: text())
         #expect(contents.problems.isEmpty)
-        #expect(try contents.values[#require(SettingsKey.named("terminal", "bell"))] == .list(["sound"]))
         // For a user who goes back to an older Macterm.
         #expect(defaults.string(forKey: Preferences.Keys.terminalFontFamily.name) == "Menlo")
         checkOldValues(launch())
@@ -260,7 +255,6 @@ struct PreferencesInFileTests {
         checkOldValues(launch())
     }
 
-    /// The two words of `bell` are two preferences.
     @Test
     func a_change_after_a_failed_copy_keeps_the_other_old_values() throws {
         defer { removeFolder() }
@@ -269,10 +263,13 @@ struct PreferencesInFileTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: config.path)
         let preferences = launch()
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: config.path)
-        preferences.terminalBellAttention = true
+        #expect(!text().contains("cursor-blink"))
+        preferences.terminalCursorShape = .underline
         #expect(preferences.file.flush())
-        #expect(launch().terminalBellAttention)
-        #expect(launch().terminalBellSound)
+        // The change tried the copy again, with no new launch.
+        #expect(text().contains("cursor-blink: false"))
+        #expect(launch().terminalCursorShape == .underline)
+        #expect(launch().terminalCursorBlink == .off)
         #expect(launch().terminalFontFamily == "Menlo")
     }
 
@@ -383,6 +380,21 @@ struct PreferencesInFileTests {
         #expect(defaults.object(forKey: Preferences.Keys.windowOpacity.name) == nil)
     }
 
+    /// The line of a removed setting (issue 1575) stays as the user wrote
+    /// it, and a change in Settings writes the line of its own key only.
+    @Test
+    func the_line_of_a_removed_setting_stays_with_no_message() throws {
+        defer { removeFolder() }
+        let old = "# Mine\nterminal:\n  bell: [sound]\n  dim-unfocused-splits: false # no dim\n  font-size: 14\n  copy-on-select: true\n"
+        try write(old)
+        let preferences = launch()
+        #expect(preferences.file.store.contents.problems.isEmpty)
+        #expect(text() == old)
+        preferences.terminalCopiesOnSelect = false
+        preferences.file.flush()
+        #expect(text() == old.replacing("copy-on-select: true", with: "copy-on-select: false"))
+    }
+
     /// Copy on select is off by default (issue 1567), so an on is a value of
     /// the user, from Settings, from the file or from an earlier build.
     @Test
@@ -483,7 +495,6 @@ struct PreferencesInFileTests {
         terminal:
           font-size: 14
           cursor-shape: bar
-          bell: [sound]
 
         """
         try write(new)
@@ -491,8 +502,6 @@ struct PreferencesInFileTests {
         #expect(preferences.sidebarIconSize == .large)
         #expect(preferences.terminalFontSize == 14)
         #expect(preferences.terminalCursorShape == .bar)
-        #expect(!preferences.terminalBellAttention)
-        #expect(preferences.terminalBellSound)
         #expect(reloads == 1)
         preferences.file.flush()
         #expect(text() == new)

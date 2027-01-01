@@ -249,7 +249,7 @@ struct AppStateEmptyHiddenProjectsTests {
         let earlier = try #require(Self.shownTab(fx.state, in: fx.window))
         let scratchTab = try #require(fx.state.createScratchTab())
         let scratch = try #require(fx.state.scratchProjectID)
-        fx.state.whatsNewStore = WhatsNew.Store(seenVersion: WhatsNew.version, endedHostSessions: false)
+        fx.state.whatsNewStore = WhatsNew.Store(seen: WhatsNew.seenMark, endedHostSessions: false)
         #expect(fx.state.showWhatsNew())
         let pinned = try #require(fx.state.pinnedProjectID)
         let whatsNew = try #require(fx.state.model.tabs(of: pinned).first)

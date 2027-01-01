@@ -319,25 +319,6 @@
           "default": "both",
           "description": "The Option keys that send Alt. Any other Option key types special characters."
         },
-        "bell": {
-          "type": "array",
-          "items": {
-            "enum": [
-              "attention",
-              "sound"
-            ]
-          },
-          "uniqueItems": true,
-          "default": [
-            "attention"
-          ],
-          "description": "What the bell does: attention bounces the Dock icon and shows the number of tabs with a bell, and sound plays the alert sound of macOS. An empty list does nothing."
-        },
-        "dim-unfocused-splits": {
-          "type": "boolean",
-          "default": true,
-          "description": "Dim the splits that do not have the focus."
-        },
         "new-tab-folder": {
           "enum": [
             "project",

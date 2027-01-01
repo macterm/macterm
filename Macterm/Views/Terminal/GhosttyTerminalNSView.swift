@@ -408,8 +408,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Record the actual payload resolved for a libghostty clipboard request.
     /// Unlike key-code inference, this distinguishes real content from an
     /// empty/whitespace clipboard or a remapped Command-V binding.
-    func surfaceDidPasteText(_ text: String) {
-        owningPane?.typedAt = .now
+    func surfaceDidPasteText(_ text: String, at pastedAt: ContinuousClock.Instant) {
+        owningPane?.typedAt = pastedAt
         PasswordPromptMonitor.shared.viewDidPaste(self, text: text)
     }
 
@@ -978,8 +978,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
                 ghostty_surface_deny_clipboard_request(surface, state)
                 return
             }
+            let pastedAt = ContinuousClock.now
             contents.withConfirmedCompletion { ghostty_surface_complete_clipboard_request(surface, $0, state) }
-            if question.kind == .paste { surfaceDidPasteText(contents.text ?? "") }
+            if question.kind == .paste { surfaceDidPasteText(contents.text ?? "", at: pastedAt) }
         }
         clipboardRequest = request
         dialog.ask(request)
@@ -1425,6 +1426,21 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         onInteraction?()
         // Text after Command-W is not for the pane that closes.
         if owningPane?.closeWaitsForText == true { return }
+        sendToTerminal(event, composes: true)
+    }
+
+    /// A key held for this pane while another one has the keys
+    /// (`NewPaneKeys`). The user does not touch this pane with it.
+    ///
+    /// A view without the keys never uses the input method. Its
+    /// `interpretKeyEvents` leaves macOS pointed at it, and the next key typed
+    /// in the pane that has the keys is then inserted here too.
+    func takeHeldKey(_ event: NSEvent) {
+        // The first responder of a window that is not key has no keys either.
+        sendToTerminal(event, composes: window?.isKeyWindow == true && window?.firstResponder === self)
+    }
+
+    private func sendToTerminal(_ event: NSEvent, composes: Bool) {
         guard let surface else { super.keyDown(with: event)
             return
         }
@@ -1456,7 +1472,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             // Past the swallow and the shortcut check: this chord reaches
             // the tty, so the password capture sees it.
             if let input = PasswordKeyInput.from(event) {
-                reportTyped(input)
+                reportTyped(input, at: .now)
             }
             var ke = buildKeyEvent(from: event, action: action)
             let text = event.charactersIgnoringModifiers ?? event.characters ?? ""
@@ -1488,8 +1504,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `characters(byApplyingModifiers:)` with those flags, so Option+b
         // yields "b" instead of "∫" when routed through interpretKeyEvents.
         let translationEvent = translatedEvent(for: event)
-        inputContext?.takeOver()
-        interpretKeyEvents([translationEvent])
+        if composes {
+            inputContext?.takeOver()
+            interpretKeyEvents([translationEvent])
+        } else if let text = translationEvent.characters, !filterSpecial(text).isEmpty {
+            // With option-as-alt the key's own characters are not its text.
+            keyTextAccumulator = [text]
+        }
         currentKeyEvent = nil
 
         var ke = buildKeyEvent(from: event, action: action)
@@ -1509,6 +1530,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // here even though this specific text is finalized). Without this,
         // Korean / Japanese / Chinese input drops every committed character.
         // The text itself carries no composing flag since it's already final.
+        let sentAt = ContinuousClock.now
         if !keyTextAccumulator.isEmpty {
             var commitKE = ke
             commitKE.composing = false
@@ -1548,13 +1570,16 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             default:
                 input
             }
-            reportTyped(typed)
+            // A key inside a composition sends nothing.
+            reportTyped(typed, at: hasMarkedText() && keyTextAccumulator.isEmpty ? nil : sentAt)
         }
     }
 
-    /// A key of the user goes to the tty now.
-    private func reportTyped(_ input: PasswordKeyInput) {
-        owningPane?.typedAt = .now
+    /// A key of the user goes to the tty. `sentAt` is from before the send, so
+    /// that the write of the key is never older (`Pane.write`). nil for a key
+    /// that sends nothing.
+    private func reportTyped(_ input: PasswordKeyInput, at sentAt: ContinuousClock.Instant?) {
+        if let sentAt { owningPane?.typedAt = sentAt }
         PasswordPromptMonitor.shared.viewDidType(self, input: input)
     }
 
@@ -1595,13 +1620,18 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// binds nothing to it. `performKeyEquivalent` asks first; the Edit menu
     /// gives a chord that reaches its Copy or Paste back to it.
     func performBinding(for event: NSEvent) -> Bool {
+        isGhosttyBinding(event, performs: true)
+    }
+
+    /// Whether ghostty binds the chord, and with `performs` runs its action.
+    func isGhosttyBinding(_ event: NSEvent, performs: Bool = false) -> Bool {
         guard event.type == .keyDown, let surface else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) || flags.contains(.control) || flags.contains(.option) else { return false }
         var ke = buildKeyEvent(from: event, action: event.isARepeat ? GHOSTTY_ACTION_REPEAT : GHOSTTY_ACTION_PRESS)
         func performIfBinding(_ ke: ghostty_input_key_s) -> Bool {
             guard ghostty_surface_key_is_binding(surface, ke, nil) else { return false }
-            _ = ghostty_surface_key(surface, ke)
+            if performs { _ = ghostty_surface_key(surface, ke) }
             return true
         }
         // libghostty resolves a unicode binding (`super+c`) from the key's text

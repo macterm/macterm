@@ -75,7 +75,7 @@ final class Pane: Identifiable {
         return RemoteFile(destination: target.destination, path: markdownFile)
     }
 
-    /// The pane shows What's New in Macterm: a file of the app, which the
+    /// The pane shows What's New in Macterm v2: a file of the app, which the
     /// user does not edit.
     var showsWhatsNew: Bool { markdownFile == Self.whatsNewFile }
 
@@ -568,7 +568,8 @@ final class Pane: Identifiable {
         }
     }
 
-    /// The last text that the user typed or pasted into a view of the pane.
+    /// When the user last typed or pasted text into a view of the pane, from
+    /// before the send.
     @ObservationIgnored
     var typedAt: ContinuousClock.Instant?
 
@@ -586,14 +587,45 @@ final class Pane: Identifiable {
     }
 
     /// Returns when the shell had the time to read all text that the user
-    /// typed. At once for a remote pane that still connects: its close never
-    /// waits for a login.
+    /// typed. For a remote pane that still connects, this is a fixed short
+    /// time: its close never waits for a login.
     func typedTextSent() async {
+        guard let typedAt else { return }
         // A key gets to the session through libghostty's own thread.
-        try? await Task.sleep(for: .milliseconds(50))
-        await link?.heldInputSent()
-        try? await Task.sleep(for: .milliseconds(100))
+        try? await Task.sleep(until: typedAt + Self.keyTime, clock: .continuous)
+        var written: ContinuousClock.Instant?
+        if let link, link.hasSession {
+            written = await Self.write(of: typedAt) { await link.heldInputSent() }
+        }
+        try? await Task.sleep(until: Self.textIsRead(typedAt: typedAt, writtenAt: written), clock: .continuous)
     }
+
+    /// The write that has the key of `typedAt`. In a busy app the key can get to
+    /// the session late, and the last write is then the one of an earlier key.
+    /// A key that sends nothing has no write, so the wait has a limit.
+    static func write(
+        of typedAt: ContinuousClock.Instant, lastWrite: () async -> ContinuousClock.Instant?
+    ) async -> ContinuousClock.Instant? {
+        while true {
+            let written = await lastWrite()
+            if let written, written >= typedAt { return written }
+            guard ContinuousClock.now < typedAt + writeLimit, !Task.isCancelled else { return written }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// When the shell has the text. The times count from the last key and from
+    /// its write to the session, not from the close, so a close some tenths of
+    /// a second after the last key does not wait.
+    static func textIsRead(
+        typedAt: ContinuousClock.Instant, writtenAt: ContinuousClock.Instant?
+    ) -> ContinuousClock.Instant {
+        max(typedAt + keyTime, writtenAt ?? typedAt) + readTime
+    }
+
+    private static let keyTime: Duration = .milliseconds(50)
+    private static let readTime: Duration = .milliseconds(100)
+    private static let writeLimit: Duration = .milliseconds(500)
 
     func recordUserInteraction() {
         // Typing into or clicking the pane is the user looking at it — the
@@ -896,7 +928,7 @@ final class Pane: Identifiable {
     /// Markdown file, its file name.
     var displayTitle: String {
         // Short, so that the pinned row shows it whole at the default
-        // sidebar width. The menu item and the file's title keep "in Macterm".
+        // sidebar width. The menu item and the file's title keep "in Macterm v2".
         if showsWhatsNew { return String(localized: "What's New", comment: "The name of the What's New tab in the sidebar.") }
         if let markdownFile { return (markdownFile as NSString).lastPathComponent }
         if let title = programTitle, !title.isEmpty { return title }
