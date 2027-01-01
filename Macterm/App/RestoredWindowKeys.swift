@@ -60,6 +60,8 @@ final class RestoredWindowKeys: KeyResponder {
     private let withoutPane = NSMapTable<NSWindow, PaneWait>.weakToStrongObjects()
     private final class PaneWait {
         var tookKeysAt: ContinuousClock.Instant?
+        /// The window showed no pane from then on.
+        var noPaneSince: ContinuousClock.Instant?
     }
 
     private static let settleTime: Duration = .seconds(1)
@@ -154,6 +156,8 @@ final class RestoredWindowKeys: KeyResponder {
 
     static func isDocument(_ responder: NSResponder) -> Bool {
         guard let view = responder as? NSView, !(view is GhosttyTerminalNSView) else { return false }
+        // The find field of a document takes each key.
+        if view is NSText, !(view is MarkdownTextView) { return false }
         return SurfaceRegistry.shared.isInPane(view)
     }
 
@@ -180,7 +184,7 @@ final class RestoredWindowKeys: KeyResponder {
 
     /// During the hold, a document gets only the keys that scroll it. Tab and
     /// Return would move the keys to another view, and then the arrows do not
-    /// scroll it (UI review 1555).
+    /// scroll it (UI review 1555). A keybind of Macterm still acts.
     private func isLost(_ event: NSEvent, in window: NSWindow) -> Bool {
         guard withoutPane.object(forKey: window) != nil, !Self.isChord(event),
               focusedView(window).map(isDocument) == true
@@ -353,24 +357,27 @@ final class RestoredWindowKeys: KeyResponder {
                 return giveKeys(
                     after: {
                         if $0.takesKeys(target) { return true }
-                        // A chord does not wait for a slow server.
+                        // A chord goes with the text on a slow server.
                         if start.duration(to: .now) > $0.paneLimit, $0.givingKeys.contains(where: Self.isChord) { return true }
                         if let key = $0.keyWindow(), key !== target { return true }
-                        return isLoading ? $0.showsPane(target) != nil : $0.showsPane(target) == false
+                        let shows = $0.showsPane(target)
+                        // The project can come a moment after the window.
+                        if shows == false { return $0.withoutPane.object(forKey: target) == nil }
+                        return isLoading && shows != nil
                     },
                     limit: isLoading ? Self.launchLimit : paneLimit,
                     then: {
                         // The window shows its pane now: the keys wait for it.
                         let waitsOn = isLoading && $0.showsPane(target) == true
                             && ($0.keyWindow().map { $0 === target } ?? true)
-                        if !$0.takesKeys(target), !waitsOn { $0.dropText() }
+                        guard !$0.takesKeys(target), !waitsOn else { return }
+                        if $0.showsPane(target) == false { $0.dropText() } else { $0.dropKeys() }
                     }
                 )
             }
             givingKeys.removeFirst()
-            if isLost(event, in: target) { continue }
             isSending = true
-            if router?.dispatch(event) != true { target.sendEvent(event) }
+            if router?.dispatch(event) != true, !isLost(event, in: target) { target.sendEvent(event) }
             isSending = false
         }
     }
@@ -416,13 +423,19 @@ final class RestoredWindowKeys: KeyResponder {
     /// `window` is one of the launch, and its pane does not have the keys yet.
     private func waitsForPane(_ window: NSWindow) -> Bool {
         guard let wait = withoutPane.object(forKey: window) else { return false }
-        if showsPane(window) == false {
-            withoutPane.removeObject(forKey: window)
-            return false
-        }
         guard takesText(window) else {
             wait.tookKeysAt = nil
-            return true
+            guard showsPane(window) == false else {
+                wait.noPaneSince = nil
+                return true
+            }
+            let since = wait.noPaneSince ?? .now
+            wait.noPaneSince = since
+            guard since.duration(to: .now) > Self.settleTime else { return true }
+            withoutPane.removeObject(forKey: window)
+            // The kept text was for a pane, not for the sidebar.
+            if target === window { dropText() }
+            return false
         }
         if let took = wait.tookKeysAt {
             if took.duration(to: .now) > Self.settleTime { withoutPane.removeObject(forKey: window) }
@@ -440,6 +453,15 @@ final class RestoredWindowKeys: KeyResponder {
     /// Up to the next chord. The text after that one follows its own rule.
     private func dropText() {
         givingKeys.removeFirst(givingKeys.firstIndex(where: Self.isChord) ?? givingKeys.count)
+        dropsText = false
+    }
+
+    /// The pane did not come, so the commands go with the text before them: a
+    /// command that closes a tab or pastes must not act alone. Command-Q is
+    /// for the app, and the keys from Command-backtick on for the next window.
+    private func dropKeys() {
+        let next = givingKeys.firstIndex(where: Self.isWindowCycle) ?? givingKeys.count
+        givingKeys = givingKeys[..<next].filter(Self.isQuit) + givingKeys[next...]
         dropsText = false
     }
 
@@ -513,7 +535,12 @@ final class RestoredWindowKeys: KeyResponder {
               || (!Self.isChord(event) && waitsForPane(key))
         else {
             if Self.isWindowCycle(event) { noteCycle(from: key) }
-            if let key, isLost(event, in: key) { return .handled }
+            if let key, isLost(event, in: key) {
+                isSending = true
+                _ = router?.dispatch(event)
+                isSending = false
+                return .handled
+            }
             return .passThrough
         }
         target = key

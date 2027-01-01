@@ -750,16 +750,18 @@ struct RestoredWindowKeysTests {
         #expect(try !press("b"))
     }
 
-    /// No pane comes, so a key does not wait and does not hold a chord.
+    /// No pane comes, so a key waits for the project a second at most, and
+    /// does not hold Command-Q.
     @Test
-    func a_window_with_a_project_screen_holds_no_key() throws {
+    func a_window_with_a_project_screen_soon_holds_no_key() async throws {
         openTakingTheKeys()
         opening.focusedPane = nil
         opening.showsPane = false
         _ = keys.finish(opening)
         keys.giveKeys()
-        #expect(try !press("\u{1B}"))
+        #expect(try press("\u{1B}"))
         #expect(try !press("q", .command))
+        try await waitUntil { try !press("\u{1B}") }
     }
 
     /// Command-Q right after the user closed the only window.
@@ -891,6 +893,47 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed.isEmpty)
     }
 
+    /// The project of the window comes a moment after the window: a launch
+    /// with no saved state. The sidebar has the keys for that time.
+    @Test
+    func a_window_with_no_project_yet_keeps_the_hold() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        launch.showsPane = false
+        launch.focusedPane = NSOutlineView()
+        #expect(try press("\r"))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try press("b"))
+        launch.showsPane = true
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(launch.typed.isEmpty)
+        launch.focusedPane = NSView()
+        try await waitUntil { launch.typed == "a\rb" }
+    }
+
+    /// The kept keys of a project screen never act on the sidebar's rows.
+    @Test
+    func the_kept_keys_never_reach_the_sidebar_of_a_project_screen() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        #expect(try press("\r"))
+        launch.showsPane = false
+        launch.focusedPane = NSOutlineView()
+        try await waitUntil { try !press("\u{F701}") }
+        #expect(!launch.typed.contains("a") && !launch.typed.contains("\r"))
+    }
+
+    /// Command-W never closes a tab in place of the text that was dropped.
+    @Test
+    func a_chord_is_dropped_with_the_text_that_no_pane_took() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        #expect(try press("w", .command))
+        try await Task.sleep(for: .milliseconds(2300))
+        #expect(desk.chords.isEmpty)
+        #expect(launch.typed.isEmpty)
+    }
+
     /// The user clicked the sidebar before the pane was there.
     @Test
     func a_click_ends_the_hold_of_its_window() async throws {
@@ -959,6 +1002,31 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed == "\u{F701} ")
     }
 
+    /// Recent Tab acts from a Markdown pane also during the launch.
+    @Test
+    func a_keybind_with_no_command_acts_from_a_document() async throws {
+        final class Taker: KeyResponder {
+            var count = 0
+            func handle(_ event: NSEvent) -> KeyDisposition {
+                guard event.modifierFlags.contains(.control) else { return .passThrough }
+                count += 1
+                return .handled
+            }
+        }
+        let router = KeyRouter()
+        let taker = Taker()
+        router.register(keys)
+        router.register(taker)
+        keys.router = router
+        try enter(.showsWithNoPane)
+        #expect(try press("\t", .control))
+        launch.focusedPane = NSTextView()
+        try await waitUntil { taker.count == 1 }
+        #expect(try press("\t", .control))
+        #expect(taker.count == 2)
+        #expect(launch.typed.isEmpty)
+    }
+
     /// After the launch, Tab moves the focus as the user asks.
     @Test
     func a_document_passes_tab_on_after_the_launch() async throws {
@@ -986,19 +1054,19 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed == "\u{F701}")
     }
 
-    /// The server is slow. Command-Q does not wait, another chord 2 s at most.
+    /// The server is slow. Command-Q does not wait. Another chord waits 2 s at
+    /// most, and is dropped with the text before it.
     @Test
-    func a_chord_does_not_wait_for_a_slow_server() async throws {
+    func a_chord_goes_with_the_text_of_a_slow_server() async throws {
         try enter(.hidden)
         #expect(try press("a"))
         #expect(try press(",", .command))
         try await Task.sleep(for: .milliseconds(100))
         #expect(desk.chords.isEmpty)
-        let start = Date()
-        while desk.chords.isEmpty, Date().timeIntervalSince(start) < 6 {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(desk.chords.count == 1)
+        try await Task.sleep(for: .milliseconds(2300))
+        // It went with the text, and the next one acts.
+        #expect(desk.chords.isEmpty)
+        #expect(try !press(",", .command))
         try await waitUntil { try press("b") && !press("q", .command) }
         #expect(launch.typed.isEmpty)
     }
