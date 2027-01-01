@@ -1405,7 +1405,7 @@ private struct AnimationsSettings: View {
             Section {
                 PreviewSurface(kind: .cursor)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 72)
+                    .frame(height: PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings))
                     .accessibilityLabel(Text("Cursor preview"))
 
                 Toggle(isOn: $preferences.smoothCursor) {

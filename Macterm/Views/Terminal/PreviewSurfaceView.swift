@@ -36,12 +36,22 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         /// The cursor in a program, here an editor. It stands still.
         case program
 
-        var isStill: Bool { self == .prompt || self == .program }
+        /// The columns that the text needs when it must fit the preview, with
+        /// the cursor. Nil for the scroll preview, which shows any rows.
+        @MainActor var fittedColumns: Int? {
+            switch self {
+            case .scroll: nil
+            case .cursor: PreviewSurfaceText.columns(of: PreviewSurfaceText.cursorSentence)
+            case .prompt,
+                 .program: 15
+            }
+        }
     }
 
     /// The font size that the user asks for, the cell that the surface has, and
     /// the space for the text, in backing pixels.
     struct TextFit: Equatable {
+        var columns: Int
         /// The smallest font size of Settings.
         static let smallest = TerminalSettings.fontSizeRange.lowerBound
         var wanted: Double
@@ -49,16 +59,16 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         var area: CGSize
 
         var isFit: Bool {
-            cell.width * CGFloat(PreviewSurfaceText.stillColumns) <= area.width
-                && cell.height * CGFloat(PreviewSurfaceText.stillRows) <= area.height
+            cell.width * CGFloat(columns) <= area.width
+                && cell.height * CGFloat(PreviewSurfaceText.fittedRows) <= area.height
         }
 
         /// The size that fits, when the cell is the one of `current`.
         func size(from current: Double) -> Double {
             guard cell.width > 0, cell.height > 0 else { return wanted }
             let factor = min(
-                area.width / (cell.width * CGFloat(PreviewSurfaceText.stillColumns)),
-                area.height / (cell.height * CGFloat(PreviewSurfaceText.stillRows))
+                area.width / (cell.width * CGFloat(columns)),
+                area.height / (cell.height * CGFloat(PreviewSurfaceText.fittedRows))
             )
             return min(wanted, max((current * factor).rounded(.down), Self.smallest))
         }
@@ -68,7 +78,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     nonisolated(unsafe) private(set) var surface: ghostty_surface_t?
     /// The cell of the cursor (0-based), which the preview sets itself.
     private var cursorCell = PreviewSurfaceGrid.Cell(column: 0, row: 0)
-    /// The text size of a still preview, and what it was made for.
+    /// The text size of a preview that fits its text, and what it was made for.
     private var fitted: (size: Double, key: TextFit)?
     /// The last cursor sequence that the prompt preview got.
     private var promptCursor: String?
@@ -283,22 +293,23 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
 
     /// A config reload can change the font, its line height and the padding.
     func configDidChange() {
-        if kind.isStill { updateSize() }
+        if kind != .scroll { updateSize() }
         syncPromptCursor()
     }
 
-    /// Makes the text of a still preview smaller than the font size of the
-    /// user when its two lines do not fit (issue 1568). The preview is about
+    /// Makes the text of a preview smaller than the font size of the user
+    /// when its two lines do not fit (issue 1568). The preview is about
     /// the cursor, so a whole line in a small box is worth more than the size.
     /// Returns whether the text must be fed again, because a grid that was too
     /// small for a moment can have moved it.
     private func fitText(scale: Double) -> Bool {
-        guard kind.isStill, let surface else { return false }
+        guard let columns = kind.fittedColumns, let surface else { return false }
         let settings = Preferences.shared.terminalSettings
         let backing = convertToBacking(bounds).size
         func key() -> TextFit {
             let cells = ghostty_surface_size(surface)
             return TextFit(
+                columns: columns,
                 wanted: settings.fontSize,
                 cell: CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px)),
                 area: PreviewSurfaceText.area(in: backing, settings: settings, scale: scale)
@@ -366,7 +377,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             feed(PreviewSurfaceText.scroll())
         case .cursor:
             let text = PreviewSurfaceText.cursor()
-            feed(text.bytes)
+            feed(PreviewSurfaceText.clear + text.bytes)
             cursorCell = text.cursor
         case .prompt:
             feed(PreviewSurfaceText.clear + PreviewSurfaceText.prompt)
@@ -489,14 +500,22 @@ enum PreviewSurfaceText {
         return text
     }
 
-    /// The text, and the cell of the cursor after it.
-    static func cursor() -> (bytes: String, cursor: PreviewSurfaceGrid.Cell) {
-        let sentence = String(
+    static var cursorSentence: String {
+        String(
             localized: "Click anywhere to move the cursor.",
             comment: "Text in the cursor preview of Settings → Animations"
         )
+    }
+
+    /// The cells of a sentence: a Korean or a Chinese character has two.
+    static func columns(of sentence: String) -> Int {
+        sentence.reduce(0) { $0 + ($1.isASCII ? 1 : 2) }
+    }
+
+    /// The text, and the cell of the cursor after it.
+    static func cursor() -> (bytes: String, cursor: PreviewSurfaceGrid.Cell) {
         let cursor = PreviewSurfaceGrid.Cell(column: 0, row: 1)
-        return (sentence + moveCursor(to: cursor), cursor)
+        return (cursorSentence + moveCursor(to: cursor), cursor)
     }
 
     /// A shell and an editor, with no word for the user to read: what they are
@@ -507,18 +526,17 @@ enum PreviewSurfaceText {
     /// Home, and an empty screen and scrollback.
     static let clear = "\u{1B}[H\u{1B}[2J\u{1B}[3J"
 
-    /// The space that the two texts need: both lines of the editor, and the
-    /// prompt with its cursor.
-    static let stillRows = 2
-    static let stillColumns = 15
+    /// The rows of a preview that fits its text: both lines of the editor, or
+    /// the sentence and the cursor under it.
+    static let fittedRows = 2
 
-    /// The height of the still previews in points: 48 points for the text, and
+    /// The height of such a preview in points: 48 points for the text, and
     /// the window padding of the user.
-    static func stillHeight(settings: TerminalSettings) -> CGFloat {
+    static func fittedHeight(settings: TerminalSettings) -> CGFloat {
         max(72, 48 + padding(of: settings).height)
     }
 
-    /// The part of a still preview of `backing` pixels that the text can have.
+    /// The part of a preview of `backing` pixels that the text can have.
     static func area(in backing: CGSize, settings: TerminalSettings, scale: Double) -> CGSize {
         let padding = padding(of: settings)
         return CGSize(width: backing.width - padding.width * scale, height: backing.height - padding.height * scale)
@@ -651,7 +669,7 @@ struct CursorPreviews: View {
             preview(.prompt, label: Text("Preview of the cursor at a prompt"))
             preview(.program, label: Text("Preview of the cursor in a program"))
         }
-        .frame(height: PreviewSurfaceText.stillHeight(settings: Preferences.shared.terminalSettings))
+        .frame(height: PreviewSurfaceText.fittedHeight(settings: Preferences.shared.terminalSettings))
     }
 
     private func preview(_ kind: PreviewSurfaceView.Kind, label: Text) -> some View {

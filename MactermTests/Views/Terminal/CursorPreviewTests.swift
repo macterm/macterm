@@ -78,19 +78,20 @@ struct CursorPreviewTests {
         }
         (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.block, .off)
         let prompt = PreviewSurfaceContainer(kind: .prompt), program = PreviewSurfaceContainer(kind: .program)
-        let window = window(with: [prompt, program])
+        let click = PreviewSurfaceContainer(kind: .cursor)
+        let window = window(with: [prompt, program, click])
         defer { window.close() }
         var cellHeights: [Double: UInt32] = [:]
         for (size, padding) in [(13.0, 12), (24, 12), (28, 12), (36, 12), (128, 12), (36, 40), (4, 12), (13, 12)] {
             (preferences.terminalFontSize, preferences.terminalPaddingY) = (size, padding)
-            let height = PreviewSurfaceText.stillHeight(settings: preferences.terminalSettings)
-            for container in [prompt, program] {
-                container.setFrameSize(NSSize(width: 292, height: height))
+            let height = PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings)
+            for container in [prompt, program, click] {
+                container.setFrameSize(NSSize(width: container === click ? 480 : 292, height: height))
                 try feed("\u{1B}]12;#ff0000\u{07}", to: #require(container.preview.surface))
             }
             for shape in [CursorShape.block, .underline] {
                 preferences.terminalCursorShape = shape
-                for container in [prompt, program] {
+                for container in [prompt, program, click] {
                     let preview = container.preview
                     let cells = try ghostty_surface_size(#require(preview.surface))
                     let scale = window.backingScaleFactor
@@ -99,13 +100,17 @@ struct CursorPreviewTests {
                     let isWhole = wait(for: preview) { frame in
                         guard let cursor = area(of: frame, where: Self.isRed), let text = area(of: frame, where: Self.isText)
                         else { return false }
-                        let rows: CGFloat = container === program ? 2 : 1
-                        return cursor.maxY <= top + cell.height + 1 && cursor.maxX < CGFloat(frame.width)
+                        let rows: CGFloat = container === prompt ? 1 : 2
+                        let cursorRow: CGFloat = container === click ? 2 : 1
+                        return cursor.maxY <= top + cursorRow * cell.height + 1
+                            && cursor.minY >= top + (cursorRow - 1) * cell.height - 1 && cursor.maxX < CGFloat(frame.width)
                             && text.maxY > top + (rows - 1) * cell.height && text.maxY <= top + rows * cell.height + 1
                             && text.maxY <= CGFloat(frame.height) - top + 1
                     }
                     #expect(isWhole, "\(preview.kind) at \(size) pt, padding \(padding), \(shape)")
-                    cellHeights[size] = cells.cell_height_px
+                    // The sentence does not wrap under the cursor.
+                    #expect(try Int(cells.columns) >= #require(preview.kind.fittedColumns))
+                    if container === program { cellHeights[size] = cells.cell_height_px }
                 }
             }
         }
@@ -114,12 +119,18 @@ struct CursorPreviewTests {
         #expect(small < usual && usual < large)
     }
 
+    @Test
+    func a_wide_character_has_two_columns() {
+        #expect(PreviewSurfaceText.columns(of: "Click.") == 6)
+        #expect(PreviewSurfaceText.columns(of: "커서 이동。") == 11)
+    }
+
     /// The prompt needs 15 columns, and the editor two rows.
     @Test
     func the_text_size_is_the_largest_that_fits() {
         func size(wanted: Double, width: Double = 600, height: Double = 96, from current: Double = 20) -> Double {
             PreviewSurfaceView.TextFit(
-                wanted: wanted, cell: CGSize(width: 24, height: 48), area: CGSize(width: width, height: height)
+                columns: 15, wanted: wanted, cell: CGSize(width: 24, height: 48), area: CGSize(width: width, height: height)
             ).size(from: current)
         }
         #expect(size(wanted: 36) == 20)
