@@ -27,6 +27,11 @@ import AppKit
 /// of more than 1000 themes costs no drawing for the items that are not on screen.
 /// It has no accessibility description, so VoiceOver reads the name of the
 /// item only.
+///
+/// The letter is one glyph, found one time, that the handler draws with no
+/// text engine (`Glyph`). A handler that made the font and measured a string
+/// at each draw stopped the app in a fast scroll of the open menu: the text
+/// engine threw on a nil value in the attributes of the string (issue 1582).
 enum TerminalThemeSwatch {
     static let tileSize = NSSize(width: 16, height: 16)
     static let menuDrop: CGFloat = 1
@@ -59,11 +64,8 @@ enum TerminalThemeSwatch {
             )
             TerminalThemeCatalog.color(rgb: colors.background).withNumbers(in: space).setFill()
             tile.fill()
-            let text = NSAttributedString(string: letter, attributes: [
-                .font: font,
-                .foregroundColor: TerminalThemeCatalog.color(rgb: colors.foreground).withNumbers(in: space),
-            ])
-            text.draw(at: letterOrigin(width: text.size().width, in: tileRect))
+            TerminalThemeCatalog.color(rgb: colors.foreground).withNumbers(in: space).setFill()
+            Glyph.letter.draw()
             NSColor.separatorColor.setStroke()
             tile.lineWidth = 1
             tile.stroke()
@@ -73,11 +75,48 @@ enum TerminalThemeSwatch {
         return image
     }
 
-    /// The origin that puts the letter in the middle of `bounds`, by the
-    /// height of the capital and not of the line, which has space for
-    /// descenders.
-    static func letterOrigin(width: CGFloat, in bounds: NSRect) -> NSPoint {
-        let baseline = bounds.midY - font.capHeight / 2
-        return NSPoint(x: bounds.midX - width / 2, y: baseline + font.descender)
+    /// The glyph of `letter` in `font`, with its place in the tile, found one
+    /// time. A draw makes no font and no string: it gives the glyph to Core
+    /// Text in the current fill color, as the text engine does for one letter,
+    /// so the pixels are those of a drawn string.
+    struct Glyph: @unchecked Sendable {
+        let font: CTFont
+        let glyph: CGGlyph
+        /// The start of the baseline in `tileRect`.
+        let position: CGPoint
+
+        static let letter: Glyph = {
+            let nsFont = TerminalThemeSwatch.font
+            let font = nsFont as CTFont
+            var characters = Array(TerminalThemeSwatch.letter.utf16)
+            var glyphs = [CGGlyph](repeating: 0, count: characters.count)
+            CTFontGetGlyphsForCharacters(font, &characters, &glyphs, characters.count)
+            var advance = CGSize.zero
+            CTFontGetAdvancesForGlyphs(font, .horizontal, &glyphs, &advance, 1)
+            let position = baseline(width: advance.width, font: nsFont, in: tileRect)
+            return Glyph(font: font, glyph: glyphs[0], position: position)
+        }()
+
+        /// Draws the glyph in the tile, in the current fill color.
+        func draw() {
+            guard let context = NSGraphicsContext.current?.cgContext else { return }
+            var glyph = glyph
+            var position = position
+            context.saveGState()
+            context.textMatrix = .identity
+            CTFontDrawGlyphs(font, &glyph, &position, 1, context)
+            context.restoreGState()
+        }
+    }
+
+    /// The start of the baseline of a letter `width` wide in `bounds`: where
+    /// the string draw of UI reviews 1180 and 1200 put it. That draw put the
+    /// bottom of the line at the middle of `bounds`, less half the height of
+    /// the capital and the descent. The text engine rounds the descent of its
+    /// line up to a whole point, so the baseline is a little higher than the
+    /// descent of the font gives.
+    static func baseline(width: CGFloat, font: NSFont, in bounds: NSRect) -> CGPoint {
+        let lineBottom = bounds.midY - font.capHeight / 2 + font.descender
+        return CGPoint(x: bounds.midX - width / 2, y: lineBottom + (-font.descender).rounded(.up))
     }
 }
