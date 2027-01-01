@@ -212,23 +212,27 @@ struct SettingsSearchTests {
     func a_row_that_comes_late_keeps_the_result_in_view(milliseconds: Int) async throws {
         let navigation = SettingsNavigation()
         navigation.select(.updates)
-        let window = window(showing: LateHost(navigation: navigation, delay: .milliseconds(milliseconds)))
+        var isLate = false
+        let window = window(showing: LateHost(navigation: navigation, delay: .milliseconds(milliseconds)) { isLate = true })
         defer { window.close() }
         try await Task.sleep(for: .milliseconds(100))
         navigation.query = "copy on select"
         navigation.openSelected()
-        try await Task.sleep(for: .milliseconds(300))
+        #expect(await wait { isLate && (scroll(in: window)?.contentView.bounds.minY ?? 0) > 100 })
+        // It stays there.
+        try await Task.sleep(for: .milliseconds(200))
         #expect((scroll(in: window)?.contentView.bounds.minY ?? 0) > 100)
     }
 
     private struct LateHost: View {
         let navigation: SettingsNavigation
         let delay: Duration
+        let onLate: () -> Void
 
         var body: some View {
             Group {
                 if navigation.pane == .general {
-                    LateForm(delay: delay)
+                    LateForm(delay: delay, onLate: onLate)
                 } else {
                     Form { Text(verbatim: "Other") }
                 }
@@ -240,6 +244,7 @@ struct SettingsSearchTests {
 
     private struct LateForm: View {
         let delay: Duration
+        let onLate: () -> Void
         @State private var isLate = false
 
         var body: some View {
@@ -255,6 +260,7 @@ struct SettingsSearchTests {
             .task {
                 try? await Task.sleep(for: delay)
                 isLate = true
+                onLate()
             }
         }
     }
