@@ -133,6 +133,9 @@ struct CommandPalettePanel: View {
     private var selectionIsResting = false
     @State
     private var sections: [PaletteSection] = []
+    /// The text that `sections` are for (`catchUp`).
+    @State
+    private var listedQuery = ""
     /// The top screen's listing in flight, read off its scope on every
     /// refresh (`PaletteScope.loading`).
     @State
@@ -343,6 +346,9 @@ struct CommandPalettePanel: View {
             // left (`WindowState.keepPaletteForNextOpen`).
             selectedIndex = restingIndex
             keptSelection = windowState.paletteSelection
+            if let nsWindow = appState.nsWindow(for: windowState) {
+                FocusRestoration.keepKeysForPalette(of: windowState, in: nsWindow)
+            }
             optionHeld = NSEvent.modifierFlags.contains(.option)
             eventMonitor = PaletteEventMonitor(
                 onFlags: { optionHeld = $0.contains(.option) },
@@ -375,11 +381,7 @@ struct CommandPalettePanel: View {
         }
         // The row that a close keeps (`WindowState.paletteSelection`).
         .onChange(of: selectedIndex) { keepSelection() }
-        .onChange(of: query) {
-            keptSelection = nil
-            selectedIndex = restingIndex
-            refresh()
-        }
+        .onChange(of: query) { listQuery() }
         .onChange(of: windowState.paletteStack) {
             keptSelection = nil
             selectedIndex = restingIndex
@@ -426,6 +428,7 @@ struct CommandPalettePanel: View {
         // input screen it runs the action row or takes a completion, and
         // with no row selected it does nothing.
         .onKeyPress(keys: [.return]) { press in
+            catchUp()
             if let inputScope {
                 runInputRow(inputScope)
             } else {
@@ -434,7 +437,8 @@ struct CommandPalettePanel: View {
             return .handled
         }
         .onKeyPress(.tab) {
-            completeQuery()
+            catchUp()
+            return completeQuery()
         }
         // ⌘R runs a screen's listing again. It is also Rename Tab's
         // default chord: `PaletteResponder` lets it through to here only
@@ -473,7 +477,22 @@ struct CommandPalettePanel: View {
         scope.activate(context: context) { refresh() }
     }
 
+    /// List the rows of a new query, from its resting row.
+    private func listQuery() {
+        keptSelection = nil
+        selectedIndex = restingIndex
+        refresh()
+    }
+
+    /// A key can come before the redraw for the key before it: keys that
+    /// were held after a split are sent back to back (`NewPaneKeys`). Return
+    /// and Tab take the rows of the field's text, never older ones.
+    private func catchUp() {
+        if query != listedQuery { listQuery() }
+    }
+
     private func refresh() {
+        listedQuery = query
         // An input action ran after its check (a host said yes): close.
         if inputScope?.takeCloseRequest() == true {
             windowState.endPaletteTask()

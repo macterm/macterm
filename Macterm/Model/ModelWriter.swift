@@ -22,6 +22,8 @@ final class ModelWriter {
     /// Shows that a request failed, with the reason the app can say (nil for
     /// a refusal of the server). `AppState` sets it to a toast.
     var onError: (String?) -> Void = { _ in }
+    /// The app made a pane and gave it the focus (`NewPaneKeys`).
+    var onFocusedPane: (Pane) -> Void = { _ in }
 
     init(connection: ModelConnection) {
         self.connection = connection
@@ -180,7 +182,9 @@ final class ModelWriter {
             focus: focus
         )
         guard send(MactermProtocol.TabCreate.self, args, registering: panes) != nil else { return nil }
-        return mirror.tab(id)
+        let tab = mirror.tab(id)
+        if focus, let pane = tab?.focusedPane { onFocusedPane(pane) }
+        return tab
     }
 
     /// `tab.close`. The server ends the local sessions of its panes.
@@ -301,6 +305,7 @@ final class ModelWriter {
             rebalance: rebalance
         )
         guard send(MactermProtocol.PaneSplit.self, args, registering: [pane]) != nil else { return nil }
+        if focus { onFocusedPane(pane) }
         return pane.id
     }
 

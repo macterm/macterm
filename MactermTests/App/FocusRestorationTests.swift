@@ -110,6 +110,48 @@ struct FocusRestorationTests {
         #expect(!FocusRestoration.sidebarKeepsKeys(over: held.id, in: window))
     }
 
+    /// A new split's view can reach the window after the focus went back to
+    /// another pane (`pane focus` right after `pane split`, issue 1570).
+    @Test
+    func a_late_restore_of_a_pane_that_lost_the_focus_takes_no_keys() async {
+        let pane = makePane()
+        let view = SurfaceRegistry.shared.ensureView(of: pane)
+        let window = makeWindow()
+        var wanted = true
+        FocusRestoration.restoreFocusWhenAttached(SurfaceRegistry.shared.surfaces(of: pane)[0]) { wanted }
+
+        wanted = false
+        window.contentView?.addSubview(view)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(window.firstResponder !== view)
+    }
+
+    /// A new split can come into the window after the user opened the palette
+    /// on it. Its render must not take the keys from the palette's field
+    /// (issue 1541).
+    @Test
+    func the_render_of_a_pane_leaves_the_keys_with_an_open_palette() async {
+        let pane = makePane()
+        let view = SurfaceRegistry.shared.ensureView(of: pane)
+        let window = makeWindow()
+        let field = SidebarStandIn(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        window.contentView?.addSubview(field)
+        window.makeFirstResponder(field)
+        let state = WindowState()
+        state.isCommandPaletteVisible = true
+        FocusRestoration.keepKeysForPalette(of: state, in: window)
+
+        window.contentView?.addSubview(view)
+        FocusRestoration.restoreFocusWhenAttached(SurfaceRegistry.shared.surfaces(of: pane)[0])
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(window.firstResponder === field)
+
+        state.isCommandPaletteVisible = false
+        FocusRestoration.restoreFocus(to: pane.id, finder: { pane }, in: window)
+        await settle { window.firstResponder === view }
+        #expect(window.firstResponder === view)
+    }
+
     /// A restore that code asks for by name (the palette closes, a rename
     /// ends) gives the held pane the keys.
     @Test

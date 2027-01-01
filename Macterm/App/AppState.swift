@@ -438,6 +438,7 @@ final class AppState {
             newWindowsAfterRestore += 1
             return
         }
+        newPaneKeys.expectWindow(besides: NSApp.windows)
         openWindow()
     }
 
@@ -1332,6 +1333,10 @@ final class AppState {
     @ObservationIgnored
     let renameKeys = RenameKeyHold()
 
+    /// Keeps the keys for a new pane until its view has them.
+    @ObservationIgnored
+    let newPaneKeys = NewPaneKeys()
+
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
     lazy var sidebarTabPreview = SidebarTabPreview(tabCycler: tabCycler) { [weak self] in self }
@@ -1732,6 +1737,9 @@ final class AppState {
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
         cardLayout = CardLayout(store: CardLayoutStore(directoryURL: projectFiles.configDirectoryURL))
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
+        writer.onFocusedPane = { [newPaneKeys] pane in
+            if pane.sessionName != nil { newPaneKeys.expect(pane: pane.id) }
+        }
         restoredWindowKeys.showsPane = { [weak self] in self?.showsPane($0) }
         writer.onError = { [weak self] reason in
             self?.presentToast(String(localized: "The change did not apply"), subtitle: reason)
@@ -2771,7 +2779,10 @@ final class AppState {
     /// 1536): it waits until the shell has it. When the shell does not get it
     /// in `typedTextLimit`, nothing closes, and the next request does not wait.
     func judgeClose(_ closing: [Pane], target: String, _ decide: @escaping @MainActor (Bool) -> Void) {
-        let typed = closing.filter(paneCanHoldTypedText)
+        for pane in closing {
+            newPaneKeys.sendTextBeforeClose(of: pane.id)
+        }
+        let typed = closing.filter { paneCanHoldTypedText($0) || newPaneKeys.holdsText(for: $0.id) }
         guard !typed.isEmpty else { return judgeCloseNow(closing, target: target, decide) }
         guard closesBeingJudged.insert(target).inserted else { return }
         for pane in typed {
@@ -2781,6 +2792,9 @@ final class AppState {
             var isSent = false
             let sending = Task {
                 for pane in typed {
+                    while newPaneKeys.holdsText(for: pane.id), !Task.isCancelled {
+                        try? await Task.sleep(for: .milliseconds(10))
+                    }
                     await typedTextSent(pane)
                 }
                 isSent = true
