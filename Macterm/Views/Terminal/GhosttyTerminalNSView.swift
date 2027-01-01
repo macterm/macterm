@@ -408,8 +408,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Record the actual payload resolved for a libghostty clipboard request.
     /// Unlike key-code inference, this distinguishes real content from an
     /// empty/whitespace clipboard or a remapped Command-V binding.
-    func surfaceDidPasteText(_ text: String) {
-        owningPane?.typedAt = .now
+    func surfaceDidPasteText(_ text: String, at pastedAt: ContinuousClock.Instant) {
+        owningPane?.typedAt = pastedAt
         PasswordPromptMonitor.shared.viewDidPaste(self, text: text)
     }
 
@@ -978,8 +978,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
                 ghostty_surface_deny_clipboard_request(surface, state)
                 return
             }
+            let pastedAt = ContinuousClock.now
             contents.withConfirmedCompletion { ghostty_surface_complete_clipboard_request(surface, $0, state) }
-            if question.kind == .paste { surfaceDidPasteText(contents.text ?? "") }
+            if question.kind == .paste { surfaceDidPasteText(contents.text ?? "", at: pastedAt) }
         }
         clipboardRequest = request
         dialog.ask(request)
@@ -1456,7 +1457,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             // Past the swallow and the shortcut check: this chord reaches
             // the tty, so the password capture sees it.
             if let input = PasswordKeyInput.from(event) {
-                reportTyped(input)
+                reportTyped(input, at: .now)
             }
             var ke = buildKeyEvent(from: event, action: action)
             let text = event.charactersIgnoringModifiers ?? event.characters ?? ""
@@ -1509,6 +1510,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // here even though this specific text is finalized). Without this,
         // Korean / Japanese / Chinese input drops every committed character.
         // The text itself carries no composing flag since it's already final.
+        let sentAt = ContinuousClock.now
         if !keyTextAccumulator.isEmpty {
             var commitKE = ke
             commitKE.composing = false
@@ -1548,13 +1550,14 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             default:
                 input
             }
-            reportTyped(typed)
+            reportTyped(typed, at: sentAt)
         }
     }
 
-    /// A key of the user goes to the tty now.
-    private func reportTyped(_ input: PasswordKeyInput) {
-        owningPane?.typedAt = .now
+    /// A key of the user goes to the tty. `sentAt` is from before the send, so
+    /// that the write of the key is never older (`Pane.write`).
+    private func reportTyped(_ input: PasswordKeyInput, at sentAt: ContinuousClock.Instant) {
+        owningPane?.typedAt = sentAt
         PasswordPromptMonitor.shared.viewDidType(self, input: input)
     }
 

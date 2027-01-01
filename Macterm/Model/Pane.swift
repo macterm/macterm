@@ -568,7 +568,8 @@ final class Pane: Identifiable {
         }
     }
 
-    /// The last text that the user typed or pasted into a view of the pane.
+    /// When the user last typed or pasted text into a view of the pane, from
+    /// before the send.
     @ObservationIgnored
     var typedAt: ContinuousClock.Instant?
 
@@ -592,8 +593,22 @@ final class Pane: Identifiable {
         guard let typedAt else { return }
         // A key gets to the session through libghostty's own thread.
         try? await Task.sleep(until: typedAt + Self.keyTime, clock: .continuous)
-        let written = await link?.heldInputSent()
+        let written = await Self.write(of: typedAt) { [link] in await link?.heldInputSent() }
         try? await Task.sleep(until: Self.textIsRead(typedAt: typedAt, writtenAt: written), clock: .continuous)
+    }
+
+    /// The write that has the key of `typedAt`. In a busy app the key can get to
+    /// the session late, and the last write is then the one of an earlier key.
+    /// A key that sends nothing has no write, so the wait has a limit.
+    static func write(
+        of typedAt: ContinuousClock.Instant, lastWrite: () async -> ContinuousClock.Instant?
+    ) async -> ContinuousClock.Instant? {
+        while true {
+            let written = await lastWrite()
+            if let written, written >= typedAt { return written }
+            guard ContinuousClock.now < typedAt + writeLimit, !Task.isCancelled else { return written }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     /// When the shell has the text. The times count from the last key and from
@@ -607,6 +622,7 @@ final class Pane: Identifiable {
 
     private static let keyTime: Duration = .milliseconds(50)
     private static let readTime: Duration = .milliseconds(100)
+    private static let writeLimit: Duration = .milliseconds(500)
 
     func recordUserInteraction() {
         // Typing into or clicking the pane is the user looking at it — the

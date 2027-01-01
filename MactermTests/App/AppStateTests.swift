@@ -2920,6 +2920,22 @@ struct AppStateTests {
         #expect(wait(writtenAfter: .seconds(-3)) == .milliseconds(150))
     }
 
+    /// In a busy app, the last key gets to the session after the close.
+    @Test
+    func a_close_waits_for_the_write_of_the_last_key() async {
+        let typed = ContinuousClock.now
+        var asked = 0
+        let written = await Pane.write(of: typed) {
+            asked += 1
+            return asked < 4 ? typed - .seconds(1) : typed + .milliseconds(5)
+        }
+        #expect(written == typed + .milliseconds(5))
+        #expect(asked == 4)
+        // A key that sends nothing holds the close for a short time only.
+        #expect(await Pane.write(of: typed) { nil } == nil)
+        #expect(typed.duration(to: .now) >= .milliseconds(500))
+    }
+
     @Test
     func a_close_is_dropped_when_the_shell_never_has_the_typed_text() async throws {
         let state = makeAppState()
