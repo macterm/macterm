@@ -248,14 +248,14 @@ print("forked", state.get("foreground_forked"))'
   [ "$status" -eq 0 ]
   run "$ZMX" session info cli2
   [ "$status" -eq 1 ]
-  [[ "$output" == *'no zmx session named "cli2"'* ]]
+  [[ "$output" == *'no session named "cli2"'* ]]
 }
 
 @test "pane verbs name the session that the server does not have" {
   "$ZMX" _internal server
   run "$ZMX" pane dump --session nope
   [ "$status" -eq 1 ]
-  [[ "$output" == *'no zmx session named "nope"'* ]]
+  [[ "$output" == *'no session named "nope"'* ]]
   run "$ZMX" pane run --session nope -- ls
   [ "$status" -eq 1 ]
 }

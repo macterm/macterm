@@ -55,8 +55,10 @@ enum MactermTheme {
         nsColor(SearchHighlightColors.selectedBackground(inThemeText: GhosttyApp.shared.themeColorLines))
     }
 
+    @MainActor
     private static func nsColor(_ rgb: SearchHighlightColors.RGB) -> NSColor {
         NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
+            .withNumbers(in: GhosttyApp.shared.programColorSpace)
     }
 
     /// The translucent overlay that dims an unfocused split pane, honoring the

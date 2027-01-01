@@ -287,10 +287,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// change of the color space (`AdaptiveTerminalChrome.colorSpaceDidChange`):
     /// the renderer reads the same numbers in the new space.
     func readReportedColor(in space: NSColorSpace) {
-        guard let color = reportedBackgroundColor, color.numberOfComponents == 4 else { return }
-        var components = [CGFloat](repeating: 0, count: 4)
-        color.getComponents(&components)
-        reportedBackgroundColor = NSColor(colorSpace: space, components: components, count: 4)
+        guard let color = reportedBackgroundColor else { return }
+        reportedBackgroundColor = color.withNumbers(in: space)
     }
 
     /// Where the sampled color sits in this view, as fractions of the frame

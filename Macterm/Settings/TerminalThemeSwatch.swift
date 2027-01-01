@@ -4,7 +4,8 @@ import AppKit
 /// a tile of menu icon size in the theme's background color, with a letter in
 /// its text color (Ethan, issue 1132).
 ///
-/// The colors are the theme's own, the same in light and dark mode. The thin
+/// The colors are the theme's own, the same in light and dark mode, in the
+/// color space of the Display P3 setting, as in the terminal. The thin
 /// border is the system separator color, so a theme with the background of
 /// the menu still has an edge.
 ///
@@ -49,18 +50,18 @@ enum TerminalThemeSwatch {
         height: tileSize.height
     )
 
-    static func image(_ colors: TerminalThemeCatalog.Colors) -> NSImage {
+    static func image(_ colors: TerminalThemeCatalog.Colors, in space: NSColorSpace = .sRGB) -> NSImage {
         let image = NSImage(size: size, flipped: false) { _ in
             let tile = NSBezierPath(
                 roundedRect: tileRect.insetBy(dx: 0.5, dy: 0.5),
                 xRadius: cornerRadius - 0.5,
                 yRadius: cornerRadius - 0.5
             )
-            TerminalThemeCatalog.color(rgb: colors.background).setFill()
+            TerminalThemeCatalog.color(rgb: colors.background).withNumbers(in: space).setFill()
             tile.fill()
             let text = NSAttributedString(string: letter, attributes: [
                 .font: font,
-                .foregroundColor: TerminalThemeCatalog.color(rgb: colors.foreground),
+                .foregroundColor: TerminalThemeCatalog.color(rgb: colors.foreground).withNumbers(in: space),
             ])
             text.draw(at: letterOrigin(width: text.size().width, in: tileRect))
             NSColor.separatorColor.setStroke()

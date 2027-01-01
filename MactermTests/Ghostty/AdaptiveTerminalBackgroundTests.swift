@@ -414,6 +414,17 @@ struct AdaptiveTerminalBackgroundTests {
         #expect(stabilizer.observe(first) == .applyColor)
     }
 
+    /// Plain sRGB clips both greens to one color.
+    @Test
+    func stabilizerSeparatesSaturatedDisplayP3Colors() {
+        let first = NSColor(colorSpace: .displayP3, components: [0, 1, 0, 1], count: 4)
+        let second = NSColor(colorSpace: .displayP3, components: [0.2, 1, 0.1, 1], count: 4)
+        var stabilizer = AdaptiveTerminalBackgroundStabilizer(seededWith: first)
+
+        #expect(stabilizer.observe(second) == nil)
+        #expect(stabilizer.observe(second) == .applyColor)
+    }
+
     @Test
     func stabilizerTreatsTinyRendererVarianceAsTheSameColor() {
         var stabilizer = AdaptiveTerminalBackgroundStabilizer()
