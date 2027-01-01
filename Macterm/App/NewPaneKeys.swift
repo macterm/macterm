@@ -7,8 +7,9 @@ import AppKit
 ///
 /// It keeps the events, in their order, and sends each one again when the new
 /// view has the keys: a chord does its normal thing there, and an input method
-/// composes. It keeps no key for a pane that the window no longer shows.
-/// After a click, a field that has the keys keeps them.
+/// composes. It sends no key to a pane that the window no longer shows.
+/// After a click, a field that has the keys keeps them, and the text typed
+/// before the click still goes to the pane that it was typed for.
 ///
 /// `RestoredWindowKeys` is before this responder, and it wins at a launch: a
 /// key that it holds comes here only when it sends it again. It drops the
@@ -43,6 +44,9 @@ final class NewPaneKeys: KeyResponder {
         /// The key opens the recent tabs, which end when the user lets go.
         var isRecentTab: @MainActor (NSEvent) -> Bool
         var send: @MainActor (NSEvent) -> Void
+        /// Gives a key to the view of a pane that does not have the keys.
+        /// false while the pane has no view yet.
+        var give: @MainActor (NSEvent, UUID) -> Bool = { _, _ in true }
     }
 
     private static let checkInterval: Duration = .milliseconds(5)
@@ -71,6 +75,8 @@ final class NewPaneKeys: KeyResponder {
     private var followsChord = false
     /// The number of keys that waited at the last click. nil with no click.
     private var keysAtClick: Int?
+    /// Text that a click took the keys from, with the pane that it is for.
+    private var left: [(event: NSEvent, pane: UUID)] = []
     private var notBefore: ContinuousClock.Instant?
 
     /// The app made `pane` and gave it the focus. While keys wait, only a
@@ -209,7 +215,7 @@ final class NewPaneKeys: KeyResponder {
                 guard !Task.isCancelled, let self else { return }
                 checks += 1
                 giveKeys()
-                if events.isEmpty { break }
+                if events.isEmpty, left.isEmpty { break }
             }
             // The view never took the keys: they were for no other place.
             if !Task.isCancelled { self?.clear() }
@@ -219,6 +225,7 @@ final class NewPaneKeys: KeyResponder {
     private func clear() {
         destination = nil
         events = []
+        left = []
         notBefore = nil
         check?.cancel()
         check = nil
@@ -227,6 +234,7 @@ final class NewPaneKeys: KeyResponder {
     /// Sends the kept keys, as far as the place that they are for is ready.
     func giveKeys() {
         guard let app else { return }
+        giveLeft(app)
         while !events.isEmpty {
             if let notBefore, ContinuousClock.now < notBefore { return }
             notBefore = nil
@@ -255,8 +263,12 @@ final class NewPaneKeys: KeyResponder {
                     hadKeys = true
                 } else if let before = keysAtClick, front != pane || !app.keysAreLoose(window) {
                     // The click chose another place. What was typed before
-                    // it was not for that place.
-                    events.removeFirst(min(before, events.count))
+                    // it was not for that place: its text goes to its own
+                    // pane. A shortcut acts where the keys are, so it is
+                    // dropped.
+                    let typed = events.prefix(before)
+                    left += typed.filter { !isChord($0, app) }.map { ($0, pane) }
+                    events.removeFirst(typed.count)
                     keysAtClick = 0
                     if let front, front != pane {
                         arm(.pane(front))
@@ -271,8 +283,15 @@ final class NewPaneKeys: KeyResponder {
             keysAtClick = keysAtClick.map { max($0 - 1, 0) }
             send(events.removeFirst(), to: window, app)
         }
+        guard left.isEmpty else { return }
         check?.cancel()
         check = nil
+    }
+
+    private func giveLeft(_ app: App) {
+        while let next = left.first, app.give(next.event, next.pane) {
+            left.removeFirst()
+        }
     }
 
     private func send(_ event: NSEvent, to window: NSWindow, _ app: App) {
@@ -333,7 +352,19 @@ extension NewPaneKeys.App {
                     || PaletteHotkeys.shared.matchingPaletteID(for: event) != nil
             },
             isRecentTab: { HotkeyRegistry.matches($0, action: .recentTab) },
-            send: { NSApp.sendEvent($0) }
+            send: { NSApp.sendEvent($0) },
+            give: { [weak appState] event, id in
+                // A pane that closed takes nothing.
+                guard let appState, let pane = appState.model.pane(id) else { return true }
+                guard let view = SurfaceRegistry.shared.view(of: pane), view.surface != nil else {
+                    // No window may draw the pane again.
+                    if SurfaceRegistry.shared.contentView(of: pane) == nil { appState.warmStaggered([pane]) }
+                    return false
+                }
+                // Not `sendEvent`, which is for the view that has the keys.
+                view.keyDown(with: event)
+                return true
+            }
         )
     }
 }

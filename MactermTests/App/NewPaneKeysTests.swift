@@ -55,6 +55,11 @@ struct NewPaneKeysTests {
         /// What went on, with the pane that had the keys then.
         var sent: [String] = []
         var sentTo: [UUID?] = []
+        /// What went to a pane that did not have the keys.
+        var given: [String] = []
+        var givenTo: [UUID] = []
+        /// The panes that have a view.
+        var views: Set<UUID> = []
         var onSend: (String) -> Void = { _ in }
 
         func show(_ pane: UUID?, in window: NSWindow) {
@@ -89,6 +94,12 @@ struct NewPaneKeysTests {
                 desk.sent.append(event.characters ?? "")
                 desk.sentTo.append(desk.key.flatMap { desk.view[ObjectIdentifier($0)] })
                 desk.onSend(event.characters ?? "")
+            },
+            give: { event, pane in
+                guard desk.views.contains(pane) else { return false }
+                desk.given.append(event.characters ?? "")
+                desk.givenTo.append(pane)
+                return true
             }
         )
         desk.key = window
@@ -156,6 +167,27 @@ struct NewPaneKeysTests {
         split()
         desk.show(nil, in: window)
         #expect(type("a") == [.passThrough])
+    }
+
+    @Test
+    func text_typed_before_a_click_still_goes_to_the_new_pane() async throws {
+        split()
+        #expect(type("ls") == [.handled, .handled])
+        #expect(type("]", [.command]) == [.handled])
+        keys.clicked()
+        #expect(type("b") == [.handled])
+        desk.show(old, in: window)
+        desk.focus(old, in: window)
+        try await waitUntil { desk.sent == ["b"] }
+        // The new pane has no view yet: its text waits for one.
+        #expect(desk.given.isEmpty)
+
+        desk.views.insert(new)
+        try await waitUntil { desk.given.count == 2 }
+        // The shortcut was for the pane that had the keys, so it is dropped.
+        #expect(desk.given.joined() == "ls")
+        #expect(desk.givenTo == [new, new])
+        #expect(desk.sentTo == [old])
     }
 
     @Test
