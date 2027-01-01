@@ -73,12 +73,15 @@ struct ExtensionCard: Identifiable, Equatable {
     /// when it is not the root, and `screen`, the row's own screen. Back
     /// goes up through them. A stats card's node is not in the path: its
     /// screen only repeats the numbers of the card (Ethan, UI review
-    /// 1073). A screen that lists the same things as the root is not in
-    /// the path either (Ethan, issue 1578): the GitHub card's open pull
-    /// requests are the first rows of the root's list, so the row of a
-    /// pull request opens as GitHub Pull Requests > #45, and its count
-    /// opens the root. A root that is a menu keeps every screen
-    /// (`CustomPalette.Node.listsSameThings`). With no palette in the
+    /// 1073).
+    ///
+    /// A list that the root already shows is not in the path either
+    /// (issue 1578). This is a list whose rows enter the node that the
+    /// root's rows enter (`CustomPalette.Node.listsSameThings`). So a row
+    /// of the GitHub card opens as GitHub Pull Requests > #45, and its
+    /// count opens the root. A screen with exports shows the row's own
+    /// part of the list (a folder, a deployment), so it always stays. A
+    /// root that is a menu keeps every screen. With no palette in the
     /// store, the path is `screen` only.
     @MainActor
     func rowPath(to screen: PaletteScopeID, in store: CustomPaletteStore) -> [PaletteScopeID] {
@@ -91,10 +94,11 @@ struct ExtensionCard: Identifiable, Equatable {
     }
 
     /// Whether `screen` is a screen of the palette, under the root, that
-    /// lists the same things as the root.
+    /// shows the root's list again: it has no exports, and it lists the
+    /// same things as the root.
     private static func repeats(_ root: CustomPaletteTarget, _ screen: PaletteScopeID, in palette: CustomPalette?) -> Bool {
         guard case let .custom(target) = screen, target.paletteID == root.paletteID, target.node != root.node,
-              let rootNode = palette?.nodes[root.node], let node = palette?.nodes[target.node]
+              target.exports.isEmpty, let rootNode = palette?.nodes[root.node], let node = palette?.nodes[target.node]
         else { return false }
         return node.listsSameThings(as: rootNode)
     }

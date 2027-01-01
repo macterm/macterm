@@ -293,31 +293,80 @@ struct ExtensionCardsTests {
         #expect(inMenu.rowPath(to: menuPull, in: store) == [.custom(menuRoot), .custom(inMenu.nodeTarget), menuPull])
     }
 
+    /// A row's screen with exports is the row's own part of the list, so
+    /// it stays, also when its rows enter the node of the root's rows: a
+    /// folder of a palette that goes down through folders.
+    @Test
+    func a_screen_with_exports_stays_in_the_path() throws {
+        let manifest = """
+        name: Test
+        description: Cards for the tests
+        icon: shippingbox
+        cards:
+          - { name: Folders, palette: folders }
+        """
+        let folders = """
+        name: Folders
+        description: Folders
+        requires: [ls]
+        root: top
+        nodes:
+          top: { list: ls, export: { DIR: . }, enter: dir }
+          dir: { list: ls "$DIR", export: { DIR: . }, enter: dir }
+        """
+        let store = try makeStore(manifest: manifest, palettes: ["folders.yaml": folders])
+        let card = try #require(ExtensionCard.all(in: store).first)
+        let root = try #require(card.titleTarget(in: store))
+        let dir = PaletteScopeID.custom(card.nodeTarget.entering(
+            "dir", pill: PalettePill(title: "src", icon: nil), adding: ["DIR": "src"]
+        ))
+        #expect(card.rowPath(to: dir, in: store) == [.custom(root), dir])
+    }
+
     /// The cards of the repository with the rule of issue 1578: the level
     /// of the card goes when the root lists the same things (GitHub,
-    /// Docker, Podman), and stays under a menu (Kubernetes). The row's
-    /// screen keeps the exports of the row.
+    /// Docker, Podman), and stays under a menu (Kubernetes). The row is a
+    /// line of the card's output, built as the card builds it, and its
+    /// screen has the exports of the row.
     @Test(arguments: [
-        ("github/Pull Requests", true), ("github/Issues", true), ("docker/Containers", true),
-        ("podman/Containers", true), ("kubernetes/Pods", false),
-    ])
-    func a_repository_card_opens_a_row_with_the_levels_it_needs(id: String, skipsCard: Bool) throws {
+        (
+            "github/Pull Requests",
+            #"{"number":45,"url":"https://x/45","title":"Fix","author":"me"}"#,
+            true,
+            ["NUMBER": "45", "URL": "https://x/45"]
+        ),
+        (
+            "github/Issues",
+            #"{"number":45,"url":"https://x/45","title":"Fix","author":"me"}"#,
+            true,
+            ["NUMBER": "45", "URL": "https://x/45"]
+        ),
+        ("docker/Containers", #"{"id":"abc","name":"web","image":"nginx","status":"Up"}"#, true, ["CONTAINER": "abc"]),
+        ("podman/Containers", #"{"id":"abc","name":"web","image":"nginx","status":"Up"}"#, true, ["CONTAINER": "abc"]),
+        ("kubernetes/Pods", #"{"name":"web","namespace":"prod","phase":"Pending"}"#, false, ["POD": "web", "NAMESPACE": "prod"]),
+    ] as [(String, String, Bool, [String: String])])
+    func a_repository_card_opens_a_row_with_the_levels_it_needs(
+        id: String, line: String, skipsCard: Bool, exports: [String: String]
+    ) throws {
         let store = Self.repositoryStore()
         let card = try #require(ExtensionCard.all(in: store).first { $0.id == id })
-        let palette = try #require(store.palette(id: card.paletteID))
-        guard case let .enter(entered) = palette.nodes[card.node]?.listing?.outcome else {
-            Issue.record("the rows of \(id) enter a screen")
+        let node = try #require(store.palette(id: card.paletteID)?.nodes[card.node])
+        let listing = try #require(node.listing)
+        let row = try #require(CustomPaletteRows.parse(output: line, listing: listing).first)
+        let state = TestModel.appState()
+        let context = PaletteContext(appState: state, projectStore: TestModel.projectStore(state))
+        let item = CustomPaletteScope(target: card.nodeTarget)
+            .listedItem(row, at: 0, listing: listing, nodeIcon: node.fixedIcon, context: context)
+        guard case let .open(path) = card.click(on: item, option: false, in: store),
+              case let .custom(screen) = path.last
+        else {
+            Issue.record("a row of \(id) opens the palette")
             return
         }
         let root = try #require(card.titleTarget(in: store))
-        let screen = PaletteScopeID.custom(card.nodeTarget.entering(
-            entered, pill: PalettePill(title: "row", icon: nil), adding: ["NUMBER": "45", "URL": "https://x/45"]
-        ))
-        let path = card.rowPath(to: screen, in: store)
-        #expect(path == (skipsCard ? [.custom(root), screen] : [.custom(root), .custom(card.nodeTarget), screen]))
-        guard case let .custom(last) = path.last else { return }
-        #expect(last.exports["NUMBER"] == "45")
-        #expect(last.exports["URL"] == "https://x/45")
+        let parents: [PaletteScopeID] = skipsCard ? [.custom(root)] : [.custom(root), .custom(card.nodeTarget)]
+        #expect(Array(path.dropLast()) == parents)
+        #expect(screen.exports == exports)
     }
 
     /// The count of a small GitHub card opens the root's list, one level.
