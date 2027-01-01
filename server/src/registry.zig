@@ -98,8 +98,8 @@ pub const EarlyInput = struct {
 };
 
 /// How long input waits for the session of a new pane. The app makes it at
-/// once (`AppState.warmIfUnrendered`). Less than the 10 s that the CLI
-/// waits for a reply, so the CLI shows the error.
+/// once (`AppState.warmIfUnrendered`). The CLI waits longer
+/// (`client.replyTimeoutMs`), so it shows the error.
 pub const start_wait_ms = 5_000;
 
 /// The most early input that waits, for all sessions.
