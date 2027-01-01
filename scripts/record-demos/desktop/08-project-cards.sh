@@ -21,7 +21,9 @@ source "$(dirname "$0")/lib.sh"
 
 # The frame of the clip (the take window).
 FX=${FX:-420} FY=${FY:-120} FW=${FW:-1120} FH=${FH:-780}
-# The points of the steps, from the trial pictures (issue 1574, in the VM).
+# The points of the steps, from the trial pictures (issue 1574, in the VM,
+# with the build of main after issue 1580). The gallery is in the middle of
+# the window, so its points move with the height of the window.
 ROW_X=${ROW_X:-$((FX + 70))} ROW_Y=${ROW_Y:-$((FY + 76))}
 CUSTOMIZE_X=${CUSTOMIZE_X:-$((FX + 1058))} BAR_Y=${BAR_Y:-$((FY + FH - 28))}
 PLUS_X=${PLUS_X:-$((FX + 1019))} DONE_X=${DONE_X:-$((FX + 1074))}
@@ -29,8 +31,8 @@ PLUS_X=${PLUS_X:-$((FX + 1019))} DONE_X=${DONE_X:-$((FX + 1074))}
 # gallery leaves out the cards of the screen, so Disk comes right after
 # Shortcuts. Disk goes in the free place at the right of Network. The add
 # leaves the gallery open and shorter, so its Done button moves up.
-ADD_X=${ADD_X:-$((FX + 482))} ADD_Y=${ADD_Y:-$((FY + 210))}
-SHEET_DONE_X=${SHEET_DONE_X:-$((FX + 919))} SHEET_DONE_Y=${SHEET_DONE_Y:-$((FY + 584))}
+ADD_X=${ADD_X:-$((FX + 481))} ADD_Y=${ADD_Y:-$((FY + 290))}
+SHEET_DONE_X=${SHEET_DONE_X:-$((FX + 917))} SHEET_DONE_Y=${SHEET_DONE_Y:-$((FY + 625))}
 FIXTURE=/tmp/macterm-take-fixture
 REPO=$FIXTURE/acme-api
 CARDS=$DESK_LIB_DIR/cards
