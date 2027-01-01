@@ -17,7 +17,7 @@ struct CardLayoutTests {
     private var store: CardLayoutStore { CardLayoutStore(directoryURL: directory) }
 
     private static let moved = CardArrangement(
-        screen: [CardArrangement.Placed(card: "macterm/title", size: .small, cell: CardLattice.Cell(column: 3, row: 1))],
+        screen: [CardArrangement.Placed(card: "macterm/title", size: .small, cell: CardLattice.Cell(column: 3, row: 2))],
         insights: ["macterm/recent"],
         seen: CardOffer.builtIn.map(\.id)
     )
@@ -40,7 +40,7 @@ struct CardLayoutTests {
     /// starts, so the first project screen draws its arrangement.
     @Test
     func the_start_moves_the_old_file() throws {
-        try "screen:\n  - { panel: macterm/title, size: small, column: 3, row: 1 }\ninsights:\n  - panel: macterm/recent\n"
+        try "screen:\n  - { panel: macterm/title, size: small, column: 3, row: 2 }\ninsights:\n  - panel: macterm/recent\n"
             .write(to: store.oldFileURL, atomically: true, encoding: .utf8)
         let layout = CardLayout(store: store)
         #expect(layout.stored?.screen == Self.moved.screen)

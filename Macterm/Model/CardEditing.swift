@@ -29,8 +29,8 @@ enum CardMoveDirection: CaseIterable {
 
     var step: (columns: Int, rows: Int) {
         switch self {
-        case .up: (0, -1)
-        case .down: (0, 1)
+        case .up: (0, -CardLattice.rowsPerCell)
+        case .down: (0, CardLattice.rowsPerCell)
         case .left: (-1, 0)
         case .right: (1, 0)
         }
@@ -262,7 +262,7 @@ extension CardArrangement {
             cell.column += direction.step.columns
             cell.row += direction.step.rows
             let area = CardLattice.Area(cell: cell, span: card.size.span)
-            guard area.fits(columns: columns), cell.row <= max(bottom, start.row + 1) else { return nil }
+            guard area.fits(columns: columns), cell.row <= max(bottom, start.row + CardLattice.rowsPerCell) else { return nil }
             if !occupied.contains(where: area.overlaps),
                placing(id, at: cell, shown: Self.shown(drawn)).screen != unmoved.screen { return cell }
         }

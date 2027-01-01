@@ -8,8 +8,8 @@ import SwiftUI
 ///
 /// Every card has its outline, its tint and its remove button at the same
 /// place: the edges of the card in the grid (Ethan, UI review 1201). The
-/// line itself is outside those edges, because the text of the project card
-/// and Shortcuts starts at them (UI review 1189).
+/// line itself is outside those edges, so that it covers nothing of a
+/// card.
 struct CardEditChrome: ViewModifier {
     let isEditing: Bool
     let hasNoBox: Bool
