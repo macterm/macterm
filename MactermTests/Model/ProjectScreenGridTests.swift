@@ -46,29 +46,29 @@ struct ProjectScreenGridTests {
         #expect(points(.small) == CGSize(width: 134, height: 134))
         #expect(points(.medium) == CGSize(width: 280, height: 134))
         #expect(points(.large) == CGSize(width: 280, height: 280))
-        #expect(points(.wide) == CGSize(width: 572, height: 61))
+        #expect(points(.wide) == CGSize(width: 572, height: 134))
     }
 
     @Test
-    func the_default_has_the_two_strips_one_under_the_other() {
+    func the_default_has_the_two_wide_cards_one_under_the_other() {
         let derived = CardArrangement.derived(extensionOffers: [])
         let layout = ProjectScreenGrid.layout(derived.screen, width: 1200)
         #expect(layout.columns == 4)
         #expect(layout.frames.map(\.card) == ["macterm/project", "macterm/shortcuts"])
         #expect(layout.frames.map(\.rect) == [
-            CGRect(x: 0, y: 0, width: 572, height: 61),
-            CGRect(x: 0, y: 73, width: 572, height: 61),
+            CGRect(x: 0, y: 0, width: 572, height: 134),
+            CGRect(x: 0, y: 146, width: 572, height: 134),
         ])
-        #expect(layout.size == CGSize(width: 572, height: 134))
+        #expect(layout.size == CGSize(width: 572, height: 280))
     }
 
     @Test
-    func a_strip_is_cut_to_a_narrow_window() {
+    func a_wide_card_is_cut_to_a_narrow_window() {
         let derived = CardArrangement.derived(extensionOffers: [])
         let layout = ProjectScreenGrid.layout(derived.screen, width: Self.width(columns: 3))
         #expect(layout.frames.map(\.rect) == [
-            CGRect(x: 0, y: 0, width: 426, height: 61),
-            CGRect(x: 0, y: 73, width: 426, height: 61),
+            CGRect(x: 0, y: 0, width: 426, height: 134),
+            CGRect(x: 0, y: 146, width: 426, height: 134),
         ])
     }
 
@@ -150,22 +150,21 @@ struct ProjectScreenGridTests {
     @Test
     func under_two_columns_each_card_is_the_full_width_in_reading_order() {
         let stored = [
-            Self.placed("docker/Containers", .large, 2, 3),
-            Self.placed("macterm/shortcuts", .wide, 0, 1),
+            Self.placed("docker/Containers", .large, 2, 6),
+            Self.placed("macterm/shortcuts", .wide, 0, 2),
             Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Images", .small, 0, 2),
+            Self.placed("docker/Images", .small, 0, 4),
         ]
         let layout = ProjectScreenGrid.layout(stored, width: 300)
         #expect(layout.columns == 1)
         #expect(layout.frames.map(\.card) == ["macterm/project", "macterm/shortcuts", "docker/Images", "docker/Containers"])
         #expect(layout.frames.map(\.rect) == [
-            CGRect(x: 0, y: 0, width: 236, height: 61),
-            // Shortcuts spans 2 rows in the stack: one hint in each line.
-            CGRect(x: 0, y: 73, width: 236, height: 134),
-            CGRect(x: 0, y: 219, width: 236, height: 134),
-            CGRect(x: 0, y: 365, width: 236, height: 280),
+            CGRect(x: 0, y: 0, width: 236, height: 134),
+            CGRect(x: 0, y: 146, width: 236, height: 134),
+            CGRect(x: 0, y: 292, width: 236, height: 134),
+            CGRect(x: 0, y: 438, width: 236, height: 280),
         ])
-        #expect(layout.size == CGSize(width: 236, height: 645))
+        #expect(layout.size == CGSize(width: 236, height: 718))
     }
 
     /// A dragged card draws at its drop place and snaps from cell to cell,
@@ -261,10 +260,10 @@ struct ProjectScreenGridTests {
         let arrangement = CardArrangement(
             screen: [
                 Self.placed("macterm/project", .wide, 0, 0),
-                Self.placed("a/One", .medium, 0, 1),
-                Self.placed("macterm/shortcuts", .wide, 0, 3),
-                Self.placed("a/Two", .medium, 2, 1),
-                Self.placed("a/Large", .large, 0, 4),
+                Self.placed("a/One", .medium, 0, 2),
+                Self.placed("macterm/shortcuts", .wide, 0, 4),
+                Self.placed("a/Two", .medium, 2, 2),
+                Self.placed("a/Large", .large, 0, 6),
             ],
             insights: [],
             seen: []
@@ -275,7 +274,7 @@ struct ProjectScreenGridTests {
         let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
         let one = try #require(layout.frames.first { $0.card == "a/One" })
         let target = ProjectScreenGrid.rect(of: CardLattice.Area(
-            cell: CardLattice.Cell(column: 0, row: 4),
+            cell: CardLattice.Cell(column: 0, row: 6),
             span: DesktopWidgetSpan(columns: 2, rows: 2)
         ))
         let translation = CGSize(width: target.minX - one.rect.minX, height: target.minY - one.rect.minY)
@@ -296,6 +295,19 @@ struct ProjectScreenGridTests {
         #expect(ProjectScreenGrid.rows(forHeight: ProjectScreenGrid.height(4)) == 4)
         let layout = ProjectScreenGrid.layout([Self.placed("a/Large", .large, 0, 1)], width: Self.width(columns: 4))
         #expect(ProjectScreenGrid.rows(forHeight: layout.size.height) == 4)
+    }
+
+    /// Each outline of the gridlines is one whole cell, 134 pt high, on an
+    /// even row (issue 1580).
+    @Test
+    func each_gridline_is_one_whole_cell() {
+        let cells = ProjectScreenGrid.gridCells(columns: 3, rows: 4)
+        #expect(cells.count == 6)
+        #expect(cells.allSatisfy { $0.span == DesktopWidgetSpan(columns: 1, rows: 2) && $0.cell.row.isMultiple(of: 2) })
+        #expect(Set(cells.map(\.cell.row)) == [0, 2])
+        #expect(ProjectScreenGrid.rect(of: cells[0]).height == 134)
+        // An odd count of rows still gets a whole cell at the bottom.
+        #expect(ProjectScreenGrid.gridCells(columns: 1, rows: 3).map(\.cell.row) == [0, 2])
     }
 
     @Test

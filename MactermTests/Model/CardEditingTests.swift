@@ -18,13 +18,13 @@ struct CardEditingTests {
     private static let containers = CardOffer(id: "docker/Containers", places: [.screen], size: .large)
     private static let images = CardOffer(id: "docker/Images", places: [.screen], size: .small)
 
-    /// The project strip at the top, a medium card under its left half
+    /// The project card at the top, a medium card under its left half
     /// and a small one at column 4.
     private static let arrangement = CardArrangement(
         screen: [
             placed("macterm/project", .wide, 0, 0),
-            placed("a/Medium", .medium, 0, 1),
-            placed("a/Small", .small, 4, 1),
+            placed("a/Medium", .medium, 0, 2),
+            placed("a/Small", .small, 4, 2),
         ],
         insights: [],
         seen: ["macterm/project", "a/Medium", "a/Small"]
@@ -64,8 +64,8 @@ struct CardEditingTests {
         var arrangement = Self.arrangement
         arrangement.removeFromScreen("a/Small")
         arrangement.addToScreen(Self.images, size: .small)
-        // Row 0 has the strip at all 4 columns, so it goes to row 1.
-        #expect(Self.cell(arrangement, Self.images.id) == Cell(column: 2, row: 1))
+        // Rows 0 and 1 have the project card at all 4 columns, so it goes to row 2.
+        #expect(Self.cell(arrangement, Self.images.id) == Cell(column: 2, row: 2))
         #expect(arrangement.seen.last == Self.images.id)
         #expect(!Self.overlaps(arrangement))
     }
@@ -98,9 +98,9 @@ struct CardEditingTests {
         var arrangement = Self.arrangement
         // On the right half of the medium card: the small card takes that
         // cell, and the medium card takes the place that the small card left.
-        arrangement.drop("a/Small", at: Cell(column: 1, row: 1), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
-        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 1, row: 1))
-        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 4, row: 1))
+        arrangement.drop("a/Small", at: Cell(column: 1, row: 2), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 1, row: 2))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 4, row: 2))
         #expect(Self.cell(arrangement, "macterm/project") == Cell(column: 0, row: 0))
         #expect(!Self.overlaps(arrangement))
     }
@@ -157,8 +157,9 @@ struct CardEditingTests {
         )
         arrangement.drop("a/Large", at: Cell(column: 0, row: 0), columns: 4, drawn: Self.drawn(arrangement, columns: 4))
         // The two small cards take the place that the large card left, in
-        // reading order.
-        #expect(arrangement.screen.map(\.cell) == [Cell(column: 2, row: 0), Cell(column: 3, row: 0), Cell(column: 0, row: 0)])
+        // reading order. The second goes to the free cell nearest to it in
+        // whole cells: one cell down and right, not two cells right.
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 2, row: 0), Cell(column: 2, row: 2), Cell(column: 0, row: 0)])
         #expect(!Self.overlaps(arrangement))
     }
 
@@ -183,7 +184,7 @@ struct CardEditingTests {
         let drawn = Self.drawn(arrangement, columns: 3)
         arrangement.drop("a/Medium", at: Cell(column: 0, row: 0), columns: 3, drawn: drawn)
         #expect(Self.cell(arrangement, "macterm/project") == Cell(column: 0, row: 0))
-        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 0, row: 1))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 0, row: 2))
         #expect(!Self.overlaps(arrangement))
     }
 
@@ -194,8 +195,8 @@ struct CardEditingTests {
         let columns = ProjectScreenGrid.columns(forWidth: 4000)
         #expect(columns == CardLattice.maximumColumns)
         var arrangement = Self.arrangement
-        arrangement.drop("a/Medium", at: Cell(column: 9, row: 3), columns: columns, drawn: Self.drawn(arrangement, columns: columns))
-        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 2, row: 3))
+        arrangement.drop("a/Medium", at: Cell(column: 9, row: 4), columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 2, row: 4))
         arrangement.move("a/Medium", .right, columns: columns, drawn: Self.drawn(arrangement, columns: columns))
         arrangement.resize("a/Medium", to: .large, columns: columns, drawn: Self.drawn(arrangement, columns: columns))
         // a/Small keeps its stored column 4 of the fixture, which it did not edit.
@@ -207,22 +208,22 @@ struct CardEditingTests {
     @Test
     func a_drop_past_the_right_edge_stays_in_the_window() {
         var arrangement = Self.arrangement
-        arrangement.drop("a/Medium", at: Cell(column: 9, row: 3), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
-        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 4, row: 3))
+        arrangement.drop("a/Medium", at: Cell(column: 9, row: 4), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 4, row: 4))
     }
 
     @Test
     func a_narrow_window_writes_only_the_cards_that_moved() throws {
         let arrangement = Self.arrangement
         // In 4 columns the small card at column 4 draws at the first free
-        // cell: column 2, row 1.
+        // cell: column 2, row 2.
         let drawn = Self.drawn(arrangement, columns: 4)
-        #expect(drawn["a/Small"]?.cell == Cell(column: 2, row: 1))
+        #expect(drawn["a/Small"]?.cell == Cell(column: 2, row: 2))
         var edited = arrangement
-        edited.drop("a/Medium", at: Cell(column: 2, row: 3), columns: 4, drawn: drawn)
+        edited.drop("a/Medium", at: Cell(column: 2, row: 4), columns: 4, drawn: drawn)
         // The others keep their stored cells.
-        #expect(Self.cell(edited, "a/Medium") == Cell(column: 2, row: 3))
-        #expect(Self.cell(edited, "a/Small") == Cell(column: 4, row: 1))
+        #expect(Self.cell(edited, "a/Medium") == Cell(column: 2, row: 4))
+        #expect(Self.cell(edited, "a/Small") == Cell(column: 4, row: 2))
         #expect(Self.cell(edited, "macterm/project") == Cell(column: 0, row: 0))
         let moved = try #require(edited.screen.first { $0.card == "a/Medium" }?.area)
         #expect(try !moved.overlaps(#require(drawn["a/Small"])))
@@ -238,9 +239,9 @@ struct CardEditingTests {
         let drawn = Self.drawn(arrangement, columns: 4)
         var edited = arrangement
         // On the small card, where it draws in 4 columns.
-        edited.drop("a/Medium", at: Cell(column: 2, row: 1), columns: 4, drawn: drawn)
-        #expect(Self.cell(edited, "a/Medium") == Cell(column: 2, row: 1))
-        #expect(Self.cell(edited, "a/Small") == Cell(column: 0, row: 1), "the place that the medium card left")
+        edited.drop("a/Medium", at: Cell(column: 2, row: 2), columns: 4, drawn: drawn)
+        #expect(Self.cell(edited, "a/Medium") == Cell(column: 2, row: 2))
+        #expect(Self.cell(edited, "a/Small") == Cell(column: 0, row: 2), "the place that the medium card left")
         #expect(Self.cell(edited, "macterm/project") == Cell(column: 0, row: 0))
         #expect(!Self.overlaps(edited))
         for card in edited.screen {
@@ -312,18 +313,18 @@ struct CardEditingTests {
     func a_size_that_fits_keeps_the_place() {
         var arrangement = Self.arrangement
         arrangement.resize("a/Medium", to: .large, columns: 6, drawn: Self.drawn(arrangement, columns: 6))
-        #expect(arrangement.screen.first { $0.card == "a/Medium" } == Self.placed("a/Medium", .large, 0, 1))
+        #expect(arrangement.screen.first { $0.card == "a/Medium" } == Self.placed("a/Medium", .large, 0, 2))
     }
 
     @Test
     func a_size_that_does_not_fit_moves_the_card_to_the_nearest_free_place() throws {
         var arrangement = Self.arrangement
         // A small card under the medium one: a large size there would cover it.
-        arrangement.screen.append(Self.placed("a/Other", .small, 0, 3))
+        arrangement.screen.append(Self.placed("a/Other", .small, 0, 4))
         arrangement.resize("a/Medium", to: .large, columns: 6, drawn: Self.drawn(arrangement, columns: 6))
         let resized = try #require(arrangement.screen.first { $0.card == "a/Medium" })
         #expect(resized.size == .large)
-        #expect(resized.cell != Cell(column: 0, row: 1))
+        #expect(resized.cell != Cell(column: 0, row: 2))
         #expect(!Self.overlaps(arrangement))
     }
 
@@ -333,14 +334,15 @@ struct CardEditingTests {
     func a_move_steps_over_a_card_to_the_next_free_place() {
         let arrangement = Self.arrangement
         let drawn = Self.drawn(arrangement, columns: 6)
-        #expect(arrangement.place(of: "a/Small", moved: .left, columns: 6, drawn: drawn) == Cell(column: 3, row: 1))
-        #expect(arrangement.place(of: "a/Small", moved: .right, columns: 6, drawn: drawn) == Cell(column: 5, row: 1))
-        // Up: the strip covers columns 0 to 3 of row 0, not column 4.
+        #expect(arrangement.place(of: "a/Small", moved: .left, columns: 6, drawn: drawn) == Cell(column: 3, row: 2))
+        #expect(arrangement.place(of: "a/Small", moved: .right, columns: 6, drawn: drawn) == Cell(column: 5, row: 2))
+        // Up: the project card covers columns 0 to 3 of rows 0 and 1, not column 4.
         #expect(arrangement.place(of: "a/Small", moved: .up, columns: 6, drawn: drawn) == Cell(column: 4, row: 0))
-        // The medium card goes up past the strip: there is no row above it.
+        // The medium card cannot go up past the project card: there is no row above it.
         #expect(arrangement.place(of: "a/Medium", moved: .up, columns: 6, drawn: drawn) == nil)
         #expect(arrangement.place(of: "a/Medium", moved: .left, columns: 6, drawn: drawn) == nil)
-        #expect(arrangement.place(of: "a/Medium", moved: .down, columns: 6, drawn: drawn) == Cell(column: 0, row: 2))
+        // A move is one whole cell (issue 1580).
+        #expect(arrangement.place(of: "a/Medium", moved: .down, columns: 6, drawn: drawn) == Cell(column: 0, row: 4))
     }
 
     @Test
@@ -349,10 +351,10 @@ struct CardEditingTests {
         let drawn = Self.drawn(arrangement, columns: 4)
         // The small card draws at column 2; column 3 is free in the window
         // and in the stored arrangement.
-        #expect(arrangement.place(of: "a/Small", moved: .right, columns: 4, drawn: drawn) == Cell(column: 3, row: 1))
+        #expect(arrangement.place(of: "a/Small", moved: .right, columns: 4, drawn: drawn) == Cell(column: 3, row: 2))
         var moved = arrangement
         moved.move("a/Small", .right, columns: 4, drawn: drawn)
-        #expect(Self.cell(moved, "a/Small") == Cell(column: 3, row: 1))
+        #expect(Self.cell(moved, "a/Small") == Cell(column: 3, row: 2))
         #expect(moved.place(of: "a/Small", moved: .right, columns: 4, drawn: Self.drawn(moved, columns: 4)) == nil)
     }
 
@@ -362,48 +364,48 @@ struct CardEditingTests {
     func a_drop_far_below_the_cards_lands_right_under_them() {
         var arrangement = Self.arrangement
         let drawn = Self.drawn(arrangement, columns: 6)
-        arrangement.drop("a/Small", at: Cell(column: 5, row: 9), columns: 6, drawn: drawn)
-        // The cards end at row 3, so the small card goes to row 3, not row 9.
-        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 5, row: 3))
-        #expect(arrangement.dropPlace(of: "a/Small", at: Cell(column: 5, row: 9), columns: 6, drawn: drawn)?.cell == Cell(
+        arrangement.drop("a/Small", at: Cell(column: 5, row: 10), columns: 6, drawn: drawn)
+        // The cards end at row 3, so the small card goes to row 4, not row 10.
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 5, row: 4))
+        #expect(arrangement.dropPlace(of: "a/Small", at: Cell(column: 5, row: 10), columns: 6, drawn: drawn)?.cell == Cell(
             column: 5,
-            row: 3
+            row: 4
         ))
     }
 
     @Test
     func a_smaller_size_and_a_remove_leave_no_empty_row() {
         var arrangement = Self.arrangement
-        arrangement.screen.append(Self.placed("a/Bottom", .small, 0, 5))
-        // The large card covers rows 1 to 4. As medium it covers 1 and 2,
-        // and rows 3 and 4 close.
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 0, 6))
+        // The large card covers rows 2 to 5. As medium it covers 2 and 3,
+        // and rows 4 and 5 close.
         arrangement.resize("a/Medium", to: .large, columns: 6, drawn: Self.drawn(arrangement, columns: 6))
         arrangement.resize("a/Medium", to: .medium, columns: 6, drawn: Self.drawn(arrangement, columns: 6))
-        #expect(Self.cell(arrangement, "a/Bottom") == Cell(column: 0, row: 3))
+        #expect(Self.cell(arrangement, "a/Bottom") == Cell(column: 0, row: 4))
         arrangement.removeFromScreen("a/Medium")
         arrangement.removeFromScreen("a/Small")
-        #expect(Self.cell(arrangement, "a/Bottom") == Cell(column: 0, row: 1))
+        #expect(Self.cell(arrangement, "a/Bottom") == Cell(column: 0, row: 2))
         #expect(!Self.overlaps(arrangement))
     }
 
     @Test
     func close_empty_rows_keeps_columns_and_order() {
         var arrangement = CardArrangement(
-            screen: [Self.placed("a", .small, 0, 2), Self.placed("b", .medium, 3, 6), Self.placed("c", .small, 5, 7)],
+            screen: [Self.placed("a", .small, 0, 2), Self.placed("b", .medium, 3, 6), Self.placed("c", .small, 5, 8)],
             insights: [],
             seen: []
         )
         arrangement.closeEmptyRows()
-        #expect(arrangement.screen.map(\.cell) == [Cell(column: 0, row: 0), Cell(column: 3, row: 2), Cell(column: 5, row: 3)])
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 0, row: 0), Cell(column: 3, row: 2), Cell(column: 5, row: 4)])
     }
 
     // MARK: - A card that draws nothing
 
     /// The arrangement with a card of an extension that is not installed
-    /// at rows 3 to 6, under the others: the screen does not draw it.
+    /// at rows 4 to 7, under the others: the screen does not draw it.
     private static let withHidden: CardArrangement = {
         var arrangement = Self.arrangement
-        arrangement.screen.append(Self.placed("gone/Hidden", .large, 2, 3))
+        arrangement.screen.append(Self.placed("gone/Hidden", .large, 2, 4))
         return arrangement
     }()
 
@@ -417,17 +419,17 @@ struct CardEditingTests {
     @Test
     func a_card_that_draws_nothing_covers_no_row() {
         var arrangement = Self.withHidden
-        arrangement.screen.append(Self.placed("a/Low", .small, 0, 7))
+        arrangement.screen.append(Self.placed("a/Low", .small, 0, 8))
         let rows = CardArrangement.closingEmptyRows(arrangement.screen, counting: Self.shown.union(["a/Low"]))
-        // Rows 3 to 6 have only the hidden card, so they close.
-        #expect(rows.first { $0.card == "a/Low" }?.cell == Cell(column: 0, row: 3))
+        // Rows 4 to 7 have only the hidden card, so they close.
+        #expect(rows.first { $0.card == "a/Low" }?.cell == Cell(column: 0, row: 4))
     }
 
     @Test
     func the_screen_draws_no_row_of_a_card_that_draws_nothing() {
-        let placed = [Self.placed("macterm/project", .wide, 0, 0), Self.placed("a/Low", .small, 0, 7)]
+        let placed = [Self.placed("macterm/project", .wide, 0, 0), Self.placed("a/Low", .small, 0, 8)]
         let layout = ProjectScreenGrid.layout(placed, width: 2 * ProjectScreenGrid.padding + ProjectScreenGrid.length(6))
-        #expect(layout.frames.first { $0.card == "a/Low" }?.area?.cell == Cell(column: 0, row: 1))
+        #expect(layout.frames.first { $0.card == "a/Low" }?.area?.cell == Cell(column: 0, row: 2))
     }
 
     @Test
@@ -441,11 +443,11 @@ struct CardEditingTests {
 
     @Test
     func a_move_down_in_the_bottom_row_is_off_above_a_card_that_draws_nothing() {
-        // The bottom card is alone at rows 3 and 4, beside the hidden card
-        // at rows 3 to 6. A step down leaves row 3 with no drawn card, so
-        // it closes again.
+        // The bottom card is alone at rows 4 and 5, beside the hidden card
+        // at rows 4 to 7. A step down leaves rows 4 and 5 with no drawn
+        // card, so they close again.
         var arrangement = Self.withHidden
-        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 3))
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 4))
         var drawn = Self.drawn(arrangement, columns: 6)
         drawn["gone/Hidden"] = nil
         #expect(arrangement.place(of: "a/Bottom", moved: .down, columns: 6, drawn: drawn) == nil)
@@ -456,24 +458,24 @@ struct CardEditingTests {
         var arrangement = Self.withHidden
         let drawn = Self.drawnWithoutHidden(arrangement)
         arrangement.drop("a/Small", at: Cell(column: 4, row: 8), columns: 6, drawn: drawn)
-        // The drawn cards end at row 3, so the small card lands there.
-        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 4, row: 3))
+        // The drawn cards end at row 3, so the small card lands at row 4.
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 4, row: 4))
     }
 
     @Test
     func a_remove_closes_rows_that_only_a_card_that_draws_nothing_covers() {
         var arrangement = Self.withHidden
-        arrangement.screen.append(Self.placed("a/Low", .small, 0, 7))
+        arrangement.screen.append(Self.placed("a/Low", .small, 0, 8))
         arrangement.removeFromScreen("a/Medium", shown: Self.shown.union(["a/Low"]))
-        // Rows 1 to 6 have no drawn card but the small one at rows 1 and 2.
-        #expect(Self.cell(arrangement, "a/Low") == Cell(column: 0, row: 3))
+        // Rows 2 to 7 have no drawn card but the small one at rows 2 and 3.
+        #expect(Self.cell(arrangement, "a/Low") == Cell(column: 0, row: 4))
     }
 
     // MARK: - A window narrower than the card
 
     @Test
     func a_card_wider_than_the_window_does_not_move() {
-        // In 3 columns the 4-column strip draws cut to 3: its full width
+        // In 3 columns the 4-column card draws cut to 3: its full width
         // cannot be checked there, so it keeps its stored cell.
         let arrangement = Self.arrangement
         let drawn = Self.drawn(arrangement, columns: 3)
@@ -499,18 +501,18 @@ struct CardEditingTests {
     func a_narrow_window_moves_down_past_the_cards_that_draw_there() {
         let arrangement = Self.arrangement
         let drawn = Self.drawn(arrangement, columns: 4)
-        // The small card draws at (2, 1). Down, column 2 is free from row 2.
-        #expect(arrangement.place(of: "a/Small", moved: .down, columns: 4, drawn: drawn) == Cell(column: 2, row: 2))
+        // The small card draws at (2, 2). Down, column 2 is free from row 4.
+        #expect(arrangement.place(of: "a/Small", moved: .down, columns: 4, drawn: drawn) == Cell(column: 2, row: 4))
     }
 
     @Test
     func a_move_down_from_the_bottom_row_is_off() {
         // A step down would leave an empty row, which closes again.
         var arrangement = Self.arrangement
-        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 3))
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 4))
         let drawn = Self.drawn(arrangement, columns: 6)
         #expect(arrangement.place(of: "a/Bottom", moved: .down, columns: 6, drawn: drawn) == nil)
-        #expect(arrangement.place(of: "a/Small", moved: .down, columns: 6, drawn: drawn) == Cell(column: 4, row: 2))
+        #expect(arrangement.place(of: "a/Small", moved: .down, columns: 6, drawn: drawn) == Cell(column: 4, row: 4))
     }
 
     // MARK: - Points and cells
@@ -519,7 +521,9 @@ struct CardEditingTests {
     func a_point_goes_to_the_nearest_cell_and_a_cell_to_its_rect() {
         let pitch = CardLattice.cell + CardLattice.gap
         let rowPitch = CardLattice.row + CardLattice.gap
-        #expect(ProjectScreenGrid.cell(nearest: CGPoint(x: pitch * 2.4, y: rowPitch * 0.6)) == Cell(column: 2, row: 1))
+        // A row goes to the nearest whole cell (issue 1580).
+        #expect(ProjectScreenGrid.cell(nearest: CGPoint(x: pitch * 2.4, y: rowPitch * 1.4)) == Cell(column: 2, row: 2))
+        #expect(ProjectScreenGrid.cell(nearest: CGPoint(x: pitch * 2.4, y: rowPitch * 0.9)) == Cell(column: 2, row: 0))
         #expect(ProjectScreenGrid.cell(nearest: CGPoint(x: -pitch * 0.4, y: 0)) == Cell(column: 0, row: 0))
         let rect = ProjectScreenGrid.rect(of: CardLattice.Area(cell: Cell(column: 1, row: 2), span: CardSize.medium.span))
         #expect(rect == CGRect(x: pitch, y: rowPitch * 2, width: 280, height: 134))

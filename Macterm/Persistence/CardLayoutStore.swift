@@ -13,7 +13,8 @@ private let logger = Logger(subsystem: appBundleID, category: "CardLayoutStore")
 //         size: wide               # small, medium, large or wide
 //         column: 0                # the cell of its top-left corner, from
 //         row: 0                   #   the top-left of the lattice (a row
-//                                  #   is half a column high)
+//                                  #   is half a column high; Macterm
+//                                  #   writes even rows only, issue 1580)
 //     insights:                    # Project Insights, in order
 //       - card: macterm/summary
 //     seen: [docker/Containers]    # the cards that Macterm already knows
@@ -88,9 +89,9 @@ struct CardLayoutFile: Codable, Equatable {
 
     var arrangement: CardArrangement {
         CardArrangement(
-            screen: (screen ?? []).map {
+            screen: CardArrangement.onWholeCells((screen ?? []).map {
                 CardArrangement.Placed(card: $0.card, size: $0.size, cell: CardLattice.Cell(column: $0.column, row: $0.row))
-            },
+            }),
             insights: (insights ?? []).map(\.card),
             seen: seen ?? []
         )

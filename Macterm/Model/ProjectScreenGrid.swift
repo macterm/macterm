@@ -11,7 +11,7 @@ import CoreGraphics
 ///   window shows the stored layout again.
 /// - A window of fewer than 2 columns draws each card at the full width,
 ///   one under the other, in the reading order of the stored cells. A card
-///   is as high as on the lattice, or `CardOffer.stackedRows` high.
+///   is as high as on the lattice.
 enum ProjectScreenGrid {
     /// The space around the cards.
     static let padding: CGFloat = 32
@@ -121,11 +121,13 @@ enum ProjectScreenGrid {
     }
 
     /// The lattice cell nearest to `point`, a top-left corner in the
-    /// cards' area: where a drag puts a card.
+    /// cards' area: where a drag puts a card. It starts on a whole cell
+    /// (`CardLattice.rowsPerCell`).
     static func cell(nearest point: CGPoint) -> CardLattice.Cell {
-        CardLattice.Cell(
+        let cellHeight = CGFloat(CardLattice.rowsPerCell) * (CardLattice.row + CardLattice.gap)
+        return CardLattice.Cell(
             column: Int((point.x / (CardLattice.cell + CardLattice.gap)).rounded()),
-            row: Int((point.y / (CardLattice.row + CardLattice.gap)).rounded())
+            row: Int((point.y / cellHeight).rounded()) * CardLattice.rowsPerCell
         )
     }
 
@@ -167,6 +169,19 @@ enum ProjectScreenGrid {
         max(0, Int(((height + CardLattice.gap) / (CardLattice.row + CardLattice.gap)).rounded()))
     }
 
+    /// The free places that the gridlines of edit mode outline in `rows`
+    /// lattice rows of `columns` columns: one for each whole cell, because
+    /// every card stands on whole cells (issue 1580).
+    static func gridCells(columns: Int, rows: Int) -> [CardLattice.Area] {
+        let cellRows = (rows + CardLattice.rowsPerCell - 1) / CardLattice.rowsPerCell
+        return (0 ..< cellRows * max(columns, 0)).map { index in
+            CardLattice.Area(
+                cell: CardLattice.Cell(column: index % columns, row: index / columns * CardLattice.rowsPerCell),
+                span: DesktopWidgetSpan(columns: 1, rows: CardLattice.rowsPerCell)
+            )
+        }
+    }
+
     /// The frames in the order that a reader sees them, so VoiceOver reads
     /// the cards as they draw.
     private static func readingOrder(_ frames: [Frame]) -> [Frame] {
@@ -187,7 +202,7 @@ enum ProjectScreenGrid {
         var frames: [Frame] = []
         var y: CGFloat = 0
         for (_, card) in ordered {
-            let tall = height(CardOffer.stackedRows(of: card.card, size: card.size))
+            let tall = height(card.size.span.rows)
             frames.append(Frame(card: card.card, size: card.size, rect: CGRect(x: 0, y: y, width: width, height: tall)))
             y += tall + CardLattice.gap
         }

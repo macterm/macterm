@@ -18,15 +18,108 @@ struct CardArrangementTests {
     private static let builtInScreen = ["macterm/project", "macterm/shortcuts"]
     private static let builtInInsights = ["macterm/summary", "macterm/suggested", "macterm/git", "macterm/recent"]
 
+    // MARK: - Whole cells (issue 1580)
+
+    /// No size has a height or a width of part of a cell.
+    @Test
+    func every_size_is_whole_cells() {
+        for size in CardSize.allCases {
+            #expect(size.span.rows.isMultiple(of: CardLattice.rowsPerCell), "\(size)")
+            #expect(size.span.rows > 0 && size.span.columns > 0, "\(size)")
+            #expect(size.span.columns <= CardLattice.maximumColumns, "\(size)")
+        }
+        #expect(CardSize.wide.span == DesktopWidgetSpan(columns: 4, rows: 2))
+    }
+
+    /// The old default: Shortcuts right under the project card.
+    @Test
+    func the_old_default_moves_shortcuts_one_row_down() {
+        let old = [Self.placed("macterm/project", .wide, 0, 0), Self.placed("macterm/shortcuts", .wide, 0, 1)]
+        #expect(CardArrangement.onWholeCells(old) == [
+            Self.placed("macterm/project", .wide, 0, 0),
+            Self.placed("macterm/shortcuts", .wide, 0, 2),
+        ])
+    }
+
+    /// The project card need not be at the top: only the cards under it
+    /// move, and the order stays.
+    @Test
+    func a_strip_lower_on_the_screen_moves_only_the_cards_under_it() {
+        let old = [
+            Self.placed("macterm/cpu", .small, 0, 0),
+            Self.placed("macterm/memory", .medium, 1, 0),
+            Self.placed("macterm/project", .wide, 0, 2),
+            Self.placed("macterm/network", .small, 3, 3),
+            Self.placed("macterm/shortcuts", .wide, 0, 5),
+            Self.placed("docker/Images", .small, 0, 6),
+        ]
+        let moved = CardArrangement.onWholeCells(old)
+        #expect(moved == [
+            Self.placed("macterm/cpu", .small, 0, 0),
+            Self.placed("macterm/memory", .medium, 1, 0),
+            Self.placed("macterm/project", .wide, 0, 2),
+            Self.placed("macterm/network", .small, 3, 4),
+            Self.placed("macterm/shortcuts", .wide, 0, 6),
+            Self.placed("docker/Images", .small, 0, 8),
+        ])
+        #expect(CardArrangement.closingEmptyRows(moved) == moved, "no gap")
+        #expect(Self.noOverlap(moved))
+    }
+
+    /// A card on the second row of a cell with no strip above it goes
+    /// down to the next whole cell.
+    @Test
+    func the_last_row_of_a_file_stays_in_the_file() {
+        let moved = CardArrangement.onWholeCells([Self.placed("a/Low", .small, 0, CardLayoutFile.ScreenEntry.lastRow)])
+        #expect(moved.map(\.cell.row) == [998])
+    }
+
+    @Test
+    func an_odd_row_goes_to_the_next_whole_cell() {
+        let old = [Self.placed("macterm/cpu", .small, 0, 0), Self.placed("docker/Images", .small, 1, 1)]
+        #expect(CardArrangement.onWholeCells(old) == [
+            Self.placed("macterm/cpu", .small, 0, 0),
+            Self.placed("docker/Images", .small, 1, 2),
+        ])
+    }
+
+    /// A layout on whole cells does not change, so the read can apply the
+    /// move at each read with no mark of a version.
+    @Test
+    func a_layout_on_whole_cells_does_not_change() {
+        let new = [
+            Self.placed("macterm/project", .wide, 0, 0),
+            Self.placed("macterm/cpu", .small, 0, 2),
+            Self.placed("macterm/shortcuts", .wide, 0, 4),
+            Self.placed("docker/Containers", .large, 2, 6),
+        ]
+        #expect(CardArrangement.onWholeCells(new) == new)
+        let old = [
+            Self.placed("macterm/project", .wide, 0, 0),
+            Self.placed("macterm/cpu", .small, 0, 1),
+            Self.placed("macterm/shortcuts", .wide, 0, 3),
+            Self.placed("docker/Containers", .large, 2, 4),
+        ]
+        let once = CardArrangement.onWholeCells(old)
+        #expect(CardArrangement.onWholeCells(once) == once)
+        #expect(Self.noOverlap(once))
+    }
+
+    private static func noOverlap(_ placed: [Placed]) -> Bool {
+        placed.indices.allSatisfy { i in
+            placed.indices.allSatisfy { j in i == j || !placed[i].area.overlaps(placed[j].area) }
+        }
+    }
+
     // MARK: - No file
 
     @Test
     func with_no_extension_the_default_is_the_project_card_and_shortcuts() {
         let derived = CardArrangement.derived(extensionOffers: [])
-        // A wide card is 4 columns and 1 row: the second goes under it.
+        // A wide card is 4 columns and one cell: the second goes under it.
         #expect(derived.screen == [
             Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("macterm/shortcuts", .wide, 0, 1),
+            Self.placed("macterm/shortcuts", .wide, 0, 2),
         ])
         #expect(derived.insights == Self.builtInInsights)
         #expect(derived.seen == Self.builtInScreen + Self.builtInInsights + Self.systemCards)
@@ -115,7 +208,8 @@ struct CardArrangementTests {
         var stored = Self.stored
         stored.seen.removeAll { $0 == "macterm/shortcuts" }
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
-        #expect(resolved.screen == Self.stored.screen + [Self.placed("macterm/shortcuts", .wide, 0, 1)])
+        // The first free place of 4 columns: under the large card.
+        #expect(resolved.screen == Self.stored.screen + [Self.placed("macterm/shortcuts", .wide, 0, 6)])
     }
 
     // MARK: - A card that replaces an older one (issue 1365)
