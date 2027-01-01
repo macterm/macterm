@@ -534,18 +534,10 @@ struct ProjectNameCard: View {
 
     /// The size of the large number of a system card
     /// (`SystemCardNumber.size`), so the title and the numbers under it
-    /// are one scale. A Debug build reads `MACTERM_PROJECT_TITLE_SIZE`, so
-    /// the UI review of issue 1580 can show another size with the same app.
-    static let nameSize: CGFloat = {
-        #if DEBUG
-        if let text = ProcessInfo.processInfo.environment["MACTERM_PROJECT_TITLE_SIZE"], let size = Double(text), size > 0 {
-            return CGFloat(size)
-        }
-        #endif
-        return SystemCardNumber.size
-    }()
+    /// are one scale (Ethan, UI review 1595).
+    static let nameSize = SystemCardNumber.size
 
-    static var nameFont: Font { Font.system(size: nameSize, weight: .semibold) }
+    static let nameFont = Font.system(size: nameSize, weight: .semibold)
 }
 
 /// The four shortcut hints: two in each line where they fit, else one in
