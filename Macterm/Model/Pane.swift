@@ -896,7 +896,7 @@ final class Pane: Identifiable {
     /// Markdown file, its file name.
     var displayTitle: String {
         // Short, so that the pinned row shows it whole at the default
-        // sidebar width. The menu item and the file's title keep "in Macterm".
+        // sidebar width. The menu item and the file's title keep "in Macterm v2".
         if showsWhatsNew { return String(localized: "What's New", comment: "The name of the What's New tab in the sidebar.") }
         if let markdownFile { return (markdownFile as NSString).lastPathComponent }
         if let title = programTitle, !title.isEmpty { return title }

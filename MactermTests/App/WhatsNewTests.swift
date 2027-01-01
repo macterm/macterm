@@ -109,5 +109,9 @@ struct WhatsNewTests {
         #expect(WhatsNew.launchAction(seen: 2, freshInstall: false) == .nothing)
         #expect(WhatsNew.launchAction(seen: -1, freshInstall: false) == .nothing)
         #expect(WhatsNew.launchAction(seen: WhatsNew.notShownMark, freshInstall: false) == .open)
+        // The values that v2 builds before issue 1577 wrote: 1 after they
+        // showed the file, 0 after an open that failed.
+        #expect(WhatsNew.launchAction(seen: 1, freshInstall: false) == .nothing)
+        #expect(WhatsNew.launchAction(seen: 0, freshInstall: false) == .open)
     }
 }

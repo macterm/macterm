@@ -44,9 +44,10 @@ enum WhatsNew {
     /// The rule of a launch (design 019 §6, issue 1577). No record opens
     /// the file: the update from v1, or a v2 build from before What's New.
     /// A fresh install records `seenMark` and shows nothing. A record of an
-    /// open that failed opens it. Every other record shows nothing, also
-    /// the version number that a v2 build before issue 1577 recorded, so a
-    /// user who saw the file never sees it again by itself.
+    /// open that failed opens it. Every other record shows nothing. This
+    /// includes the version number that a v2 build before issue 1577
+    /// recorded. Thus the file never opens again by itself for a user who
+    /// saw it.
     static func launchAction(seen: Int?, freshInstall: Bool) -> LaunchAction {
         guard let seen else { return freshInstall ? .record : .open }
         return seen == notShownMark ? .open : .nothing
