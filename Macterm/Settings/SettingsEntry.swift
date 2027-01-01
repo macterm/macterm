@@ -101,7 +101,9 @@ extension View {
     }
 }
 
-/// Draws the mark of a search result behind the row. The `tag` is how
+/// Draws the mark of a search result behind the row. It is a background of
+/// the content that goes into the padding of the row, because a grouped form
+/// of macOS does not draw a `listRowBackground`. The `tag` is how
 /// `SettingsEntryTests` reads which row it is.
 private struct SettingsRowMark: ViewModifier {
     let row: SettingsRow
@@ -109,7 +111,12 @@ private struct SettingsRowMark: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .listRowBackground(navigation?.marked.contains(row) == true ? Color.accentColor.opacity(0.25) : nil)
+            .background {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor)
+                    .opacity(navigation?.marked.contains(row) == true ? 0.25 : 0)
+                    .padding(-6)
+            }
             .tag(row)
     }
 }
@@ -186,11 +193,16 @@ extension Section where Parent == SettingsSectionHeader<EmptyView>, Content: Vie
 /// scrolls to the row and marks it. `SettingsView` sets the style of the form.
 struct SettingsForm<Content: View>: View {
     let pane: SettingsPane
+    /// Which rows are there, of the rows that can come after the first frame.
+    /// A row that comes before the others in the same frame as the scroll
+    /// sends a grouped form back to its top, so the form scrolls again.
+    let lateRows: [Bool]
     @ViewBuilder let content: Content
     @Environment(SettingsNavigation.self) private var navigation: SettingsNavigation?
 
-    init(_ pane: SettingsPane, @ViewBuilder content: () -> Content) {
+    init(_ pane: SettingsPane, lateRows: [Bool] = [], @ViewBuilder content: () -> Content) {
         self.pane = pane
+        self.lateRows = lateRows
         self.content = content()
     }
 
@@ -201,6 +213,9 @@ struct SettingsForm<Content: View>: View {
                     guard let opened, opened.result.pane == pane else { return }
                     // A new form has its rows at the end of this update.
                     DispatchQueue.main.async { navigation?.show(opened, in: proxy) }
+                }
+                .onChange(of: lateRows) {
+                    DispatchQueue.main.async { navigation?.scrollToMark(in: proxy) }
                 }
         }
     }

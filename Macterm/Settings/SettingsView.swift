@@ -831,7 +831,7 @@ private struct GeneralSettings: View {
     private var notificationsBlocked: Bool = false
 
     var body: some View {
-        SettingsForm(.general) {
+        SettingsForm(.general, lateRows: [hasFullDiskAccess == false, notificationsBlocked]) {
             SettingsFileBanner()
 
             if hasFullDiskAccess == false {

@@ -145,6 +145,89 @@ struct SettingsSearchTests {
         #expect(await wait { navigation.marked.isEmpty })
     }
 
+    /// The mark is on the screen, not only in the state: a grouped form draws
+    /// no `listRowBackground`.
+    @Test
+    func the_mark_is_drawn_and_goes_away() async {
+        let navigation = SettingsNavigation()
+        let window = window(navigation)
+        defer { window.close() }
+        navigation.query = "copy on select"
+        navigation.openSelected()
+        #expect(await wait { navigation.marked == [.entry(GeneralEntries.copyOnSelect.id)] })
+        #expect(await wait { coloredPixels(in: window) > 2000 })
+        #expect(await wait { coloredPixels(in: window) < 200 })
+    }
+
+    /// The notification banner of General comes some milliseconds after the
+    /// pane. In the same frame as the scroll it sent the form to its top.
+    @Test(arguments: [0, 1, 3, 8, 16, 60])
+    func a_row_that_comes_late_keeps_the_result_in_view(milliseconds: Int) async throws {
+        let navigation = SettingsNavigation()
+        navigation.select(.updates)
+        let window = window(showing: LateHost(navigation: navigation, delay: .milliseconds(milliseconds)))
+        defer { window.close() }
+        try await Task.sleep(for: .milliseconds(100))
+        navigation.query = "copy on select"
+        navigation.openSelected()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect((scroll(in: window)?.contentView.bounds.minY ?? 0) > 100)
+    }
+
+    private struct LateHost: View {
+        let navigation: SettingsNavigation
+        let delay: Duration
+
+        var body: some View {
+            Group {
+                if navigation.pane == .general {
+                    LateForm(delay: delay)
+                } else {
+                    Form { Text(verbatim: "Other") }
+                }
+            }
+            .formStyle(.grouped)
+            .environment(navigation)
+        }
+    }
+
+    private struct LateForm: View {
+        let delay: Duration
+        @State private var isLate = false
+
+        var body: some View {
+            SettingsForm(.general, lateRows: [isLate]) {
+                if isLate {
+                    Section { SettingsInfoBlock(symbol: "star") { Text(verbatim: "Late") } }
+                }
+                ForEach(0 ..< 30, id: \.self) { number in Section { Text(verbatim: "\(number)") } }
+                Section { Text(GeneralEntries.copyOnSelect.title).settingsRow(GeneralEntries.copyOnSelect) }
+                ForEach(30 ..< 60, id: \.self) { number in Section { Text(verbatim: "\(number)") } }
+            }
+            .task {
+                try? await Task.sleep(for: delay)
+                isLate = true
+            }
+        }
+    }
+
+    /// The pixels of the pane that have a clear color, such as the accent.
+    private func coloredPixels(in window: NSWindow) -> Int {
+        guard let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return 0 }
+        view.cacheDisplay(in: view.bounds, to: image)
+        var count = 0
+        for x in stride(from: image.pixelsWide / 3, to: image.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: image.pixelsHigh, by: 2) {
+                if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.1,
+                   color.saturationComponent > 0.12
+                {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
     @Test
     func the_keys_of_the_field_move_open_clear_and_leave() async throws {
         let navigation = SettingsNavigation()
@@ -180,6 +263,12 @@ struct SettingsSearchTests {
 
     private func window(_ navigation: SettingsNavigation) -> NSWindow {
         let state = TestModel.appState()
+        return window(
+            showing: SettingsView(navigation: navigation).environment(state).environment(TestModel.projectStore(state))
+        )
+    }
+
+    private func window(showing content: some View) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 700, height: 600),
             styleMask: [.titled, .resizable], backing: .buffered, defer: false
@@ -187,9 +276,7 @@ struct SettingsSearchTests {
         window.isReleasedWhenClosed = false
         window.keepOffTiling()
         window.alphaValue = 0
-        window.contentView = NSHostingView(
-            rootView: SettingsView(navigation: navigation).environment(state).environment(TestModel.projectStore(state))
-        )
+        window.contentView = NSHostingView(rootView: content)
         window.orderFrontRegardless()
         return window
     }

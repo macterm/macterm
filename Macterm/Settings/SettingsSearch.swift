@@ -146,6 +146,8 @@ final class SettingsNavigation {
     /// without it.
     @ObservationIgnored private lazy var index = SettingsSearchIndex()
     @ObservationIgnored private var markEnd: Task<Void, Never>?
+    /// Where the marked rows are, for `scrollToMark`.
+    @ObservationIgnored private var markAnchor: AnyHashable?
 
     /// How long the mark stays before it fades.
     static let markTime = Duration.seconds(1.2)
@@ -179,13 +181,20 @@ final class SettingsNavigation {
         // A newer choice came before the pane was there.
         guard opened == self.opened, let anchor = opened.result.anchor else { return }
         self.opened = nil
-        proxy.scrollTo(anchor, anchor: .center)
+        markAnchor = anchor
         marked = opened.result.rows
+        scrollToMark(in: proxy)
         markEnd = Task {
             try? await Task.sleep(for: Self.markTime)
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.4)) { self.marked = [] }
         }
+    }
+
+    /// Scrolls to the marked rows. Does nothing when the mark is gone.
+    func scrollToMark(in proxy: ScrollViewProxy) {
+        guard let markAnchor, !marked.isEmpty else { return }
+        proxy.scrollTo(markAnchor, anchor: .center)
     }
 
     private func clearMark() {
@@ -290,7 +299,7 @@ struct SettingsSidebar: View {
                         Text(verbatim: subtitle)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
