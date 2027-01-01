@@ -31,6 +31,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -86,9 +87,14 @@ class VM:
         return result.returncode, result.stdout
 
     def stream(self, command, path):
-        """Start a command in the VM that writes to a file until it stops."""
+        """Start a command in the VM that writes to a file until it stops.
+        Stop it with stop_stream. The command ends in the VM when its input
+        ends, that is when ssh ends: a stream that writes seldom never sees a
+        closed pipe."""
+        remote = "%s & p=$!; cat >/dev/null; kill $p 2>/dev/null" % command
         with open(path, "w") as out:
-            return subprocess.Popen([self.vm, "-s", self.slot, "ssh", command], stdout=out, stderr=subprocess.STDOUT)
+            return subprocess.Popen([self.vm, "-s", self.slot, "ssh", remote], stdin=subprocess.PIPE,
+                                    stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
 
     def steps(self, lines):
         """Run step lines of vnc.py on one connection. A child process for
@@ -113,6 +119,20 @@ class VM:
     def app(self, name):
         with open(os.path.join(self.run_dir, "app"), "w") as file:
             file.write(name + "\n")
+
+
+def stop_stream(process):
+    """Stop a stream of VM.stream: `vm` and its ssh, which are one group."""
+    try:
+        process.stdin.close()
+        os.killpg(process.pid, signal.SIGTERM)
+    except (OSError, AttributeError):
+        pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
 
 
 def bundle(name):
@@ -158,12 +178,21 @@ def schema_keys(path=SCHEMA):
     with open(path) as file:
         schema = json.load(file)
     defs = schema.get("$defs", {})
+
+    def resolve(spec):
+        if isinstance(spec, list):
+            return [resolve(item) for item in spec]
+        if not isinstance(spec, dict):
+            return spec
+        if "$ref" in spec:
+            base = resolve(defs.get(spec["$ref"].split("/")[-1], {}))
+            spec = dict(base, **{k: v for k, v in spec.items() if k != "$ref"})
+        return {k: resolve(v) if k in ("oneOf", "anyOf", "items") else v for k, v in spec.items()}
+
     by_name, by_path = {}, {}
     for section, value in schema["properties"].items():
         for key, spec in value.get("properties", {}).items():
-            if "$ref" in spec:
-                spec = dict(defs.get(spec["$ref"].split("/")[-1], {}), **{k: v for k, v in spec.items() if k != "$ref"})
-            entry = (section, key, spec)
+            entry = (section, key, resolve(spec))
             by_name.setdefault(key, []).append(entry)
             by_path["%s.%s" % (section, key)] = entry
     return by_name, by_path
@@ -174,25 +203,55 @@ def yaml_value(spec, text, where):
     is None: the key goes, and the app uses its default."""
     if text == "":
         return None
+    try:
+        return schema_value(spec, text)
+    except ValueError as e:
+        raise Failure("%s takes %s, not %r" % (where, e, text))
+
+
+def schema_value(spec, text):
+    """The YAML text of one value of the schema, else ValueError with what
+    the schema takes. A list value is not possible here."""
+    alternatives = spec.get("oneOf") or spec.get("anyOf")
+    if alternatives:
+        base = {k: v for k, v in spec.items() if k not in ("oneOf", "anyOf")}
+        takes = []
+        for alternative in alternatives:
+            try:
+                return schema_value(dict(base, **alternative), text)
+            except ValueError as e:
+                takes.append(str(e))
+        raise ValueError(" or ".join(t for t in takes if t))
+    if "const" in spec:
+        if text != str(spec["const"]):
+            raise ValueError(json.dumps(spec["const"]))
+        return json.dumps(spec["const"])
+    if "enum" in spec:
+        values = [v if isinstance(v, str) else json.dumps(v) for v in spec["enum"]]
+        if text not in values:
+            raise ValueError("one of " + ", ".join(values))
+        return json.dumps(text) if isinstance(spec["enum"][values.index(text)], str) else text
     types = spec.get("type", [])
     types = [types] if isinstance(types, str) else types
-    if "enum" in spec:
-        values = [json.dumps(v) if not isinstance(v, str) else v for v in spec["enum"]]
-        if text not in values:
-            raise Failure("%s takes %s" % (where, ", ".join(values)))
     if "boolean" in types and text in ("true", "false"):
         return text
-    if ("number" in types or "integer" in types) and re.fullmatch(r"-?\d+(\.\d+)?", text):
-        if "integer" in types and "number" not in types and "." in text:
-            raise Failure("%s takes a whole number" % where)
-        if not spec.get("minimum", float("-inf")) <= float(text) <= spec.get("maximum", float("inf")):
-            raise Failure("%s takes %s to %s" % (where, spec.get("minimum", "any"), spec.get("maximum", "any")))
-        return text
-    if "string" in types or "enum" in spec:
+    if "number" in types or "integer" in types:
+        whole = "integer" in types and "number" not in types
+        low, high = spec.get("minimum", float("-inf")), spec.get("maximum", float("inf"))
+        kind = "a whole number" if whole else "a number"
+        if "minimum" in spec or "maximum" in spec:
+            kind += " from %s to %s" % (spec.get("minimum", "any"), spec.get("maximum", "any"))
+        if re.fullmatch(r"-?\d+" if whole else r"-?\d+(\.\d+)?", text) and low <= float(text) <= high:
+            return text
+        if "string" not in types:
+            raise ValueError(kind)
+    if "string" in types:
+        if "pattern" in spec and not re.search(spec["pattern"], text):
+            raise ValueError("text that matches %s" % spec["pattern"])
         return json.dumps(text)
-    if types == [] and "oneOf" in spec:
-        return json.dumps(text)
-    raise Failure("%s takes %s, not %r" % (where, " or ".join(types) or "a value", text))
+    if "array" in types:
+        raise ValueError("")
+    raise ValueError(" or ".join(types) or "a value")
 
 
 RESTART_KEYS = ("appearance", "language")
@@ -230,48 +289,62 @@ def parse_settings(words, schema=None):
     return lines, system
 
 
+def section_rows(rows, section):
+    """(start, end) of a plain block section: end is after its last indented
+    row. Blank rows and comments at column 0 in it do not end it."""
+    start = next((i for i, row in enumerate(rows) if re.fullmatch(r"%s:\s*(#.*)?" % re.escape(section), row)), None)
+    if start is None:
+        if any(re.match(r"%s:" % re.escape(section), row) for row in rows):
+            raise Failure("the section %s of settings.yaml is not a plain block; edit it by hand" % section)
+        return None, None
+    end = start + 1
+    for i in range(start + 1, len(rows)):
+        if rows[i].startswith(" "):
+            end = i + 1
+        elif rows[i].strip() and not rows[i].startswith("#"):
+            break
+    return start, end
+
+
+def key_rows(rows, start, end, key):
+    """(first, after) of section key: its row and the deeper rows under it
+    (a list), or (None, None)."""
+    for i in range(start + 1, end):
+        if re.match(r"  %s:" % re.escape(key), rows[i]):
+            after = i + 1
+            while after < end and (rows[after].startswith("   ") or rows[after].startswith("  -")
+                                   or not rows[after].strip() or rows[after].startswith("#")):
+                after += 1
+            # Blank rows and comments after the value belong to what follows.
+            while after > i + 1 and (not rows[after - 1].strip() or rows[after - 1].startswith("#")):
+                after -= 1
+            return i, after
+    return None, None
+
+
 def update_yaml(text, lines):
     """Set section.key lines in the text of settings.yaml. The file has one
-    level of sections with two-space keys; Macterm writes it that way."""
+    level of sections with two-space keys; Macterm writes it that way. A
+    value in more than one row (a list) goes, and the new one is one row."""
     rows = text.splitlines()
     if not rows:
         rows = ["version: 1"]
     for section, key, value in lines:
-        if value is None:
-            rows = remove_key(rows, section, key)
-            continue
-        start = next((i for i, row in enumerate(rows) if re.fullmatch(r"%s:\s*" % re.escape(section), row)), None)
+        start, end = section_rows(rows, section)
         if start is None:
-            if any(re.match(r"%s:" % re.escape(section), row) for row in rows):
-                raise Failure("the section %s of settings.yaml is not a plain block; edit it by hand" % section)
-            rows += ["%s:" % section, "  %s: %s" % (key, value)]
+            if value is not None:
+                rows += ["%s:" % section, "  %s: %s" % (key, value)]
             continue
-        end = start + 1
-        while end < len(rows) and (rows[end].startswith(" ") or not rows[end].strip()):
-            end += 1
-        for i in range(start + 1, end):
-            if re.match(r"  %s:" % re.escape(key), rows[i]):
-                if i + 1 < end and rows[i + 1].startswith("    "):
-                    raise Failure("%s.%s of settings.yaml is not one line; edit it by hand" % (section, key))
-                rows[i] = "  %s: %s" % (key, value)
-                break
+        first, after = key_rows(rows, start, end, key)
+        new = [] if value is None else ["  %s: %s" % (key, value)]
+        if first is None:
+            rows[end:end] = new
         else:
-            rows.insert(end, "  %s: %s" % (key, value))
+            rows[first:after] = new
+        start, end = section_rows(rows, section)
+        if not any(row.startswith(" ") for row in rows[start + 1:end]):
+            rows[start:end] = []
     return "\n".join(rows) + "\n"
-
-
-def remove_key(rows, section, key):
-    """The rows without section.key; a section with no key left goes too."""
-    start = next((i for i, row in enumerate(rows) if re.fullmatch(r"%s:\s*" % re.escape(section), row)), None)
-    if start is None:
-        return rows
-    end = start + 1
-    while end < len(rows) and (rows[end].startswith(" ") or not rows[end].strip()):
-        end += 1
-    body = [row for row in rows[start + 1:end] if not re.match(r"  %s:" % re.escape(key), row)]
-    if not any(row.strip() for row in body):
-        return rows[:start] + rows[end:]
-    return rows[:start + 1] + body + rows[end:]
 
 
 def app_id(vm, name):
@@ -406,7 +479,7 @@ def open_settings(vm, pane, sleep=time.sleep, clock=time.monotonic):
             break
     if window is None:
         raise Failure("Settings did not open")
-    # A file of its own: a stream of an earlier call can still write.
+    # A file of its own for each call.
     handle, log = tempfile.mkstemp(prefix="settings-log-", dir=vm.run_dir)
     os.close(handle)
     stream = vm.stream("/usr/bin/log stream --level debug --style compact --predicate %s"
@@ -435,27 +508,36 @@ def open_settings(vm, pane, sleep=time.sleep, clock=time.monotonic):
         # pane: a pane that this Mac does not list (Intelligence) is skipped.
         vm.steps(["click %d %d" % (window["x"] + ROW_X, window["y"] + FIRST_ROW_Y)])
         seen = quiet(opened())
-        if target == PANES[0]:
-            if seen and seen[-1] != PANES[0]:
-                raise Failure("the click on General opened %s" % seen[-1])
-            return window
-        for _ in range(len(PANES)):
+        if seen and seen[-1] != PANES[0]:
+            raise Failure("the click on General opened %s" % seen[-1])
+
+        def press(key, after):
             count = len(seen)
-            vm.steps(["key down"])
+            vm.steps(["key " + key])
+            now = seen
             end = clock() + PANE_SECONDS
-            while clock() < end and len(seen) == count:
+            while clock() < end and len(now) == count:
                 sleep(0.2)
-                seen = opened()
-            if len(seen) == count:
-                raise Failure("no pane opened after %s; the app opened %s" % (
-                    seen[-1] if seen else "General", ", ".join(seen) or "no pane"))
-            seen = quiet(seen)
+                now = opened()
+            if len(now) == count:
+                raise Failure("no pane opened after %s; the app opened %s" % (after, ", ".join(now) or "no pane"))
+            return quiet(now)
+
+        # General that was open already logs nothing for the click, and a
+        # click that missed logs nothing too: Down must then open a pane.
+        if not seen:
+            seen = press("down", "the click on General and Down")
+        # Then Down or Up, from the last pane in the log to the target. A
+        # line that comes late only costs a step back.
+        goal = pane_index(target)
+        for _ in range(2 * len(PANES)):
             if seen[-1] == target:
                 return window
-        raise Failure("the pane %s did not open; the app opened %s" % (target, ", ".join(seen)))
+            here = pane_index(seen[-1])
+            seen = press("down" if here < goal else "up", seen[-1])
+        raise Failure("the pane %s did not open; the app opened %s" % (target, ", ".join(dict.fromkeys(seen))))
     finally:
-        stream.terminate()
-        stream.wait()
+        stop_stream(stream)
         os.remove(log)
 
 
@@ -496,7 +578,7 @@ def keycheck(vm, checkout, run=subprocess.run):
 HOST_STEPS = ("app", "set", "settings")
 
 
-def parse_plan(lines):
+def parse_plan(lines, schema=None):
     """A plan: vnc.py steps with app, set and settings between them. Gives
     blocks: ("vnc", [line, ...]) or (verb, words). The vnc.py lines are
     parsed now, so a bad line fails before the VM does anything."""
@@ -507,10 +589,18 @@ def parse_plan(lines):
         if verb in HOST_STEPS:
             if verb == "settings" and not rest.strip():
                 raise Failure("line %d: settings takes a pane" % number)
+            try:
+                words = shlex.split(rest) if verb != "settings" else [rest.strip()]
+            except ValueError as e:
+                raise Failure("line %d: %s" % (number, e))
             if verb == "set":
-                if not rest.split():
+                if not words:
                     raise Failure("line %d: set takes key=value" % number)
-            blocks.append((verb, rest.split() if verb != "settings" else [rest.strip()], number))
+                try:
+                    parse_settings(words, schema)
+                except Failure as e:
+                    raise Failure("line %d: %s" % (number, e))
+            blocks.append((verb, words, number))
         else:
             if blocks and blocks[-1][0] == "vnc":
                 blocks[-1][1].append((number, line))
@@ -617,16 +707,18 @@ LABEL_PX = 28
 
 
 def sheet(out, files, columns, box=None, image_module=None):
-    """Put the pictures in one sheet at half size, each with its name under it."""
+    """Put the pictures in one sheet at half size, each with its name under
+    it. box is one box for all pictures or a list with one for each."""
     if image_module is None:
         from PIL import Image, ImageDraw
     else:
         Image, ImageDraw = image_module
     pictures = []
-    for path in files:
+    boxes = box if isinstance(box, list) else [box] * len(files)
+    for path, one in zip(files, boxes):
         picture = Image.open(path).convert("RGB")
-        if box:
-            picture = picture.crop(box)
+        if one:
+            picture = picture.crop(one)
         pictures.append(picture.resize((max(1, picture.width // 2), max(1, picture.height // 2))))
     cell_w = max(p.width for p in pictures)
     cell_h = max(p.height for p in pictures) + LABEL_PX
@@ -643,29 +735,33 @@ def sheet(out, files, columns, box=None, image_module=None):
 
 def shots(vm, plan_file, vary, out_dir, crop=None, columns=None, settings=None, schema=None, sleep=time.sleep):
     with open(plan_file) as file:
-        blocks = parse_plan(file)
+        blocks = parse_plan(file, schema)
     axes = parse_vary(vary)
     passes = variants(axes)
     # Check every value before the first picture.
     for _, words in passes:
         parse_settings(words, schema)
     os.makedirs(out_dir, exist_ok=True)
-    files = []
-    window = None
+    files, boxes = [], []
     for label, words in passes:
         if words:
             try:
                 (settings or apply_settings)(vm, words, schema)
             except Failure as e:
                 raise Failure("%s: %s" % (label, e))
-        files += run_plan(vm, blocks, out_dir, label, settings=settings, schema=schema, sleep=sleep)
-        if crop == "window" and window is None:
+        made = run_plan(vm, blocks, out_dir, label, settings=settings, schema=schema, sleep=sleep)
+        # The window of each pass: a restart of the app can move it.
+        window = None
+        if crop == "window":
             front = windows(vm, vm.app)
             window = front[0] if front else None
+        box = crop_box(crop, window)
+        files += made
+        boxes += [box] * len(made)
     if not files:
         raise Failure("the plan has no shot")
     out = os.path.join(out_dir, "sheet.png")
-    sheet(out, files, columns or columns_for(len(files), axes), crop_box(crop, window))
+    sheet(out, files, columns or columns_for(len(files), axes), boxes)
     return out, files
 
 

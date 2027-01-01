@@ -233,7 +233,9 @@ A plan is a step list (below) with three more steps: `app`, `set ...` and
 `settings <pane>`. Each `shot <name>` puts the picture in
 `<dir>/<values>-<name>`. The first `--vary` is the outermost, and the values of
 the last one go across the sheet. `--crop window` keeps the window that is in
-front at the end of the first pass.
+front at the end of each pass. Put a value with spaces in quotes
+(`set theme="Catppuccin Mocha"`). The verb checks each `set` and `--vary`
+value before the first picture.
 
 ```text
 # plan.txt: the cursor preview of Settings
@@ -247,10 +249,6 @@ vm -s 1 shots plan.txt --vary appearance=dark,light --vary cursor-shape=,block,b
   --vary font-size=20,36 --crop window --out shots
 ```
 
-Measured on 2027-01-02 (slot 1, the app of `main` b49e6e61): the pictures of
-review 1573, the Appearance pane for 4 cursor shapes × dark and light × 20 and
-36 pt, with `--crop window`: 16 pictures and the sheet in 107 s.
-
 `appearance` changes the look of macOS. The window of Macterm follows the
 background of the terminal theme (`window-theme`), so with the default theme
 the window stays dark in light mode. For a light window, set a light theme too
@@ -261,13 +259,19 @@ How it finds things:
 - `settings` presses Command-comma and waits until the app has one window
   more (`CGWindowListCopyWindowInfo`, which needs no permission) than its
   terminal windows (`macterm window list`); the front window is then Settings.
-  It clicks the first row of the sidebar and presses Down one row at a time.
-  The app logs each pane that opens (`SettingsPaneTimer`), so the verb stops at
-  the right pane also where Intelligence is not in the list.
+  It clicks the first row of the sidebar (General), then presses Down or Up,
+  from the last pane in the log to the target. The app logs each pane that
+  opens (`SettingsPaneTimer`), so the verb stops at the right pane also where
+  Intelligence is not in the list. When the click logs no pane (General was
+  open already, or the click missed), Down and then Up prove General. A key
+  that opens no pane is an error. The row is a fixed point in the window: the
+  accessibility tree needs a permission that the VM does not give to ssh, and
+  the log proves each pane.
 - `app` waits for `macterm status`, and `keycheck` reads its server line.
 - `set` writes the settings file of the app (`settings.debug.yaml` for the
   Debug app, by its bundle id) in one step (a new file and a rename), so the
-  watcher of the app never reads half a file.
+  watcher of the app never reads half a file. The schema checks each value,
+  also its range and its pattern. A list value becomes one value.
 
 ## Traps
 

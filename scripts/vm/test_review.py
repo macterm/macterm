@@ -53,22 +53,27 @@ class FakeVM:
 
 
 class FakeProcess:
-    def terminate(self):
-        pass
-
-    def wait(self):
+    def wait(self, timeout=None):
         pass
 
 
 class Clock:
     def __init__(self):
         self.now = 0.0
+        self.later = []
 
     def __call__(self):
         return self.now
 
+    def at(self, delay, action):
+        self.later.append((self.now + delay, action))
+
     def sleep(self, seconds):
         self.now += seconds
+        due = [a for t, a in self.later if t <= self.now]
+        self.later = [(t, a) for t, a in self.later if t > self.now]
+        for action in due:
+            action()
 
 
 class SetTests(unittest.TestCase):
@@ -76,6 +81,12 @@ class SetTests(unittest.TestCase):
         lines, system = review.parse_settings(["font-size=28", "terminal.cursor-shape=bar"], SCHEMA)
         self.assertEqual(lines, [("terminal", "font-size", "28"), ("terminal", "cursor-shape", '"bar"')])
         self.assertEqual(system, {})
+
+    def test_values_that_the_schema_takes(self):
+        lines, _ = review.parse_settings(["padding-x=4,8", "padding-y=6", "recent-tab-count=all",
+                                          "recent-tab-count=3", "theme=Catppuccin Mocha"], SCHEMA)
+        self.assertEqual([v for _, _, v in lines], ['"4,8"', "6", '"all"', "3", '"Catppuccin Mocha"',
+                                                    '"Catppuccin Mocha"'])
 
     def test_theme_sets_the_light_and_the_dark_theme(self):
         lines, _ = review.parse_settings(["theme=Catppuccin Mocha"], SCHEMA)
@@ -90,8 +101,10 @@ class SetTests(unittest.TestCase):
         self.assertEqual(review.parse_settings(["cursor-shape="], SCHEMA)[0], [("terminal", "cursor-shape", None)])
 
     def test_a_bad_setting_is_an_error_before_any_change(self):
-        for word, text in [("font-sise=3", "not a setting"), ("font-size=big", "takes number"),
-                           ("font-size=2", "takes 4 to 128"), ("cursor-shape=round", "block, bar, underline"),
+        for word, text in [("font-sise=3", "not a setting"), ("font-size=big", "takes a number from 4 to 128"),
+                           ("font-size=2", "takes a number from 4 to 128"),
+                           ("padding-x=999", "a whole number from 0 to 40 or text that matches"),
+                           ("recent-tab-count=99", 'from 2 to 12 or "all"'), ("theme=a/b", "text that matches"), ("cursor-shape=round", "block, bar, underline"),
                            ("appearance=grey", "dark or light"), ("language=k o", "language code"),
                            ("font-size", "key=value"), ("=1", "key=value"), ("cursor-blink=yes", "takes boolean")]:
             with self.subTest(word=word):
@@ -125,12 +138,24 @@ class YamlTests(unittest.TestCase):
         text = review.update_yaml(text, [("terminal", "cursor-blink", None), ("general", "nothing", None)])
         self.assertEqual(text, "# head\nversion: 1\ngeneral:\n  auto-tile: true\n")
 
-    def test_refuses_what_it_cannot_edit_safely(self):
-        for text, line in [("terminal: {font-size: 3}\n", ("terminal", "font-size", "4")),
-                           ("keys:\n  passthrough:\n    - vim\n", ("keys", "passthrough", '"x"'))]:
-            with self.subTest(text=text):
-                with self.assertRaises(review.Failure):
-                    review.update_yaml(text, [line])
+    def test_refuses_an_inline_section(self):
+        with self.assertRaises(review.Failure):
+            review.update_yaml("terminal: {font-size: 3}\n", [("terminal", "font-size", "4")])
+
+    LIST = "terminal:\n  font-family:\n    - Menlo\n    - Monaco\n  font-size: 13\n"
+
+    def test_a_list_value_goes_with_all_its_rows(self):
+        self.assertEqual(review.update_yaml(self.LIST, [("terminal", "font-family", None)]),
+                         "terminal:\n  font-size: 13\n")
+        self.assertEqual(review.update_yaml(self.LIST, [("terminal", "font-family", '"Iosevka"')]),
+                         'terminal:\n  font-family: "Iosevka"\n  font-size: 13\n')
+
+    def test_a_comment_at_column_0_does_not_end_the_section(self):
+        text = "terminal:\n  cursor-blink: false\n# the size\n  font-size: 13\nkeys:\n  a: 1\n"
+        self.assertEqual(review.update_yaml(text, [("terminal", "font-size", "28")]),
+                         text.replace("font-size: 13", "font-size: 28"))
+        self.assertEqual(review.update_yaml(text, [("terminal", "cursor-shape", '"bar"')]),
+                         text.replace("font-size: 13\n", 'font-size: 13\n  cursor-shape: "bar"\n'))
 
 
 class AppTests(unittest.TestCase):
@@ -215,49 +240,69 @@ class ApplyTests(unittest.TestCase):
 
 class SettingsTests(unittest.TestCase):
     WINDOW = [{"owner": "Macterm Debug", "layer": 0, "x": 300, "y": 100, "w": 630, "h": 600}]
+    VISIBLE = [p for p in review.PANES if p != "Intelligence"]
 
-    def vm(self, key=True, panes=("Appearance",)):
+    def vm(self, clock, key=True, current="General", miss=False, dead_after=None, delay=0.1, click_delay=0.1):
+        """A Settings list: the click chooses General, Down and Up move, and
+        the log gets the pane that opens, delay (click_delay for the click)
+        seconds later. After dead_after keys, no key opens a pane."""
         terminals = [{"focused": True}] * (1 if key else 2)
         vm = FakeVM([("^pgrep", 0, ""), ("window list --json", 0, json.dumps({"windows": terminals})),
                      ("^osascript", 0, json.dumps(self.WINDOW * 2))])
-        order = iter(panes)
+        state = {"row": self.VISIBLE.index(current), "keys": 0}
+
+        def choose(row, wait):
+            if row != state["row"]:
+                state["row"] = row
+                name = self.VISIBLE[row]
+
+                def write():
+                    with open(vm.stream_path, "a") as log:
+                        log.write("Macterm Debug: [SettingsPaneTimer] pane %s opened in 20 ms\n" % name)
+                clock.at(wait, write)
 
         def on_steps(steps):
-            if steps == ["key down"]:
-                pane = next(order, None)
-                if pane:
-                    with open(vm.stream_path, "a") as log:
-                        log.write("Macterm Debug: [SettingsPaneTimer] pane %s opened in 20 ms\n" % pane)
+            step = steps[0]
+            if step.startswith("click") and not miss:
+                choose(0, click_delay)
+            elif step in ("key down", "key up"):
+                state["keys"] += 1
+                if dead_after is not None and state["keys"] > dead_after:
+                    return
+                move = 1 if step == "key down" else -1
+                choose(min(max(state["row"] + move, 0), len(self.VISIBLE) - 1), delay)
         vm.on_steps = on_steps
         return vm
 
     def test_opens_a_pane_row_by_row_and_checks_the_log(self):
-        vm = self.vm(panes=("Appearance", "Animations", "Quick Terminal"))
         clock = Clock()
+        vm = self.vm(clock, current="Updates")
         window = review.open_settings(vm, "quick terminal", sleep=clock.sleep, clock=clock)
         self.assertEqual(window["x"], 300)
         self.assertEqual(vm.steps_run[0], ["key cmd-,"])
         self.assertEqual(vm.steps_run[1][0], "click 360 168")
         self.assertEqual(vm.steps_run[2:], [["key down"]] * 3)
 
-    def test_a_late_line_of_the_click_does_not_count_as_a_down(self):
-        vm = self.vm(panes=("Appearance", "Animations"))
-        step = vm.on_steps
+    def test_a_late_line_of_the_click_does_not_pass_the_pane(self):
+        # The line of the click comes after the line of Down, also after the
+        # quiet time: the walk comes back.
+        for late in (review.QUIET * 0.8, review.QUIET * 1.5, review.PANE_SECONDS):
+            with self.subTest(late=late):
+                clock = Clock()
+                vm = self.vm(clock, current="Updates", click_delay=late)
+                review.open_settings(vm, "Appearance", sleep=clock.sleep, clock=clock)
+                self.assertEqual(vm.steps_run[-1], ["key down"] if late != review.QUIET * 1.5 else ["key up"])
 
-        def on_steps(lines):
-            if lines[0].startswith("click"):
-                # The pane before was Updates: the click opens General.
-                with open(vm.stream_path, "a") as log:
-                    log.write("pane General opened in 30 ms\n")
-            step(lines)
-        vm.on_steps = on_steps
+    def test_a_pane_that_the_app_does_not_list_is_an_error(self):
         clock = Clock()
-        review.open_settings(vm, "Animations", sleep=clock.sleep, clock=clock)
-        self.assertEqual(vm.steps_run[2:], [["key down"]] * 2)
+        with self.assertRaises(review.Failure) as e:
+            review.open_settings(self.vm(clock), "Intelligence", sleep=clock.sleep, clock=clock)
+        self.assertEqual(str(e.exception), "the pane Intelligence did not open; the app opened "
+                                           "Appearance, Animations, Quick Terminal")
 
     def test_a_pane_that_does_not_open_is_an_error(self):
-        vm = self.vm(panes=("Appearance",))
         clock = Clock()
+        vm = self.vm(clock, dead_after=1)
         with self.assertRaises(review.Failure) as e:
             review.open_settings(vm, "Widgets", sleep=clock.sleep, clock=clock)
         self.assertIn("no pane opened after Appearance", str(e.exception))
@@ -265,19 +310,33 @@ class SettingsTests(unittest.TestCase):
     def test_settings_that_does_not_come_to_the_front_is_an_error(self):
         clock = Clock()
         with self.assertRaises(review.Failure) as e:
-            review.open_settings(self.vm(key=False), "Appearance", sleep=clock.sleep, clock=clock)
+            review.open_settings(self.vm(clock, key=False), "Appearance", sleep=clock.sleep, clock=clock)
         self.assertEqual(str(e.exception), "Settings did not open")
 
     def test_an_unknown_pane_names_the_panes(self):
+        clock = Clock()
         with self.assertRaises(review.Failure) as e:
-            review.open_settings(self.vm(), "Fonts")
+            review.open_settings(self.vm(clock), "Fonts")
         self.assertIn("General, Appearance", str(e.exception))
 
-    def test_general_is_the_click_alone(self):
-        vm = self.vm()
+    def test_general_that_was_open_is_proved_with_down_and_up(self):
         clock = Clock()
+        vm = self.vm(clock)
+        review.open_settings(vm, "General", sleep=clock.sleep, clock=clock)
+        self.assertEqual(vm.steps_run[2:], [["key down"], ["key up"]])
+
+    def test_general_from_another_pane_is_the_click_alone(self):
+        clock = Clock()
+        vm = self.vm(clock, current="Keymaps")
         review.open_settings(vm, "General", sleep=clock.sleep, clock=clock)
         self.assertEqual(len(vm.steps_run), 2)
+
+    def test_a_click_that_misses_is_an_error(self):
+        clock = Clock()
+        vm = self.vm(clock, current="Keymaps", miss=True, dead_after=0)
+        with self.assertRaises(review.Failure) as e:
+            review.open_settings(vm, "General", sleep=clock.sleep, clock=clock)
+        self.assertIn("no pane opened after the click on General", str(e.exception))
 
 
 class KeyTests(unittest.TestCase):
@@ -313,11 +372,18 @@ class PlanTests(unittest.TestCase):
 
     def test_a_bad_line_names_its_number(self):
         with self.assertRaises(ValueError) as e:
-            review.parse_plan(["settings General", "key enter", "set font-size=3", "jump"])
+            review.parse_plan(["settings General", "key enter", "set font-size=30", "jump"])
         self.assertIn("line 4", str(e.exception))
+        with self.assertRaises(review.Failure) as e:
+            review.parse_plan(["key enter", "set font-size=3"], SCHEMA)
+        self.assertIn("line 2: font-size takes a number from 4 to 128", str(e.exception))
         with self.assertRaises(review.Failure) as e:
             review.parse_plan(["key enter", "settings"])
         self.assertIn("line 2", str(e.exception))
+
+    def test_a_set_value_can_have_spaces(self):
+        blocks = review.parse_plan(['set theme="Catppuccin Mocha" font-size=20'], SCHEMA)
+        self.assertEqual(blocks[0][1], ["theme=Catppuccin Mocha", "font-size=20"])
 
     def test_variants_first_axis_outermost(self):
         axes = review.parse_vary(["appearance=dark,light", "cursor-shape=,bar"])

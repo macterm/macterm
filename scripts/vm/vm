@@ -347,7 +347,7 @@ case "$cmd" in
     ;;
   ip) pick_slot; ip ;;
   status) pick_slot; vm=$(vmname "$slot"); if running_vm "$vm"; then echo "slot $slot running $(ip)"; elif exists_vm "$vm"; then echo "slot $slot stopped"; else echo "slot $slot none"; fi ;;
-  ssh) pick_slot; ssh "${SSH_OPTS[@]}" "admin@$(ip)" "$@" ;;
+  ssh) pick_slot; exec ssh "${SSH_OPTS[@]}" "admin@$(ip)" "$@" ;;
   install)
     pick_slot
     app="${1:?vm install <path/to/Some.app>}"
