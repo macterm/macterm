@@ -111,6 +111,13 @@ struct SettingsView: View {
                 .frame(minWidth: Self.detailMinWidth)
         }
         .environment(navigation)
+        // The search needs the answer also while another pane shows. The user
+        // gives the permission in System Settings, so it can only change while
+        // this app is inactive.
+        .task { await NotificationStatus.shared.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await NotificationStatus.shared.refresh() }
+        }
         .background(PinnedSidebar(width: Self.sidebarWidth))
         .frame(
             minWidth: Self.sidebarWidth + Self.detailMinWidth,
@@ -723,10 +730,8 @@ enum GeneralEntries {
         "Macterm has no notification permission",
         description: "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification.",
         words: "alert, bell, sound, badge, permission",
-        isShown: { notificationsBlocked }
+        isShown: { NotificationStatus.shared.isBlocked }
     )
-    /// The last answer of General, for the search: macOS gives it later.
-    @MainActor static var notificationsBlocked = false
     /// The banners, which show only while a permission is missing.
     static let permissions = SettingsSection(nil, [fullDiskAccess, notifications])
 
@@ -760,7 +765,7 @@ enum GeneralEntries {
     static let confirmClose = SettingsEntry(
         "Ask before closing",
         description: "Asks before a close, a quit or a restart ends a program.",
-        words: "confirm, confirmation, quit, exit, warn"
+        words: "confirm, confirmation, close, quit, exit, warn"
     )
     static let closing = SettingsSection("Closing", [confirmClose])
 
@@ -854,13 +859,6 @@ private struct GeneralSettings: View {
     @State
     private var hasFullDiskAccess: Bool? = FullDiskAccess.isGranted()
 
-    /// macOS drops what Macterm posts. The permission changes only in System
-    /// Settings, so it's re-read on activation rather than polled. Starts
-    /// false: the read is async, and flashing a warning during the first
-    /// frame would be worse than showing it a beat late.
-    @State
-    private var notificationsBlocked: Bool = false
-
     var body: some View {
         SettingsForm(.general) {
             SettingsFileBanner()
@@ -869,7 +867,7 @@ private struct GeneralSettings: View {
                 FullDiskAccessBanner()
             }
 
-            if notificationsBlocked {
+            if NotificationStatus.shared.isBlocked {
                 NotificationPermissionBanner()
             }
 
@@ -1039,7 +1037,7 @@ private struct GeneralSettings: View {
                 .settingsRow(GeneralEntries.appLanguage)
             }
         }
-        .settingsLateRows([hasFullDiskAccess == false, notificationsBlocked])
+        .settingsLateRows([hasFullDiskAccess == false, NotificationStatus.shared.isBlocked])
         // Granting FDA happens in System Settings, so the state can only have
         // changed while this app was inactive — re-probe on every activation
         // rather than polling.
@@ -1048,9 +1046,7 @@ private struct GeneralSettings: View {
         ) { _ in
             hasFullDiskAccess = FullDiskAccess.isGranted()
             refreshTextFileDefaults()
-            Task { await refreshNotificationBanner() }
         }
-        .task { await refreshNotificationBanner() }
         .onAppear { refreshTextFileDefaults() }
         .alert("Make Macterm the default app for text files?", isPresented: $isConfirmingTextFileDefaults) {
             Button("Cancel", role: .cancel) {}
@@ -1112,11 +1108,6 @@ private struct GeneralSettings: View {
             isSettingTextFileDefaults = false
         }
     }
-
-    private func refreshNotificationBanner() async {
-        notificationsBlocked = await NotificationHandler.isDelivering() == false
-        GeneralEntries.notificationsBlocked = notificationsBlocked
-    }
 }
 
 extension View {
@@ -1129,6 +1120,22 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+// MARK: - Notification permission
+
+/// Whether macOS drops the notifications of Macterm: for the banner of General
+/// and for the search. It starts false, because macOS gives the answer later,
+/// and a banner that shows late is better than one that goes away.
+@MainActor @Observable
+final class NotificationStatus {
+    static let shared = NotificationStatus()
+
+    var isBlocked = false
+
+    func refresh() async {
+        isBlocked = await NotificationHandler.isDelivering() == false
     }
 }
 
@@ -1192,7 +1199,7 @@ enum AppearanceEntries {
     )
 
     static let cursorShape = SettingsEntry("Shape", words: "caret, block, bar, underline")
-    static let cursorBlink = SettingsEntry("Blink", words: "caret, flash")
+    static let cursorBlink = SettingsEntry("Blink", words: "blinking, caret, flash")
     static let cursor = SettingsSection("Cursor", [cursorShape, cursorBlink])
 
     static let opacity = SettingsEntry("Background opacity", words: "transparent, transparency, translucent, alpha, see-through")
@@ -1583,7 +1590,7 @@ enum AnimationsEntries {
     )
     static let cursor = SettingsSection("Cursor", [smoothCursor, cursorMorph, cursorTrail])
 
-    static let animateSplits = SettingsEntry("Animate splits", words: "motion, transition, open, close")
+    static let animateSplits = SettingsEntry("Animate splits", words: "motion, transition")
     static let splits = SettingsSection("Splits", [animateSplits])
 
     static let sections = [scrolling, cursor, splits]
@@ -1818,7 +1825,7 @@ enum KeymapEntries {
     static let passthrough = SettingsSection("Passthrough Programs", [passthroughPrograms])
 
     /// The pane has a search of its own for the single keybinds.
-    static let keybinds = SettingsSection("Keybinds", words: "hotkey, keybinding, shortcut, key binding, keyboard")
+    static let keybinds = SettingsSection("Keybinds", words: "hotkey, keybinding, shortcut, hot keys, key binding, keyboard")
 
     static let sections = [optionKey, copyMode, passthrough, keybinds]
 }

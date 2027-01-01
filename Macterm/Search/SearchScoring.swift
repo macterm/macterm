@@ -260,9 +260,9 @@ enum SearchMatching {
     /// list of names, paths and commands.
     case letters
     /// The letters together, at the start of a word. For a short list with
-    /// long texts, where the letters of most queries are somewhere. A script
-    /// that writes words together (Chinese, Japanese, Korean) matches at each
-    /// place.
+    /// long texts, where the letters of most queries are somewhere. Chinese,
+    /// Japanese and Korean match at each place, because there a word can be
+    /// inside a longer one with no space.
     case wordStarts
     /// A whole word with one wrong, missing, extra or exchanged letter, after
     /// its first letter. Only for a term of 5 letters or more. It is for a

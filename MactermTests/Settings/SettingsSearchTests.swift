@@ -101,10 +101,8 @@ struct SettingsSearchTests {
         #expect(result.anchor == .part(of: GeneralEntries.layouts.id))
     }
 
-    /// The letters of a word can be apart in a name, as in the palette, but
-    /// not across the words of a description.
     @Test
-    func letters_across_the_words_of_a_description_find_nothing() {
+    func letters_that_are_apart_find_nothing() {
         #expect(titles("zzzqqq").isEmpty)
         #expect(!titles("gasp").contains("Auto-tile panes"))
         #expect(!titles("gvsp").contains("Auto-tile panes"))
@@ -117,6 +115,7 @@ struct SettingsSearchTests {
         ("hotkey", "Keybinds"), ("keybinding", "Keybinds"), ("shortcut", "Shortcut"),
         ("selection", "Copy on select"), ("select", "Copy on select"),
         ("confirm", "Ask before closing"), ("close confirm", "Ask before closing"), ("quit", "Ask before closing"),
+        ("hot keys", "Keybinds"), ("blinking cursor", "Blink"),
         ("title bar", "Show toolbar"), ("hide toolbar", "Show toolbar"),
         ("curser", "Cursor"), ("opactiy", "Background opacity"),
         ("dark mode", "Dark theme"), ("light mode", "Light theme"),
@@ -135,13 +134,28 @@ struct SettingsSearchTests {
         #expect(Set(titles("pad")) == ["Horizontal padding", "Vertical padding"])
         #expect(Set(titles("font")) == ["Font", "Font size", "Font ligatures"])
         #expect(titles("copy on") == ["Copy on select"])
+        #expect(titles("close").prefix(2) == ["Close unused tabs", "Ask before closing"])
         let hasIntelligence = SettingsPane.visible.contains(.intelligence)
         #expect(titles("ai").first == (hasIntelligence ? "Apple Intelligence" : nil))
         // The description of Project Insights names the Git branches.
         #expect(titles("git") == (hasIntelligence ? ["Enable Project Insights"] : []))
     }
 
-    /// Each query of three letters: a list of more than eight rows has the
+    @Test
+    func the_notification_permission_is_found_only_while_it_is_missing() {
+        let status = NotificationStatus.shared
+        let before = status.isBlocked
+        defer { status.isBlocked = before }
+        for query in ["notification", "bell"] {
+            status.isBlocked = false
+            #expect(!titles(query).contains("Macterm has no notification permission"))
+            status.isBlocked = true
+            #expect(titles(query).first == "Macterm has no notification permission")
+        }
+    }
+
+    /// The queries are the start of each word, and a part of all others of
+    /// three letters, because all of them take 16 seconds. A list of more than eight rows has the
     /// query at the start of a word of each row. The test reads the words
     /// itself and does not ask the engine.
     @Test
@@ -163,16 +177,13 @@ struct SettingsSearchTests {
             }
         }
         let letters = "abcdefghijklmnopqrstuvwxyz"
-        for first in letters {
-            for second in letters {
-                for third in letters {
-                    let query = "\(first)\(second)\(third)"
-                    let results = index.search(query)
-                    guard results.count > 8 else { continue }
-                    let strangers = results.filter { words[$0.id]?.contains { $0.hasPrefix(query) } != true }
-                    #expect(strangers.isEmpty, "\(query): \(strangers.map(\.title))")
-                }
-            }
+        let all = letters.flatMap { first in letters.flatMap { second in letters.map { "\(first)\(second)\($0)" } } }
+        let starts = words.values.joined().filter { $0.count >= 3 }.map { String($0.prefix(3)) }
+        for query in Set(starts + stride(from: 0, to: all.count, by: 11).map { all[$0] }) {
+            let results = index.search(query)
+            guard results.count > 8 else { continue }
+            let strangers = results.filter { words[$0.id]?.contains { $0.hasPrefix(query) } != true }
+            #expect(strangers.isEmpty, "\(query): \(strangers.map(\.title))")
         }
     }
 
@@ -399,10 +410,14 @@ struct SettingsSearchTests {
         let navigation = SettingsNavigation()
         let window = window(navigation)
         #expect(await wait { field(in: window) != nil })
-        try #require(field(in: window)).selectText(nil)
+        let field = try #require(field(in: window))
+        field.selectText(nil)
+        #expect(field.currentEditor() != nil)
         navigation.query = "cursor"
+        #expect(await wait { field.stringValue == "cursor" })
         window.close()
         #expect(navigation.query.isEmpty)
+        #expect(await wait { field.stringValue.isEmpty })
         #expect(!(window.firstResponder is NSText))
     }
 

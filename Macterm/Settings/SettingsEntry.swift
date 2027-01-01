@@ -104,7 +104,8 @@ enum SettingsRow: Hashable {
     /// A row that is not a setting: an item of a list, a preview, a footnote.
     /// The search finds its section only.
     case part(of: SettingsSection.ID)
-    /// A banner or the block at the top of a pane. The search does not find it.
+    /// The block at the top of a pane. The search does not find it. A banner
+    /// about a permission is an entry.
     case notice
 }
 

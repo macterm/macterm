@@ -45,7 +45,7 @@ A test (`LocalizationTests`) makes sure that every entry has a translation in ea
 
 ## Search words
 
-The search of Settings also finds words that no pane shows, such as `transparent, transparency, translucent`. Do not translate them word by word. Write the words that a user of your language types for the setting, with a comma and a space between them, the best one first. The search finds the English words in each language, so do not repeat them.
+The search of Settings also finds words that no pane shows, such as `transparent, transparency, translucent`. Do not translate them word by word. Write the words that a user of your language types for the setting, with a comma and a space between them, the best one first. The search finds the English words in each language, so you do not need to repeat them.
 
 ## Add or change English text
 

@@ -16596,6 +16596,22 @@
         }
       }
     },
+    "blinking, caret, flash" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "커서 깜빡임, 점멸"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "光标闪烁, 闪动"
+          }
+        }
+      }
+    },
     "build, about" : {
       "localizations" : {
         "ko" : {
@@ -16640,22 +16656,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "光标变形, 彗星, 拉伸"
-          }
-        }
-      }
-    },
-    "caret, flash" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "커서 깜빡임, 점멸"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "光标闪烁, 闪动"
           }
         }
       }
@@ -16741,7 +16741,7 @@
         }
       }
     },
-    "confirm, confirmation, quit, exit, warn" : {
+    "confirm, confirmation, close, quit, exit, warn" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -16897,7 +16897,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "디렉토리, 작업 디렉토리, 경로, cwd, 새 패널"
+            "value" : "디렉토리, 작업 디렉토리, 경로, cwd, 새 페인"
           }
         },
         "zh-Hans" : {
@@ -17057,7 +17057,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "符号, 代理, 程序"
+            "value" : "符号, 智能体, 程序"
           }
         }
       }
@@ -17094,7 +17094,7 @@
         }
       }
     },
-    "hotkey, keybinding, shortcut, key binding, keyboard" : {
+    "hotkey, keybinding, shortcut, hot keys, key binding, keyboard" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -17630,18 +17630,18 @@
         }
       }
     },
-    "motion, transition, open, close" : {
+    "motion, transition" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "움직임, 전환 효과, 열기, 닫기"
+            "value" : "움직임, 전환 효과"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "动效, 过渡, 打开, 关闭"
+            "value" : "动效, 过渡"
           }
         }
       }
@@ -18106,7 +18106,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选区, 剪贴板, 自动复制"
+            "value" : "选区, 剪贴板, 拷贝"
           }
         }
       }
@@ -18563,7 +18563,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标签, 色调, 强调色"
+            "value" : "标记, 色调, 强调色"
           }
         }
       }
