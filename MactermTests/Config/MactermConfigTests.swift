@@ -119,6 +119,18 @@ struct MactermConfigTests {
         #expect(!MactermConfig.defaultsBody.contains("macos-shortcuts"))
     }
 
+    /// No line sets the dim of an unfocused split (issue 1575), so a pin that
+    /// changes ghostty's default fails here.
+    @Test
+    func an_unfocused_split_dims_with_ghosttys_default() throws {
+        #expect(!MactermConfig.defaultsBody.contains("unfocused-split-opacity"))
+        #expect(!TerminalBehavior.defaults.overrideLines.contains { $0.contains("unfocused-split-opacity") })
+        let config = try #require(ghostty_config_new())
+        defer { ghostty_config_free(config) }
+        ghostty_config_finalize(config)
+        #expect(GhosttyConfigKey.double("unfocused-split-opacity").read(from: config) == 0.7)
+    }
+
     // MARK: - overridesBody: the translucency contract
 
     @Test

@@ -764,6 +764,22 @@
         }
       }
     },
+    "A bell always shows in the Dock and never plays a sound in Macterm." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm에서 벨은 항상 Dock에 표시되고 소리는 나지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Macterm 中，响铃始终显示在程序坞中，从不播放声音。"
+          }
+        }
+      }
+    },
     "A block cursor becomes a comet while it moves. A faster move makes a longer comet." : {
       "localizations" : {
         "ko" : {
@@ -1940,22 +1956,6 @@
         }
       }
     },
-    "Bell" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "벨"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "响铃"
-          }
-        }
-      }
-    },
     "Beta" : {
       "comment" : "Update channel",
       "localizations" : {
@@ -2084,22 +2084,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "底部"
-          }
-        }
-      }
-    },
-    "Bounces the Dock icon while Macterm is not active. The icon shows the number of tabs with a bell." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm이 활성 상태가 아닐 때 Dock 아이콘이 튑니다. 아이콘에 벨이 울린 탭의 수가 표시됩니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 不在前台时，程序坞图标会跳动。图标显示有响铃的标签页数量。"
           }
         }
       }
@@ -3762,22 +3746,6 @@
         }
       }
     },
-    "Dim unfocused splits" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "포커스 없는 분할 어둡게"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "调暗未聚焦的拆分"
-          }
-        }
-      }
-    },
     "Directories" : {
       "comment" : "Command palette: the section of folder rows in path mode",
       "localizations" : {
@@ -5389,22 +5357,6 @@
         }
       }
     },
-    "Keyboard" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "키보드"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "键盘"
-          }
-        }
-      }
-    },
     "Keychain: %@" : {
       "comment" : "A keychain error. The argument is the system message.",
       "localizations" : {
@@ -5900,6 +5852,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm %@ 已可在网站上获取"
+          }
+        }
+      }
+    },
+    "Macterm always dims unfocused splits, by its own amount." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 포커스 없는 분할을 항상 어둡게 합니다. 어두운 정도는 Macterm이 정합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 始终会调暗未聚焦的拆分，调暗的程度由 Macterm 决定。"
           }
         }
       }
@@ -10065,38 +10033,6 @@
         }
       }
     },
-    "Play a sound" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "소리 재생"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "播放声音"
-          }
-        }
-      }
-    },
-    "Plays the alert sound of macOS." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS의 알림 소리를 재생합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "播放 macOS 的提示音。"
-          }
-        }
-      }
-    },
     "Port %@ listens only on the loopback address of %@. This Mac cannot open it." : {
       "comment" : "Ports card of a remote project: the help text of a port that has no click",
       "localizations" : {
@@ -12616,22 +12552,6 @@
         }
       }
     },
-    "Show in the Dock" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dock에 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在程序坞中显示"
-          }
-        }
-      }
-    },
     "Show or hide the Project Insights panel" : {
       "localizations" : {
         "ko" : {
@@ -14485,22 +14405,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网页目标不包含有效的主机。"
-          }
-        }
-      }
-    },
-    "The “Bell” settings have only a part of this." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“벨” 설정에는 이 중 일부만 있습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“响铃”设置只包含其中一部分。"
           }
         }
       }
@@ -17764,22 +17668,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@”不在项目目录中。"
-          }
-        }
-      }
-    },
-    "“Dim unfocused splits” can only be on or off. Macterm dims them by its own amount." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“포커스 없는 분할 어둡게”는 켜거나 끌 수만 있습니다. 어두운 정도는 Macterm이 정합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“调暗未聚焦的拆分”只能打开或关闭。调暗的程度由 Macterm 决定。"
           }
         }
       }

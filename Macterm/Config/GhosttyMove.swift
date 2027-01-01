@@ -296,7 +296,6 @@ struct GhosttyMove {
 
     private mutating func moveBehavior(layoutID: String?) {
         let copied = TerminalBehavior.copied(userConfigText: text, layoutID: layoutID)
-        let bell = (copied.bellAttention ? ["attention"] : []) + (copied.bellSound ? ["sound"] : [])
         let rows: [BehaviorRow] = [
             .init(
                 field: "cursorShape",
@@ -315,13 +314,6 @@ struct GhosttyMove {
                 path: "option-as-alt",
                 value: copied.optionAsAlt.settingsWord.map { .text($0) },
                 key: "macos-option-as-alt"
-            ),
-            .init(field: "bellAttention", path: "bell", value: .list(bell), key: "bell-features"),
-            .init(
-                field: "dimsUnfocusedSplits",
-                path: "dim-unfocused-splits",
-                value: .bool(copied.dimsUnfocusedSplits),
-                key: "unfocused-split-opacity"
             ),
             .init(
                 field: "newTabFolder",
@@ -387,12 +379,6 @@ struct GhosttyMove {
                 add(line, .onlyPart)
             }
         }
-        if !changed.contains("unfocused-split-opacity"), let line = last("unfocused-split-opacity"),
-           let opacity = line.value.flatMap(Double.init),
-           opacity < 1, opacity != TerminalBehavior.dimmedSplitOpacity
-        {
-            add(line, .nearest(used: TerminalSettings.format(TerminalBehavior.dimmedSplitOpacity)))
-        }
         let scroll = MouseScrollMultiplier.resolve(userConfigText: text)
         if scroll != copied.mouseScrollMultiplier, !changed.contains(MouseScrollMultiplier.key) {
             let used = "precision:\(TerminalSettings.format(copied.trackpadScrollSpeed)),"
@@ -405,16 +391,6 @@ struct GhosttyMove {
         }
         for line in list("font-feature") where !Self.onlyNamesLigatures(line.value ?? "") {
             add(line, .onlyPart)
-        }
-        if let line = last("bell-features"), let value = TerminalBehavior.userBellValue(in: text) {
-            // The flags with no setting: the title is on, the others are off.
-            let isPlain = !TerminalBehavior.flag("audio", in: value, default: false) && !TerminalBehavior.flag(
-                "border",
-                in: value,
-                default: false
-            )
-                && TerminalBehavior.flag("title", in: value, default: true)
-            if !isPlain { add(line, .onlyPart) }
         }
         if let line = last("shell-integration-features") {
             let on = { [text] in ShellIntegrationFeatures.isEnabled($0, inConfigText: text) }
@@ -473,10 +449,25 @@ struct GhosttyMove {
             let reason: GhosttyMoveItem.Reason = GhosttyMoveKeys.fixed[key] == nil ? .noEffect
                 : key == "background-blur" ? .settingStays : key == "macos-shortcuts" ? .shortcutsAsk : .noSetting
             let effective = GhosttyMoveKeys.repeatable.contains(key) ? list(key) : [last(key)].compactMap(\.self)
-            for line in effective where !Self.isSame(line.value ?? "true", used) {
+            for line in effective {
+                let value = line.value ?? "true"
+                if key == "bell-features" ? Self.isMactermsBell(value) : Self.isSame(value, used) { continue }
                 add(line, reason)
             }
         }
+    }
+
+    /// Whether a `bell-features` value asks for no more and no less than the
+    /// bell of Macterm: the Dock, and no sound. As libghostty parses it, a
+    /// bool sets every flag, and a flag that is not named keeps its default.
+    /// Macterm never had the `title` mark, so a line does not change it.
+    private static func isMactermsBell(_ value: String) -> Bool {
+        if GhosttyConfigText.trueLiterals.contains(value) || GhosttyConfigText.falseLiterals.contains(value) { return false }
+        var on: Set = ["attention"]
+        for part in value.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where part != "title" {
+            if part.hasPrefix("no-") { on.remove(String(part.dropFirst(3))) } else { on.insert(part) }
+        }
+        return on == ["attention"]
     }
 
     /// Two ways to write one value: a bool, a number, spaces in a list.
