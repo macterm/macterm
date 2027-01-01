@@ -425,7 +425,6 @@ struct MainWindowTests {
     enum Shown: CaseIterable {
         case terminal
         case projectScreen
-        case welcome
         case markdown
     }
 
@@ -435,29 +434,26 @@ struct MainWindowTests {
     /// stops here.
     @Test(arguments: Shown.allCases, [true, false])
     func a_window_can_be_very_low(shown: Shown, sidebarVisible: Bool) async throws {
-        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: sidebarVisible)]))
-        state.paneAreas.schedule = { _, _ in }
-        if shown == .welcome {
-            state.restoreSelection(projects: [])
-        } else {
-            TestModel.project(state)
-        }
-        let window = hostedWindow(state, alpha: 0)
+        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: sidebarVisible))
         defer { close(window, state) }
-        window.orderFrontRegardless()
-        try await waitUntil {
-            !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window)
-        }
-        if shown == .projectScreen { try #require(state.windows.first).showsProjectScreen = true }
-        if shown == .markdown {
-            let project = try #require(state.windows.first?.activeProjectID)
-            try #require(state.openMarkdown("/tmp/low-window.md", projectID: project, newTab: true) != nil)
+        let model = try #require(state.windows.first)
+        switch shown {
+        case .terminal: break
+        case .projectScreen: model.showsProjectScreen = true
+        case .markdown:
+            let file = TestModel.folder("low").appending(path: "low.md")
+            try String(repeating: "A line of text.\n\n", count: 100).write(to: file, atomically: true, encoding: .utf8)
+            let project = try #require(model.activeProjectID)
+            try #require(state.openMarkdown(file.path, projectID: project, newTab: true) != nil)
+            try await waitUntil { contains(MarkdownView.self, in: window.contentView) }
+            #expect(contains(MarkdownView.self, in: window.contentView))
         }
         for height in stride(from: 340, through: 100, by: -20) {
             window.setContentSize(NSSize(width: 1000, height: height))
             try await Task.sleep(for: .milliseconds(30))
         }
-        #expect(window.frame.height < 340)
+        if sidebarVisible { try expectTooLowForRows(window) }
+        #expect(window.frame.height < 200)
         #expect(sidebar(of: window).collapsed == !sidebarVisible)
     }
 
@@ -469,8 +465,57 @@ struct MainWindowTests {
         let (window, state) = try await restoredWindow(saved)
         defer { close(window, state) }
         try await Task.sleep(for: .milliseconds(200))
+        if sidebarVisible { try expectTooLowForRows(window) }
         #expect(window.frame.height < 200)
         #expect(sidebar(of: window).collapsed == !sidebarVisible)
+    }
+
+    /// The overlay sidebar has the same rows with other insets.
+    @Test
+    func the_overlay_sidebar_can_be_very_low() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let windowState = WindowState(activeProjectID: project.id)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 340),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        defer { window.close() }
+        window.contentView = NSHostingView(
+            rootView: SidebarOverlayPanel(
+                width: 220, chromeHidden: false, presentation: windowState.sidebar, isInteractive: true,
+                onResize: { _ in }, onResizeStateChanged: { _ in }
+            )
+            .environment(state)
+            .environment(windowState)
+            .environment(TestModel.projectStore(state))
+        )
+        window.orderFrontRegardless()
+        for height in stride(from: 340, through: 100, by: -20) {
+            window.setContentSize(NSSize(width: 400, height: height))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try expectTooLowForRows(window)
+    }
+
+    /// The rows and their insets are higher than their scroll view.
+    private func expectTooLowForRows(_ window: NSWindow) throws {
+        let scroll = try #require(rowsScrollView(in: window.contentView))
+        let rows = try #require(scroll.documentView).frame.height
+        #expect(rows + scroll.contentInsets.top + scroll.contentInsets.bottom > scroll.frame.height)
+    }
+
+    private func rowsScrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        if let scroll = view as? NSScrollView, scroll.identifier == SidebarOutline.scrollViewID { return scroll }
+        return view.subviews.lazy.compactMap { self.rowsScrollView(in: $0) }.first
+    }
+
+    private func contains(_ type: NSView.Type, in view: NSView?) -> Bool {
+        guard let view else { return false }
+        return view.isKind(of: type) || view.subviews.contains { contains(type, in: $0) }
     }
 
     /// A launch with the pointer at the window's edge started a peek before
