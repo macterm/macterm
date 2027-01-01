@@ -10081,18 +10081,18 @@
         }
       }
     },
-    "Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too." : {
+    "Plays the alert sound of macOS." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "macOS의 알림 소리를 재생합니다. ghostty의 `bell-features = audio`도 자체 파일을 재생합니다."
+            "value" : "macOS의 알림 소리를 재생합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放 macOS 的提示音。ghostty 的 `bell-features = audio` 也会播放其自己的文件。"
+            "value" : "播放 macOS 的提示音。"
           }
         }
       }
