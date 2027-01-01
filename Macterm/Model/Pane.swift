@@ -568,6 +568,33 @@ final class Pane: Identifiable {
         }
     }
 
+    /// The last text that the user typed or pasted into a view of the pane.
+    @ObservationIgnored
+    var typedAt: ContinuousClock.Instant?
+
+    /// A close waits for that text (`AppState.judgeClose`). The pane takes no
+    /// more keys: a command typed after Command-W never runs in it.
+    @ObservationIgnored
+    var closeWaitsForText = false
+
+    /// Whether the pane's session can still hold text that the user typed: it
+    /// holds input until it is attached and the shell reads
+    /// (`PaneSession.heldInput`).
+    var canHoldTypedText: Bool {
+        guard let typedAt, let link else { return false }
+        return typedAt.duration(to: .now) < .seconds(5) && link.madeAt.duration(to: .now) < .seconds(20)
+    }
+
+    /// Returns when the shell had the time to read all text that the user
+    /// typed. At once for a remote pane that still connects: its close never
+    /// waits for a login.
+    func typedTextSent() async {
+        // A key gets to the session through libghostty's own thread.
+        try? await Task.sleep(for: .milliseconds(50))
+        await link?.heldInputSent()
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+
     func recordUserInteraction() {
         // Typing into or clicking the pane is the user looking at it — the
         // same event ghostty clears its bell on (`keyDown`).

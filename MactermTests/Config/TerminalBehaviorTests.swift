@@ -5,11 +5,12 @@ import Testing
 
 @MainActor
 struct TerminalBehaviorTests {
-    /// Each default is the behavior that Macterm had before the settings: a
-    /// shape and a blink that the user did not set, both Option keys as
-    /// Alt, the Dock bounce and badge with no sound, and a dim of 0.7.
+    /// Each default but copy on select (off, issue 1567) is the behavior
+    /// that Macterm had before the settings: a shape and a blink that the
+    /// user did not set, both Option keys as Alt, the Dock bounce and badge
+    /// with no sound, and a dim of 0.7.
     @Test
-    func the_defaults_are_macterms_behavior_of_before() {
+    func the_defaults_write_ghosttys_values() {
         #expect(TerminalBehavior.defaults.overrideLines == [
             #"cursor-style = """#,
             #"cursor-style-blink = """#,
@@ -18,7 +19,7 @@ struct TerminalBehaviorTests {
             "unfocused-split-opacity = 0.7",
             "tab-inherit-working-directory = false",
             "split-inherit-working-directory = true",
-            "copy-on-select = clipboard",
+            "copy-on-select = none",
             "mouse-scroll-multiplier = precision:1,discrete:3",
             #"adjust-cell-height = """#,
             "font-feature = calt",
@@ -44,7 +45,7 @@ struct TerminalBehaviorTests {
         #expect(Self.changed.overrideLines.suffix(8) == [
             "tab-inherit-working-directory = true",
             "split-inherit-working-directory = false",
-            "copy-on-select = none",
+            "copy-on-select = clipboard",
             "mouse-scroll-multiplier = precision:0.5,discrete:6",
             "adjust-cell-height = 30%",
             "font-feature = -calt",
@@ -61,7 +62,7 @@ struct TerminalBehaviorTests {
         var behavior = TerminalBehavior.defaults
         behavior.newTabFolder = .pane
         behavior.newSplitFolder = .project
-        behavior.copiesOnSelect = false
+        behavior.copiesOnSelect = true
         behavior.trackpadScrollSpeed = 0.5
         behavior.wheelScrollSpeed = 6
         behavior.lineHeight = 130
@@ -83,7 +84,7 @@ struct TerminalBehaviorTests {
         unfocused-split-opacity = 0.4
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
-        copy-on-select = none
+        copy-on-select = clipboard
         focus-follows-mouse = true
         window-colorspace = display-p3
         adjust-cell-height = 40%
@@ -101,7 +102,7 @@ struct TerminalBehaviorTests {
         #expect(!bell.contains(.system))
         #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: defaults) == false)
         #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: defaults) == true)
-        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "clipboard")
+        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: defaults) == "none")
         #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: defaults) == false)
 
         let changed = try load(user + Self.changed.overrideLines.joined(separator: "\n"))
@@ -109,7 +110,7 @@ struct TerminalBehaviorTests {
         #expect(ghostty_config_diagnostics_count(changed) == 0)
         #expect(GhosttyConfigKey.bool("tab-inherit-working-directory").read(from: changed) == true)
         #expect(GhosttyConfigKey.bool("split-inherit-working-directory").read(from: changed) == false)
-        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: changed) == "none")
+        #expect(GhosttyConfigKey.tag("copy-on-select").read(from: changed) == "clipboard")
         #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: changed) == true)
 
         for shape in CursorShape.allCases where shape != .default {
@@ -177,7 +178,7 @@ struct TerminalBehaviorTests {
         let text = """
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
-        copy-on-select = false
+        copy-on-select = true
         mouse-scroll-multiplier = precision:0.5,discrete:6
         adjust-cell-height = 30%
         font-feature = -calt
@@ -285,7 +286,7 @@ struct TerminalBehaviorTests {
         bell-features = system
         bell-features =
         unfocused-split-opacity = dim
-        copy-on-select = none
+        copy-on-select = clipboard
         copy-on-select =
         focus-follows-mouse = maybe
         window-colorspace = cmyk

@@ -76,4 +76,5 @@ Coding agents can use your tabs and panes through the [MCP server](https://macte
 - A command that runs for less than 5 seconds sends no notification when it ends.
 - A pane keeps more scrollback, up to 500 MB.
 - In scripts, `macterm api call` replaces the control socket.
+- Selected text does not go to the clipboard by default. To copy each selection, turn on **Copy on select** in Settings → General.
 - The Background SSH switch and the tab status switches in Settings are gone.

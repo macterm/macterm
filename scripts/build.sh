@@ -160,7 +160,7 @@ if [[ -e "$APP_BUNDLE/Contents/Resources/zmx" ]]; then
   exit 1
 fi
 # The bundled server must be the one built from server/ at this commit: its
-# key is the tree's, and `zmx version` names that key. The app reads the key
+# key is the tree's, and `macterm version` names that key. The app reads the key
 # from the names of the server files below (`ServerBuilds.bundledKey`).
 SERVER_KEY="$(scripts/build-server.sh key)"
 SERVER_VERSION_OUTPUT="$("$SERVER_BINARY" version 2>&1 || true)"

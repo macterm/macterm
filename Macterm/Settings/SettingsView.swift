@@ -836,7 +836,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $preferences.terminalBellSound) {
                     Text("Play a sound")
-                    Text("Plays the alert sound of macOS. A ghostty `bell-features = audio` plays its own file too.")
+                    Text("Plays the alert sound of macOS.")
                         .settingsDescription()
                 }
             }

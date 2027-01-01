@@ -390,7 +390,7 @@ build() {
   session_key="$(server_session_key)"
   upstream="$(sed -n 's/^ *\.version = "\(.*\)",$/\1/p' "$ROOT/server/build.zig.zon")"
   [[ -n "$upstream" ]] || { echo "error: no version in server/build.zig.zon" >&2; exit 1; }
-  # `zmx version` names the build for people. The key goes in its own option,
+  # `macterm version` names the build for people. The key goes in its own option,
   # which `hello.build_key` carries.
   version="${upstream}+thdxg.${key}"
 

@@ -62,7 +62,7 @@ const help_command: Command = .{ .name = "help", .abstract = "Show subcommand he
 pub const project_option: Option = .{ .names = &.{"--project"}, .value = "project", .abstract = "Project scope (name, UUID, or index). The default is the active project." };
 pub const tab_option: Option = .{ .names = &.{"--tab"}, .value = "tab", .abstract = "Tab scope (title, UUID, or index)." };
 pub const pane_option: Option = .{ .names = &.{"--pane"}, .value = "pane", .abstract = "Target pane by UUID, or index within the tab (pane:2)." };
-pub const session_option: Option = .{ .names = &.{"--session"}, .value = "session", .abstract = "Target pane by zmx session name (restart-stable)." };
+pub const session_option: Option = .{ .names = &.{"--session"}, .value = "session", .abstract = "Target pane by session name (restart-stable)." };
 pub const target_and_connection = [_]Option{ project_option, tab_option, pane_option, session_option, socket_option, json_option };
 
 const pane_inspect_command: Command = .{
@@ -203,27 +203,27 @@ const session_name_argument: command.Argument = .{ .name = "name", .abstract = "
 
 const session_list_command: Command = .{
     .name = "list",
-    .abstract = "List live zmx sessions.",
+    .abstract = "List live sessions.",
     .options = &.{ socket_option, json_option },
 };
 
 const session_info_command: Command = .{
     .name = "info",
-    .abstract = "Show one zmx session.",
+    .abstract = "Show one session.",
     .options = &.{ socket_option, json_option },
     .arguments = &.{session_name_argument},
 };
 
 const session_kill_command: Command = .{
     .name = "kill",
-    .abstract = "Kill a zmx session. Its shell ends, and the shell of a connected pane exits.",
+    .abstract = "Kill a session. Its shell ends, and the shell of a connected pane exits.",
     .options = &.{ socket_option, json_option },
     .arguments = &.{session_name_argument},
 };
 
 const session_command: Command = .{
     .name = "session",
-    .abstract = "Inspect and kill terminal sessions that zmx runs.",
+    .abstract = "Inspect and kill terminal sessions.",
     .subcommands = &.{ &session_list_command, &session_info_command, &session_kill_command },
     .default = &session_list_command,
 };
@@ -619,7 +619,7 @@ fn mcpRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
 
 pub const root: Command = .{
     .name = "macterm",
-    .abstract = "Control a running Macterm: projects, tabs, panes, zmx sessions.",
+    .abstract = "Control a running Macterm: projects, tabs, panes, sessions.",
     .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &make_verbs.open_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &internal_command, &debug_verbs.host_command, &api_command, &mcp_command, &help_command },
 };
 
@@ -1128,14 +1128,16 @@ fn sessionArg(comptime M: type, args: M.Args) ?[]const u8 {
     return if (@hasField(M.Args, "id")) args.id else null;
 }
 
-/// The server's error. `not_found` for a session name gets v1's hint, and a text with no "zmx".
+/// The server's error. `not_found` for a session name gets v1's hint, and a
+/// text with no "zmx". `no_app` exits 2, as for no server: the app quit while
+/// the input waited for a new pane's session.
 fn serverError(ctx: Context, e: m.ErrorInfo, session: ?[]const u8) error{ OutOfMemory, WriteFailed }!u8 {
     if (std.mem.eql(u8, e.code, "not_found")) if (session) |name| {
         try writeNoSession(ctx, name);
         return 1;
     };
     try output.writeError(ctx.err, e.message, e.hint);
-    return 1;
+    return if (std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app))) 2 else 1;
 }
 
 fn writeNoSession(ctx: Context, name: []const u8) error{ OutOfMemory, WriteFailed }!void {
@@ -1985,8 +1987,14 @@ pub fn connect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
                 return .{ .exit = 2 };
             }
             try w.writeAll("could not reach the Macterm server:");
-            for (attempts) |a| try w.print("\n  {s}: {s}", .{ a.path, a.reason });
-            if (pin == null or pin.?.len == 0)
+            var busy = false;
+            for (attempts) |a| {
+                try w.print("\n  {s}: {s}", .{ a.path, a.reason });
+                busy = busy or a.busy;
+            }
+            if (busy)
+                try w.writeAll("\nIt can be busy with many other commands. Wait, then try again.")
+            else if (pin == null or pin.?.len == 0)
                 try w.writeAll("\nIs Macterm running? Start it, or use --socket for a different location.");
             try output.writeError(ctx.err, text.written(), null);
             return .{ .exit = 2 };
@@ -2209,7 +2217,7 @@ test "the root help lists the ported commands as the golden text does, and markd
     defer out.deinit();
     try command.writeHelp(&out.writer, &.{&root});
     try testing.expectEqualStrings(
-        \\OVERVIEW: Control a running Macterm: projects, tabs, panes, zmx sessions.
+        \\OVERVIEW: Control a running Macterm: projects, tabs, panes, sessions.
         \\
         \\USAGE: macterm <subcommand>
         \\
@@ -2231,7 +2239,7 @@ test "the root help lists the ported commands as the golden text does, and markd
         \\  grid                    Split a pane into an equal ROWSxCOLS grid.
         \\  open                    Open a text file in a pane, beside the focused pane
         \\                          or the pane that you are in.
-        \\  session                 Inspect and kill terminal sessions that zmx runs.
+        \\  session                 Inspect and kill terminal sessions.
         \\  layout                  Apply or save the declarative layout file of a
         \\                          project.
         \\  tutor                   Print a short tutorial. It uses your current keybinds.

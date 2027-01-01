@@ -115,25 +115,10 @@ struct StillCardTests {
     }
 
     /// The accessibility elements of a view, each as its role and its text.
-    /// SwiftUI makes them only while an assistive app runs, which this
-    /// environment value says for the one view.
     private static func elements(_ content: some View) throws -> [String] {
         let window = window(content.environment(\.accessibilityEnabled, true))
         defer { window.close() }
-        /// SwiftUI's elements answer the selectors, but do not have the
-        /// protocol of AppKit.
-        func get(_ name: String, of element: NSObject) -> Any? {
-            let selector = Selector(name)
-            return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
-        }
-        func children(of element: NSObject) -> [String] {
-            (get("accessibilityChildren", of: element) as? [NSObject] ?? []).flatMap { child in
-                let role = get("accessibilityRole", of: child) as? String ?? ""
-                let text = (get("accessibilityLabel", of: child) ?? get("accessibilityValue", of: child)) as? String ?? ""
-                return ["\(role) \(text)"] + children(of: child)
-            }
-        }
-        return try children(of: #require(window.contentView))
+        return try #require(window.contentView).accessibilityElements.map { "\($0.role) \($0.text)" }
     }
 
     /// With no button, the keyboard has nothing to focus and VoiceOver has

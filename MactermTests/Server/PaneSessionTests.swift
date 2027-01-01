@@ -448,6 +448,48 @@ struct PaneSessionTests {
     }
 
     @Test
+    func the_wait_for_the_held_text_ends_when_the_shell_has_it() async throws {
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let session = PaneSession(
+                name: "ps-sent-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: []),
+                wantsForeground: false,
+                startWait: .milliseconds(500),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("hi\n".utf8))
+            let start = ContinuousClock.now
+            session.start()
+            await session.heldInputSent()
+            #expect(start.duration(to: .now) >= .milliseconds(500))
+            try await host.waitFor { $0.screen.contains("got-hi") }
+            // Nothing waits now.
+            await session.heldInputSent()
+            session.stop()
+        }
+    }
+
+    @Test
+    func a_session_that_stops_ends_the_wait_for_the_held_text() async throws {
+        try await withServer { server in
+            let session = PaneSession(
+                name: "ps-stop-\(UInt32.random(in: 0 ... .max))",
+                launch: nil,
+                wantsForeground: false,
+                host: RecordingPaneHost(),
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("held".utf8))
+            async let waited: Void = session.heldInputSent()
+            try await Task.sleep(for: .milliseconds(50))
+            session.stop()
+            await waited
+        }
+    }
+
+    @Test
     func only_the_input_from_before_the_attach_outlives_the_session() async throws {
         // A lost remote link drops what was typed at its screen.
         try await withServer { server in

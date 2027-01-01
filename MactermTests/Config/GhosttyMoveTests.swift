@@ -132,7 +132,7 @@ struct GhosttyMoveTests {
         unfocused-split-opacity = 1
         tab-inherit-working-directory = true
         split-inherit-working-directory = false
-        copy-on-select = false
+        copy-on-select = clipboard
         mouse-scroll-multiplier = precision:2
         mouse-scroll-multiplier = discrete:5
         adjust-cell-height = 20%
@@ -148,11 +148,25 @@ struct GhosttyMoveTests {
             "confirm-close: always", "light-theme: Day", "dark-theme: Night", "font-family: [Menlo, Apple SD Gothic Neo]",
             "font-family-bold: Monaco", "font-size: 14.5", "padding-x: \"4,8\"", "padding-y: 6", "cursor-shape: bar",
             "cursor-blink: false", "option-as-alt: left", "bell: [sound]", "dim-unfocused-splits: false", "new-tab-folder: pane",
-            "new-split-folder: project", "copy-on-select: false", "trackpad-speed: 2", "mouse-wheel-speed: 5", "line-height: 120",
+            "new-split-folder: project", "copy-on-select: true", "trackpad-speed: 2", "mouse-wheel-speed: 5", "line-height: 120",
             "font-ligatures: false", "focus-follows-mouse: true", "display-p3-colors: true", "smooth-cursor: true",
             "cursor-trail: true",
         ])
         #expect(home.launch().terminalSettings.onlyInFile.fallbackFonts == ["Apple SD Gothic Neo"])
+    }
+
+    /// Copy on select is off by default, and a line that turned it on stays
+    /// on. A config with no such line, or with a reset, gets the default.
+    @Test(arguments: [
+        ("copy-on-select = clipboard", true), ("copy-on-select = true", true), ("copy-on-select = false", false),
+        ("copy-on-select = none", false), ("copy-on-select = clipboard\ncopy-on-select =", false), ("font-size = 14", false),
+    ])
+    func copy_on_select_stays_on_only_with_a_line_that_says_so(config: String, isOn: Bool) throws {
+        let home = try Home()
+        defer { home.remove() }
+        #expect(try move(config, in: home).outcome == .done)
+        #expect(settingLines(home).contains("copy-on-select: true") == isOn)
+        #expect(home.launch().terminalCopiesOnSelect == isOn)
     }
 
     @Test

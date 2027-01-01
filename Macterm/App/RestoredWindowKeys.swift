@@ -31,8 +31,14 @@ import AppKit
 /// the user left. Only the keys of that time wait. After a launch, text is
 /// dropped only when the user went to another app in that time.
 ///
-/// The pane of a window that just opened takes the focus some tenths of a
-/// second later. The text that the user types in it before that waits too.
+/// The pane of a window of the launch takes the focus some tenths of a second
+/// after the window shows. Until then, each key waits for the pane, also in
+/// the launch window and before a window is there (issue 1536). A key that no
+/// pane takes is dropped. It never goes to another control of the window: Tab
+/// moved the keys to the sidebar, where text selected another project and
+/// Return renamed it. Only a click of the user ends this. A window that shows
+/// no pane (a project screen) takes its keys after a second, because its
+/// project can come a moment after it.
 ///
 /// Only one window opens at a time (`AppState.openNextRestoredWindow`). After
 /// `finish`, a window that becomes key is the choice of the user.
@@ -56,8 +62,21 @@ final class RestoredWindowKeys: KeyResponder {
     /// The focus did not move yet after a chord. The text is for no view.
     private var dropsText = false
     private static let checkInterval: Duration = .milliseconds(2)
-    /// The windows that opened, until a view of them has the focus.
-    private let withoutPane = NSHashTable<NSWindow>.weakObjects()
+    /// The windows of the launch, until their pane had the keys for
+    /// `settleTime`. SwiftUI can move the view of a pane that has the keys, and
+    /// AppKit then takes them.
+    private let withoutPane = NSMapTable<NSWindow, PaneWait>.weakToStrongObjects()
+    private final class PaneWait {
+        var tookKeysAt: ContinuousClock.Instant?
+        /// The window showed no pane from then on.
+        var noPaneSince: ContinuousClock.Instant?
+    }
+
+    private static let settleTime: Duration = .seconds(1)
+    /// The app started, and its first window did not come yet.
+    private var awaitsLaunchWindow = false
+    private weak var launchWindow: NSWindow?
+    private var clicks: Any?
     /// The key window that got Command-backtick, until AppKit changes it. The
     /// text after the chord is not for this window.
     private weak var cycledFrom: NSWindow?
@@ -80,9 +99,11 @@ final class RestoredWindowKeys: KeyResponder {
     static let nextMoveLimit: Duration = .milliseconds(250)
     /// A chord that moves no focus (Command-C) drops the text for this time.
     private static let focusLimit: Duration = .milliseconds(500)
-    /// A window with a project screen has no pane, and its text goes nowhere.
-    /// The chords still go on.
+    /// Text that no pane takes in this time goes nowhere, and the chords after
+    /// it too (`dropKeys`).
     static let paneLimit: Duration = .seconds(2)
+    /// The same limit while the window waits for the server's model.
+    private static let launchLimit: Duration = .seconds(10)
     /// The router that has this responder.
     weak var router: KeyRouter?
     private let keyWindow: () -> NSWindow?
@@ -92,6 +113,13 @@ final class RestoredWindowKeys: KeyResponder {
     /// The view of the window that has the focus. Without one, AppKit gives
     /// the keys to the window itself, and they are lost.
     private let focusedView: (NSWindow) -> NSResponder?
+    /// Whether a view is one that text is for: a pane or a text field.
+    private let isForText: (NSResponder) -> Bool
+    /// Whether a view is a document, which passes Tab on to the next view.
+    private let isDocument: (NSResponder) -> Bool
+    /// Whether the window shows a pane. nil while it does not show yet, or has
+    /// no project yet.
+    var showsPane: (NSWindow) -> Bool?
     /// Whether Command-backtick has another window to go to.
     private let canCycle: (NSWindow, NSEvent) -> Bool
     /// The user's chord for the next window. nil when it is off.
@@ -103,6 +131,9 @@ final class RestoredWindowKeys: KeyResponder {
         keyWindow: @escaping () -> NSWindow? = { NSApp.keyWindow },
         sendChord: @escaping (NSEvent) -> Void = { NSApp.sendEvent($0) },
         focusedView: @escaping (NSWindow) -> NSResponder? = { $0.firstResponder === $0 ? nil : $0.firstResponder },
+        isForText: @escaping (NSResponder) -> Bool = { RestoredWindowKeys.takesText($0) },
+        isDocument: @escaping (NSResponder) -> Bool = { RestoredWindowKeys.isDocument($0) },
+        showsPane: @escaping (NSWindow) -> Bool? = { _ in true },
         canCycle: @escaping (NSWindow, NSEvent) -> Bool = {
             RestoredWindowKeys.hasOtherWindow(than: $0) && RestoredWindowKeys.macOSCycles($1, in: $0)
         },
@@ -113,6 +144,9 @@ final class RestoredWindowKeys: KeyResponder {
         self.keyWindow = keyWindow
         self.sendChord = sendChord
         self.focusedView = focusedView
+        self.isForText = isForText
+        self.isDocument = isDocument
+        self.showsPane = showsPane
         self.canCycle = canCycle
         self.cycleShortcut = cycleShortcut
         self.cycleDelay = cycleDelay
@@ -153,7 +187,99 @@ final class RestoredWindowKeys: KeyResponder {
     }
 
     private func takesText(_ window: NSWindow) -> Bool {
-        focusedView(window) != nil
+        focusedView(window).map(isForText) ?? false
+    }
+
+    /// A text field, or a pane. A terminal with no surface yet loses its text.
+    static func takesText(_ responder: NSResponder) -> Bool {
+        if let terminal = responder as? GhosttyTerminalNSView { return terminal.surface != nil }
+        guard let view = responder as? NSView else { return false }
+        return view is NSText || SurfaceRegistry.shared.isInPane(view)
+    }
+
+    static func isDocument(
+        _ responder: NSResponder,
+        isInPane: (NSView) -> Bool = { SurfaceRegistry.shared.isInPane($0) }
+    ) -> Bool {
+        guard let view = responder as? NSView, !(view is GhosttyTerminalNSView) else { return false }
+        // The find field of a document takes each key.
+        if view is NSText, !(view is MarkdownTextView) { return false }
+        return isInPane(view)
+    }
+
+    /// A key can go to `window`: to its pane or a text field, or after the
+    /// hold to what the user chose there.
+    private func takesKeys(_ window: NSWindow) -> Bool {
+        takesText(window) || (withoutPane.object(forKey: window) == nil && focusedView(window) != nil)
+    }
+
+    /// Holds the keys of `window` for its pane. The hold must end with no key,
+    /// or a key long after the launch would still find it.
+    private func hold(_ window: NSWindow) {
+        withoutPane.setObject(PaneWait(), forKey: window)
+        Task { [weak self, weak window] in
+            for tries in 0... {
+                // A pane that never takes the keys (a host that does not
+                // answer) must not keep the app busy.
+                try? await Task.sleep(for: tries < 100 ? .milliseconds(100) : .seconds(1))
+                guard let self, let window, withoutPane.object(forKey: window) != nil else { return }
+                _ = waitsForPane(window)
+            }
+        }
+    }
+
+    /// During the hold, a document gets only the keys that scroll it. Tab and
+    /// Return would move the keys to another view, and then the arrows do not
+    /// scroll it (UI review 1555). A keybind of Macterm still acts.
+    private func isLost(_ event: NSEvent, in window: NSWindow) -> Bool {
+        guard withoutPane.object(forKey: window) != nil, !isChord(event),
+              focusedView(window).map(isDocument) == true
+        else { return false }
+        return !(event.specialKey.map(Self.scrollKeys.contains) ?? (event.characters == " "))
+    }
+
+    private static let scrollKeys: Set<NSEvent.SpecialKey> = [
+        .upArrow, .downArrow, .leftArrow, .rightArrow, .pageUp, .pageDown, .home, .end,
+    ]
+
+    /// The app starts. Its keys wait for the first window.
+    func awaitLaunchWindow() {
+        awaitsLaunchWindow = launchWindow == nil
+        guard clicks == nil else { return }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            if let window = event.window { self?.clicked(in: window) }
+            return event
+        }
+    }
+
+    /// AppKit is about to show the first window of the launch.
+    func launchWindowOpens(_ window: NSWindow) {
+        guard launchWindow == nil else { return }
+        awaitsLaunchWindow = false
+        launchWindow = window
+        hold(window)
+        guard giving == nil, !givingKeys.isEmpty else { return }
+        target = window
+        giveKeys()
+    }
+
+    /// The user chose what has the keys of `window`. The text from before the
+    /// click goes on only when a pane or a text field has the keys after it.
+    func clicked(in window: NSWindow) {
+        guard withoutPane.object(forKey: window) != nil else { return }
+        // The click moves the focus after the monitors. The hold stays until
+        // then, so that the kept text does not go to what the user clicked.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            withoutPane.removeObject(forKey: window)
+            guard !takesText(window) else { return }
+            if opening != nil, owner === window { events = [] }
+            guard giving != nil, target === window, cycledFrom == nil else { return }
+            giving?.cancel()
+            giving = nil
+            dropKeys()
+            giveKeys()
+        }
     }
 
     /// `window` opens, and AppKit did not show it yet. The keys stay in the
@@ -215,15 +341,14 @@ final class RestoredWindowKeys: KeyResponder {
     /// `window` is open: make the owner of the keys the key window again. Call
     /// `giveKeys` when `window` is in its place behind it. Returns true when
     /// `window` keeps the keys, because no window is there to take them. A
-    /// window that the user clicked in the meantime stays key. `hasPane` is
-    /// false for a project screen, which never takes text.
-    func finish(_ window: NSWindow, hasPane: Bool = true) -> Bool {
+    /// window that the user clicked in the meantime stays key.
+    func finish(_ window: NSWindow) -> Bool {
         guard opening === window else { return false }
         let owner = [owner, fallback].compactMap(\.self).first { $0 !== window && $0.isVisible }
         let events = events
         cancel()
         opened = window
-        if hasPane { withoutPane.add(window) }
+        hold(window)
         finishedAt = .now
         guard let owner else {
             // The user closed the window that had the keys. Command-Q is for
@@ -282,21 +407,38 @@ final class RestoredWindowKeys: KeyResponder {
                 dropText()
                 continue
             }
-            guard takesText(target) || !isLaunching else {
-                // A click on another window ends the wait.
+            guard takesKeys(target) || !isLaunching else {
+                // A click on another window ends the wait. The app has no key
+                // window for a moment at its launch.
+                let isLoading = showsPane(target) == nil
+                let start = ContinuousClock.now
                 return giveKeys(
-                    after: { $0.takesText(target) || $0.keyWindow() !== target },
-                    limit: paneLimit,
-                    then: { if !$0.takesText(target) { $0.dropText() } }
+                    after: {
+                        if $0.takesKeys(target) { return true }
+                        // A chord goes with the text on a slow server.
+                        if start.duration(to: .now) > $0.paneLimit, $0.givingKeys.contains(where: $0.isChord) { return true }
+                        if let key = $0.keyWindow(), key !== target { return true }
+                        let shows = $0.showsPane(target)
+                        // The project can come a moment after the window.
+                        if shows == false { return $0.withoutPane.object(forKey: target) == nil }
+                        return isLoading && shows != nil
+                    },
+                    limit: isLoading ? Self.launchLimit : paneLimit,
+                    then: {
+                        // The window shows its pane now: the keys wait for it.
+                        let waitsOn = isLoading && $0.showsPane(target) == true
+                            && ($0.keyWindow().map { $0 === target } ?? true)
+                        guard !$0.takesKeys(target), !waitsOn else { return }
+                        if $0.showsPane(target) == false { $0.dropText() } else { $0.dropKeys() }
+                    }
                 )
             }
-            withoutPane.remove(target)
             givingKeys.removeFirst()
             isSending = true
             if !isLaunching {
                 // It names its window, for the other monitors and responders.
                 sendChord(Self.copy(of: event, naming: target))
-            } else if router?.dispatch(event) != true {
+            } else if router?.dispatch(event) != true, !isLost(event, in: target) {
                 target.sendEvent(event)
             }
             isSending = false
@@ -324,7 +466,7 @@ final class RestoredWindowKeys: KeyResponder {
             if key === from, !isLaunching,
                !movedSinceCycle { givingKeys.removeAll { isChord($0) && !Self.isQuit($0) && !isWindowCycle($0) } }
             // No key window: the app is not active.
-            if let key { target = key } else { dropText() }
+            if let key { target = key } else { dropKeys() }
             return false
         }
         giveKeys(
@@ -349,23 +491,41 @@ final class RestoredWindowKeys: KeyResponder {
         key === cycledFrom && cycleTimeLeft > .zero
     }
 
-    /// The rules of a launch hold until its last kept key went.
+    /// The rules of a launch hold until its last kept key went, and in a
+    /// window of the launch until its pane has the keys.
     private var isLaunching: Bool {
-        opening != nil || justOpened || givesLaunchKeys
+        opening != nil || justOpened || givesLaunchKeys || awaitsLaunchWindow
+            || [target, keyWindow()].contains { $0.map { withoutPane.object(forKey: $0) != nil } ?? false }
     }
 
     private var justOpened: Bool {
         finishedAt.map { $0.duration(to: .now) <= paneLimit } ?? false
     }
 
-    /// `window` just opened, and its pane did not take the focus yet.
+    /// `window` is one of the launch, and its pane does not have the keys yet.
     private func waitsForPane(_ window: NSWindow) -> Bool {
-        guard withoutPane.contains(window) else { return false }
-        if takesText(window) || !justOpened {
-            withoutPane.remove(window)
+        guard let wait = withoutPane.object(forKey: window) else { return false }
+        guard takesText(window) else {
+            wait.tookKeysAt = nil
+            guard showsPane(window) == false else {
+                wait.noPaneSince = nil
+                return true
+            }
+            let since = wait.noPaneSince ?? .now
+            wait.noPaneSince = since
+            guard since.duration(to: .now) > Self.settleTime else { return true }
+            withoutPane.removeObject(forKey: window)
+            // The kept text was for a pane, not for the sidebar.
+            if target === window { dropText() }
+            if owner === window { events.removeFirst(events.firstIndex(where: isChord) ?? events.count) }
             return false
         }
-        return true
+        if let took = wait.tookKeysAt {
+            if took.duration(to: .now) > Self.settleTime { withoutPane.removeObject(forKey: window) }
+        } else {
+            wait.tookKeysAt = .now
+        }
+        return false
     }
 
     /// How long Command-backtick waits from now.
@@ -376,6 +536,15 @@ final class RestoredWindowKeys: KeyResponder {
     /// Up to the next chord. The text after that one follows its own rule.
     private func dropText() {
         givingKeys.removeFirst(givingKeys.firstIndex(where: isChord) ?? givingKeys.count)
+        dropsText = false
+    }
+
+    /// The pane did not come, so the commands go with the text before them: a
+    /// command that closes a tab or pastes must not act alone. Command-Q is
+    /// for the app, and the keys from Command-backtick on for the next window.
+    private func dropKeys() {
+        let next = givingKeys.firstIndex(where: isWindowCycle) ?? givingKeys.count
+        givingKeys = givingKeys[..<next].filter(Self.isQuit) + givingKeys[next...]
         dropsText = false
     }
 
@@ -417,8 +586,14 @@ final class RestoredWindowKeys: KeyResponder {
 
     func handle(_ event: NSEvent) -> KeyDisposition {
         guard !isSending else { return .passThrough }
-        // AppKit has no key window for a moment between the two.
+        if awaitsLaunchWindow, keyWindow() == nil, !Self.isQuit(event) {
+            givingKeys.append(event)
+            return .handled
+        }
+        // AppKit has no key window for a moment between the two, and the
+        // launch window does not have the keys for a moment.
         let key = keyWindow() ?? cycledFrom.flatMap { isCyclePending($0) ? $0 : nil }
+            ?? launchWindow.flatMap { waitsForPane($0) ? $0 : nil }
         // A key for the owner waits with the kept ones, for their order. A key
         // for a panel goes on.
         if let opening,
@@ -429,6 +604,13 @@ final class RestoredWindowKeys: KeyResponder {
             return .handled
         }
         if giving != nil {
+            // Command-Q ends the app also when no pane comes.
+            if Self.isQuit(event), let target, waitsForPane(target) {
+                giving?.cancel()
+                giving = nil
+                givingKeys = []
+                return .passThrough
+            }
             if !isCycleRepeat(event) { givingKeys.append(event) }
             return .handled
         }
@@ -443,6 +625,12 @@ final class RestoredWindowKeys: KeyResponder {
               || (!isChord(event) && waitsForPane(key))
         else {
             if isWindowCycle(event) { noteCycle(event, from: key) }
+            if let key, isLost(event, in: key) {
+                isSending = true
+                _ = router?.dispatch(event)
+                isSending = false
+                return .handled
+            }
             return .passThrough
         }
         // A held chord must not go on after the user let go.
