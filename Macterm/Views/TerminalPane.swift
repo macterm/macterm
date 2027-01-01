@@ -526,7 +526,7 @@ private struct TerminalSurface: NSViewRepresentable {
                 AdaptiveTerminalChrome.shared.focusDidChange(to: view)
                 // Not `in: view.window`: the host may not be in the window yet
                 // (see restoreFocusWhenAttached).
-                FocusRestoration.restoreFocusWhenAttached(surface)
+                FocusRestoration.restoreFocusWhenAttached(surface) { [weak view] in view?.isFocused == true }
             }
         }
         context.coordinator.wasFocused = focused
@@ -580,7 +580,7 @@ private struct TerminalSurface: NSViewRepresentable {
             // a surface's notifications — and its bell — from (`focusDidChange`).
             NotificationHandler.shared.clearDelivered(paneID: pane.id)
             pane.markSeen()
-            FocusRestoration.restoreFocusWhenAttached(surface)
+            FocusRestoration.restoreFocusWhenAttached(surface) { [weak view] in view?.isFocused == true }
         } else if !focused, wasFocused {
             view.notifySurfaceUnfocused()
         }

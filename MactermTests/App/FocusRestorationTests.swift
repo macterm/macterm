@@ -110,6 +110,22 @@ struct FocusRestorationTests {
         #expect(!FocusRestoration.sidebarKeepsKeys(over: held.id, in: window))
     }
 
+    /// A new split's view can reach the window after the focus went back to
+    /// another pane (`pane focus` right after `pane split`, issue 1570).
+    @Test
+    func a_late_restore_of_a_pane_that_lost_the_focus_takes_no_keys() async {
+        let pane = makePane()
+        let view = SurfaceRegistry.shared.ensureView(of: pane)
+        let window = makeWindow()
+        var wanted = true
+        FocusRestoration.restoreFocusWhenAttached(SurfaceRegistry.shared.surfaces(of: pane)[0]) { wanted }
+
+        wanted = false
+        window.contentView?.addSubview(view)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(window.firstResponder !== view)
+    }
+
     /// A new split can come into the window after the user opened the palette
     /// on it. Its render must not take the keys from the palette's field
     /// (issue 1541).

@@ -106,9 +106,12 @@ enum FocusRestoration {
     ///
     /// The render of a pane that the user selected in the sidebar does not
     /// take the keys (`keepSidebarKeys`).
-    static func restoreFocusWhenAttached(_ surface: PaneSurface) {
+    ///
+    /// `stillWanted` is false when the focus went to another place after the
+    /// call (a key, a click, the CLI): the newest choice wins (issue 1570).
+    static func restoreFocusWhenAttached(_ surface: PaneSurface, stillWanted: @escaping () -> Bool = { true }) {
         restoreFocus(
-            viewIn: { _ in surface },
+            viewIn: { _ in stillWanted() ? surface : nil },
             window: { surface.contentView?.window },
             yieldsToSidebar: true,
             attempt: 0
