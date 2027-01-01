@@ -27,6 +27,8 @@ final class NewPaneKeys: KeyResponder {
         var keyWindow: @MainActor () -> NSWindow?
         /// The window opens at the launch: it has the keys only for a moment.
         var isOpening: @MainActor (NSWindow) -> Bool = { _ in false }
+        /// The palette or the find bar of the window is open.
+        var opensField: @MainActor (NSWindow) -> Bool = { _ in false }
         /// The window has its content. A new one has none at first.
         var isReady: @MainActor (NSWindow) -> Bool
         /// The pane that the keys of the window are for. nil when they are for
@@ -163,8 +165,9 @@ final class NewPaneKeys: KeyResponder {
             return holds(event, app)
         case let .pane(pane):
             guard event.window === window else { return false }
-            // A kept chord just went: its palette or field has no focus yet.
+            // A chord just went: its palette or field has no focus yet.
             if followsChord, let notBefore, ContinuousClock.now < notBefore { return true }
+            if awaitsField(window, app) { return true }
             guard let front = app.pane(window) else { return false }
             guard front == pane else {
                 destination = nil
@@ -172,8 +175,12 @@ final class NewPaneKeys: KeyResponder {
             }
             if app.hasKeys(window, pane) {
                 hadKeys = true
-                // The user's chord can move the keys: it is theirs now.
-                if isChord(event, app) || armedAt.duration(to: .now) > Self.settleLimit { destination = nil }
+                if armedAt.duration(to: .now) > Self.settleLimit {
+                    destination = nil
+                } else if isChord(event, app) {
+                    // It can move the keys: the next ones wait for that.
+                    chordWent()
+                }
                 return false
             }
             // After the view had the keys, a field that has them now is the
@@ -184,6 +191,13 @@ final class NewPaneKeys: KeyResponder {
             }
             return true
         }
+    }
+
+    /// A chord opened a field that does not have the keys yet. What comes
+    /// next is for that field. It waits, or is dropped at the limit: it never
+    /// runs in a shell.
+    private func awaitsField(_ window: NSWindow, _ app: App) -> Bool {
+        followsChord && keysAtClick == nil && app.opensField(window) && app.keysAreLoose(window)
     }
 
     private func startChecks() {
@@ -216,7 +230,7 @@ final class NewPaneKeys: KeyResponder {
         while !events.isEmpty {
             if let notBefore, ContinuousClock.now < notBefore { return }
             notBefore = nil
-            guard let window = app.keyWindow(), !app.isOpening(window) else { return }
+            guard let window = app.keyWindow(), !app.isOpening(window), !awaitsField(window, app) else { return }
             switch destination {
             case nil: break
             case let .newWindow(known):
@@ -262,13 +276,16 @@ final class NewPaneKeys: KeyResponder {
     }
 
     private func send(_ event: NSEvent, to window: NSWindow, _ app: App) {
-        if isChord(event, app) {
-            followsChord = true
-            notBefore = .now + chordPause
-        }
+        if isChord(event, app) { chordWent() }
         isSending = true
         app.send(Self.retargeted(event, to: window))
         isSending = false
+    }
+
+    private func chordWent() {
+        followsChord = true
+        keysAtClick = nil
+        notBefore = .now + chordPause
     }
 
     private static func retargeted(_ event: NSEvent, to window: NSWindow) -> NSEvent {
@@ -301,6 +318,7 @@ extension NewPaneKeys.App {
         Self(
             keyWindow: { NSApp.keyWindow },
             isOpening: { [weak appState] in appState?.restoredWindowKeys.isOpening($0) ?? false },
+            opensField: { [weak appState] in appState?.opensField(in: $0) ?? false },
             isReady: { [weak appState] window in
                 window === QuickTerminalService.shared.panelRef || appState?.windowRegistry.state(for: window) != nil
             },
@@ -332,5 +350,16 @@ extension AppState {
               !FocusRestoration.sidebarKeepsKeys(over: pane.id, in: nsWindow)
         else { return nil }
         return pane.id
+    }
+
+    /// The palette or the find bar of `nsWindow` is open.
+    func opensField(in nsWindow: NSWindow) -> Bool {
+        guard let window = windowRegistry.state(for: nsWindow) else { return false }
+        if window.isCommandPaletteVisible { return true }
+        guard let project = window.activeProjectID,
+              let pane = selectedTab(for: project, in: window)?.focusedPane
+        else { return false }
+        return SurfaceRegistry.shared.surfaces(of: pane)
+            .first { $0.contentView?.window === nsWindow }?.terminal?.searchState.isVisible ?? false
     }
 }

@@ -50,6 +50,8 @@ struct NewPaneKeysTests {
         /// The pane whose view has the keys of each window.
         var view: [ObjectIdentifier: UUID] = [:]
         var fieldHasKeys = false
+        /// The palette or the find bar is open.
+        var opensField = false
         /// What went on, with the pane that had the keys then.
         var sent: [String] = []
         var sentTo: [UUID?] = []
@@ -76,6 +78,7 @@ struct NewPaneKeysTests {
         keys.app = NewPaneKeys.App(
             keyWindow: { desk.key },
             isOpening: { desk.opening === $0 },
+            opensField: { _ in desk.opensField },
             isReady: { desk.ready.contains(ObjectIdentifier($0)) },
             pane: { desk.pane[ObjectIdentifier($0)] },
             hasKeys: { desk.view[ObjectIdentifier($0)] == $1 },
@@ -187,6 +190,47 @@ struct NewPaneKeysTests {
         desk.pane[ObjectIdentifier(window)] = nil
         #expect(type("s") == [.handled])
         try await waitUntil { desk.sent == ["p", "s"] }
+    }
+
+    /// The palette is open a moment before its field has the keys.
+    private func openPalette() {
+        desk.opensField = true
+        desk.pane[ObjectIdentifier(window)] = nil
+    }
+
+    private func focusPaletteField() {
+        desk.fieldHasKeys = true
+        desk.focus(nil, in: window)
+    }
+
+    @Test
+    func text_after_a_kept_chord_waits_until_the_field_that_it_opened_has_the_keys() async throws {
+        keys.chordPause = .milliseconds(10)
+        split()
+        desk.onSend = { [self] in if $0 == "p" { openPalette() } }
+        #expect(type("p", [.command]) == [.handled])
+        #expect(type("qq") == [.handled, .handled])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent == ["p"] }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(desk.sent == ["p"])
+        focusPaletteField()
+        try await waitUntil { desk.sent == ["p", "q", "q"] }
+        #expect(desk.sentTo == [new, nil, nil])
+    }
+
+    @Test
+    func text_after_a_chord_that_went_straight_on_waits_for_its_field_too() async throws {
+        keys.chordPause = .milliseconds(10)
+        split()
+        desk.focus(new, in: window)
+        #expect(type("p", [.command]) == [.passThrough])
+        openPalette()
+        #expect(type("q") == [.handled])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(desk.sent.isEmpty)
+        focusPaletteField()
+        try await waitUntil { desk.sent == ["q"] }
     }
 
     @Test
