@@ -86,7 +86,8 @@ final class NewPaneKeys: KeyResponder {
     private var notBefore: ContinuousClock.Instant?
 
     /// The app made `pane` and gave it the focus. While keys wait, only a
-    /// kept chord moves them: a pane that the CLI makes then takes none.
+    /// kept chord moves them: a pane or a window that the CLI makes then
+    /// takes none.
     func expect(pane: UUID) {
         guard events.isEmpty || isSending else { return }
         arm(.pane(pane))
@@ -94,6 +95,7 @@ final class NewPaneKeys: KeyResponder {
 
     /// The app asked for a new window. `windows` are those that it has now.
     func expectWindow(besides windows: [NSWindow]) {
+        guard events.isEmpty || isSending else { return }
         let known = NSHashTable<NSWindow>.weakObjects()
         windows.forEach { known.add($0) }
         arm(.newWindow(known: known))

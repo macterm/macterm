@@ -227,6 +227,16 @@ struct NewPaneKeysTests {
     }
 
     @Test
+    func a_window_that_the_cli_asks_for_takes_no_waiting_keys() async throws {
+        split()
+        #expect(type("ls") == [.handled, .handled])
+        keys.expectWindow(besides: [window])
+        desk.focus(new, in: window)
+        try await waitUntil { desk.sent.joined() == "ls" }
+        #expect(desk.sentTo == [new, new])
+    }
+
+    @Test
     func the_chosen_window_chord_ends_the_wait() {
         keys.app?.isWindowCycle = { $0.characters == "§" }
         split()
