@@ -263,8 +263,11 @@ struct PreferencesInFileTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: config.path)
         let preferences = launch()
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: config.path)
+        #expect(!text().contains("cursor-blink"))
         preferences.terminalCursorShape = .underline
         #expect(preferences.file.flush())
+        // The change tried the copy again, with no new launch.
+        #expect(text().contains("cursor-blink: false"))
         #expect(launch().terminalCursorShape == .underline)
         #expect(launch().terminalCursorBlink == .off)
         #expect(launch().terminalFontFamily == "Menlo")

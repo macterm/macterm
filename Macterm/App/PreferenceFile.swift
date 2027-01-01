@@ -122,7 +122,7 @@ struct OldSetting {
     }
 
     let key: SettingsKey
-    /// `current` is what the file has for the key, or will have.
+    /// `current` is what the file has for the key.
     let value: (UserDefaults, _ current: SettingsValue) -> Old
 }
 
@@ -272,8 +272,7 @@ final class PreferenceFile {
         for preference in left {
             let path = preference.key.path
             let isWritten = store.contents.written.contains(preference.key)
-            let current = batch[path]?.value ?? store.value(for: preference.key)
-            switch preference.value(defaults, current) {
+            switch preference.value(defaults, store.value(for: preference.key)) {
             case .notForTheFile where !isWritten:
                 logger.info("\(path, privacy: .public) keeps its old value: the file has no form for it")
             case let .value(value) where !isWritten && !wasThereFirst:
@@ -326,8 +325,7 @@ final class PreferenceFile {
     // MARK: - Writing
 
     func set<Value>(_ value: Value, for preference: FilePreference<Value>) {
-        // When the copy at the launch failed. A key that two preferences
-        // share must have the old value of the other one first.
+        // When the copy at the launch failed, a change tries it again.
         copyOnce()
         let key = preference.key
         let new = preference.encode(value, current(key))
