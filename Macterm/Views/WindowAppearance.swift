@@ -1308,6 +1308,17 @@ enum WindowAppearance {
         guard #available(macOS 26.0, *), window.titlebarAppearsTransparent,
               !window.styleMask.contains(.fullScreen), point.y >= window.contentLayoutRect.maxY
         else { return }
+        suspendTitleBarTransparency(in: window)
+    }
+
+    /// Turn the transparent title bar off until the next turn of the default
+    /// mode, also for the start of a full screen (issue 1498). With the flag
+    /// on at that start, AppKit draws no scroll edge effect in the sidebar for
+    /// the whole full screen, and the rows under the window buttons are sharp.
+    /// The green button is a press in the title bar, so only the other ways
+    /// (a key, the menu) had the fault.
+    static func suspendTitleBarTransparency(in window: NSWindow) {
+        guard #available(macOS 26.0, *), window.titlebarAppearsTransparent else { return }
         window.titlebarAppearsTransparent = false
         RunLoop.main.perform(inModes: [.default]) { [weak window] in
             MainActor.assumeIsolated { window?.titlebarAppearsTransparent = true }
@@ -1427,6 +1438,21 @@ enum WindowAppearance {
         if titleView.appearance?.name != name {
             titleView.appearance = name.flatMap { NSAppearance(named: $0) }
         }
+    }
+
+    /// How far the title bar covers the content of a full-screen window, in
+    /// points. In full screen, AppKit keeps the title bar in a window of its
+    /// own and moves it down while the menu bar shows, but it does not change
+    /// the safe area of the content. The window buttons were then on the
+    /// first row of the sidebar (issue 1498). 0 out of full screen and with
+    /// the toolbar hidden (`syncTitleBarHidden`).
+    static func titleBarDrop(in window: NSWindow) -> CGFloat {
+        guard window.styleMask.contains(.fullScreen),
+              let titleBar = window.standardWindowButton(.closeButton)?.superview,
+              let host = titleBar.window, host !== window, !titleBar.isHiddenOrHasHiddenAncestor
+        else { return 0 }
+        let bottom = host.convertToScreen(titleBar.convert(titleBar.bounds, to: nil)).minY
+        return max(0, window.convertToScreen(window.contentLayoutRect).maxY - bottom)
     }
 
     private static func titlebarContainer(in window: NSWindow) -> NSView? {

@@ -202,6 +202,8 @@ struct SidebarOutline: NSViewRepresentable {
             defer { isSyncing = false }
             let insets = NSEdgeInsets(top: config.insets.top, left: 0, bottom: config.insets.bottom, right: 0)
             let insetsChanged = scroll.contentInsets.top != insets.top || scroll.contentInsets.bottom != insets.bottom
+            // Where the rows are under the top inset, before the clip moves.
+            let offset = scroll.contentView.bounds.minY + scroll.contentInsets.top
             if insetsChanged {
                 scroll.contentInsets = insets
                 scroll.scrollerInsets = NSEdgeInsets(top: -Self.scrollerRaise, left: 0, bottom: 0, right: 0)
@@ -218,7 +220,17 @@ struct SidebarOutline: NSViewRepresentable {
             // A diff or a reload moves the rows: the row that was at the top
             // comes back, also in a window that is not on screen.
             let restoresTop = rowsChanged || insetsChanged || restorePending || config.scrollPosition != shownTop
-            if restoresTop { scrollToTop(config.scrollPosition) }
+            if insetsChanged, !rowsChanged, !restorePending, config.scrollPosition == shownTop,
+               scroll.contentView.bounds.height > 0
+            {
+                // Only the insets changed: the rows keep their place under
+                // the top inset to the point, also a row that is part of the
+                // way under it. The title bar of a full screen changes the
+                // inset at each show of the menu bar (issue 1498).
+                scrollRows(to: offset)
+            } else if restoresTop {
+                scrollToTop(config.scrollPosition)
+            }
             // The row of an open field stays in view when the rows or the
             // insets change (the footer of a sidebar that opened).
             if config.renameRequest != nil || (restoresTop && config.renameTarget != nil) {
@@ -274,8 +286,14 @@ struct SidebarOutline: NSViewRepresentable {
             outline.layoutSubtreeIfNeeded()
             // The first row goes to the top of the rows, with the outline
             // view's space above it, as at the start (ui-review 0869).
-            let top = row == 0 ? 0 : outline.rect(ofRow: row).minY
-            let target = NSPoint(x: 0, y: top - scroll.contentInsets.top)
+            scrollRows(to: row == 0 ? 0 : outline.rect(ofRow: row).minY)
+        }
+
+        /// Puts the point `y` of the rows at the end of the top inset, as far
+        /// as the rows go.
+        private func scrollRows(to y: CGFloat) {
+            let clip = scroll.contentView
+            let target = NSPoint(x: 0, y: y - scroll.contentInsets.top)
             clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: target, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
         }
