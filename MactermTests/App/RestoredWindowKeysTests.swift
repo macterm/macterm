@@ -934,6 +934,52 @@ struct RestoredWindowKeysTests {
         #expect(launch.typed.isEmpty)
     }
 
+    @Test
+    func a_click_before_the_pane_drops_the_chord_with_the_text() async throws {
+        try enter(.showsWithNoPane)
+        #expect(try press("a"))
+        #expect(try press("w", .command))
+        keys.clicked(in: launch)
+        launch.focusedPane = NSOutlineView()
+        try await waitUntil { try !press("\u{F701}") }
+        #expect(desk.chords.isEmpty)
+        #expect(!launch.typed.contains("a"))
+    }
+
+    /// Only the text is for a pane.
+    @Test
+    func a_chord_after_text_acts_on_a_project_screen() async throws {
+        try enter(.hidden)
+        #expect(try press("a"))
+        #expect(try press("t", .command))
+        launch.showsPane = false
+        try await waitUntil { desk.chords.count == 1 }
+        #expect(launch.typed.isEmpty)
+    }
+
+    /// The hold of a project screen ends while another saved window opens.
+    @Test
+    func the_keys_of_a_project_screen_go_nowhere_while_another_window_opens() async throws {
+        launch.onFront = { [desk, launch] in desk.key = launch }
+        try enter(.hidden)
+        launch.showsPane = false
+        launch.focusedPane = NSOutlineView()
+        openTakingTheKeys()
+        #expect(try press("a"))
+        #expect(try press("\r"))
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(!keys.finish(opening))
+        keys.giveKeys()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(launch.typed.isEmpty)
+    }
+
+    @Test
+    func the_find_field_of_a_document_is_no_document() {
+        #expect(RestoredWindowKeys.isDocument(MarkdownTextView(frame: .zero, textContainer: nil), isInPane: { _ in true }))
+        #expect(!RestoredWindowKeys.isDocument(NSTextView(), isInPane: { _ in true }))
+    }
+
     /// The user clicked the sidebar before the pane was there.
     @Test
     func a_click_ends_the_hold_of_its_window() async throws {
@@ -1063,10 +1109,9 @@ struct RestoredWindowKeysTests {
         #expect(try press(",", .command))
         try await Task.sleep(for: .milliseconds(100))
         #expect(desk.chords.isEmpty)
-        try await Task.sleep(for: .milliseconds(2300))
-        // It went with the text, and the next one acts.
+        // It goes with the text, and then a next one acts.
+        try await waitUntil { try !press(",", .command) }
         #expect(desk.chords.isEmpty)
-        #expect(try !press(",", .command))
         try await waitUntil { try press("b") && !press("q", .command) }
         #expect(launch.typed.isEmpty)
     }

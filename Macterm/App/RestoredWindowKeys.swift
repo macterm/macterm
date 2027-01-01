@@ -31,7 +31,8 @@ import AppKit
 /// pane takes is dropped. It never goes to another control of the window: Tab
 /// moved the keys to the sidebar, where text selected another project and
 /// Return renamed it. Only a click of the user ends this. A window that shows
-/// no pane (a project screen) takes its keys from the moment that it shows.
+/// no pane (a project screen) takes its keys after a second, because its
+/// project can come a moment after it.
 ///
 /// Only one window opens at a time (`AppState.openNextRestoredWindow`). After
 /// `finish`, a window that becomes key is the choice of the user.
@@ -87,8 +88,8 @@ final class RestoredWindowKeys: KeyResponder {
     private static let cycleLimit: Duration = .milliseconds(1500)
     /// A chord that moves no focus (Command-C) drops the text for this time.
     private static let focusLimit: Duration = .milliseconds(500)
-    /// Text that no pane takes in this time goes nowhere. The chords still go
-    /// on.
+    /// Text that no pane takes in this time goes nowhere, and the chords after
+    /// it too (`dropKeys`).
     static let paneLimit: Duration = .seconds(2)
     /// The same limit while the window waits for the server's model.
     private static let launchLimit: Duration = .seconds(10)
@@ -154,11 +155,14 @@ final class RestoredWindowKeys: KeyResponder {
         return view is NSText || SurfaceRegistry.shared.isInPane(view)
     }
 
-    static func isDocument(_ responder: NSResponder) -> Bool {
+    static func isDocument(
+        _ responder: NSResponder,
+        isInPane: (NSView) -> Bool = { SurfaceRegistry.shared.isInPane($0) }
+    ) -> Bool {
         guard let view = responder as? NSView, !(view is GhosttyTerminalNSView) else { return false }
         // The find field of a document takes each key.
         if view is NSText, !(view is MarkdownTextView) { return false }
-        return SurfaceRegistry.shared.isInPane(view)
+        return isInPane(view)
     }
 
     /// A key can go to `window`: to its pane or a text field, or after the
@@ -231,7 +235,7 @@ final class RestoredWindowKeys: KeyResponder {
             guard giving != nil, target === window, cycledFrom == nil else { return }
             giving?.cancel()
             giving = nil
-            dropText()
+            dropKeys()
             giveKeys()
         }
     }
@@ -395,7 +399,7 @@ final class RestoredWindowKeys: KeyResponder {
         guard key == nil || key === from, cycleTimeLeft > .zero else {
             cycledFrom = nil
             // No key window: the app is not active.
-            if let key { target = key } else { dropText() }
+            if let key { target = key } else { dropKeys() }
             return false
         }
         giveKeys(
@@ -435,6 +439,7 @@ final class RestoredWindowKeys: KeyResponder {
             withoutPane.removeObject(forKey: window)
             // The kept text was for a pane, not for the sidebar.
             if target === window { dropText() }
+            if owner === window { events.removeFirst(events.firstIndex(where: Self.isChord) ?? events.count) }
             return false
         }
         if let took = wait.tookKeysAt {
