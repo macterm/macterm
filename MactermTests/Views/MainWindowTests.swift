@@ -422,6 +422,57 @@ struct MainWindowTests {
         #expect(window.contentMinSize.width > 200)
     }
 
+    enum Shown: CaseIterable {
+        case terminal
+        case projectScreen
+        case welcome
+        case markdown
+    }
+
+    /// In a window that was too low for the rows of the sidebar, the layout
+    /// of the rows never ended, and AppKit stopped the app (issue 1558). That
+    /// is an exception in AppKit's own pass: without the fix, the test host
+    /// stops here.
+    @Test(arguments: Shown.allCases, [true, false])
+    func a_window_can_be_very_low(shown: Shown, sidebarVisible: Bool) async throws {
+        let state = TestModel.appState(guiStateStore: savedStore([WindowSnapshot(sidebarVisible: sidebarVisible)]))
+        state.paneAreas.schedule = { _, _ in }
+        if shown == .welcome {
+            state.restoreSelection(projects: [])
+        } else {
+            TestModel.project(state)
+        }
+        let window = hostedWindow(state, alpha: 0)
+        defer { close(window, state) }
+        window.orderFrontRegardless()
+        try await waitUntil {
+            !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window)
+        }
+        if shown == .projectScreen { try #require(state.windows.first).showsProjectScreen = true }
+        if shown == .markdown {
+            let project = try #require(state.windows.first?.activeProjectID)
+            try #require(state.openMarkdown("/tmp/low-window.md", projectID: project, newTab: true) != nil)
+        }
+        for height in stride(from: 340, through: 100, by: -20) {
+            window.setContentSize(NSSize(width: 1000, height: height))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        #expect(window.frame.height < 340)
+        #expect(sidebar(of: window).collapsed == !sidebarVisible)
+    }
+
+    /// A user who quit with such a low window gets the app back.
+    @Test(arguments: [true, false])
+    func a_low_saved_window_opens(sidebarVisible: Bool) async throws {
+        var saved = WindowSnapshot(sidebarVisible: sidebarVisible)
+        saved.frame = "80 100 1000 115 0 0 1440 870 "
+        let (window, state) = try await restoredWindow(saved)
+        defer { close(window, state) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.frame.height < 200)
+        #expect(sidebar(of: window).collapsed == !sidebarVisible)
+    }
+
     /// A launch with the pointer at the window's edge started a peek before
     /// the restore of the sidebar. SwiftUI then kept 140 pt as the width of
     /// the column, and the next peek stopped there (UI review 1461). The test
