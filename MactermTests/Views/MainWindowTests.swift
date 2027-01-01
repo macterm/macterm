@@ -407,24 +407,45 @@ struct MainWindowTests {
         #expect(paneWidths.count == 1, "pane widths \(paneWidths)")
     }
 
-    /// A registered window with no project shows the welcome view, which has a
-    /// smallest width.
-    @Test
-    func a_window_with_no_project_shows_the_welcome_view() async throws {
-        let state = TestModel.appState(guiStateStore: savedStore([]))
+    /// The welcome view of a window with no project made a narrow window
+    /// wider, for good (issue 1543).
+    @Test(arguments: [(480, 400), (480, 300), (560, 400)])
+    func a_narrow_window_with_no_project_keeps_its_size(width: Int, sidebarWidth: Int) async throws {
+        let screen = try #require(NSScreen.main).visibleFrame
+        let sized = NSWindow(contentRect: .zero, styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        sized.isReleasedWhenClosed = false
+        sized.setFrame(NSRect(x: screen.minX + 40, y: screen.minY + 30, width: CGFloat(width), height: 420), display: false)
+        var saved = WindowSnapshot(sidebarVisible: true, frame: sized.frameDescriptor)
+        saved.sidebarWidth = Double(sidebarWidth)
+        let state = TestModel.appState(guiStateStore: savedStore([saved]))
         state.paneAreas.schedule = { _, _ in }
-        state.restoreSelection(projects: [])
-        let window = hostedWindow(state, alpha: 0)
-        defer { close(window, state) }
+        let defaultWidth = Preferences.shared.sidebarWidth
+        let hasSeeded = Preferences.shared.hasSeededFirstRun
+        // The first run gives the window a project.
+        Preferences.shared.hasSeededFirstRun = true
+        let window = hostedWindow(state, alpha: 0, makesAccessibilityElements: true)
+        defer {
+            close(window, state)
+            Preferences.shared.sidebarWidth = defaultWidth
+            Preferences.shared.hasSeededFirstRun = hasSeeded
+        }
         window.orderFrontRegardless()
-        try await waitUntil { !state.windows.isEmpty && window.contentMinSize.width > 200 }
+        try await waitUntil {
+            state.hasRestoredWindows && !state.windows.isEmpty && !WindowAppearance.isAwaitingSidebarWidthRestore(for: window)
+        }
+        // The window got wider at a layout after the restore.
+        try await Task.sleep(for: .milliseconds(400))
         #expect(state.windows.first?.activeProjectID == nil)
-        #expect(window.contentMinSize.width > 200)
+        let texts = window.contentView?.accessibilityElements.map(\.text) ?? []
+        #expect(texts.contains("No project selected"), "\(texts)")
+        #expect(window.frame.size == sized.frame.size)
+        #expect(sidebar(of: window).width == CGFloat(sidebarWidth))
     }
 
     enum Shown: CaseIterable {
         case terminal
         case projectScreen
+        case welcome
         case markdown
     }
 
@@ -434,12 +455,21 @@ struct MainWindowTests {
     /// stops here.
     @Test(arguments: Shown.allCases, [true, false])
     func a_window_can_be_very_low(shown: Shown, sidebarVisible: Bool) async throws {
-        let (window, state) = try await restoredWindow(WindowSnapshot(sidebarVisible: sidebarVisible))
+        let (window, state) = try await restoredWindow(
+            WindowSnapshot(sidebarVisible: sidebarVisible), makesAccessibilityElements: shown == .welcome
+        )
         defer { close(window, state) }
         let model = try #require(state.windows.first)
         switch shown {
         case .terminal: break
         case .projectScreen: model.showsProjectScreen = true
+        case .welcome:
+            model.activeProjectID = nil
+            func showsWelcome() -> Bool {
+                window.contentView?.accessibilityElements.contains { $0.text == "No project selected" } ?? false
+            }
+            try await waitUntil { showsWelcome() }
+            #expect(showsWelcome())
         case .markdown:
             let file = TestModel.folder("low").appending(path: "low.md")
             try String(repeating: "A line of text.\n\n", count: 100).write(to: file, atomically: true, encoding: .utf8)
@@ -831,10 +861,13 @@ struct MainWindowTests {
 
     /// The first `MainWindow` of a launch, made as the scene makes it, in a
     /// window off the screen at `alpha`.
-    private func hostedWindow(_ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self) -> NSWindow {
+    private func hostedWindow(
+        _ state: AppState, alpha: CGFloat, makes type: NSWindow.Type = NSWindow.self, makesAccessibilityElements: Bool = false
+    ) -> NSWindow {
         let root = MainWindow(savedSidebar: state.sidebarOfNextWindow, savedFrame: state.frameOfNextWindow)
             .environment(state)
             .environment(TestModel.projectStore(state))
+            .environment(\.accessibilityEnabled, makesAccessibilityElements)
         let window = type.init(
             contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600),
             styleMask: [.titled, .resizable, .fullSizeContentView],
@@ -850,11 +883,13 @@ struct MainWindowTests {
 
     /// The launch window of a `gui-state.json` with `saved`, after its
     /// sidebar is restored.
-    private func restoredWindow(_ saved: WindowSnapshot) async throws -> (NSWindow, AppState) {
+    private func restoredWindow(
+        _ saved: WindowSnapshot, makesAccessibilityElements: Bool = false
+    ) async throws -> (NSWindow, AppState) {
         let state = TestModel.appState(guiStateStore: savedStore([saved]))
         TestModel.project(state)
         state.paneAreas.schedule = { _, _ in }
-        let window = hostedWindow(state, alpha: 0)
+        let window = hostedWindow(state, alpha: 0, makesAccessibilityElements: makesAccessibilityElements)
         window.orderFrontRegardless()
         let start = Date()
         while state.windows.isEmpty || WindowAppearance.isAwaitingSidebarWidthRestore(for: window),
