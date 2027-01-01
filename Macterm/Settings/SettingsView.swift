@@ -1953,6 +1953,7 @@ private struct KeymapSettings: View {
                 if isSearching, groups.isEmpty, palettes.isEmpty {
                     Text("No keybinds match “\(query.trimmingCharacters(in: .whitespaces))”.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .settingsPart(of: KeymapEntries.keybinds)
                 }
                 let rows = tableRows(groups: groups, palettes: palettes)

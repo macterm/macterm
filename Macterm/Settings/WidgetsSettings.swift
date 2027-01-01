@@ -36,6 +36,7 @@ struct WidgetsSettings: View {
                 if appState.desktopWidgets.isEmpty {
                     Text("No widgets.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .settingsPart(of: WidgetsEntries.widgets)
                 } else {
                     ForEach(Array(appState.desktopWidgets.enumerated()), id: \.element.id) { index, widget in

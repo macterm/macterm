@@ -62,6 +62,7 @@ struct SettingsFileSection: View {
             if problems.count > Self.mostProblems {
                 Text("Other lines with a problem: \(problems.count - Self.mostProblems)")
                     .settingsSecondaryText()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .settingsPart(of: GeneralEntries.settingsFile)
             }
 

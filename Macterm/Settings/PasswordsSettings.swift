@@ -83,10 +83,12 @@ struct PasswordsSettings: View {
                 if vault.entries.isEmpty {
                     Text("No saved passwords.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .settingsPart(of: PasswordsEntries.saved)
                 } else if filtered.isEmpty {
                     Text("No saved passwords match “\(query)”.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .settingsPart(of: PasswordsEntries.saved)
                 } else {
                     ForEach(filtered) { entry in
@@ -101,6 +103,7 @@ struct PasswordsSettings: View {
                 }
                 if let error = vault.lastError {
                     Text(error).settingsSecondaryText()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .settingsPart(of: PasswordsEntries.saved)
                 }
             } header: {

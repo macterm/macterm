@@ -37,6 +37,7 @@ struct LayoutFilesSection: View {
                 if layouts.isEmpty {
                     Text("No layout files.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .settingsFirstPart(of: GeneralEntries.layouts)
                 } else {
                     ForEach(layouts) { layout in
