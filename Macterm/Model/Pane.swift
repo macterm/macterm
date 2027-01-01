@@ -568,9 +568,14 @@ final class Pane: Identifiable {
         }
     }
 
-    /// The last key that the user typed into a view of the pane.
+    /// The last text that the user typed or pasted into a view of the pane.
     @ObservationIgnored
     var typedAt: ContinuousClock.Instant?
+
+    /// A close waits for that text (`AppState.judgeClose`). The pane takes no
+    /// more keys: a command typed after Command-W never runs in it.
+    @ObservationIgnored
+    var closeWaitsForText = false
 
     /// Whether the pane's session can still hold text that the user typed: it
     /// holds input until it is attached and the shell reads

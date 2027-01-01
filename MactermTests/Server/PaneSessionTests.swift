@@ -467,10 +467,25 @@ struct PaneSessionTests {
             try await host.waitFor { $0.screen.contains("got-hi") }
             // Nothing waits now.
             await session.heldInputSent()
-            // A session that stops ends the wait.
             session.stop()
-            session.sendInput(Data("late".utf8))
-            await session.heldInputSent()
+        }
+    }
+
+    @Test
+    func a_session_that_stops_ends_the_wait_for_the_held_text() async throws {
+        try await withServer { server in
+            let session = PaneSession(
+                name: "ps-stop-\(UInt32.random(in: 0 ... .max))",
+                launch: nil,
+                wantsForeground: false,
+                host: RecordingPaneHost(),
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("held".utf8))
+            async let waited: Void = session.heldInputSent()
+            try await Task.sleep(for: .milliseconds(50))
+            session.stop()
+            await waited
         }
     }
 

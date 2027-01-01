@@ -411,6 +411,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Unlike key-code inference, this distinguishes real content from an
     /// empty/whitespace clipboard or a remapped Command-V binding.
     func surfaceDidPasteText(_ text: String) {
+        owningPane?.typedAt = .now
         PasswordPromptMonitor.shared.viewDidPaste(self, text: text)
     }
 
@@ -1424,6 +1425,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     override func keyDown(with event: NSEvent) {
         onInteraction?()
+        // Text after Command-W is not for the pane that closes.
+        if owningPane?.closeWaitsForText == true { return }
         guard let surface else { super.keyDown(with: event)
             return
         }
@@ -2531,6 +2534,7 @@ extension GhosttyTerminalNSView: @preconcurrency NSTextInputClient {
         if currentKeyEvent != nil {
             keyTextAccumulator.append(text)
         } else if let surface {
+            owningPane?.typedAt = .now
             text.withCString { ptr in
                 var ke = ghostty_input_key_s()
                 ke.action = GHOSTTY_ACTION_PRESS

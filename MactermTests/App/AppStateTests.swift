@@ -2913,21 +2913,24 @@ struct AppStateTests {
         let p = seedProject(state)
         let ws = try #require(state.liveTabs[p.id])
         let tab = try #require(ws.activeTab)
+        let pane = try #require(tab.splitRoot.allPanes().first)
         _ = state.addTab(ws, projectPath: "/tmp")
-        var hasEnded = false
-        state.paneCanHoldTypedText = { _ in !hasEnded }
+        pane.typedAt = .now
+        state.paneCanHoldTypedText = { $0.typedAt != nil }
         state.typedTextLimit = .milliseconds(50)
         state.typedTextSent = { _ in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(5))
             }
-            hasEnded = true
         }
-        state.requestCloseTab(tab.id, projectID: p.id)
-        await waitUntil { hasEnded }
+        state.requestClosePane(pane.id, projectID: p.id)
+        // Keys after the close never go to the pane.
+        #expect(pane.closeWaitsForText)
+        await waitUntil { !pane.closeWaitsForText }
         #expect(ws.tabs.count == 2)
-        state.requestCloseTab(tab.id, projectID: p.id)
-        await waitUntil { ws.tabs.count == 1 }
+        // The next one does not wait.
+        state.requestClosePane(pane.id, projectID: p.id)
+        #expect(ws.tabs.count == 1)
     }
 
     @Test

@@ -318,7 +318,7 @@ actor PaneSession: PaneInputRoute {
     }
 
     /// Returns when no input waits for the attach or the shell, and what
-    /// waited is written. It sends nothing earlier, as `flushHeldInput` does.
+    /// waited is written. Unlike `flushHeldInput`, it sends nothing earlier.
     nonisolated func heldInputSent() async {
         await withCheckedContinuation { commands.yield(.heldInputSent($0)) }
     }

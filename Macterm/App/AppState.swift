@@ -2769,8 +2769,9 @@ final class AppState {
     }
 
     /// Judges the close of `closing` and gives the verdict to `decide`.
-    /// With no plain shell (a host with no server, 0494), `decide` runs at
-    /// once. Else the verdict waits for the hosts (`askPlainShells`).
+    /// With no plain shell (a host with no server, 0494) and no text that
+    /// waits, `decide` runs at once. Else the verdict waits for the hosts
+    /// (`askPlainShells`).
     /// `target` names the request: a second request for a target that is
     /// still judged does nothing.
     ///
@@ -2781,6 +2782,9 @@ final class AppState {
         let typed = closing.filter(paneCanHoldTypedText)
         guard !typed.isEmpty else { return judgeCloseNow(closing, target: target, decide) }
         guard closesBeingJudged.insert(target).inserted else { return }
+        for pane in typed {
+            pane.closeWaitsForText = true
+        }
         Task {
             var isSent = false
             let sending = Task {
@@ -2796,6 +2800,7 @@ final class AppState {
             sending.cancel()
             closesBeingJudged.remove(target)
             for pane in typed {
+                pane.closeWaitsForText = false
                 pane.typedAt = nil
             }
             guard isSent else {
@@ -2891,7 +2896,7 @@ final class AppState {
         }
     }
 
-    /// The targets of `judgeClose` that wait for a host.
+    /// The targets of `judgeClose` that wait for typed text or a host.
     @ObservationIgnored
     private var closesBeingJudged: Set<String> = []
 
