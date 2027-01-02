@@ -532,6 +532,97 @@ struct PreferencesInFileTests {
         #expect(text().contains("blur: 9"))
     }
 
+    /// A value of `key` that is not its default.
+    private func otherValue(of key: SettingsKey) throws -> SettingsValue {
+        let values: [SettingsValue] = switch key.kind {
+        case .bool: [.bool(true), .bool(false)]
+        case let .choice(words): words.map { .text($0) }
+        case let .integer(range, _): [.integer(range.upperBound), .integer(range.lowerBound)]
+        case let .number(range): [.number(range.upperBound), .number(range.lowerBound)]
+        case .theme: [.text("Atom One Light")]
+        case .font,
+             .names: [.text("Menlo")]
+        case let .padding(range): [.integer(range.upperBound)]
+        case .list: [.list(["made-up"])]
+        case .bindings,
+             .chord: []
+        }
+        return try #require(values.first { $0 != key.defaultValue }, "\(key.path)")
+    }
+
+    /// The file with another value for each setting, or with each default.
+    private func file(withDefaults: Bool) throws -> String {
+        try Preferences.InFile.all.reduce(SettingsFileStore.newFile) { text, preference in
+            // Some settings are "not set" by default, which the file cannot say.
+            let value = try withDefaults ? preference.defaultValue : otherValue(of: preference.key)
+            return try SettingsFileEditor.setting(value, for: preference.key, in: text)
+        }
+    }
+
+    /// The settings that get another value while `change` runs, by their old
+    /// names.
+    private func changes(in preferences: Preferences, _ change: () async throws -> Void) async rethrows -> Set<String> {
+        let notes = Preferences.InFile.all.map { ($0.oldName, $0.noteForOldBuild(preferences)) }
+        try await change()
+        return Set(notes.compactMap { name, writeIfChanged in
+            let scratch = IsolatedDefaults.make()
+            writeIfChanged(scratch)
+            return scratch.object(forKey: name) == nil ? nil : name
+        })
+    }
+
+    enum WayBack: CaseIterable {
+        case defaultByHand
+        case noLine
+        case noFile
+    }
+
+    /// Issue 1600: each setting goes back to its default, while Macterm runs
+    /// and at the next launch, also with an old value in UserDefaults.
+    @Test(arguments: WayBack.allCases, [false, true])
+    func each_setting_goes_back_to_its_default(way: WayBack, hasOldValue: Bool) async throws {
+        defer { removeFolder() }
+        let all = Set(Preferences.InFile.all.map(\.oldName))
+        let others = try file(withDefaults: false)
+        if hasOldValue {
+            let source = try PreferencesInFileTests()
+            defer { source.removeFolder() }
+            let preferences = source.launch()
+            let notes = Preferences.InFile.all.map { $0.noteForOldBuild(preferences) }
+            try source.write(others)
+            preferences.file.store.reload()
+            for note in notes {
+                note(defaults)
+            }
+            #expect(all.allSatisfy { defaults.object(forKey: $0) != nil })
+        } else {
+            try write(others)
+        }
+
+        let preferences = launch()
+        let back = try await changes(in: preferences) {
+            switch way {
+            case .defaultByHand: try write(file(withDefaults: true))
+            case .noLine: try write(SettingsFileStore.newFile)
+            case .noFile: try FileManager.default.removeItem(at: location.file)
+            }
+            preferences.file.store.reload()
+            // The store waits a moment for a file that is gone.
+            for _ in 0 ..< 500 where way == .noFile && preferences.file.store.hasFile {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        #expect(all.subtracting(back).isEmpty)
+
+        // A setting that kept the other value would not change here.
+        let next = launch()
+        let changed = try await changes(in: next) {
+            try write(others)
+            next.file.store.reload()
+        }
+        #expect(all.subtracting(changed).isEmpty)
+    }
+
     /// The unit test host and the user's file.
     @Test
     func the_tests_use_a_file_of_their_own() {
