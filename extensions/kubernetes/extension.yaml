@@ -4,6 +4,8 @@ description: "Browse the namespaces, pods, deployments and services of a cluster
 icon: icon.png
 authors: [thdxg]
 cards:
-  - name: Pods
+  - name: Pods Not Ready
     palette: kubernetes
     node: not-ready
+    replaces:
+      - { card: kubernetes/Pods }
