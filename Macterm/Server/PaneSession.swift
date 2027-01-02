@@ -143,6 +143,9 @@ actor PaneSession: PaneInputRoute {
         var cwd: String?
         var argv: [String]?
         var env: [String]
+        /// A program runs before the shell (`PaneStartCommand.Mode.wrapped`).
+        /// It reads its keys at once, so they do not wait for a shell.
+        var runsProgramFirst = false
     }
 
     /// Where a client can resume a session's output: the `epoch` of the
@@ -163,7 +166,7 @@ actor PaneSession: PaneInputRoute {
 
     /// What the surface asks, in the order that it asked.
     private enum Command {
-        case start
+        case start(newShell: Bool)
         case stop
         case input(Data)
         case claim(PaneGrid?)
@@ -191,9 +194,15 @@ actor PaneSession: PaneInputRoute {
     /// its limit counts it (`PaneChannel.Buffering`).
     static let feedAhead = 256 * 1024
     /// The longest time that `heldInput` waits for the shell after an
-    /// attach. A shell with no OSC 133 marks (a plain `sh`) gets the input
-    /// after this time.
+    /// attach.
     static let shellStartWait: Duration = .seconds(2)
+    /// How long the pane is quiet before a line mode is a sign that
+    /// something reads (`readSign`).
+    static let modeSettle: Duration = .milliseconds(200)
+    /// The same for output that ends after text. It is longer, because a
+    /// startup file can print `Loading… ` and work for a moment. Nobody
+    /// answers a question faster.
+    static let textSettle: Duration = .milliseconds(500)
     /// The longest time that `flushHeldInput` waits for the first attach:
     /// less than the server's wait for the app's `pane.surface`.
     static let flushWait: Duration = .milliseconds(1500)
@@ -224,14 +233,17 @@ actor PaneSession: PaneInputRoute {
     /// is dropped. At the first attach it becomes `heldInput`.
     private var pendingInput = Data()
     private var attached = false
-    /// Input from before the first attach: a layout's `run:` (libghostty's
-    /// `initial_input`) and keys typed while the pane connects. The pty
-    /// echoes input at once, so input sent at the attach of a new shell
-    /// shows before the login lines and the prompt, and again after them.
-    /// It therefore waits until the shell reads input: an OSC 133 mark after
-    /// the prompt, or a run, which the session parses (`events.zig`). With
-    /// no sign it goes after `startWait`. Input of another client also sends
-    /// it (`flushHeldInput`). It goes once.
+    /// Input that waits for the shell: a layout's `run:` (libghostty's
+    /// `initial_input`), and keys typed while the pane connects or while a
+    /// new shell starts. The pty echoes input at once, so input sent before
+    /// the shell reads shows before the login lines and the prompt, and again
+    /// after them. It therefore waits until the shell reads input: an OSC 133
+    /// mark after the prompt, or a run, which the session parses
+    /// (`events.zig`). A shell with no marks, and a question of a startup
+    /// file, get it when the pane seems to read (`readSign`). With no sign
+    /// it goes after `startWait`. Input of another client (`flushHeldInput`)
+    /// and a key that stops a program (`stopsProgram`) also send it. It goes
+    /// once.
     ///
     /// All input of the pane keeps one order: keys, pastes and IME text that
     /// come while input waits here wait behind it, or the first letters of a
@@ -239,6 +251,19 @@ actor PaneSession: PaneInputRoute {
     /// (`TerminalReport`): a shell can query the terminal before its first
     /// prompt and wait for the answer. Each element is one write.
     private var heldInput: [Data] = []
+    /// Input waits for the shell. True from the first attach of a new shell,
+    /// also with nothing typed yet, and from the first attach of any session
+    /// when input came before it.
+    private var holding = false
+    /// The session was made for this pane now, and runs a shell.
+    private var isNewShell = false
+    /// The line modes of the pty, when the session was asked for them.
+    private var ttyMode: MactermProtocol.TtyMode?
+    /// The line that the output ends in, followed while `holding`.
+    private var outputLine = OutputLine()
+    /// When the output or the line modes last changed.
+    private var changedAt = ContinuousClock.now
+    private var readWatch: Task<Void, Never>?
     /// How many of `heldInput` came before the first attach. Only these
     /// outlive a lost remote link (`finish`).
     private var heldBeforeAttach = 0
@@ -291,9 +316,11 @@ actor PaneSession: PaneInputRoute {
         commands.finish()
     }
 
-    /// Starts the session and the reading. Call it once.
-    nonisolated func start() {
-        commands.yield(.start)
+    /// Starts the session and the reading. Call it once. With `newShell`,
+    /// the session was made now and its shell still starts: input waits until
+    /// the shell reads (`heldInput`).
+    nonisolated func start(newShell: Bool = false) {
+        commands.yield(.start(newShell: newShell))
     }
 
     /// Ends the reading and the channel. The session keeps running.
@@ -333,8 +360,9 @@ actor PaneSession: PaneInputRoute {
 
     private func handle(_ command: Command) {
         switch command {
-        case .start:
+        case let .start(newShell):
             guard task == nil, !stopped else { return }
+            isNewShell = newShell
             task = Task { await run() }
         case .stop:
             shutDown()
@@ -418,8 +446,7 @@ actor PaneSession: PaneInputRoute {
         task?.cancel()
         endFlushes()
         endSentWaits()
-        holdTimer?.cancel()
-        holdTimer = nil
+        endHoldTasks()
         if let channel {
             self.channel = nil
             Task { await channel.close() }
@@ -471,12 +498,14 @@ actor PaneSession: PaneInputRoute {
             deliver { $0.paneLinkLost() }
             return
         }
-        if !heldInput.isEmpty, !TerminalReport.answers(data) || TerminalReport.isMouse(data) {
-            if heldInput.reduce(data.count, { $0 + $1.count }) <= Self.inputLimit {
+        if holding, !TerminalReport.answers(data) || TerminalReport.isMouse(data) {
+            if !Self.stopsProgram(data), heldInput.reduce(data.count, { $0 + $1.count }) <= Self.inputLimit {
                 heldInput.append(data)
+                watchForRead()
                 return
             }
-            // Too much to wait: what waits goes first, then this.
+            // Too much to wait, or a key that acts now: what waits goes
+            // first, then this.
             releaseHeldInput()
         }
         output.async { [host, name, writtenAt] in
@@ -490,6 +519,12 @@ actor PaneSession: PaneInputRoute {
                 host.paneLinkLost()
             }
         }
+    }
+
+    /// Whether `data` is Ctrl-C, Ctrl-\ or Ctrl-Z: the user stops a startup
+    /// file that hangs.
+    private static func stopsProgram(_ data: Data) -> Bool {
+        data == Data([0x03]) || data == Data([0x1C]) || data == Data([0x1A])
     }
 
     private func takeLead(_ grid: PaneGrid?) {
@@ -583,6 +618,7 @@ actor PaneSession: PaneInputRoute {
                     } else {
                         try await endpoint.connection()
                     }
+                    isNewShell = await Self.isNew(name, on: link) == true && !launch.runsProgramFirst
                     try await createSession(on: link, launch)
                 }
                 let channel = try await channels.openChannel(session: name)
@@ -724,6 +760,7 @@ actor PaneSession: PaneInputRoute {
                     attachGrid = nil
                     offset = offset.map { $0 + UInt64(data.count) }
                     deliver { $0.paneFeed(data) }
+                    noteOutput(data)
                     unfed = await waitForHost(unfed + data.count)
                 }
             case let .snapshotStart(start):
@@ -760,6 +797,7 @@ actor PaneSession: PaneInputRoute {
                 deliver { $0.paneSnapshot(started: true) }
                 if !bytes.isEmpty { deliver { $0.paneFeed(bytes) } }
                 deliver { $0.paneSnapshot(started: false) }
+                noteOutput(bytes)
                 offset = snapshotOffset
                 unfed = await waitForHost(unfed + bytes.count)
             case let .lead(leader):
@@ -770,6 +808,9 @@ actor PaneSession: PaneInputRoute {
             case let .foreground(foreground):
                 deliver { $0.paneForeground(foreground) }
             case let .ttyMode(mode):
+                ttyMode = mode
+                changedAt = .now
+                watchForRead()
                 deliver { $0.paneTtyMode(mode) }
             case let .attention(flags):
                 deliver { $0.paneAttention(flags) }
@@ -844,6 +885,19 @@ actor PaneSession: PaneInputRoute {
         try await Self.create(on: connection, name: name, launch: launch, grid: host.paneGrid())
     }
 
+    /// Whether `create` will start a shell for `name`: no session runs under
+    /// the name. Nil when the server does not say.
+    static func isNew(_ name: String, on connection: any ServerLink) async -> Bool? {
+        do {
+            let found = try await connection.call(MactermProtocol.SessionInfo.self, .init(id: name), timeout: .seconds(1))
+            return found.session.state == .exited
+        } catch let ProtocolControlError.errorResponse(info) where info.errorCode == .notFound {
+            return true
+        } catch {
+            return nil
+        }
+    }
+
     /// Makes the session `name` at the size `grid`, or finds it. A pane's
     /// `PaneLink` calls it once for the pane, before any surface opens a
     /// channel, so that two windows make one session.
@@ -887,15 +941,21 @@ actor PaneSession: PaneInputRoute {
     }
 
     /// An attach went out. The input from before the first attach becomes
-    /// `heldInput`. True when a claim waited too.
+    /// `heldInput`, and the input of a new shell waits from now on. True when
+    /// a claim waited too.
     private func markAttached(_ channel: PaneChannel) -> Bool {
         if !attached {
             heldInput = pendingInput.isEmpty ? [] : [pendingInput]
             heldBeforeAttach = heldInput.count
             pendingInput = Data()
+            holding = isNewShell || !heldInput.isEmpty
         }
         attached = true
-        if !heldInput.isEmpty {
+        // A new channel tells the line modes and the screen again.
+        ttyMode = nil
+        outputLine = OutputLine()
+        changedAt = .now
+        if holding {
             // The wait starts again at each attach: the input went nowhere.
             holdTimer?.cancel()
             holdTimer = Task { [weak self, startWait] in
@@ -908,12 +968,65 @@ actor PaneSession: PaneInputRoute {
         return claimPending
     }
 
-    /// Sends `heldInput`, once. A stopped session sends nothing, and
-    /// `finish` gives the input back.
-    private func releaseHeldInput() {
-        guard !heldInput.isEmpty, !stopped, let channel else { return }
+    /// The sign that something in the pane waits for input, as the time that
+    /// the pane must be quiet for it: a program took the tty out of line mode
+    /// (a line editor) or turned the echo off (a password), or the output
+    /// ends after text (a question, or the prompt of a shell that reads in
+    /// line mode). Nil with no sign.
+    ///
+    /// The text is no sign for input from before the attach: a layout's
+    /// `run:` is for the prompt, never for a question before it.
+    private var readSign: Duration? {
+        if let ttyMode, !ttyMode.canonical || !ttyMode.echo { return Self.modeSettle }
+        return outputLine.hasText && heldBeforeAttach == 0 ? Self.textSettle : nil
+    }
+
+    private func noteOutput(_ data: Data) {
+        guard holding else { return }
+        outputLine.add(data)
+        changedAt = .now
+        watchForRead()
+    }
+
+    /// While input waits, sends it when the pane seems to read and is quiet.
+    private func watchForRead() {
+        guard holding, !heldInput.isEmpty, readSign != nil, readWatch == nil else { return }
+        readWatch = Task { [weak self] in
+            while let wait = await self?.releaseWhenRead() {
+                try? await Task.sleep(for: wait)
+            }
+        }
+    }
+
+    /// The time until the next look, or nil when there is none: the input
+    /// went out, or a later change starts the watch again.
+    private func releaseWhenRead() -> Duration? {
+        guard !Task.isCancelled else { return nil }
+        guard let settle = readSign else {
+            readWatch = nil
+            return nil
+        }
+        let quiet = changedAt.duration(to: .now)
+        guard quiet >= settle else { return settle - quiet }
+        readWatch = nil
+        releaseHeldInput()
+        return nil
+    }
+
+    private func endHoldTasks() {
         holdTimer?.cancel()
         holdTimer = nil
+        readWatch?.cancel()
+        readWatch = nil
+    }
+
+    /// Ends the hold and sends `heldInput`, once. A stopped session sends
+    /// nothing, and `finish` gives the input back.
+    private func releaseHeldInput() {
+        guard holding, !stopped, let channel else { return }
+        holding = false
+        endHoldTasks()
+        guard !heldInput.isEmpty else { return }
         let held = heldInput
         heldInput = []
         heldBeforeAttach = 0

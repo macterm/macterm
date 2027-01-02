@@ -1071,6 +1071,38 @@ struct MarkdownViewTests {
         }
     }
 
+    /// A tab switch gives the view a new host, which has no size when it
+    /// goes into the window. The view keeps its size and its text width
+    /// until the host has one (issue 1612).
+    @Test
+    func aNewHostKeepsTheSizeOfTheViewUntilItHasOne() async throws {
+        defer { close() }
+        let content = try #require(window.contentView)
+        let view = try MarkdownView(url: write(long))
+        let first = MarkdownHostView(frame: NSRect(x: 0, y: 0, width: 600, height: 700))
+        first.adopt(view)
+        content.addSubview(first)
+        await view.waitForLoad()
+        window.displayIfNeeded()
+        let size = view.frame.size
+        let textWidth = view.textView.frame.width
+        first.removeFromSuperview()
+        let second = MarkdownHostView()
+        // SwiftUI asks the host for the view before the host is in the
+        // window, and the host takes it when it goes in.
+        second.adopt(view)
+        content.addSubview(second)
+        #expect(view.superview === second)
+        #expect(view.frame.size == size)
+        #expect(view.textView.frame.width == textWidth)
+        second.setFrameSize(NSSize(width: 600, height: 700))
+        #expect(view.frame == second.bounds)
+        second.setFrameSize(NSSize(width: 500, height: 700))
+        #expect(view.frame == second.bounds)
+        second.setFrameSize(.zero)
+        #expect(view.frame.size == NSSize(width: 500, height: 700))
+    }
+
     @Test
     func theViewGoesAwayWithItsHost() async throws {
         defer { close() }
@@ -1335,6 +1367,12 @@ struct MarkdownViewTests {
         defer { close() }
         view.layoutSubtreeIfNeeded()
         #expect(!view.outlineView.isHidden)
+        // A panel that opened and closed has its rows and its frame.
+        view.outlineView.reduceMotion = { true }
+        view.outlineView.setOpen(true)
+        view.outlineView.setOpen(false)
+        await wait { view.outlineView.panel.isHidden }
+        #expect(view.outlineView.panel.frame.width > 0)
         let picture = try #require(view.picture())
         let whole = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: whole)
@@ -3282,6 +3320,32 @@ struct MarkdownViewTests {
         #expect(outline.panel.isHidden)
         #expect(outline.panel.alphaValue == 0)
         #expect(view.textView.frame == text)
+    }
+
+    /// A size change (a tab switch gives several) lays out the lines only. The
+    /// panel and its rows get a layout when the panel opens (issue 1612).
+    @Test
+    func aClosedOutlinePanelGetsNoLayout() async throws {
+        let many = (0 ..< 60).map { "## Heading \($0)\n\ntext" }.joined(separator: "\n\n")
+        let view = try await view(many)
+        defer { close() }
+        let outline = view.outlineView
+        for width in [700, 0, 820, 760] as [CGFloat] {
+            view.setFrameSize(NSSize(width: width, height: 800))
+            view.layoutSubtreeIfNeeded()
+        }
+        #expect(!outline.isHidden)
+        #expect(outline.panelLayouts == 0)
+        #expect(!outline.panel.descendants.contains { $0 is NSButton })
+        outline.reduceMotion = { true }
+        outline.setOpen(true)
+        #expect(outline.panelLayouts == 1)
+        #expect(outline.panel.descendants.count { $0 is NSButton } == 60)
+        outline.setOpen(false)
+        await wait { outline.panel.isHidden }
+        let layouts = outline.panelLayouts
+        view.setFrameSize(NSSize(width: 700, height: 800))
+        #expect(outline.panelLayouts == layouts)
     }
 
     @Test
