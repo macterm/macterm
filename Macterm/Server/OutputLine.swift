@@ -3,7 +3,7 @@ import Foundation
 /// Whether the output of a pane ends after text on a line, as a question or a
 /// prompt does, or at the start of a line. It skips escape sequences, which
 /// draw nothing, and reads the column of a cursor move (a snapshot ends with
-/// one). It is a guess for `PaneSession.seemsToRead`, not a terminal.
+/// one). It is a guess for `PaneSession.readSign`, not a terminal.
 struct OutputLine {
     private enum Place {
         case text

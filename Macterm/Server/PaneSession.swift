@@ -196,8 +196,13 @@ actor PaneSession: PaneInputRoute {
     /// The longest time that `heldInput` waits for the shell after an
     /// attach.
     static let shellStartWait: Duration = .seconds(2)
-    /// How long the pane is quiet before `seemsToRead` counts.
-    static let readSettle: Duration = .milliseconds(200)
+    /// How long the pane is quiet before a line mode is a sign that
+    /// something reads (`readSign`).
+    static let modeSettle: Duration = .milliseconds(200)
+    /// The same for output that ends after text. It is longer, because a
+    /// startup file can print `Loading… ` and work for a moment. Nobody
+    /// answers a question faster.
+    static let textSettle: Duration = .milliseconds(500)
     /// The longest time that `flushHeldInput` waits for the first attach:
     /// less than the server's wait for the app's `pane.surface`.
     static let flushWait: Duration = .milliseconds(1500)
@@ -235,7 +240,7 @@ actor PaneSession: PaneInputRoute {
     /// after them. It therefore waits until the shell reads input: an OSC 133
     /// mark after the prompt, or a run, which the session parses
     /// (`events.zig`). A shell with no marks, and a question of a startup
-    /// file, get it when the pane seems to read (`seemsToRead`). With no sign
+    /// file, get it when the pane seems to read (`readSign`). With no sign
     /// it goes after `startWait`. Input of another client (`flushHeldInput`)
     /// and a key that stops a program (`stopsProgram`) also send it. It goes
     /// once.
@@ -613,7 +618,7 @@ actor PaneSession: PaneInputRoute {
                     } else {
                         try await endpoint.connection()
                     }
-                    isNewShell = await Self.isNew(name, on: link) && !launch.runsProgramFirst
+                    isNewShell = await Self.isNew(name, on: link) == true && !launch.runsProgramFirst
                     try await createSession(on: link, launch)
                 }
                 let channel = try await channels.openChannel(session: name)
@@ -881,15 +886,15 @@ actor PaneSession: PaneInputRoute {
     }
 
     /// Whether `create` will start a shell for `name`: no session runs under
-    /// the name. False when the server does not say.
-    static func isNew(_ name: String, on connection: any ServerLink) async -> Bool {
+    /// the name. Nil when the server does not say.
+    static func isNew(_ name: String, on connection: any ServerLink) async -> Bool? {
         do {
             let found = try await connection.call(MactermProtocol.SessionInfo.self, .init(id: name), timeout: .seconds(1))
             return found.session.state == .exited
         } catch let ProtocolControlError.errorResponse(info) where info.errorCode == .notFound {
             return true
         } catch {
-            return false
+            return nil
         }
     }
 
@@ -963,14 +968,17 @@ actor PaneSession: PaneInputRoute {
         return claimPending
     }
 
-    /// Whether something in the pane seems to wait for input: a program took
-    /// the tty out of line mode (a line editor), turned the echo off (a
-    /// password), or left the cursor after text (a question, or the prompt of
-    /// a shell that reads in line mode). A startup file can do each of them
-    /// for a moment, so it counts only after `readSettle` with no change.
-    private var seemsToRead: Bool {
-        if let ttyMode, !ttyMode.canonical || !ttyMode.echo { return true }
-        return outputLine.hasText
+    /// The sign that something in the pane waits for input, as the time that
+    /// the pane must be quiet for it: a program took the tty out of line mode
+    /// (a line editor) or turned the echo off (a password), or the output
+    /// ends after text (a question, or the prompt of a shell that reads in
+    /// line mode). Nil with no sign.
+    ///
+    /// The text is no sign for input from before the attach: a layout's
+    /// `run:` is for the prompt, never for a question before it.
+    private var readSign: Duration? {
+        if let ttyMode, !ttyMode.canonical || !ttyMode.echo { return Self.modeSettle }
+        return outputLine.hasText && heldBeforeAttach == 0 ? Self.textSettle : nil
     }
 
     private func noteOutput(_ data: Data) {
@@ -982,7 +990,7 @@ actor PaneSession: PaneInputRoute {
 
     /// While input waits, sends it when the pane seems to read and is quiet.
     private func watchForRead() {
-        guard holding, !heldInput.isEmpty, seemsToRead, readWatch == nil else { return }
+        guard holding, !heldInput.isEmpty, readSign != nil, readWatch == nil else { return }
         readWatch = Task { [weak self] in
             while let wait = await self?.releaseWhenRead() {
                 try? await Task.sleep(for: wait)
@@ -994,12 +1002,12 @@ actor PaneSession: PaneInputRoute {
     /// went out, or a later change starts the watch again.
     private func releaseWhenRead() -> Duration? {
         guard !Task.isCancelled else { return nil }
-        guard seemsToRead else {
+        guard let settle = readSign else {
             readWatch = nil
             return nil
         }
         let quiet = changedAt.duration(to: .now)
-        guard quiet >= Self.readSettle else { return Self.readSettle - quiet }
+        guard quiet >= settle else { return settle - quiet }
         readWatch = nil
         releaseHeldInput()
         return nil

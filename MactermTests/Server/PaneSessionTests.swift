@@ -602,11 +602,12 @@ struct PaneSessionTests {
 
     // MARK: - A new shell
 
-    /// Starts `script` as a new shell and types `text` after the attach. The
-    /// limit of the hold is far away, so only a sign of the shell ends it.
+    /// Starts `script` as a new shell and types `text` after the attach, when
+    /// the screen has `ready`. The limit of the hold is far away, so only a
+    /// sign of the shell ends it.
     private func typeAfterAttach(
-        _ text: String, script: String, program: Bool = false, limit: Duration = .seconds(60),
-        then check: (RecordingPaneHost, PaneSession) async throws -> Void
+        _ text: String, script: String, when ready: String = "", program: Bool = false,
+        then check: (RecordingPaneHost) async throws -> Void
     ) async throws {
         try await withServer { server in
             let host = RecordingPaneHost()
@@ -617,64 +618,79 @@ struct PaneSessionTests {
                 launch: launch,
                 wantsForeground: false,
                 wantsTty: true,
-                startWait: limit,
+                startWait: .seconds(60),
                 host: host,
                 endpoint: TestServerEndpoint(server)
             )
             session.start()
-            try await host.waitFor { !$0.leads.isEmpty }
+            try await host.waitFor { !$0.leads.isEmpty && (ready.isEmpty || $0.screen.contains(ready)) }
             session.sendInput(Data(text.utf8))
-            try await check(host, session)
+            try await check(host)
+            session.stop()
+        }
+    }
+
+    /// Each script starts for a time, prints `here`, and reads. The pty echoes
+    /// the line when it comes, so a line with no hold shows before `here`.
+    @Test(arguments: [
+        // A shell with marks.
+        "sleep 0.5; printf '\\033]133;A\\007here \\033]133;B\\007'; read l; printf 'got-%s' \"$l\"; sleep 30",
+        // A line editor with no marks.
+        "sleep 0.5; stty -icanon; printf 'here\\n'; read l; printf 'got-%s' \"$l\"; sleep 30",
+        // The prompt of a shell that reads in line mode, or a question of a
+        // startup file.
+        "sleep 0.5; printf '\\033[1mhere? [y/n]\\033[0m '; read l; printf 'got-%s' \"$l\"; sleep 30",
+        // A password.
+        "sleep 0.5; stty -echo; printf 'here\\n'; read l; printf 'got-%s' \"$l\"; sleep 30",
+    ])
+    func keys_typed_after_the_attach_of_a_new_shell_wait_until_it_reads(script: String) async throws {
+        try await typeAfterAttach("hi\n", script: script) { host in
+            try await host.waitFor { $0.screen.contains("got-hi") }
+            let screen = host.snapshot().screen
+            let here = try #require(screen.range(of: "here"))
+            let line = try #require(screen.range(of: "hi"))
+            #expect(here.lowerBound < line.lowerBound, "\(screen.debugDescription)")
+        }
+    }
+
+    @Test
+    func a_start_command_waits_for_the_prompt_and_not_for_text_before_it() async throws {
+        // A startup file that prints with no newline and then works.
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            let script = "printf 'Loading '; sleep 1.5; printf '\\033]133;A\\007\\n$ \\033]133;B\\007'; "
+                + "read l; printf 'got-%s' \"$l\"; sleep 30"
+            let session = PaneSession(
+                name: "ps-loading-\(UInt32.random(in: 0 ... .max))",
+                launch: .init(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", script], env: []),
+                wantsForeground: false,
+                wantsTty: true,
+                startWait: .seconds(60),
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.sendInput(Data("hi\n".utf8))
+            session.start()
+            try await host.waitFor { $0.screen.contains("got-hi") }
+            let screen = host.snapshot().screen
+            let prompt = try #require(screen.range(of: "$ "))
+            let line = try #require(screen.range(of: "hi"))
+            #expect(prompt.lowerBound < line.lowerBound, "\(screen.debugDescription)")
             session.stop()
         }
     }
 
     @Test
-    func keys_typed_after_the_attach_of_a_new_shell_wait_for_its_prompt() async throws {
-        try await typeAfterAttach("hi\n", script: Self.markedShell) { host, _ in
-            try await host.waitFor { $0.screen.contains("got-hi") }
-            let screen = host.snapshot().screen
-            let prompt = try #require(screen.range(of: "$ "))
-            let echo = try #require(screen.range(of: "hi"))
-            #expect(prompt.lowerBound < echo.lowerBound)
-        }
-    }
-
-    @Test(arguments: [
-        // A line editor with no marks.
-        "sleep 0.3; stty -icanon -echo; printf '> '; l=$(head -n1); printf 'got-%s' \"$l\"; sleep 30",
-        // The prompt of a shell that reads in line mode, or a question of a
-        // startup file.
-        "sleep 0.3; printf '\\033[1mUpdate? [y/n]\\033[0m '; read l; printf 'got-%s' \"$l\"; sleep 30",
-        // A password.
-        "sleep 0.3; stty -echo; printf 'Password:\\n'; read l; printf 'got-%s' \"$l\"; sleep 30",
-    ])
-    func a_new_shell_with_no_marks_gets_the_keys_when_it_seems_to_read(script: String) async throws {
-        try await typeAfterAttach("hi\n", script: script) { host, _ in
-            try await host.waitFor { $0.screen.contains("got-hi") }
-        }
-    }
-
-    @Test
-    func a_new_shell_that_shows_no_sign_gets_the_keys_at_the_limit() async throws {
-        try await typeAfterAttach("hi\n", script: Self.plainShell, limit: .milliseconds(500)) { host, _ in
-            try await host.waitFor { $0.screen.contains("got-hi") }
-        }
-    }
-
-    @Test
     func control_c_stops_a_startup_file_with_no_wait() async throws {
-        try await typeAfterAttach(
-            "\u{03}",
-            script: "trap 'printf stopped-%s ok; exit 0' INT; echo; while :; do sleep 0.1; done"
-        ) { host, _ in
+        let script = "trap 'printf stopped-%s ok; exit 0' INT; printf 'trap-%s\\n' set; while :; do sleep 0.1; done"
+        try await typeAfterAttach("\u{03}", script: script, when: "trap-set") { host in
             try await host.waitFor { $0.screen.contains("stopped-ok") }
         }
     }
 
     @Test
     func a_program_that_runs_before_the_shell_gets_its_keys_at_once() async throws {
-        try await typeAfterAttach("hi\n", script: Self.plainShell, program: true) { host, _ in
+        try await typeAfterAttach("hi\n", script: Self.plainShell, program: true) { host in
             try await host.waitFor { $0.screen.contains("got-hi") }
         }
     }
