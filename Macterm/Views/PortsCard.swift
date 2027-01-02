@@ -143,19 +143,8 @@ struct PortRows: View {
     var host: PortHost?
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            ForEach(Array(stride(from: ports.count, through: 0, by: -1)), id: \.self) { count in
-                list(count)
-            }
-        }
-    }
-
-    /// The first `count` ports.
-    func list(_ count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(ports.prefix(count)) { port in
-                PortRow(port: port, showsProcess: showsProcess, link: PortLink(port, on: host))
-            }
+        RowsThatFit(count: ports.count) { index in
+            PortRow(port: ports[index], showsProcess: showsProcess, link: PortLink(ports[index], on: host))
         }
     }
 }

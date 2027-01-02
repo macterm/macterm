@@ -1059,27 +1059,76 @@ struct ExtensionCardStat: View {
 }
 
 /// The rows of a list card: as many as the card's height holds
-/// (`ViewThatFits` picks the longest list that fits). There is no "N More"
-/// row (Ethan, 2026-12-12): the rest of the list is in the palette.
+/// (`RowsThatFit`). There is no "N More" row (Ethan, 2026-12-12): the rest
+/// of the list is in the palette.
 struct ExtensionCardRows: View {
     let items: [PaletteItem]
     let style: ExtensionCardRow.Style
     let run: (PaletteItem) -> Void
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            ForEach(Array(stride(from: items.count, through: 0, by: -1)), id: \.self) { count in
-                list(count)
+        RowsThatFit(count: items.count) { index in
+            ExtensionCardRow(item: items[index], style: style, run: run)
+        }
+    }
+}
+
+/// The first rows of a list that fit in the height, one under the other. It
+/// makes each row one time. Never give `ViewThatFits` a list of each length:
+/// for 16 rows it made up to 136, and that was most of the time that a project
+/// screen took to open (issue 1613).
+///
+/// A row that does not fit is not in the view, so no click, key or VoiceOver
+/// reaches it: its own `ViewThatFits` gets no height and takes the empty view.
+struct RowsThatFit<Row: View>: View {
+    let count: Int
+    @ViewBuilder let row: (Int) -> Row
+
+    var body: some View {
+        RowsThatFitLayout {
+            ForEach(0 ..< count, id: \.self) { index in
+                ViewThatFits(in: .vertical) {
+                    row(index)
+                    Color.clear.frame(height: 0)
+                }
             }
         }
     }
+}
 
-    /// The first `count` rows.
-    func list(_ count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
-                ExtensionCardRow(item: item, style: style, run: run)
-            }
+/// The layout of `RowsThatFit`.
+struct RowsThatFitLayout: Layout {
+    /// How many of the first rows fit in `height`. The rows after the first
+    /// one that does not fit never show, also when one of them is lower.
+    static func shown(_ heights: [CGFloat], in height: CGFloat) -> Int {
+        var bottom: CGFloat = 0
+        return heights.prefix { row in
+            bottom += row
+            return bottom <= height
+        }.count
+    }
+
+    func makeCache(subviews: Subviews) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(.unspecified).height }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache heights: inout [CGFloat]) -> CGSize {
+        let shown = Self.shown(heights, in: proposal.height ?? .infinity)
+        return CGSize(
+            width: proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0,
+            height: heights.prefix(shown).reduce(0, +)
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache heights: inout [CGFloat]) {
+        let shown = Self.shown(heights, in: proposal.height ?? .infinity)
+        var y = bounds.minY
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: index < shown ? nil : 0)
+            )
+            if index < shown { y += heights[index] }
         }
     }
 }
