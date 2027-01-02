@@ -178,18 +178,20 @@ step # 4
 press "$SHEET_DONE_X" "$SHEET_DONE_Y"
 # Close on the top cards: Disk comes, and the dot of #412 turns green.
 focus $((FX + 310)) $((FY + 60)) 704 440
-sleep 2.8
+sleep 1.8
 step # 5
 focus full
 sleep 1.6
 press "$DONE_X" "$BAR_Y"
 sleep 0.4
 go $((FX + FW - 200)) $((FY + FH - 90))
-sleep 2
+sleep 1.2
 step # 6
 
 END=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "${TAKE_REC_MARK:-0}")
 desk_rec_stop
 desk_end
 restore # not after the encode: someone can be back by then
-desk_encode "${START:-0.3}" "$END"
+# The clip starts right before the press of Customize: a zoomed card screen
+# costs about 30 KB a second of the 400 KB.
+desk_encode "${START:-0.9}" "$END"
