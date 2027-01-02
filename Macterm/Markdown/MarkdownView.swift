@@ -346,8 +346,8 @@ final class MarkdownView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        // The display link of a glide belongs to the window's screen, so a
-        // glide in a view that leaves its window ends at its heading.
+        // A view with no window gets no frames, so a glide ends at its
+        // heading now.
         if window == nil { stepGlide(at: .greatestFiniteMagnitude) }
         pictureChanged()
     }
@@ -954,6 +954,10 @@ final class MarkdownView: NSView {
     /// there, so a second click goes on from where the first one is.
     private func glide(to index: Int, heading: Int?) {
         endGlide()
+        // The first read of the place lays out the text above the heading,
+        // which can take long in a large file. It comes before the start,
+        // so it takes no time of the glide.
+        _ = textView.reachableY(topY(ofCharacterAt: index))
         let clip = scrollView.contentView
         let link = displayLink(target: self, selector: #selector(glideFrame(_:)))
         link.add(to: .main, forMode: .common)
@@ -976,7 +980,9 @@ final class MarkdownView: NSView {
         guard let glide else { return }
         let progress = min(max((time - glide.start) / Self.glideDuration, 0), 1)
         let eased = progress < 0.5 ? 4 * pow(progress, 3) : 1 - pow(-2 * progress + 2, 3) / 2
-        let target = topY(ofCharacterAt: glide.index)
+        // The clip view cannot scroll a heading near the end of the file to
+        // the top. The glide eases to the place where it can.
+        let target = textView.reachableY(topY(ofCharacterAt: glide.index))
         let side = textView.columnEdge
         isGlideStep = true
         textView.scroll(
