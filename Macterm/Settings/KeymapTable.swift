@@ -146,14 +146,16 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         }
 
         private func height(of item: Item) -> CGFloat {
+            let width = measuredWidth > 0 ? measuredWidth : table?.bounds.width ?? 0
+            // Before the form gives a width, a row has no height to measure.
+            guard width > 0 else { return 1 }
             let key = parent.heightKey(item)
             if let height = heights[key] { return height }
             let kind = parent.kind(item)
             let sizer = sizers[kind] ?? NSHostingController(rootView: body(of: item))
             sizers[kind] = sizer
             sizer.rootView = body(of: item)
-            let width = measuredWidth > 0 ? measuredWidth : table?.bounds.width ?? 0
-            let height = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+            let height = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: Self.tallestRow)).height)
             heights[key] = height
             return height
         }
@@ -161,6 +163,12 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         private func body(of item: Item) -> CellBody {
             let row = parent.row
             return CellBody { row(item) }
+        }
+
+        /// A finite height for the measure: AppKit refuses a view of an
+        /// infinite height.
+        private static var tallestRow: CGFloat {
+            10000
         }
 
         func numberOfRows(in _: NSTableView) -> Int {
@@ -201,21 +209,19 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         }
     }
 
-    /// One cell: a hosting view that fills it.
+    /// One cell: a hosting view that fills it. The table gives the cell the
+    /// height of its row, so the hosting view adds no size constraints of its
+    /// own and follows the cell by its autoresizing mask.
     final class Cell: NSTableCellView {
         let host: NSHostingView<CellBody>
 
         init(host: NSHostingView<CellBody>) {
             self.host = host
             super.init(frame: .zero)
-            host.translatesAutoresizingMaskIntoConstraints = false
+            host.sizingOptions = []
+            host.autoresizingMask = [.width, .height]
+            host.frame = bounds
             addSubview(host)
-            NSLayoutConstraint.activate([
-                host.leadingAnchor.constraint(equalTo: leadingAnchor),
-                host.trailingAnchor.constraint(equalTo: trailingAnchor),
-                host.topAnchor.constraint(equalTo: topAnchor),
-                host.bottomAnchor.constraint(equalTo: bottomAnchor),
-            ])
         }
 
         @available(*, unavailable)
