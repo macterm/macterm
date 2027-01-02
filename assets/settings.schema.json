@@ -303,11 +303,11 @@
             "bar",
             "underline"
           ],
-          "description": "The shape of the cursor. Without this key, the prompt shows a bar and a program shows a block."
+          "description": "The shape of the cursor. Without this key (Auto), the prompt shows a bar and a program shows a block."
         },
         "cursor-blink": {
           "type": "boolean",
-          "description": "The cursor blinks. Without this key, it blinks, and a program can stop the blink."
+          "description": "false stops the blink. Without this key, or with true, the cursor blinks, and a program can stop the blink."
         },
         "option-as-alt": {
           "enum": [

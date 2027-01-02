@@ -1199,8 +1199,8 @@ enum AppearanceEntries {
         [lightTheme, darkTheme, font, fontSize, lineHeight, ligatures, paddingX, paddingY, displayP3]
     )
 
-    static let cursorShape = SettingsEntry("Shape", words: "caret, block, bar, underline")
-    static let cursorBlink = SettingsEntry("Blink", words: "blinking, caret, flash")
+    static let cursorShape = SettingsEntry("Shape", words: "caret, block, bar, underline, automatic, default")
+    static let cursorBlink = SettingsEntry("Blink", words: "blinking, caret, flash, default")
     static let cursor = SettingsSection("Cursor", [cursorShape, cursorBlink])
 
     static let opacity = SettingsEntry("Background opacity", words: "transparent, transparency, translucent, alpha, see-through")
@@ -1352,11 +1352,7 @@ private struct AppearanceSettings: View {
                     SettingsRowLabel(AppearanceEntries.cursorShape)
                 }
                 .settingsRow(AppearanceEntries.cursorShape)
-                Picker(selection: $preferences.terminalCursorBlink) {
-                    ForEach(CursorBlink.allCases) { blink in
-                        Text(blink.displayName).tag(blink)
-                    }
-                } label: {
+                Toggle(isOn: $preferences.terminalCursorBlink.isOn) {
                     SettingsRowLabel(AppearanceEntries.cursorBlink)
                 }
                 .settingsRow(AppearanceEntries.cursorBlink)

@@ -115,7 +115,7 @@ struct SettingsSearchTests {
         ("hotkey", "Keybinds"), ("keybinding", "Keybinds"), ("shortcut", "Shortcut"),
         ("selection", "Copy on select"), ("select", "Copy on select"),
         ("confirm", "Ask before closing"), ("close confirm", "Ask before closing"), ("quit", "Ask before closing"),
-        ("hot keys", "Keybinds"), ("blinking cursor", "Blink"),
+        ("hot keys", "Keybinds"), ("blinking cursor", "Blink"), ("automatic cursor", "Shape"),
         ("title bar", "Show toolbar"), ("hide toolbar", "Show toolbar"),
         ("curser", "Cursor"), ("opactiy", "Background opacity"),
         ("dark mode", "Dark theme"), ("light mode", "Light theme"),

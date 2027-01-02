@@ -92,11 +92,11 @@ extension Preferences {
             decode: {
                 switch $0 {
                 case let .bool(blinks): blinks ? .on : .off
-                case .text: .default
+                case .text: .on
                 default: nil
                 }
             },
-            encode: { blink, _ in blink == .default ? nil : .bool(blink == .on) }
+            encode: { blink, _ in blink == .on ? nil : .bool(false) }
         )
         static let terminalOptionAsAlt = FilePreference("terminal.option-as-alt", \.terminalOptionAsAlt, old: Keys.terminalOptionAsAlt)
         static let terminalNewTabFolder = FilePreference("terminal.new-tab-folder", \.terminalNewTabFolder, old: Keys.terminalNewTabFolder)
@@ -287,7 +287,7 @@ extension OptionAsAlt: SettingsWord {
 extension WorkingFolder: SettingsWord {}
 
 extension CursorShape: SettingsWord {
-    var settingsWord: String? { self == .default ? nil : rawValue }
+    var settingsWord: String? { self == .auto ? nil : rawValue }
 }
 
 extension SidebarPeekStyle: SettingsWord {

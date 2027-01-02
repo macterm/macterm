@@ -49,8 +49,8 @@ struct TerminalBehavior: Equatable {
     var displayP3Colors: Bool
 
     static let defaults = TerminalBehavior(
-        cursorShape: .default,
-        cursorBlink: .default,
+        cursorShape: .auto,
+        cursorBlink: .on,
         optionAsAlt: .both,
         newTabFolder: .project,
         newSplitFolder: .pane,
@@ -105,7 +105,7 @@ struct TerminalBehavior: Equatable {
     /// `cursor-style`. A chosen shape turns that off, so the prompt shows the
     /// shape too. The default turns it on.
     var shellCursorFlag: String {
-        cursorShape == .default ? "cursor" : "no-cursor"
+        cursorShape == .auto ? "cursor" : "no-cursor"
     }
 
     // MARK: - The copy from the ghostty config
@@ -146,10 +146,11 @@ struct TerminalBehavior: Equatable {
     ///
     /// - The shape: with the `cursor` flag of shell integration off, the
     ///   `cursor-style` of the user, else Block. With the flag on, a bar or
-    ///   an underline is that shape, and a block is the default. An
-    ///   underline then also shows at the prompt, where it was a bar.
-    ///   `block_hollow` has no setting: Block with the flag off, else the
-    ///   default.
+    ///   an underline is that shape, and a block is Auto. An underline
+    ///   then also shows at the prompt, where it was a bar. `block_hollow`
+    ///   has no setting: Block with the flag off, else Auto.
+    /// - The blink: `false` is Off. `true`, as no line, is On: the cursor
+    ///   blinks, and a program can now also stop it with DEC mode 12.
     /// - Unknown values keep the default. An empty `macos-option-as-alt`
     ///   is the keyboard layout's value (`MacosOptionAsAlt.resolve`).
     /// - The tab folder: an empty value reset the defaults line of Macterm
@@ -167,7 +168,7 @@ struct TerminalBehavior: Equatable {
         guard let text = userConfigText else { return behavior }
         let style = GhosttyConfigText.lastValue(of: "cursor-style", inConfigText: text).flatMap(CursorShape.init(configValue:))
         if ShellIntegrationFeatures.isEnabled("cursor", inConfigText: text) {
-            behavior.cursorShape = style == .block ? .default : style ?? .default
+            behavior.cursorShape = style == .block ? .auto : style ?? .auto
         } else {
             behavior.cursorShape = style ?? .block
         }
@@ -239,9 +240,11 @@ struct TerminalBehavior: Equatable {
 /// can still set its own shape (`DECSCUSR`, `CSI q`), and a shell can set
 /// one at its prompt (nushell's `cursor_shape`, a vi mode).
 enum CursorShape: String, CaseIterable, Identifiable {
-    /// No `cursor-style` (ghostty's block), and shell integration sets a bar
-    /// at the prompt.
-    case `default`
+    /// Auto: no `cursor-style` (ghostty's block), and shell integration sets
+    /// a bar at the prompt. The file has no key for it. A stored value of an
+    /// earlier build ("default") is not a case, so it reads as the default,
+    /// which is this one.
+    case auto
     case block
     case bar
     case underline
@@ -250,19 +253,19 @@ enum CursorShape: String, CaseIterable, Identifiable {
 
     /// The value of `cursor-style`, nil for the default.
     var configValue: String? {
-        self == .default ? nil : rawValue
+        self == .auto ? nil : rawValue
     }
 
     init?(configValue: String) {
-        guard let shape = CursorShape(rawValue: configValue), shape != .default else { return nil }
+        guard let shape = CursorShape(rawValue: configValue), shape != .auto else { return nil }
         self = shape
     }
 
     var displayName: String {
         switch self {
-        case .default: String(
-                localized: "settings.terminal.cursorShape.default",
-                defaultValue: "Default",
+        case .auto: String(
+                localized: "settings.terminal.cursorShape.auto",
+                defaultValue: "Auto",
                 comment: "Settings → Terminal → Cursor shape: a bar at the prompt and a block in programs"
             )
         case .block: String(localized: "Block", comment: "Settings → Terminal → Cursor shape")
@@ -274,44 +277,27 @@ enum CursorShape: String, CaseIterable, Identifiable {
 
 extension CursorShape: PreferenceValue {}
 
-/// The blink of the cursor (`cursor-style-blink`). Each value is only the
-/// start: a program can change the blink with `DECSCUSR` (`CSI q`). With
-/// the default, a program can also change it with DEC mode 12, which On and
-/// Off make libghostty ignore.
+/// The blink of the cursor (Settings → Appearance → Cursor → Blink, a
+/// switch). On writes an empty `cursor-style-blink`: the cursor blinks, and
+/// a program can change it with `DECSCUSR` (`CSI q`) and DEC mode 12. Off
+/// writes `false`: `DECSCUSR` still changes it, DEC mode 12 does not.
+///
+/// An earlier build had a third value that wrote `true`. A stored "default"
+/// or "on" reads as On, and only "off" is Off.
 enum CursorBlink: String, CaseIterable, Identifiable {
-    case `default`
     case on
     case off
 
     var id: String { rawValue }
 
-    /// The value of `cursor-style-blink`, nil for the default (unset).
+    /// The value of `cursor-style-blink`, nil for On (unset).
     var configValue: String? {
-        switch self {
-        case .default: nil
-        case .on: "true"
-        case .off: "false"
-        }
+        self == .on ? nil : "false"
     }
 
-    var displayName: String {
-        switch self {
-        case .default: String(
-                localized: "settings.terminal.cursorBlink.default",
-                defaultValue: "Default",
-                comment: "Settings → Terminal → Cursor blink: the cursor blinks and a program can stop it"
-            )
-        case .on: String(
-                localized: "settings.terminal.cursorBlink.on",
-                defaultValue: "On",
-                comment: "Settings → Terminal → Cursor blink: the cursor always blinks"
-            )
-        case .off: String(
-                localized: "settings.terminal.cursorBlink.off",
-                defaultValue: "Off",
-                comment: "Settings → Terminal → Cursor blink: the cursor never blinks"
-            )
-        }
+    var isOn: Bool {
+        get { self == .on }
+        set { self = newValue ? .on : .off }
     }
 }
 

@@ -16628,18 +16628,18 @@
         }
       }
     },
-    "blinking, caret, flash" : {
+    "blinking, caret, flash, default" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "커서 깜빡임, 점멸"
+            "value" : "커서 깜빡임, 점멸, 기본값"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "光标闪烁, 闪动"
+            "value" : "光标闪烁, 闪动, 默认"
           }
         }
       }
@@ -16660,18 +16660,18 @@
         }
       }
     },
-    "caret, block, bar, underline" : {
+    "caret, block, bar, underline, automatic, default" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "커서 모양, 블록, 막대, 밑줄"
+            "value" : "커서 모양, 블록, 막대, 밑줄, 자동, 기본값"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "光标形状, 方块, 竖线, 下划线"
+            "value" : "光标形状, 方块, 竖线, 下划线, 自动, 默认"
           }
         }
       }
@@ -18263,98 +18263,26 @@
         }
       }
     },
-    "settings.terminal.cursorBlink.default" : {
-      "comment" : "Settings → Terminal → Cursor blink: the cursor blinks and a program can stop it",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Default"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기본값"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "默认"
-          }
-        }
-      }
-    },
-    "settings.terminal.cursorBlink.off" : {
-      "comment" : "Settings → Terminal → Cursor blink: the cursor never blinks",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Off"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "끔"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关"
-          }
-        }
-      }
-    },
-    "settings.terminal.cursorBlink.on" : {
-      "comment" : "Settings → Terminal → Cursor blink: the cursor always blinks",
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "On"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "켬"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开"
-          }
-        }
-      }
-    },
-    "settings.terminal.cursorShape.default" : {
+    "settings.terminal.cursorShape.auto" : {
       "comment" : "Settings → Terminal → Cursor shape: a bar at the prompt and a block in programs",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Default"
+            "value" : "Auto"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "기본값"
+            "value" : "자동"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "默认"
+            "value" : "自动"
           }
         }
       }

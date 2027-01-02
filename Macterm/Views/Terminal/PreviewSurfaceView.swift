@@ -588,7 +588,7 @@ enum PreviewSurfaceText {
     }
 
     /// What the shell integration of zsh, bash, fish and elvish sends at the
-    /// prompt (DECSCUSR): with Default, a bar with the blink of the settings.
+    /// prompt (DECSCUSR): with Auto, a bar with the blink of the settings.
     /// With a chosen shape it sends nothing (`shellCursorFlag`), so the cursor
     /// is the one of the config, which `0` gives back.
     static func promptCursor(for behavior: TerminalBehavior) -> String {
@@ -698,8 +698,8 @@ final class PreviewSurfaceContainer: NSView {
     }
 }
 
-/// The two still previews of Settings → Appearance → Cursor. With Default,
-/// they have different shapes. VoiceOver reads each as one picture.
+/// The two still previews of Settings → Appearance → Cursor. With Auto,
+/// they have different shapes: a bar at the prompt and a block in an editor. VoiceOver reads each as one picture.
 struct CursorPreviews: View {
     var body: some View {
         HStack(spacing: 8) {

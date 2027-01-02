@@ -102,7 +102,7 @@ struct TerminalBehaviorTests {
         #expect(GhosttyConfigKey.tag("copy-on-select").read(from: changed) == "clipboard")
         #expect(GhosttyConfigKey.bool("focus-follows-mouse").read(from: changed) == true)
 
-        for shape in CursorShape.allCases where shape != .default {
+        for shape in CursorShape.allCases where shape != .auto {
             for blink in [CursorBlink.on, .off] {
                 for option in OptionAsAlt.allCases {
                     let behavior = TerminalBehavior(
@@ -112,7 +112,12 @@ struct TerminalBehaviorTests {
                     defer { ghostty_config_free(config) }
                     #expect(ghostty_config_diagnostics_count(config) == 0)
                     #expect(GhosttyConfigKey.tag("cursor-style").read(from: config) == shape.rawValue)
-                    #expect(GhosttyConfigKey.bool("cursor-style-blink").read(from: config) == (blink == .on))
+                    if blink == .on {
+                        // On leaves the key unset, so DEC mode 12 can stop the blink.
+                        #expect(behavior.overrideLines.contains(#"cursor-style-blink = """#))
+                    } else {
+                        #expect(GhosttyConfigKey.bool("cursor-style-blink").read(from: config) == false)
+                    }
                     #expect(GhosttyConfigKey.tag("macos-option-as-alt").read(from: config) == option.rawValue)
                 }
             }
@@ -225,17 +230,17 @@ struct TerminalBehaviorTests {
     }
 
     /// Shell integration draws a bar at the prompt over `cursor-style`, so
-    /// a block with the `cursor` flag on is the default, and a style with
+    /// a block with the `cursor` flag on is Auto, and a style with
     /// the flag off is that shape.
     @Test
     func the_shape_keeps_what_the_prompt_and_programs_showed() {
         func shape(_ text: String) -> CursorShape {
             TerminalBehavior.copied(userConfigText: text).cursorShape
         }
-        #expect(shape("cursor-style = block\n") == .default)
+        #expect(shape("cursor-style = block\n") == .auto)
         #expect(shape("cursor-style = bar\n") == .bar)
         #expect(shape("cursor-style = underline\n") == .underline)
-        #expect(shape("cursor-style = block_hollow\n") == .default)
+        #expect(shape("cursor-style = block_hollow\n") == .auto)
         #expect(shape("shell-integration-features = no-cursor\n") == .block)
         #expect(shape("shell-integration-features = false\ncursor-style = underline\n") == .underline)
         #expect(shape("shell-integration-features = no-cursor\ncursor-style = block_hollow\n") == .block)
@@ -249,11 +254,12 @@ struct TerminalBehaviorTests {
 
         """
         #expect(TerminalBehavior.copied(userConfigText: text) == TerminalBehavior(
-            cursorShape: .default, cursorBlink: .off, optionAsAlt: .right
+            cursorShape: .auto, cursorBlink: .off, optionAsAlt: .right
         ))
+        // `true` was a value of its own before. It is On now, the default.
         let other = "cursor-style-blink = true\nmacos-option-as-alt = false\n"
         #expect(TerminalBehavior.copied(userConfigText: other) == TerminalBehavior(
-            cursorShape: .default, cursorBlink: .on, optionAsAlt: .off
+            cursorShape: .auto, cursorBlink: .on, optionAsAlt: .off
         ))
     }
 
@@ -303,8 +309,21 @@ struct TerminalBehaviorTests {
         let defaults = IsolatedDefaults.make()
         defaults.set("triangle", forKey: Preferences.Keys.terminalCursorShape.name)
         defaults.set("sometimes", forKey: Preferences.Keys.terminalOptionAsAlt.name)
-        #expect(Preferences.Keys.terminalCursorShape.read(defaults) == .default)
+        #expect(Preferences.Keys.terminalCursorShape.read(defaults) == .auto)
         #expect(Preferences.Keys.terminalOptionAsAlt.read(defaults) == .both)
+    }
+
+    /// Blink had a third value before it was a switch. "default" and "on"
+    /// both blinked, so both are On, and the old "default" shape is Auto.
+    @Test
+    func a_stored_value_of_the_earlier_menus_keeps_its_behavior() {
+        let defaults = IsolatedDefaults.make()
+        for (stored, blink) in [("default", CursorBlink.on), ("on", .on), ("off", .off)] {
+            defaults.set(stored, forKey: Preferences.Keys.terminalCursorBlink.name)
+            #expect(Preferences.Keys.terminalCursorBlink.read(defaults) == blink, "\(stored)")
+        }
+        defaults.set("default", forKey: Preferences.Keys.terminalCursorShape.name)
+        #expect(Preferences.Keys.terminalCursorShape.read(defaults) == .auto)
     }
 }
 

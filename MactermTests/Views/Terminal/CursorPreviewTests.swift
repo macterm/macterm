@@ -22,7 +22,7 @@ struct CursorPreviewTests {
         let original = (preferences.terminalCursorShape, preferences.terminalCursorBlink)
         defer { (preferences.terminalCursorShape, preferences.terminalCursorBlink) = original }
         // A cursor that blinks is not in each frame.
-        (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.default, .off)
+        (preferences.terminalCursorShape, preferences.terminalCursorBlink) = (.auto, .off)
 
         let prompt = PreviewSurfaceContainer(kind: .prompt), program = PreviewSurfaceContainer(kind: .program)
         let window = window(with: [prompt, program])
@@ -37,7 +37,7 @@ struct CursorPreviewTests {
             #expect(shape(of: prompt.preview, expecting: chosen) == chosen)
             #expect(shape(of: program.preview, expecting: chosen) == chosen)
         }
-        preferences.terminalCursorShape = .default
+        preferences.terminalCursorShape = .auto
         #expect(shape(of: prompt.preview, expecting: .bar) == .bar)
         #expect(shape(of: program.preview, expecting: .block) == .block)
     }

@@ -425,15 +425,29 @@ struct PreferencesInFileTests {
         defer { removeFolder() }
         let preferences = launch()
         preferences.terminalCursorShape = .block
-        preferences.terminalCursorBlink = .on
+        preferences.terminalCursorBlink = .off
         preferences.file.flush()
         #expect(text().contains("cursor-shape: block"))
-        #expect(text().contains("cursor-blink: true"))
-        preferences.terminalCursorShape = .default
-        preferences.terminalCursorBlink = .default
+        #expect(text().contains("cursor-blink: false"))
+        preferences.terminalCursorShape = .auto
+        preferences.terminalCursorBlink = .on
         preferences.file.flush()
         #expect(!text().contains("cursor-"))
-        #expect(launch().terminalCursorShape == .default)
+        #expect(launch().terminalCursorShape == .auto)
+        #expect(launch().terminalCursorBlink == .on)
+    }
+
+    /// `cursor-blink: true` was a value of its own in an earlier build.
+    /// It blinks, so it is On, and the file keeps the line.
+    @Test
+    func an_old_true_blink_is_on() throws {
+        defer { removeFolder() }
+        try write("""
+        terminal:
+          cursor-blink: true
+        """)
+        #expect(launch().terminalCursorBlink == .on)
+        #expect(text().contains("cursor-blink: true"))
     }
 
     @Test

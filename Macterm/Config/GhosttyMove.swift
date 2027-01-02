@@ -306,7 +306,7 @@ struct GhosttyMove {
             .init(
                 field: "cursorBlink",
                 path: "cursor-blink",
-                value: copied.cursorBlink == .default ? nil : .bool(copied.cursorBlink == .on),
+                value: copied.cursorBlink == .on ? nil : .bool(false),
                 key: "cursor-style-blink"
             ),
             .init(
