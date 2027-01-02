@@ -1163,7 +1163,9 @@ struct WindowContentView: View {
             // translucent fills and the detail reads as darker than the
             // strip around the sidebar.
             if let project = windowState.activeProjectID.flatMap(appState.model.project) {
-                if appState.selectedTab(for: project.id, in: windowState) != nil {
+                let tab = appState.selectedTab(for: project.id, in: windowState)
+                let _ = SwitchTimer.showing(tab: tab, project: project.id, in: windowState.id)
+                if tab != nil {
                     TabContentView(project: project)
                         .id(project.id)
                 } else {
