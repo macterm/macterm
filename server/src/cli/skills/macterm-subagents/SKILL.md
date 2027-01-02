@@ -1,6 +1,6 @@
 ---
 name: macterm-subagents
-description: Run other coding agents (Claude Code, Codex, Gemini CLI, OpenCode and the like) as sub-agents in their own Macterm tabs or split panes with the macterm CLI. Start one with a command, wait for its input prompt, type a task into it, follow its progress through pane list states and pane dump, answer its questions, and close it when it is done. Use when asked to run work in parallel with sub-agents, to hand a task to another agent in a terminal the user can watch, to check on or reply to an agent that runs in a Macterm pane, or to clean up agents that you started.
+description: Run other coding agents (Claude Code, Codex, Antigravity, OpenCode and the like) as sub-agents in their own Macterm tabs or split panes with the macterm CLI. Start one with a command, wait for its input prompt, type a task into it, follow its progress through pane list states and pane dump, answer its questions, and close it when it is done. Use when asked to run work in parallel with sub-agents, to hand a task to another agent in a terminal the user can watch, to check on or reply to an agent that runs in a Macterm pane, or to clean up agents that you started.
 ---
 
 # Sub-agents in Macterm panes

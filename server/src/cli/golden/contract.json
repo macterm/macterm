@@ -4378,7 +4378,7 @@
         }
       ],
       "debug" : false,
-      "discussion" : "Installs the bundled xterm-ghostty terminfo of Macterm on the destination at the first connection (the result is cached). Sets TERM to a value that the host can resolve. Requests SendEnv forwarding for COLORTERM, TERM_PROGRAM and TERM_PROGRAM_VERSION. Then it replaces itself with the real ssh. The flags and the destination of ssh pass through exactly as you wrote them:\n\n  macterm ssh user@example.com\n  macterm ssh -p 2222 -i ~/.ssh/id_ed25519 user@example.com\n  macterm ssh --terminfo=false user@example.com\n\nThis is the engine behind the ssh wrapper of the shell integration (the ssh-env and ssh-terminfo features). It mirrors `ghostty +ssh`.",
+      "discussion" : "Installs the bundled xterm-ghostty terminfo of Macterm on the destination at the first connection (the result is cached). Sets TERM to a value that the host can resolve. Requests SendEnv forwarding for COLORTERM, TERM_PROGRAM and TERM_PROGRAM_VERSION. Then it replaces itself with the real ssh. The flags and the destination of ssh pass through exactly as you wrote them:\n\n  macterm ssh user@example.com\n  macterm ssh -p 2222 -i ~/.ssh/id_ed25519 user@example.com\n  macterm ssh --terminfo=false user@example.com\n\nThis is the engine behind the ssh wrapper of the shell integration.",
       "hidden" : false,
       "options" : [
         {
