@@ -572,6 +572,31 @@ struct SidebarKeyResponderTests {
         #expect(h.windowState.sidebar.renameTarget == nil)
     }
 
+    /// Command-D before the pane of a clicked tab shows: the text is for that
+    /// pane, never for the new one (issue 1598).
+    @Test
+    func text_that_waits_never_goes_to_the_pane_of_a_split() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+        let tab = try #require(h.state.model.tab(tabID))
+        let source = try #require(tab.focusedPane)
+
+        enter("ls", in: h)
+        h.state.writer.paneSplit(tab: tabID, target: source.id, new: h.state.newSplitPane(of: source), direction: .horizontal)
+        let new = try #require(tab.focusedPane)
+        let view = SurfaceRegistry.shared.ensureView(of: new)
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        h.window.contentView?.addSubview(view)
+        defer { view.removeFromSuperview() }
+        try? await Task.sleep(for: .milliseconds(300))
+        let window = try #require(h.window as? KeyWindow)
+        #expect(new.id != source.id)
+        #expect(window.typedInPane.isEmpty)
+    }
+
     /// A wait that ends with no pane drops all of the text, and what the user
     /// types after it, so that no part of a command runs.
     @Test(arguments: ["no pane", "a chord", "another selection"])
