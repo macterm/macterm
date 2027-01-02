@@ -291,7 +291,7 @@ struct PaneSessionTests {
         "sleep 0.3; printf '\\033]133;A\\007$ \\033]133;B\\007'; read l; printf 'got-%s' \"$l\"; read m; printf 'twice-%s' \"$m\"; sleep 30"
 
     /// Reads one line, with no OSC 133 mark.
-    private static let plainShell = "printf up-%s ok; read l; printf got-%s \"$l\"; sleep 30"
+    private static let plainShell = "printf 'up-%s\\n' ok; read l; printf got-%s \"$l\"; sleep 30"
 
     @Test
     func input_before_the_attach_waits_for_the_prompt_mark() async throws {
@@ -407,7 +407,7 @@ struct PaneSessionTests {
         try await withServer { server in
             let host = RecordingPaneHost()
             let out = "\(TestRunFolder.path)/once-\(UInt32.random(in: 0 ... .max))"
-            let script = "stty -echo; printf up-%s ok; sleep \(markAfter); printf '\\033]133;B\\a'; "
+            let script = "stty -echo; printf 'up-%s\\n' ok; sleep \(markAfter); printf '\\033]133;B\\a'; "
                 + "head -n1 > \(out); printf wrote-%s ok; sleep 30"
             let session = PaneSession(
                 name: "ps-once-\(UInt32.random(in: 0 ... .max))",
@@ -597,6 +597,112 @@ struct PaneSessionTests {
             try await viewer.waitFor { $0.screen.contains("up-ok") }
             #expect(!viewer.snapshot().screen.contains("hi"))
             other.stop()
+        }
+    }
+
+    // MARK: - A new shell
+
+    /// Starts `script` as a new shell and types `text` after the attach. The
+    /// limit of the hold is far away, so only a sign of the shell ends it.
+    private func typeAfterAttach(
+        _ text: String, script: String, program: Bool = false, limit: Duration = .seconds(60),
+        then check: (RecordingPaneHost, PaneSession) async throws -> Void
+    ) async throws {
+        try await withServer { server in
+            let host = RecordingPaneHost()
+            var launch = PaneSession.Launch(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", script], env: [])
+            launch.runsProgramFirst = program
+            let session = PaneSession(
+                name: "ps-new-\(UInt32.random(in: 0 ... .max))",
+                launch: launch,
+                wantsForeground: false,
+                wantsTty: true,
+                startWait: limit,
+                host: host,
+                endpoint: TestServerEndpoint(server)
+            )
+            session.start()
+            try await host.waitFor { !$0.leads.isEmpty }
+            session.sendInput(Data(text.utf8))
+            try await check(host, session)
+            session.stop()
+        }
+    }
+
+    @Test
+    func keys_typed_after_the_attach_of_a_new_shell_wait_for_its_prompt() async throws {
+        try await typeAfterAttach("hi\n", script: Self.markedShell) { host, _ in
+            try await host.waitFor { $0.screen.contains("got-hi") }
+            let screen = host.snapshot().screen
+            let prompt = try #require(screen.range(of: "$ "))
+            let echo = try #require(screen.range(of: "hi"))
+            #expect(prompt.lowerBound < echo.lowerBound)
+        }
+    }
+
+    @Test(arguments: [
+        // A line editor with no marks.
+        "sleep 0.3; stty -icanon -echo; printf '> '; l=$(head -n1); printf 'got-%s' \"$l\"; sleep 30",
+        // The prompt of a shell that reads in line mode, or a question of a
+        // startup file.
+        "sleep 0.3; printf '\\033[1mUpdate? [y/n]\\033[0m '; read l; printf 'got-%s' \"$l\"; sleep 30",
+        // A password.
+        "sleep 0.3; stty -echo; printf 'Password:\\n'; read l; printf 'got-%s' \"$l\"; sleep 30",
+    ])
+    func a_new_shell_with_no_marks_gets_the_keys_when_it_seems_to_read(script: String) async throws {
+        try await typeAfterAttach("hi\n", script: script) { host, _ in
+            try await host.waitFor { $0.screen.contains("got-hi") }
+        }
+    }
+
+    @Test
+    func a_new_shell_that_shows_no_sign_gets_the_keys_at_the_limit() async throws {
+        try await typeAfterAttach("hi\n", script: Self.plainShell, limit: .milliseconds(500)) { host, _ in
+            try await host.waitFor { $0.screen.contains("got-hi") }
+        }
+    }
+
+    @Test
+    func control_c_stops_a_startup_file_with_no_wait() async throws {
+        try await typeAfterAttach(
+            "\u{03}",
+            script: "trap 'printf stopped-%s ok; exit 0' INT; echo; while :; do sleep 0.1; done"
+        ) { host, _ in
+            try await host.waitFor { $0.screen.contains("stopped-ok") }
+        }
+    }
+
+    @Test
+    func a_program_that_runs_before_the_shell_gets_its_keys_at_once() async throws {
+        try await typeAfterAttach("hi\n", script: Self.plainShell, program: true) { host, _ in
+            try await host.waitFor { $0.screen.contains("got-hi") }
+        }
+    }
+
+    @Test
+    func keys_for_a_session_that_was_there_do_not_wait() async throws {
+        try await withServer { server in
+            let name = "ps-there-\(UInt32.random(in: 0 ... .max))"
+            let launch = PaneSession.Launch(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", Self.plainShell], env: [])
+            let first = RecordingPaneHost()
+            let a = PaneSession(
+                name: name, launch: launch, wantsForeground: false, host: first, endpoint: TestServerEndpoint(server)
+            )
+            a.start()
+            try await first.waitFor { $0.screen.contains("up-ok") }
+            a.stop()
+
+            // The create finds the session: its shell started long ago.
+            let second = RecordingPaneHost()
+            let b = PaneSession(
+                name: name, launch: launch, wantsForeground: false, startWait: .seconds(60),
+                host: second, endpoint: TestServerEndpoint(server)
+            )
+            b.start()
+            try await second.waitFor { $0.screen.contains("up-ok") }
+            b.sendInput(Data("hi\n".utf8))
+            try await second.waitFor { $0.screen.contains("got-hi") }
+            b.stop()
         }
     }
 
