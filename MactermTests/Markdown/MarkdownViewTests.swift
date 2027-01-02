@@ -1086,8 +1086,10 @@ struct MarkdownViewTests {
         let textWidth = view.textView.frame.width
         first.removeFromSuperview()
         let second = MarkdownHostView()
-        content.addSubview(second)
+        // SwiftUI asks the host for the view before the host is in the
+        // window, and the host takes it when it goes in.
         second.adopt(view)
+        content.addSubview(second)
         #expect(view.superview === second)
         #expect(view.frame.size == size)
         #expect(view.textView.frame.width == textWidth)
@@ -1363,6 +1365,12 @@ struct MarkdownViewTests {
         defer { close() }
         view.layoutSubtreeIfNeeded()
         #expect(!view.outlineView.isHidden)
+        // A panel that opened and closed has its rows and its frame.
+        view.outlineView.reduceMotion = { true }
+        view.outlineView.setOpen(true)
+        view.outlineView.setOpen(false)
+        await wait { view.outlineView.panel.isHidden }
+        #expect(view.outlineView.panel.frame.width > 0)
         let picture = try #require(view.picture())
         let whole = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: whole)

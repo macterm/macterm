@@ -176,8 +176,8 @@ final class MarkdownOutlineView: NSView {
         lines.frame = NSRect(origin: .zero, size: linesSize)
         // The panel keeps its size while it closes. A hidden panel gets its
         // layout when it opens: a tab switch gives the view new sizes, and
-        // the layout of a button for each heading was most of the time of
-        // the view there (issue 1612).
+        // the layout of a button for each heading took most of the view's
+        // time in a tab switch (issue 1612).
         if isOpen || !panel.isHidden { layOutPanel(size: panelSize) }
         lines.needsDisplay = true
         onLinesChange()
@@ -234,9 +234,8 @@ final class MarkdownOutlineView: NSView {
     // MARK: Rows
 
     /// The rows are made at the first layout of the panel, not with the
-    /// headings: most visits never open it.
+    /// headings.
     private func makeRows() {
-        rows.forEach { $0.removeFromSuperview() }
         rows = headings.indices.map { index in
             let row = NSButton(title: headings[index].title, target: self, action: #selector(pick(_:)))
             row.tag = index
