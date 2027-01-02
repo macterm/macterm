@@ -259,7 +259,8 @@ struct CardEditChromeTests {
     }
 
     /// The text of the own cards has the inset of the text of a card with
-    /// a box (issue 1580), and does not move when an edit starts or ends
+    /// a box (issue 1580), the project card's centered in it (issue 1604),
+    /// and does not move when an edit starts or ends
     /// (Ethan, UI review 1189). The outline of every card is on its edges in the grid,
     /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
     /// columns and stacked, on a screen at 1x (as on a CI runner) and 2x.
@@ -279,12 +280,17 @@ struct CardEditChromeTests {
             #expect(abs(before.textRight - after.textRight) <= 0.5, "\(before) \(after)")
         }
         let inset = ExtensionCardMetrics.textInset
-        for card in editing.prefix(2) {
-            // A glyph starts up to 2 pt inside its own frame, and a cut name
-            // ends up to one letter before the inset.
-            #expect(card.textLeft >= inset - 0.5 && card.textLeft <= inset + 2, "\(card)")
-            #expect(card.textRight <= -inset + 0.5 && card.textRight >= -inset - 12, "\(card)")
-        }
+        // The project card is centered (Ethan, issue 1604): its cut name has
+        // the same space on each side, at least the inset, and at most half
+        // a letter more.
+        let project = editing[0]
+        #expect(abs(project.textLeft + project.textRight) <= 1, "\(project)")
+        #expect(project.textLeft >= inset - 0.5 && project.textLeft <= inset + 10, "\(project)")
+        // Shortcuts starts at the inset. A glyph starts up to 2 pt inside
+        // its own frame, and a key ends up to one letter before the inset.
+        let shortcuts = editing[1]
+        #expect(shortcuts.textLeft >= inset - 0.5 && shortcuts.textLeft <= inset + 2, "\(shortcuts)")
+        #expect(shortcuts.textRight <= -inset + 0.5 && shortcuts.textRight >= -inset - 12, "\(shortcuts)")
         // The card under them starts its content at the same inset. Its
         // first ink is its title icon, in the middle of a column of
         // `ExtensionCardMetrics.titleIconWidth` that starts at the inset, so

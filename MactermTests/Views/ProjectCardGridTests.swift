@@ -447,7 +447,20 @@ struct ProjectCardGridTests {
         #expect(project.height <= card.height)
         #expect(shortcuts.height <= card.height)
         #expect(shortcuts.width <= card.width)
-        #expect(shortcuts.height > card.height * 0.4)
+    }
+
+    /// Shortcuts has six hints (Ethan, issue 1604: "add 2 more shortcuts so
+    /// it fills the card"): three lines of two, or six lines of one, and
+    /// both fit the one-cell height with a gap between the lines.
+    @Test
+    func shortcuts_has_six_hints_that_fit_the_cell() {
+        #expect(ShortcutHints.shortcuts.count == 6)
+        let height = ProjectScreenGrid.height(CardSize.wide.span.rows)
+        let twoInALine = Self.fitting(ShortcutHints(perLine: 2))
+        let oneInALine = Self.fitting(ShortcutHints(perLine: 1))
+        #expect(twoInALine.height * 1.5 < height)
+        #expect(oneInALine.height < height)
+        #expect(oneInALine.height > twoInALine.height)
     }
 
     /// In the stack, Shortcuts shows one hint in each line, in the height

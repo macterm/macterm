@@ -453,6 +453,13 @@ struct ProjectCardView: View {
         card == CardOffer.project.id || card == CardOffer.shortcuts.id
     }
 
+    /// The project card is in the middle of its card (Ethan, issue 1604:
+    /// "let's try centering the title and path"). The other cards start at
+    /// the leading edge.
+    static func alignment(_ card: String) -> Alignment {
+        card == CardOffer.project.id ? .center : .leading
+    }
+
     let card: String
     let extensionCard: ExtensionCard?
     let size: CardSize
@@ -477,7 +484,7 @@ struct ProjectCardView: View {
         } else {
             content
                 .padding(.horizontal, Self.hasNoBox(card) ? ExtensionCardMetrics.textInset : 0)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Self.alignment(card))
         }
     }
 
@@ -509,13 +516,14 @@ struct ProjectCardView: View {
 /// The project card (design 018 §2; Ethan, UI review 0919): the project's
 /// path of names, and its folder under it in one line, cut in the middle. A
 /// remote project's folder is `host:path`. It is a whole cell high, with a
-/// large title (Ethan, issue 1580: "let's increase the title's font").
+/// large title (Ethan, issue 1580: "let's increase the title's font"). Both
+/// lines are centered in the card (Ethan, issue 1604).
 struct ProjectNameCard: View {
     let names: [String]
     let path: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .center, spacing: 4) {
             ProjectPathText.text(names)
                 .font(Self.nameFont)
                 .foregroundStyle(.primary)
@@ -540,9 +548,11 @@ struct ProjectNameCard: View {
     static let nameFont = Font.system(size: nameSize, weight: .semibold)
 }
 
-/// The four shortcut hints: two in each line where they fit, else one in
-/// each line. The card is a whole cell high (issue 1580), so both hold the
-/// hints at a large size.
+/// The six shortcut hints: two in each line where they fit, else one in
+/// each line. The card is a whole cell high (issue 1580), and the lines
+/// share its height in equal bands (Ethan, issue 1604: "add 2 more
+/// shortcuts so it fills the card"), so the spacing follows the cell and
+/// not a fixed number.
 struct ShortcutsCard: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -552,17 +562,23 @@ struct ShortcutsCard: View {
     }
 }
 
-/// The four shortcut hints, `perLine` in each line.
+/// The six shortcut hints, `perLine` in each line. Each line takes an
+/// equal band of the height that the card gives, with its hints in the
+/// middle of the band.
 struct ShortcutHints: View {
-    /// 1 or 2: the hints are 4.
+    /// 1 or 2: the hints are 6, so 3 or 6 lines.
     let perLine: Int
 
-    private var shortcuts: [(HotkeyAction, String)] {
+    /// The hints, in reading order. Quick terminal and Switch tabs came
+    /// with issue 1604: both act from the project screen.
+    static var shortcuts: [(HotkeyAction, String)] {
         [
             (.newTab, String(localized: "New tab")),
             (.openProject, String(localized: "New project")),
             (.toggleCommandPalette, String(localized: "Command palette")),
             (.toggleSidebar, String(localized: "Toggle sidebar")),
+            (.toggleQuickTerminal, String(localized: "Quick terminal")),
+            (.recentTab, String(localized: "Switch tabs")),
         ]
     }
 
@@ -571,18 +587,20 @@ struct ShortcutHints: View {
     }
 
     var body: some View {
-        let hints = shortcuts
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: perLine > 1 ? 20 : 8) {
+        let hints = Self.shortcuts
+        VStack(spacing: 0) {
             ForEach(Array(stride(from: 0, to: hints.count, by: perLine)), id: \.self) { first in
-                GridRow {
+                HStack(spacing: 32) {
                     hint(hints[first])
                     if perLine > 1 {
                         hint(hints[first + 1])
-                            .padding(.leading, 20)
                     }
                 }
+                .padding(.vertical, 1)
+                .frame(maxHeight: .infinity)
             }
         }
+        .frame(maxHeight: .infinity)
     }
 
     private func hint(_ hint: (HotkeyAction, String)) -> some View {
