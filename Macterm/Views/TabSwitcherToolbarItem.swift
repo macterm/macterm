@@ -92,9 +92,49 @@ struct TabSwitcherToolbarItem: View {
 /// view identity, so a picker needs a new identity at each change of its
 /// labels, or it keeps the old width after Command-T and Command-W. A new
 /// identity made the whole toolbar item again, which was about a third of the
-/// time of such a switch (issue 1606). This view gives the toolbar the width
-/// of the labels of the moment (`sizeThatFits`).
-struct TabSegmentedControl: NSViewRepresentable {
+/// time of such a switch (issue 1606).
+///
+/// The size comes from the labels (`size(of:controlSize:)`), not from the
+/// control on screen. macOS 27.0 asks that control for its size before its
+/// labels change, so its width was one change behind.
+struct TabSegmentedControl: View {
+    let labels: [String]
+    let selected: Int?
+    let select: (Int) -> Void
+
+    @Environment(\.controlSize)
+    private var controlSize
+
+    var body: some View {
+        let size = Self.size(of: labels, controlSize: controlSize)
+        TabSegments(labels: labels, selected: selected, select: select)
+            .frame(width: size.width, height: size.height)
+    }
+
+    /// A control that no window shows, which measures the labels.
+    private static let ruler = TabSegments.makeControl()
+
+    private static func size(of labels: [String], controlSize: ControlSize) -> CGSize {
+        TabSegments.setLabels(labels, of: ruler)
+        // SwiftUI gives the control on screen this size too.
+        ruler.controlSize = appKitSize(controlSize)
+        return ruler.intrinsicContentSize
+    }
+
+    private static func appKitSize(_ size: ControlSize) -> NSControl.ControlSize {
+        if #available(macOS 26.0, *) { return NSControl.ControlSize(size) ?? .regular }
+        return switch size {
+        case .mini: .mini
+        case .small: .small
+        case .large,
+             .extraLarge: .large
+        default: .regular
+        }
+    }
+}
+
+/// The AppKit control of `TabSegmentedControl`.
+private struct TabSegments: NSViewRepresentable {
     let labels: [String]
     let selected: Int?
     let select: (Int) -> Void
@@ -113,12 +153,26 @@ struct TabSegmentedControl: NSViewRepresentable {
         Coordinator()
     }
 
-    func makeNSView(context: Context) -> NSSegmentedControl {
+    static func makeControl() -> NSSegmentedControl {
         let control = NSSegmentedControl()
         control.trackingMode = .selectOne
         // As SwiftUI's segmented picker does: each segment has the width of
         // the widest one.
         control.segmentDistribution = .fillEqually
+        return control
+    }
+
+    /// Writes only what changed: a write of the same label lays out the
+    /// toolbar.
+    static func setLabels(_ labels: [String], of control: NSSegmentedControl) {
+        if control.segmentCount != labels.count { control.segmentCount = labels.count }
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+        }
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = Self.makeControl()
         control.target = context.coordinator
         control.action = #selector(Coordinator.segmentClicked(_:))
         control.setAccessibilityLabel(String(localized: "Tab"))
@@ -127,16 +181,8 @@ struct TabSegmentedControl: NSViewRepresentable {
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
         context.coordinator.select = select
-        // Only what changed: a write of the same label lays out the toolbar.
-        if control.segmentCount != labels.count { control.segmentCount = labels.count }
-        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
-            control.setLabel(label, forSegment: index)
-        }
+        Self.setLabels(labels, of: control)
         let selectedSegment = selected ?? -1
         if control.selectedSegment != selectedSegment { control.selectedSegment = selectedSegment }
-    }
-
-    func sizeThatFits(_: ProposedViewSize, nsView: NSSegmentedControl, context _: Context) -> CGSize? {
-        nsView.intrinsicContentSize
     }
 }

@@ -63,6 +63,19 @@ struct TabSegmentedControlTests {
         }
     }
 
+    /// A toolbar can give its controls another size than a window does.
+    @Test(arguments: [ControlSize.small, .regular, .large, .extraLarge])
+    func the_size_follows_the_control_size(_ size: ControlSize) throws {
+        let view = NSHostingView(rootView: TabSegmentedControl(labels: ["1", "2", "⋯"], selected: 0) { _ in }
+            .fixedSize()
+            .controlSize(size))
+        view.frame.size = NSSize(width: 400, height: 50)
+        view.layoutSubtreeIfNeeded()
+        let control = try #require(Host.control(in: view))
+        #expect(abs(control.frame.width - control.intrinsicContentSize.width) <= 1)
+        #expect(abs(control.frame.height - control.intrinsicContentSize.height) <= 1)
+    }
+
     /// The look is the one of a SwiftUI segmented picker.
     @Test
     func the_size_is_the_one_of_a_segmented_picker() throws {
