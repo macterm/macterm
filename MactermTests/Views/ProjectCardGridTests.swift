@@ -436,8 +436,9 @@ struct ProjectCardGridTests {
     }
 
     /// The project card and Shortcuts fit a wide card (572 × 134 pt, one
-    /// cell, issue 1580) with their text inset. Shortcuts fills a large
-    /// part of its height, so no empty half shows.
+    /// cell, issue 1580) with their text inset. Shortcuts needs a large
+    /// part of its height (`CardEditChromeTests` checks that its lines
+    /// fill it).
     @Test
     func the_built_in_cards_fill_a_wide_card() {
         let inset = 2 * ExtensionCardMetrics.textInset
@@ -447,6 +448,19 @@ struct ProjectCardGridTests {
         #expect(project.height <= card.height)
         #expect(shortcuts.height <= card.height)
         #expect(shortcuts.width <= card.width)
+        #expect(shortcuts.height > card.height * 0.4)
+    }
+
+    /// The hints of a line have equal columns, each as wide as the widest
+    /// hint wants, so `ViewThatFits` picks one hint in each line before a
+    /// long keybind cuts a label (issue 1604).
+    @Test
+    func the_columns_of_a_line_of_hints_are_as_wide_as_its_widest_hint() {
+        let line = Self.fitting(ShortcutColumns(spacing: 32) {
+            Color.clear.frame(width: 50, height: 10)
+            Color.clear.frame(width: 100, height: 10)
+        })
+        #expect(line.width == 232)
     }
 
     /// Shortcuts has six hints (Ethan, issue 1604: "add 2 more shortcuts so
