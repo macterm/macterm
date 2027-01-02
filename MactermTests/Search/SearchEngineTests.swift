@@ -204,6 +204,36 @@ struct SearchEngineTests {
         #expect(Search.hasPrefix("Développement", "deve"))
         #expect(!Search.hasPrefix("dev", "develop"))
     }
+
+    // MARK: - Words
+
+    private func matches(_ query: String, _ text: String, _ matching: SearchMatching) -> Bool {
+        !SearchIndex([[text]]).search(SearchQuery(query), matching: matching).isEmpty
+    }
+
+    @Test
+    func word_starts_need_the_letters_together_at_the_start_of_a_word() {
+        #expect(matches("pad", "Horizontal padding", .wordStarts))
+        #expect(!matches("pad", "Trackpad speed", .wordStarts))
+        #expect(!matches("git", "Background opacity", .wordStarts))
+        #expect(matches("tile", "Auto-tile panes", .wordStarts))
+        #expect(matches("padding hor", "Horizontal padding", .wordStarts))
+        #expect(!matches("padding ver", "Horizontal padding", .wordStarts))
+        // Scripts that write words together.
+        #expect(matches("투명", "배경 불투명도", .wordStarts))
+        #expect(matches("透明", "背景不透明度", .wordStarts))
+    }
+
+    @Test
+    func one_wrong_letter_in_a_long_word_matches_only_as_misspelled() {
+        for query in ["curser", "cursr", "cursoor", "cusror"] {
+            #expect(matches(query, "Smooth cursor", .misspelled))
+            #expect(!matches(query, "Smooth cursor", .wordStarts))
+        }
+        #expect(!matches("curxxr", "Smooth cursor", .misspelled))
+        #expect(!matches("bursor", "Smooth cursor", .misspelled))
+        #expect(!matches("fomt", "Font", .misspelled))
+    }
 }
 
 /// A deterministic generator, so a failing case names the same input every run.

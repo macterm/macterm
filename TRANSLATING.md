@@ -43,6 +43,10 @@ A test (`LocalizationTests`) makes sure that every entry has a translation in ea
 
 `%@` is a text value, `%lld` is a number. Keep each placeholder in the translation. When a language needs the values in a different order, number them: `%1$@`, `%2$@`.
 
+## Search words
+
+The search of Settings also finds words that no pane shows, such as `transparent, transparency, translucent`. Do not translate them word by word. Write the words that a user of your language types for the setting, with a comma and a space between them, the best one first. The search finds the English words in each language, so you do not need to repeat them.
+
 ## Add or change English text
 
 The compiler finds the English text in the Swift code. A SwiftUI literal such as `Text("New Tab")` is localizable as it is. A `String` that the app shows must use `String(localized: "New Tab")` where the code defines it. Write a whole sentence in one string. Do not join two localized strings into one sentence.

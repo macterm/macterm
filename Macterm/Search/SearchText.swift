@@ -23,6 +23,15 @@ struct SearchText {
     /// The original string's length in scalars: fzf's tiebreak prefers the
     /// shorter of two equal matches.
     let length: Int
+    /// The kind of the field: a match in a field of a lower tier comes before
+    /// each match in a higher one (`SearchIndex.tierPenalty`).
+    private(set) var tier: Int32 = 0
+
+    func inTier(_ tier: Int32) -> SearchText {
+        var text = self
+        text.tier = tier
+        return text
+    }
 
     init(_ string: String) {
         var scalars: [UInt32] = []

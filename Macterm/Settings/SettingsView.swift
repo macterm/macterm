@@ -2,42 +2,62 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The panes of the settings window, in sidebar order. Titles are the
-/// user-visible sidebar labels — Title Case, matching the macOS convention the
-/// rest of the app's menus follow. The raw value is an identifier; `title` is
-/// the label in the user's language.
+/// The panes of the settings window. Titles are the user-visible sidebar
+/// labels — Title Case, matching the macOS convention the rest of the app's
+/// menus follow. The raw value is an identifier; `title` is the label in the
+/// user's language. `groups` has their order in the sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general = "General"
+    case updates = "Updates"
     case appearance = "Appearance"
     case animations = "Animations"
-    case intelligence = "Intelligence"
     case quickTerminal = "Quick Terminal"
     case widgets = "Widgets"
+    case keymaps = "Keymaps"
     case passwords = "Password Manager"
     case extensions = "Extensions"
-    case keymaps = "Keymaps"
-    case updates = "Updates"
+    case intelligence = "Intelligence"
 
     var id: String { rawValue }
 
-    /// The panes this Mac lists. Intelligence is macOS 26 and later only:
-    /// every feature in it needs that system.
-    static var visible: [SettingsPane] {
-        allCases.filter { $0 != .intelligence || ProjectMemory.isSupported }
+    /// The groups of the sidebar, in order, with a gap between them and no
+    /// header, as in System Settings. Each pane is in one group.
+    static let groups: [[SettingsPane]] = [
+        [.general, .updates],
+        [.appearance, .animations],
+        [.quickTerminal, .widgets],
+        [.keymaps, .passwords, .extensions, .intelligence],
+    ]
+
+    /// The groups with the panes that this Mac lists. A group with none is
+    /// left out, so it makes no gap.
+    static var visibleGroups: [[SettingsPane]] {
+        groups.map { $0.filter(\.isVisible) }.filter { !$0.isEmpty }
     }
 
-    var title: String {
+    /// The panes that this Mac lists, in sidebar order.
+    static var visible: [SettingsPane] { visibleGroups.flatMap(\.self) }
+
+    /// Intelligence is macOS 26 and later only: every feature in it needs
+    /// that system.
+    var isVisible: Bool {
+        self != .intelligence || ProjectMemory.isSupported
+    }
+
+    var title: String { String(localized: titleResource) }
+
+    var titleResource: LocalizedStringResource {
         switch self {
-        case .general: String(localized: "General", comment: "Settings pane")
-        case .appearance: String(localized: "Appearance", comment: "Settings pane")
-        case .animations: String(localized: "Animations", comment: "Settings pane")
-        case .intelligence: String(localized: "Intelligence", comment: "Settings pane")
-        case .quickTerminal: String(localized: "Quick Terminal", comment: "Settings pane")
-        case .widgets: String(localized: "Widgets", comment: "Settings pane")
-        case .passwords: String(localized: "Password Manager", comment: "Settings pane")
-        case .extensions: String(localized: "Extensions", comment: "Settings pane")
-        case .keymaps: String(localized: "Keymaps", comment: "Settings pane")
-        case .updates: String(localized: "Updates", comment: "Settings pane")
+        case .general: LocalizedStringResource("General", comment: "Settings pane")
+        case .appearance: LocalizedStringResource("Appearance", comment: "Settings pane")
+        case .animations: LocalizedStringResource("Animations", comment: "Settings pane")
+        case .intelligence: LocalizedStringResource("Intelligence", comment: "Settings pane")
+        case .quickTerminal: LocalizedStringResource("Quick Terminal", comment: "Settings pane")
+        case .widgets: LocalizedStringResource("Widgets", comment: "Settings pane")
+        case .passwords: LocalizedStringResource("Password Manager", comment: "Settings pane")
+        case .extensions: LocalizedStringResource("Extensions", comment: "Settings pane")
+        case .keymaps: LocalizedStringResource("Keymaps", comment: "Settings pane")
+        case .updates: LocalizedStringResource("Updates", comment: "Settings pane")
         }
     }
 
@@ -62,16 +82,14 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 /// the right. `NavigationSplitView` is the native container — it also places
 /// the pane title over the detail column, which nothing else does (see
 /// `PinnedSidebar`).
-///
-/// The soft scroll-edge band of the titlebar darkens the top of a selected
-/// first row like a shadow. AppKit has no switch for the band, and a top
-/// margin on the list does not clear it. A sidebar `.searchable` field
-/// clears it, but it blanks the icons of the unselected rows for about
-/// 100 ms each time that the window opens, so the sidebar has no search.
 struct SettingsView: View {
-    @State private var selection: SettingsPane = .general
+    @State private var navigation: SettingsNavigation
 
-    /// Sidebar width — the pane list is six short labels, so there's nothing to
+    init(navigation: SettingsNavigation = SettingsNavigation()) {
+        _navigation = State(initialValue: navigation)
+    }
+
+    /// Sidebar width — the names of the panes are short, and a result has two lines, so there's nothing to
     /// gain from resizing it, and dragging it narrow just truncates them.
     static let sidebarWidth: CGFloat = 190
 
@@ -83,19 +101,22 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            List(selection: timedSelection) {
-                ForEach(SettingsPane.visible) { pane in
-                    NavigationLink(value: pane) {
-                        Label(pane.title, systemImage: pane.symbol)
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(Self.sidebarWidth)
-            .hidingSidebarToggle()
+            SettingsSidebar(navigation: navigation)
+                .navigationSplitViewColumnWidth(Self.sidebarWidth)
+                .hidingSidebarToggle()
         } detail: {
-            detail
-                .navigationTitle(selection.title)
+            SettingsPaneView(pane: navigation.pane)
+                .formStyle(.grouped)
+                .navigationTitle(navigation.pane.title)
                 .frame(minWidth: Self.detailMinWidth)
+        }
+        .environment(navigation)
+        // The search needs the answer also while another pane shows. The user
+        // gives the permission in System Settings, so it can only change while
+        // this app is inactive.
+        .task { await NotificationStatus.shared.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await NotificationStatus.shared.refresh() }
         }
         .background(PinnedSidebar(width: Self.sidebarWidth))
         .frame(
@@ -105,20 +126,14 @@ struct SettingsView: View {
             idealHeight: 600
         )
     }
+}
 
-    private var timedSelection: Binding<SettingsPane> {
-        Binding(
-            get: { selection },
-            set: { pane in
-                if pane != selection { SettingsPaneTimer.paneChosen(pane.rawValue) }
-                selection = pane
-            }
-        )
-    }
+/// The form of `pane`. The style of the form comes from the view around it.
+struct SettingsPaneView: View {
+    let pane: SettingsPane
 
-    @ViewBuilder
-    private var detail: some View {
-        switch selection {
+    var body: some View {
+        switch pane {
         case .general: GeneralSettings()
         case .appearance: AppearanceSettings()
         case .animations: AnimationsSettings()
@@ -478,7 +493,7 @@ extension View {
 private struct SettingsNumberField<Value: Strideable & Comparable, Format: ParseableFormatStyle>: View
     where Format.FormatInput == Value, Format.FormatOutput == String, Value.Stride: ExpressibleByIntegerLiteral
 {
-    let title: LocalizedStringKey
+    let entry: SettingsEntry
     @Binding var value: Value
     let range: ClosedRange<Value>
     let format: Format
@@ -491,7 +506,8 @@ private struct SettingsNumberField<Value: Strideable & Comparable, Format: Parse
     }
 
     var body: some View {
-        LabeledContent(title) {
+        let title = String(localized: entry.title)
+        LabeledContent {
             HStack(spacing: 4) {
                 TextField(title, value: clamped, format: format)
                     .labelsHidden()
@@ -500,7 +516,10 @@ private struct SettingsNumberField<Value: Strideable & Comparable, Format: Parse
                 Stepper(title, value: clamped, in: range, step: 1)
                     .labelsHidden()
             }
+        } label: {
+            SettingsRowLabel(entry)
         }
+        .settingsRow(entry)
     }
 }
 
@@ -515,7 +534,7 @@ private struct SettingsSlider: View {
     static let labelWidth: CGFloat = 126
     static let valueWidth: CGFloat = 52
 
-    let label: LocalizedStringKey
+    let entry: SettingsEntry
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double?
@@ -534,7 +553,7 @@ private struct SettingsSlider: View {
         // flanking `Text`s are not controls and wouldn't follow on their own.
         VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
             HStack {
-                Text(label)
+                Text(entry.title)
                     .frame(width: Self.labelWidth, alignment: .leading)
                     .dimsWhenDisabled()
                 if let step {
@@ -553,6 +572,7 @@ private struct SettingsSlider: View {
             }
         }
         .background(HostWindowReader(host: host))
+        .settingsRow(entry)
     }
 
     /// Once a drag ends, restore the window's titlebar drag — see
@@ -575,7 +595,7 @@ private struct SettingsSlider: View {
 /// at once. The reload gives open panes the new value too
 /// (`GhosttyApp.reloadConfig`).
 private struct TerminalSettingSlider: View {
-    let label: LocalizedStringKey
+    let entry: SettingsEntry
     @Binding var value: Double
     let range: ClosedRange<Double>
     /// The value that a drag moves to, for example a whole point.
@@ -597,7 +617,7 @@ private struct TerminalSettingSlider: View {
 
     var body: some View {
         SettingsSlider(
-            label: label,
+            entry: entry,
             value: shown,
             range: range,
             // No step: a stepped slider draws a tick mark for each step.
@@ -631,12 +651,12 @@ private func wholeNumber(_ binding: Binding<Int>) -> Binding<Double> {
 /// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
 /// in points).
 private struct TerminalPaddingSlider: View {
-    let label: LocalizedStringKey
+    let entry: SettingsEntry
     @Binding var value: Int
 
     var body: some View {
         TerminalSettingSlider(
-            label: label,
+            entry: entry,
             value: wholeNumber($value),
             range: Double(TerminalSettings.paddingRange.lowerBound) ... Double(TerminalSettings.paddingRange.upperBound),
             round: { $0.rounded() },
@@ -696,6 +716,106 @@ private func scrollSpeed(_ value: Double) -> String {
     String(localized: "\(value, format: .number.precision(.fractionLength(0 ... 1)))×", comment: "Settings → a scroll speed")
 }
 
+enum GeneralEntries {
+    static let fullDiskAccess = SettingsEntry(
+        "Full Disk Access is off",
+        description: """
+        macOS asks for each folder when a terminal command reads Documents, Downloads, \
+        or other protected places. One Full Disk Access grant covers all of them.
+        """,
+        words: "permission, privacy, files",
+        isShown: { FullDiskAccess.isGranted() == false }
+    )
+    static let notifications = SettingsEntry(
+        "Macterm has no notification permission",
+        description: "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification.",
+        words: "alert, bell, sound, badge, permission",
+        isShown: { NotificationStatus.shared.isBlocked }
+    )
+    /// The banners, which show only while a permission is missing.
+    static let permissions = SettingsSection(nil, [fullDiskAccess, notifications])
+
+    static let settingsFile = SettingsSection("Settings File", words: "config, configuration, YAML, sync, dotfiles")
+
+    static let autoTiling = SettingsEntry(
+        "Auto-tile panes",
+        description: "Gives all panes the same size when you split or close a pane.",
+        words: "autotile, equal, balance, resize, even"
+    )
+    static let panes = SettingsSection("Panes", [autoTiling])
+
+    static let newTabFolder = SettingsEntry("New tab folder", words: "directory, working directory, path, cwd")
+    static let newSplitFolder = SettingsEntry("New split folder", words: "directory, working directory, path, cwd, new pane")
+    static let newTabsAndSplits = SettingsSection("New Tabs and Splits", [newTabFolder, newSplitFolder])
+
+    static let copyOnSelect = SettingsEntry(
+        "Copy on select",
+        description: "Copies selected text to the clipboard.",
+        words: "selection, clipboard, highlight"
+    )
+    static let focusFollowsMouse = SettingsEntry(
+        "Focus follows mouse",
+        description: "Focuses the pane under the pointer in the active window.",
+        words: "hover, pointer, sloppy focus, activate"
+    )
+    static let trackpadSpeed = SettingsEntry("Trackpad speed", words: "scroll speed, sensitivity, touchpad")
+    static let wheelSpeed = SettingsEntry("Mouse wheel speed", words: "scroll speed, sensitivity")
+    static let mouse = SettingsSection("Mouse and Trackpad", [copyOnSelect, focusFollowsMouse, trackpadSpeed, wheelSpeed])
+
+    static let confirmClose = SettingsEntry(
+        "Ask before closing",
+        description: "Asks before a close, a quit or a restart ends a program.",
+        words: "confirm, confirmation, close, quit, exit, warn"
+    )
+    static let closing = SettingsSection("Closing", [confirmClose])
+
+    static let scratchTabLifetime = SettingsEntry(
+        "Close unused tabs",
+        description: "Closes a scratch tab that you do not use for this time. A tab with a running program stays open.",
+        words: "auto close, expire, timeout, idle, clean up"
+    )
+    static let scratchTabs = SettingsSection("Scratch Tabs", [scratchTabLifetime])
+
+    static let textFilePlacement = SettingsEntry("Open in", words: "editor, text file, new tab, new split")
+    static let markdownPane = SettingsEntry(
+        "Open Markdown files in a Markdown pane",
+        description: "Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen.",
+        words: "md, preview, render, README"
+    )
+    static let textFileDefaults = SettingsEntry(
+        "Set Macterm as Default App…",
+        otherDescriptions: [isTextFileDefault, isNotTextFileDefault],
+        words: "default editor, file association"
+    )
+    /// The two forms of the caption of `textFileDefaults`.
+    static let isTextFileDefault: LocalizedStringResource = """
+    Finder opens text files with Macterm. Macterm opens them in the editor that \
+    $VISUAL or $EDITOR names in your shell.
+    """
+    static let isNotTextFileDefault: LocalizedStringResource = """
+    Set Macterm as the default app for text files. It opens them in the editor that \
+    $VISUAL or $EDITOR names in your shell.
+    """
+    static let textFiles = SettingsSection("Opening Text Files", [textFilePlacement, markdownPane, textFileDefaults])
+
+    static let reconnect = SettingsEntry(
+        "Reconnect panes after a dropped connection",
+        description: "Connects a disconnected pane again by itself. A login that needs an answer waits until you type in the pane.",
+        words: "network, SSH, retry, disconnect"
+    )
+    static let remoteProjects = SettingsSection("Remote Projects", [reconnect], words: "SSH, host, server")
+
+    static let layoutFolder = SettingsEntry("Folder", words: "directory, path, YAML")
+    static let layouts = SettingsSection("Layouts", [layoutFolder], words: "template, arrangement, startup", startsWithList: true)
+
+    static let appLanguage = SettingsEntry("Language", words: "locale, translation, Korean, Chinese, English")
+    static let language = SettingsSection("Language", [appLanguage])
+
+    static let sections = [
+        permissions, settingsFile, panes, newTabsAndSplits, mouse, closing, scratchTabs, textFiles, remoteProjects, layouts, language,
+    ]
+}
+
 private struct GeneralSettings: View {
     @Environment(AppState.self)
     private var appState
@@ -739,74 +859,66 @@ private struct GeneralSettings: View {
     @State
     private var hasFullDiskAccess: Bool? = FullDiskAccess.isGranted()
 
-    /// macOS drops what Macterm posts. The permission changes only in System
-    /// Settings, so it's re-read on activation rather than polled. Starts
-    /// false: the read is async, and flashing a warning during the first
-    /// frame would be worse than showing it a beat late.
-    @State
-    private var notificationsBlocked: Bool = false
-
     var body: some View {
-        Form {
+        SettingsForm(.general) {
             SettingsFileBanner()
 
             if hasFullDiskAccess == false {
                 FullDiskAccessBanner()
             }
 
-            if notificationsBlocked {
+            if NotificationStatus.shared.isBlocked {
                 NotificationPermissionBanner()
             }
 
             SettingsFileSection()
 
-            Section("Panes") {
+            Section(GeneralEntries.panes) {
                 Toggle(isOn: $preferences.autoTilingEnabled) {
-                    Text("Auto-tile panes")
-                    Text("Gives all panes the same size when you split or close a pane.")
-                        .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.autoTiling)
                 }
+                .settingsRow(GeneralEntries.autoTiling)
             }
             .inSettingsFile()
 
-            Section("New Tabs and Splits") {
+            Section(GeneralEntries.newTabsAndSplits) {
                 Picker(selection: $preferences.terminalNewTabFolder) {
                     ForEach(WorkingFolder.allCases) { folder in
                         Text(folder.displayName).tag(folder)
                     }
                 } label: {
-                    Text("New tab folder")
+                    SettingsRowLabel(GeneralEntries.newTabFolder)
                 }
+                .settingsRow(GeneralEntries.newTabFolder)
                 Picker(selection: $preferences.terminalNewSplitFolder) {
                     ForEach(WorkingFolder.allCases) { folder in
                         Text(folder.displayName).tag(folder)
                     }
                 } label: {
-                    Text("New split folder")
+                    SettingsRowLabel(GeneralEntries.newSplitFolder)
                 }
+                .settingsRow(GeneralEntries.newSplitFolder)
             }
             .inSettingsFile()
 
-            Section("Mouse and Trackpad") {
+            Section(GeneralEntries.mouse) {
                 Toggle(isOn: $preferences.terminalCopiesOnSelect) {
-                    Text("Copy on select")
-                    Text("Copies selected text to the clipboard.")
-                        .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.copyOnSelect)
                 }
+                .settingsRow(GeneralEntries.copyOnSelect)
                 Toggle(isOn: $preferences.terminalFocusFollowsMouse) {
-                    Text("Focus follows mouse")
-                    Text("Focuses the pane under the pointer in the active window.")
-                        .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.focusFollowsMouse)
                 }
+                .settingsRow(GeneralEntries.focusFollowsMouse)
                 TerminalSettingSlider(
-                    label: "Trackpad speed",
+                    entry: GeneralEntries.trackpadSpeed,
                     value: $preferences.terminalTrackpadScrollSpeed,
                     range: TerminalBehavior.trackpadScrollRange,
                     round: { ($0 * 10).rounded() / 10 },
                     display: scrollSpeed
                 )
                 TerminalSettingSlider(
-                    label: "Mouse wheel speed",
+                    entry: GeneralEntries.wheelSpeed,
                     value: $preferences.terminalWheelScrollSpeed,
                     range: TerminalBehavior.wheelScrollRange,
                     round: { $0.rounded() },
@@ -815,58 +927,58 @@ private struct GeneralSettings: View {
             }
             .inSettingsFile()
 
-            Section("Closing") {
+            Section(GeneralEntries.closing) {
                 Picker(selection: $preferences.confirmCloseSurface) {
                     ForEach(ConfirmCloseSurface.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
                 } label: {
-                    Text("Ask before closing")
-                    Text(
-                        "Asks before a close, a quit or a restart ends a program."
-                    )
-                    .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.confirmClose)
                 }
+                .settingsRow(GeneralEntries.confirmClose)
             }
             .inSettingsFile()
 
-            Section("Scratch Tabs") {
+            Section(GeneralEntries.scratchTabs) {
                 Picker(selection: $preferences.scratchTabLifetime) {
                     ForEach(ScratchTabLifetime.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
                 } label: {
-                    Text("Close unused tabs")
-                    Text("Closes a scratch tab that you do not use for this time. A tab with a running program stays open.")
-                        .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.scratchTabLifetime)
                 }
+                .settingsRow(GeneralEntries.scratchTabLifetime)
             }
             .inSettingsFile()
 
-            Section {
-                Picker("Open in", selection: $preferences.textFilePlacement) {
+            Section(GeneralEntries.textFiles, docs: .textFiles) {
+                Picker(selection: $preferences.textFilePlacement) {
                     ForEach(TextFilePlacement.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
+                } label: {
+                    SettingsRowLabel(GeneralEntries.textFilePlacement)
                 }
                 .inSettingsFile()
+                .settingsRow(GeneralEntries.textFilePlacement)
                 Toggle(isOn: $preferences.previewMarkdownFiles) {
-                    Text("Open Markdown files in a Markdown pane")
-                    Text("Applies to files that you Command-click, open with Macterm or `macterm open`, or select in the Files screen.")
-                        .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.markdownPane)
                 }
                 .inSettingsFile()
+                .settingsRow(GeneralEntries.markdownPane)
                 HStack {
                     Text(textFileDefaultsCaption)
                         .settingsSecondaryText()
                     Spacer()
                     if textFileTypesNotOpenedHere?.isEmpty != true {
-                        Button("Set Macterm as Default App…") {
+                        Button {
                             // The alert gives the count, so the check must be complete.
                             Task {
                                 await finishTextFileCheck()
                                 isConfirmingTextFileDefaults = textFileTypesNotOpenedHere?.isEmpty == false
                             }
+                        } label: {
+                            Text(GeneralEntries.textFileDefaults.title)
                         }
                         .disabled(isSettingTextFileDefaults)
                     }
@@ -875,20 +987,14 @@ private struct GeneralSettings: View {
                 .opacity(textFileTypesNotOpenedHere == nil ? 0 : 1)
                 .disabled(textFileTypesNotOpenedHere == nil)
                 .accessibilityHidden(textFileTypesNotOpenedHere == nil)
-            } header: {
-                DocsSectionHeader("Opening Text Files", docs: .textFiles)
+                .settingsRow(GeneralEntries.textFileDefaults)
             }
 
-            Section {
+            Section(GeneralEntries.remoteProjects, docs: .remoteProjects) {
                 Toggle(isOn: $preferences.reconnectRemotePanes) {
-                    Text("Reconnect panes after a dropped connection")
-                    Text(
-                        "Connects a disconnected pane again by itself. A login that needs an answer waits until you type in the pane."
-                    )
-                    .settingsDescription()
+                    SettingsRowLabel(GeneralEntries.reconnect)
                 }
-            } header: {
-                DocsSectionHeader("Remote Projects", docs: .remoteProjects)
+                .settingsRow(GeneralEntries.reconnect)
             }
             .inSettingsFile()
 
@@ -909,11 +1015,12 @@ private struct GeneralSettings: View {
                             .foregroundStyle(.orange)
                     }
                     .font(.system(size: 11))
+                    .settingsNotice()
                 }
             }
 
-            Section("Language") {
-                Picker("Language", selection: $preferences.appLanguage) {
+            Section(GeneralEntries.language) {
+                Picker(selection: $preferences.appLanguage) {
                     Text(
                         "System",
                         comment: "A choice in Settings that follows macOS: its language or its accent color"
@@ -924,10 +1031,13 @@ private struct GeneralSettings: View {
                     ForEach(AppLanguage.available, id: \.self) { code in
                         Text(verbatim: AppLanguage.nativeName(of: code)).tag(String?.some(code))
                     }
+                } label: {
+                    SettingsRowLabel(GeneralEntries.appLanguage)
                 }
+                .settingsRow(GeneralEntries.appLanguage)
             }
         }
-        .formStyle(.grouped)
+        .settingsLateRows([hasFullDiskAccess == false, NotificationStatus.shared.isBlocked])
         // Granting FDA happens in System Settings, so the state can only have
         // changed while this app was inactive — re-probe on every activation
         // rather than polling.
@@ -936,9 +1046,7 @@ private struct GeneralSettings: View {
         ) { _ in
             hasFullDiskAccess = FullDiskAccess.isGranted()
             refreshTextFileDefaults()
-            Task { await refreshNotificationBanner() }
         }
-        .task { await refreshNotificationBanner() }
         .onAppear { refreshTextFileDefaults() }
         .alert("Make Macterm the default app for text files?", isPresented: $isConfirmingTextFileDefaults) {
             Button("Cancel", role: .cancel) {}
@@ -953,17 +1061,8 @@ private struct GeneralSettings: View {
         }
     }
 
-    private var textFileDefaultsCaption: String {
-        if textFileTypesNotOpenedHere?.isEmpty == true {
-            return String(localized: """
-            Finder opens text files with Macterm. Macterm opens them in the editor that \
-            $VISUAL or $EDITOR names in your shell.
-            """)
-        }
-        return String(localized: """
-        Set Macterm as the default app for text files. It opens them in the editor that \
-        $VISUAL or $EDITOR names in your shell.
-        """)
+    private var textFileDefaultsCaption: LocalizedStringResource {
+        textFileTypesNotOpenedHere?.isEmpty == true ? GeneralEntries.isTextFileDefault : GeneralEntries.isNotTextFileDefault
     }
 
     /// The answer of the last check in this run. A check of all types asks
@@ -1009,10 +1108,6 @@ private struct GeneralSettings: View {
             isSettingTextFileDefaults = false
         }
     }
-
-    private func refreshNotificationBanner() async {
-        notificationsBlocked = await NotificationHandler.isDelivering() == false
-    }
 }
 
 extension View {
@@ -1025,6 +1120,22 @@ extension View {
         } else {
             self
         }
+    }
+}
+
+// MARK: - Notification permission
+
+/// Whether macOS drops the notifications of Macterm: for the banner of General
+/// and for the search. It starts false, because macOS gives the answer later,
+/// and a banner that shows late is better than one that goes away.
+@MainActor @Observable
+final class NotificationStatus {
+    static let shared = NotificationStatus()
+
+    var isBlocked = false
+
+    func refresh() async {
+        isBlocked = await NotificationHandler.isDelivering() == false
     }
 }
 
@@ -1041,11 +1152,7 @@ private struct FullDiskAccessBanner: View {
     var body: some View {
         Section {
             SettingsWarningBlock(
-                title: "Full Disk Access is off",
-                caption: """
-                macOS asks for each folder when a terminal command reads Documents, Downloads, \
-                or other protected places. One Full Disk Access grant covers all of them.
-                """,
+                entry: GeneralEntries.fullDiskAccess,
                 settingsURL: FullDiskAccess.settingsURL
             )
         }
@@ -1063,8 +1170,7 @@ private struct NotificationPermissionBanner: View {
     var body: some View {
         Section {
             SettingsWarningBlock(
-                title: "Macterm has no notification permission",
-                caption: "Macterm cannot tell you when a command finishes, or when a program in a pane sends a notification.",
+                entry: GeneralEntries.notifications,
                 settingsURL: NotificationHandler.settingsURL
             )
         }
@@ -1072,6 +1178,77 @@ private struct NotificationPermissionBanner: View {
 }
 
 // MARK: - Appearance
+
+enum AppearanceEntries {
+    static let lightTheme = SettingsEntry("Light theme", words: "light mode, color scheme, colour")
+    static let darkTheme = SettingsEntry("Dark theme", words: "dark mode, color scheme, colour, night")
+    static let font = SettingsEntry("Font", words: "typeface, font family, monospace")
+    static let fontSize = SettingsEntry("Font size", words: "text size, bigger, smaller, larger, zoom")
+    static let lineHeight = SettingsEntry("Line height", words: "line spacing, leading, cell height")
+    static let ligatures = SettingsEntry("Font ligatures", words: "typography, font features")
+    static let paddingX = SettingsEntry("Horizontal padding", words: "margin, inset, left, right, spacing")
+    static let paddingY = SettingsEntry("Vertical padding", words: "margin, inset, top, bottom, spacing")
+    static let displayP3 = SettingsEntry(
+        "Display P3 colors",
+        description: "Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display.",
+        words: "wide gamut, color space, vivid, sRGB"
+    )
+    static let terminal = SettingsSection(
+        "Terminal",
+        [lightTheme, darkTheme, font, fontSize, lineHeight, ligatures, paddingX, paddingY, displayP3]
+    )
+
+    static let cursorShape = SettingsEntry("Shape", words: "caret, block, bar, underline")
+    static let cursorBlink = SettingsEntry("Blink", words: "blinking, caret, flash")
+    static let cursor = SettingsSection("Cursor", [cursorShape, cursorBlink])
+
+    static let opacity = SettingsEntry("Background opacity", words: "transparent, transparency, translucent, alpha, see-through")
+    static let glass = SettingsEntry("Liquid Glass", words: "material, translucent, vibrancy", isShown: { WindowAppearance.glassSupported })
+    static let blur = SettingsEntry("Background blur", otherDescriptions: [blurOff], words: "frosted, translucent")
+    /// The caption of `blur` while the blur works.
+    static let blurOff: LocalizedStringResource = "Set blur to 0 to turn it off."
+    static let adaptiveBackground = SettingsEntry(
+        "Adaptive background",
+        description: "The background matches the color of each full-screen program.",
+        words: "tint, match, color, vim"
+    )
+    static let window = SettingsSection("Window", [opacity, glass, blur, adaptiveBackground])
+
+    static let iconTheme = SettingsEntry(
+        "Color theme",
+        description: "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style.",
+        words: "Dock icon, logo, icon color"
+    )
+    static let appIcon = SettingsSection("App Icon", [iconTheme])
+
+    static let peekSidebar = SettingsEntry("Peek sidebar when hidden", words: "reveal, hover, auto-hide")
+    static let peekStyle = SettingsEntry("Peek style", words: "overlay, resize, sidebar")
+    static let tabIcon = SettingsEntry("Tab icon", words: "glyph, symbol, agent, program")
+    static let iconSize = SettingsEntry("Icon size", words: "small, medium, large, sidebar")
+    static let projectColor = SettingsEntry("Default project color", words: "tag, tint, accent color")
+    static let sidebarTabPreview = SettingsEntry("Show tab preview on hover", words: "thumbnail, popover, sidebar")
+    static let sidebar = SettingsSection(
+        "Sidebar",
+        [peekSidebar, peekStyle, tabIcon, iconSize, projectColor, sidebarTabPreview]
+    )
+
+    static let tabPreviews = SettingsEntry("Show tab previews", words: "thumbnail, switcher, screenshot")
+    static let recentTabs = SettingsEntry("Recent tabs limit", words: "history, switcher, count")
+    static let tabSwitching = SettingsSection("Tab Switching", [tabPreviews, recentTabs])
+
+    static let showToolbar = SettingsEntry("Show toolbar", words: "title bar, titlebar, hide, header")
+    static let tabSwitcher = SettingsEntry("Tab switcher", words: "tab bar, tab strip")
+    static let tabSwitcherPosition = SettingsEntry("Tab switcher position", words: "tab bar, left, right, center")
+    /// Only where the button can show (`ProjectMemory.isEnabled`).
+    static let insightsButton = SettingsEntry(
+        "Show Project Insights button",
+        words: "summary, panel, AI",
+        isShown: { ProjectMemory.isEnabled }
+    )
+    static let toolbar = SettingsSection("Toolbar", [showToolbar, tabSwitcher, tabSwitcherPosition, insightsButton])
+
+    static let sections = [terminal, cursor, window, appIcon, sidebar, tabSwitching, toolbar]
+}
 
 private struct AppearanceSettings: View {
     /// See `GeneralSettings`.
@@ -1092,11 +1269,11 @@ private struct AppearanceSettings: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm(.appearance) {
             SettingsFileBanner()
 
-            Section("Terminal") {
-                LabeledContent("Light theme") {
+            Section(AppearanceEntries.terminal) {
+                LabeledContent {
                     TerminalThemePopUp(
                         isLightSide: true,
                         selection: $preferences.terminalLightTheme,
@@ -1104,8 +1281,11 @@ private struct AppearanceSettings: View {
                         colorSpace: preferences.terminalBehavior.colorSpace
                     )
                     .fixedSize()
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.lightTheme)
                 }
-                LabeledContent("Dark theme") {
+                .settingsRow(AppearanceEntries.lightTheme)
+                LabeledContent {
                     TerminalThemePopUp(
                         isLightSide: false,
                         selection: $preferences.terminalDarkTheme,
@@ -1113,19 +1293,25 @@ private struct AppearanceSettings: View {
                         colorSpace: preferences.terminalBehavior.colorSpace
                     )
                     .fixedSize()
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.darkTheme)
                 }
-                LabeledContent("Font") {
+                .settingsRow(AppearanceEntries.darkTheme)
+                LabeledContent {
                     TerminalFontPopUp(selection: $preferences.terminalFontFamily, catalog: fontCatalog)
                         .fixedSize()
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.font)
                 }
+                .settingsRow(AppearanceEntries.font)
                 SettingsNumberField(
-                    title: "Font size",
+                    entry: AppearanceEntries.fontSize,
                     value: $preferences.terminalFontSize,
                     range: TerminalSettings.fontSizeRange,
                     format: .number.precision(.fractionLength(0 ... 1))
                 )
                 TerminalSettingSlider(
-                    label: "Line height",
+                    entry: AppearanceEntries.lineHeight,
                     value: wholeNumber($preferences.terminalLineHeight),
                     range: Double(TerminalBehavior.lineHeightRange.lowerBound) ... Double(TerminalBehavior.lineHeightRange.upperBound),
                     round: { ($0 / 5).rounded() * 5 },
@@ -1133,14 +1319,16 @@ private struct AppearanceSettings: View {
                         String(localized: "\(Int($0.rounded()))%", comment: "Settings → Line height, in percent of the font's height")
                     }
                 )
-                Toggle("Font ligatures", isOn: $preferences.terminalFontLigatures)
-                TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
-                TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
-                Toggle(isOn: $preferences.terminalDisplayP3Colors) {
-                    Text("Display P3 colors")
-                    Text("Reads the colors of the theme and of programs as Display P3. They are more saturated on a wide-color display.")
-                        .settingsDescription()
+                Toggle(isOn: $preferences.terminalFontLigatures) {
+                    SettingsRowLabel(AppearanceEntries.ligatures)
                 }
+                .settingsRow(AppearanceEntries.ligatures)
+                TerminalPaddingSlider(entry: AppearanceEntries.paddingX, value: $preferences.terminalPaddingX)
+                TerminalPaddingSlider(entry: AppearanceEntries.paddingY, value: $preferences.terminalPaddingY)
+                Toggle(isOn: $preferences.terminalDisplayP3Colors) {
+                    SettingsRowLabel(AppearanceEntries.displayP3)
+                }
+                .settingsRow(AppearanceEntries.displayP3)
             }
             .inSettingsFile()
             .task {
@@ -1152,24 +1340,31 @@ private struct AppearanceSettings: View {
                 fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
             }
 
-            Section("Cursor") {
+            Section(AppearanceEntries.cursor) {
                 CursorPreviews()
-                Picker("Shape", selection: $preferences.terminalCursorShape) {
+                    .settingsPart(of: AppearanceEntries.cursor)
+                Picker(selection: $preferences.terminalCursorShape) {
                     ForEach(CursorShape.allCases) { shape in
                         Text(shape.displayName).tag(shape)
                     }
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.cursorShape)
                 }
-                Picker("Blink", selection: $preferences.terminalCursorBlink) {
+                .settingsRow(AppearanceEntries.cursorShape)
+                Picker(selection: $preferences.terminalCursorBlink) {
                     ForEach(CursorBlink.allCases) { blink in
                         Text(blink.displayName).tag(blink)
                     }
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.cursorBlink)
                 }
+                .settingsRow(AppearanceEntries.cursorBlink)
             }
             .inSettingsFile()
 
-            Section("Window") {
+            Section(AppearanceEntries.window) {
                 SettingsSlider(
-                    label: "Background opacity",
+                    entry: AppearanceEntries.opacity,
                     value: $preferences.windowOpacity,
                     range: 0.0 ... 1.0,
                     step: nil,
@@ -1187,13 +1382,14 @@ private struct AppearanceSettings: View {
                             Text(style.displayName).tag(WindowGlassStyle?.some(style))
                         }
                     } label: {
-                        Text("Liquid Glass").dimsWhenDisabled()
+                        SettingsRowLabel(AppearanceEntries.glass, dims: true)
                     }
                     .disabled(preferences.windowOpacity >= 0.999)
+                    .settingsRow(AppearanceEntries.glass)
                 }
 
                 SettingsSlider(
-                    label: "Background blur",
+                    entry: AppearanceEntries.blur,
                     value: wholeNumber($preferences.windowBlurRadius),
                     range: 0 ... 100,
                     step: nil,
@@ -1203,21 +1399,25 @@ private struct AppearanceSettings: View {
                 .disabled(preferences.windowOpacity >= 0.999 || preferences.windowGlassEnabled)
 
                 Toggle(isOn: $preferences.adaptiveTerminalChromeEnabled) {
-                    Text("Adaptive background")
-                    Text("The background matches the color of each full-screen program.")
-                        .settingsDescription()
+                    SettingsRowLabel(AppearanceEntries.adaptiveBackground)
                 }
+                .settingsRow(AppearanceEntries.adaptiveBackground)
             }
             .inSettingsFile()
 
-            Section("App Icon") {
+            Section(AppearanceEntries.appIcon) {
                 AdaptiveIconPreview.ThemePicker(preferences: preferences)
+                    .settingsRow(AppearanceEntries.iconTheme)
                 AdaptiveIconPreview.Footnote()
+                    .settingsPart(of: AppearanceEntries.appIcon)
             }
             .inSettingsFile()
 
-            Section("Sidebar") {
-                Toggle("Peek sidebar when hidden", isOn: $preferences.peekSidebarWhenHidden)
+            Section(AppearanceEntries.sidebar) {
+                Toggle(isOn: $preferences.peekSidebarWhenHidden) {
+                    SettingsRowLabel(AppearanceEntries.peekSidebar)
+                }
+                .settingsRow(AppearanceEntries.peekSidebar)
 
                 Group {
                     Picker(selection: $preferences.sidebarPeekStyle) {
@@ -1225,44 +1425,64 @@ private struct AppearanceSettings: View {
                             Text(style.displayName).tag(style)
                         }
                     } label: {
-                        Text("Peek style").dimsWhenDisabled()
+                        SettingsRowLabel(AppearanceEntries.peekStyle, dims: true)
                     }
                 }
                 .disabled(!preferences.peekSidebarWhenHidden)
                 .padding(.leading, 16)
+                .settingsRow(AppearanceEntries.peekStyle)
 
-                Picker("Tab icon", selection: $preferences.tabIconSymbol) {
+                Picker(selection: $preferences.tabIconSymbol) {
                     ForEach(Preferences.tabIconChoices, id: \.self) { name in
                         iconPickerLabel(name).tag(name)
                     }
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.tabIcon)
                 }
+                .settingsRow(AppearanceEntries.tabIcon)
 
-                Picker("Icon size", selection: $preferences.sidebarIconSize) {
+                Picker(selection: $preferences.sidebarIconSize) {
                     ForEach(SidebarIconSize.allCases) { option in
                         Text(option.displayName).tag(option)
                     }
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.iconSize)
                 }
+                .settingsRow(AppearanceEntries.iconSize)
 
                 DefaultProjectColorPicker(preferences: preferences)
+                    .settingsRow(AppearanceEntries.projectColor)
 
-                Toggle("Show tab preview on hover", isOn: $preferences.showSidebarTabPreview)
+                Toggle(isOn: $preferences.showSidebarTabPreview) {
+                    SettingsRowLabel(AppearanceEntries.sidebarTabPreview)
+                }
+                .settingsRow(AppearanceEntries.sidebarTabPreview)
             }
             .inSettingsFile()
 
-            Section("Tab Switching") {
-                Toggle("Show tab previews", isOn: $preferences.showTabSwitcherOverlay)
+            Section(AppearanceEntries.tabSwitching) {
+                Toggle(isOn: $preferences.showTabSwitcherOverlay) {
+                    SettingsRowLabel(AppearanceEntries.tabPreviews)
+                }
+                .settingsRow(AppearanceEntries.tabPreviews)
 
-                Picker("Recent tabs limit", selection: $preferences.recentTabCandidates) {
+                Picker(selection: $preferences.recentTabCandidates) {
                     ForEach(Preferences.recentTabCandidateRange, id: \.self) { count in
                         Text(verbatim: "\(count)").tag(count)
                     }
                     Text("Unlimited").tag(Preferences.unlimitedRecentTabCandidates)
+                } label: {
+                    SettingsRowLabel(AppearanceEntries.recentTabs)
                 }
+                .settingsRow(AppearanceEntries.recentTabs)
             }
             .inSettingsFile()
 
-            Section("Toolbar") {
-                Toggle("Show toolbar", isOn: showToolbar)
+            Section(AppearanceEntries.toolbar) {
+                Toggle(isOn: showToolbar) {
+                    SettingsRowLabel(AppearanceEntries.showToolbar)
+                }
+                .settingsRow(AppearanceEntries.showToolbar)
 
                 Group {
                     Picker(selection: $preferences.tabSwitcherVisibility) {
@@ -1270,29 +1490,31 @@ private struct AppearanceSettings: View {
                             Text(option.displayName).tag(option)
                         }
                     } label: {
-                        Text("Tab switcher").dimsWhenDisabled()
+                        SettingsRowLabel(AppearanceEntries.tabSwitcher, dims: true)
                     }
+                    .settingsRow(AppearanceEntries.tabSwitcher)
 
                     Picker(selection: $preferences.tabSwitcherPosition) {
                         ForEach(TabSwitcherPosition.allCases) { option in
                             Text(option.displayName).tag(option)
                         }
                     } label: {
-                        Text("Tab switcher position").dimsWhenDisabled()
+                        SettingsRowLabel(AppearanceEntries.tabSwitcherPosition, dims: true)
                     }
+                    .settingsRow(AppearanceEntries.tabSwitcherPosition)
 
                     // Only where the button can show (`ProjectMemory.isEnabled`).
                     if ProjectMemory.isEnabled {
                         Toggle(isOn: $preferences.showProjectInsightsButton) {
-                            Text("Show Project Insights button").dimsWhenDisabled()
+                            SettingsRowLabel(AppearanceEntries.insightsButton, dims: true)
                         }
+                        .settingsRow(AppearanceEntries.insightsButton)
                     }
                 }
                 .disabled(preferences.hideTitleBar)
             }
             .inSettingsFile()
         }
-        .formStyle(.grouped)
     }
 
     /// One picker over the two glass prefs: `nil` ("None") means disabled, a
@@ -1316,7 +1538,7 @@ private struct AppearanceSettings: View {
                 : String(localized: "Blur works only when opacity is below 100%.")
         }
         if preferences.windowGlassEnabled { return nil }
-        return String(localized: "Set blur to 0 to turn it off.")
+        return String(localized: AppearanceEntries.blurOff)
     }
 
     @ViewBuilder
@@ -1342,6 +1564,38 @@ private struct AppearanceSettings: View {
 
 // MARK: - Animations
 
+enum AnimationsEntries {
+    static let smoothScrolling = SettingsEntry("Smooth scrolling", words: "pixel scroll, momentum, inertia")
+    static let snapToRow = SettingsEntry(
+        "Snap to whole row",
+        description: "Scrolling moves one whole row at a time. Each row slides into place.",
+        words: "line by line, step, align"
+    )
+    static let scrolling = SettingsSection("Scrolling", [smoothScrolling, snapToRow])
+
+    static let smoothCursor = SettingsEntry(
+        "Smooth cursor",
+        description: "The cursor glides between positions. It does not jump.",
+        words: "caret, glide, motion"
+    )
+    static let cursorMorph = SettingsEntry(
+        "Morph cursor while moving",
+        description: "A block cursor becomes a comet while it moves. A faster move makes a longer comet.",
+        words: "caret, comet, stretch"
+    )
+    static let cursorTrail = SettingsEntry(
+        "Cursor trail",
+        description: "A fading streak follows the cursor on larger moves.",
+        words: "caret, smear, ghost, tail"
+    )
+    static let cursor = SettingsSection("Cursor", [smoothCursor, cursorMorph, cursorTrail])
+
+    static let animateSplits = SettingsEntry("Animate splits", words: "motion, transition")
+    static let splits = SettingsSection("Splits", [animateSplits])
+
+    static let sections = [scrolling, cursor, splits]
+}
+
 /// Motion: what moves, and how. Smooth scrolling and split animations are on
 /// by default; the two cursor effects stay opt-in, since they change how the
 /// focused cursor is drawn.
@@ -1349,75 +1603,89 @@ private struct AnimationsSettings: View {
     @Bindable private var preferences = Preferences.shared
 
     var body: some View {
-        Form {
+        SettingsForm(.animations) {
             SettingsFileBanner()
 
-            Section {
+            Section(AnimationsEntries.scrolling, docs: .animations) {
                 PreviewSurface(kind: .scroll)
                     .frame(maxWidth: .infinity)
                     .frame(height: 120)
                     .accessibilityLabel(Text("Scroll preview"))
+                    .settingsPart(of: AnimationsEntries.scrolling)
 
-                Toggle("Smooth scrolling", isOn: $preferences.smoothScrolling)
+                Toggle(isOn: $preferences.smoothScrolling) {
+                    SettingsRowLabel(AnimationsEntries.smoothScrolling)
+                }
+                .settingsRow(AnimationsEntries.smoothScrolling)
 
                 Group {
                     Toggle(isOn: $preferences.snapScrollToRow) {
-                        Text("Snap to whole row").dimsWhenDisabled()
-                        Text("Scrolling moves one whole row at a time. Each row slides into place.")
-                            .settingsDescription()
+                        SettingsRowLabel(AnimationsEntries.snapToRow, dims: true)
                     }
                 }
                 .disabled(!preferences.smoothScrolling)
                 .padding(.leading, 16)
-            } header: {
-                DocsSectionHeader("Scrolling", docs: .animations)
+                .settingsRow(AnimationsEntries.snapToRow)
             }
             .inSettingsFile()
 
-            Section {
+            Section(AnimationsEntries.cursor, docs: .animations) {
                 PreviewSurface(kind: .cursor)
                     .frame(maxWidth: .infinity)
                     .frame(height: PreviewSurfaceText.fittedHeight(settings: preferences.terminalSettings))
                     .accessibilityLabel(Text("Cursor preview"))
+                    .settingsPart(of: AnimationsEntries.cursor)
 
                 Toggle(isOn: $preferences.smoothCursor) {
-                    Text("Smooth cursor")
-                    Text("The cursor glides between positions. It does not jump.")
-                        .settingsDescription()
+                    SettingsRowLabel(AnimationsEntries.smoothCursor)
                 }
+                .settingsRow(AnimationsEntries.smoothCursor)
 
                 Group {
                     Toggle(isOn: $preferences.cursorMorph) {
-                        Text("Morph cursor while moving").dimsWhenDisabled()
-                        Text("A block cursor becomes a comet while it moves. A faster move makes a longer comet.")
-                            .settingsDescription()
+                        SettingsRowLabel(AnimationsEntries.cursorMorph, dims: true)
                     }
                 }
                 .disabled(!preferences.smoothCursor)
                 .padding(.leading, 16)
+                .settingsRow(AnimationsEntries.cursorMorph)
 
                 Toggle(isOn: $preferences.cursorTrail) {
-                    Text("Cursor trail")
-                    Text("A fading streak follows the cursor on larger moves.")
-                        .settingsDescription()
+                    SettingsRowLabel(AnimationsEntries.cursorTrail)
                 }
-            } header: {
-                DocsSectionHeader("Cursor", docs: .animations)
+                .settingsRow(AnimationsEntries.cursorTrail)
             }
             .inSettingsFile()
 
-            Section {
-                Toggle("Animate splits", isOn: $preferences.animatedSplits)
-            } header: {
-                DocsSectionHeader("Splits", docs: .animations)
+            Section(AnimationsEntries.splits, docs: .animations) {
+                Toggle(isOn: $preferences.animatedSplits) {
+                    SettingsRowLabel(AnimationsEntries.animateSplits)
+                }
+                .settingsRow(AnimationsEntries.animateSplits)
             }
             .inSettingsFile()
         }
-        .formStyle(.grouped)
     }
 }
 
 // MARK: - Quick Terminal
+
+enum QuickTerminalEntries {
+    static let shortcut = SettingsEntry("Shortcut", words: "global, hotkey, keybinding, summon")
+    static let keybind = SettingsSection(nil, [shortcut])
+
+    static let positionMode = SettingsEntry("Mode", words: "placement, location, remember")
+    static let positionX = SettingsEntry("X", words: "horizontal, left, right, placement")
+    static let positionY = SettingsEntry("Y", words: "vertical, top, bottom, placement")
+    static let position = SettingsSection("Position", [positionMode, positionX, positionY])
+
+    static let sizeMode = SettingsEntry("Mode", words: "dimensions, resize, remember")
+    static let width = SettingsEntry("Width", words: "wide, horizontal, dimensions")
+    static let height = SettingsEntry("Height", words: "tall, vertical, dimensions")
+    static let size = SettingsSection("Size", [sizeMode, width, height])
+
+    static let sections = [keybind, position, size]
+}
 
 private struct QuickTerminalSettings: View {
     @Bindable private var preferences = Preferences.shared
@@ -1429,7 +1697,7 @@ private struct QuickTerminalSettings: View {
     }
 
     var body: some View {
-        Form {
+        SettingsForm(.quickTerminal) {
             Section {
                 SettingsInfoPanel(
                     symbol: "rectangle.bottomthird.inset.filled",
@@ -1447,22 +1715,28 @@ private struct QuickTerminalSettings: View {
             SettingsFileBanner()
 
             Section {
-                LabeledContent("Shortcut") {
+                LabeledContent {
                     Text(HotkeyRegistry.displayString(
                         for: HotkeyRegistry.selectedShortcutString(for: .toggleQuickTerminal)
                     ))
+                } label: {
+                    SettingsRowLabel(QuickTerminalEntries.shortcut)
                 }
+                .settingsRow(QuickTerminalEntries.shortcut)
             }
 
-            Section {
-                Picker("Mode", selection: $preferences.quickTerminalPositionMode) {
+            Section(QuickTerminalEntries.position, docs: .quickTerminalGeometry) {
+                Picker(selection: $preferences.quickTerminalPositionMode) {
                     ForEach(QuickTerminalAdjustMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
+                } label: {
+                    SettingsRowLabel(QuickTerminalEntries.positionMode)
                 }
+                .settingsRow(QuickTerminalEntries.positionMode)
 
                 SettingsSlider(
-                    label: "X",
+                    entry: QuickTerminalEntries.positionX,
                     value: $preferences.quickTerminalFixedX,
                     range: 0 ... 1,
                     step: 0.05,
@@ -1477,7 +1751,7 @@ private struct QuickTerminalSettings: View {
                 .disabled(preferences.quickTerminalPositionMode != .fixed)
 
                 SettingsSlider(
-                    label: "Y",
+                    entry: QuickTerminalEntries.positionY,
                     value: fixedYTopDown,
                     range: 0 ... 1,
                     step: 0.05,
@@ -1490,20 +1764,21 @@ private struct QuickTerminalSettings: View {
                     }
                 )
                 .disabled(preferences.quickTerminalPositionMode != .fixed)
-            } header: {
-                DocsSectionHeader("Position", docs: .quickTerminalGeometry)
             }
             .inSettingsFile()
 
-            Section {
-                Picker("Mode", selection: $preferences.quickTerminalSizeMode) {
+            Section(QuickTerminalEntries.size, docs: .quickTerminalGeometry) {
+                Picker(selection: $preferences.quickTerminalSizeMode) {
                     ForEach(QuickTerminalAdjustMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
+                } label: {
+                    SettingsRowLabel(QuickTerminalEntries.sizeMode)
                 }
+                .settingsRow(QuickTerminalEntries.sizeMode)
 
                 SettingsSlider(
-                    label: "Width",
+                    entry: QuickTerminalEntries.width,
                     value: $preferences.quickTerminalWidthFraction,
                     range: 0.2 ... 1.0,
                     step: 0.05,
@@ -1512,23 +1787,48 @@ private struct QuickTerminalSettings: View {
                 .disabled(preferences.quickTerminalSizeMode != .fixed)
 
                 SettingsSlider(
-                    label: "Height",
+                    entry: QuickTerminalEntries.height,
                     value: $preferences.quickTerminalHeightFraction,
                     range: 0.2 ... 1.0,
                     step: 0.05,
                     display: { "\(Int(($0 * 100).rounded()))%" }
                 )
                 .disabled(preferences.quickTerminalSizeMode != .fixed)
-            } header: {
-                DocsSectionHeader("Size", docs: .quickTerminalGeometry)
             }
             .inSettingsFile()
         }
-        .formStyle(.grouped)
     }
 }
 
 // MARK: - Keymaps
+
+enum KeymapEntries {
+    static let optionAsAlt = SettingsEntry(
+        "Option as Alt",
+        description: "An Option key that does not send Alt types special characters.",
+        words: "meta, modifier, Emacs, readline, special characters"
+    )
+    static let optionKey = SettingsSection(nil, [optionAsAlt])
+
+    static let copyModeKeymap = SettingsEntry(
+        "Keymap",
+        description: "The keys that move the cursor and select text in copy mode. A change applies the next time the mode starts.",
+        words: "vi, vim, Emacs, keyboard selection"
+    )
+    static let copyMode = SettingsSection("Copy Mode", [copyModeKeymap])
+
+    static let passthroughPrograms = SettingsEntry(
+        "Programs",
+        description: "A keybind with Pass to TUI selected goes to these programs. The action does not run. Separate the names with commas.",
+        words: "neovim, tmux, forward, ignore, TUI"
+    )
+    static let passthrough = SettingsSection("Passthrough Programs", [passthroughPrograms])
+
+    /// The pane has a search of its own for the single keybinds.
+    static let keybinds = SettingsSection("Keybinds", words: "hotkey, keybinding, shortcut, hot keys, key binding, keyboard")
+
+    static let sections = [optionKey, copyMode, passthrough, keybinds]
+}
 
 private struct KeymapSettings: View {
     @Environment(AppState.self)
@@ -1687,7 +1987,7 @@ private struct KeymapSettings: View {
 
     var body: some View {
         let context = rowContext()
-        return Form {
+        return SettingsForm(.keymaps) {
             SettingsFileBanner()
             optionKeySection
             copyModeSection
@@ -1698,19 +1998,19 @@ private struct KeymapSettings: View {
             // One block: the search at its top, then every category as a
             // row that folds open on its keybinds, so the list reads as one
             // table and a long one can be read a category at a time.
-            Section {
+            Section(KeymapEntries.keybinds) {
                 SettingsSearchField(text: $query, prompt: "Search by action or keybind")
+                    .settingsFirstPart(of: KeymapEntries.keybinds)
                 if isSearching, groups.isEmpty, palettes.isEmpty {
                     Text("No keybinds match “\(query.trimmingCharacters(in: .whitespaces))”.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .settingsPart(of: KeymapEntries.keybinds)
                 }
                 let rows = tableRows(groups: groups, palettes: palettes)
-                if !rows.isEmpty { table(rows, context: context) }
-            } header: {
-                Text("Keybinds")
+                if !rows.isEmpty { table(rows, context: context).settingsPart(of: KeymapEntries.keybinds) }
             }
         }
-        .formStyle(.grouped)
         .onChange(of: query) { collapsedInSearch = [] }
         .onAppear { appState.customPalettes.reloadIfChanged() }
     }
@@ -1799,11 +2099,10 @@ private struct KeymapSettings: View {
                     Text(option.displayName).tag(option)
                 }
             } label: {
-                Text("Option as Alt")
-                Text("An Option key that does not send Alt types special characters.")
-                    .settingsDescription()
+                SettingsRowLabel(KeymapEntries.optionAsAlt)
             }
             .inSettingsFile()
+            .settingsRow(KeymapEntries.optionAsAlt)
         }
     }
 
@@ -1819,13 +2118,12 @@ private struct KeymapSettings: View {
                     Text(keymap.displayName).tag(keymap)
                 }
             } label: {
-                Text("Keymap")
-                Text("The keys that move the cursor and select text in copy mode. A change applies the next time the mode starts.")
-                    .settingsDescription()
+                SettingsRowLabel(KeymapEntries.copyModeKeymap)
             }
             .inSettingsFile()
+            .settingsRow(KeymapEntries.copyModeKeymap)
         } header: {
-            DocsSectionHeader("Copy Mode", docs: .copyMode)
+            SettingsSectionHeader(KeymapEntries.copyMode, docs: .copyMode)
         }
     }
 
@@ -1838,13 +2136,12 @@ private struct KeymapSettings: View {
                 ),
                 prompt: Text(verbatim: "nvim, hx")
             ) {
-                Text("Programs")
-                Text("A keybind with Pass to TUI selected goes to these programs. The action does not run. Separate the names with commas.")
-                    .settingsDescription()
+                SettingsRowLabel(KeymapEntries.passthroughPrograms)
             }
             .inSettingsFile()
+            .settingsRow(KeymapEntries.passthroughPrograms)
         } header: {
-            DocsSectionHeader("Passthrough Programs", docs: .keybinds)
+            SettingsSectionHeader(KeymapEntries.passthrough, docs: .keybinds)
         }
     }
 
@@ -2268,6 +2565,26 @@ private struct KeymapRowMenu: NSViewRepresentable {
 
 // MARK: - Updates
 
+enum UpdatesEntries {
+    static let channelChoice = SettingsEntry(
+        "Update channel",
+        otherDescriptions: UpdateChannel.allCases.map(\.summaryText),
+        words: "beta, stable, nightly, prerelease"
+    )
+    static let check = SettingsEntry(
+        "Check for Updates Now",
+        description: "Macterm checks for updates each day and downloads them automatically.",
+        words: "upgrade, download, new version, auto-update"
+    )
+    static let channel = SettingsSection("Channel", [channelChoice, check])
+
+    static let currentVersion = SettingsEntry("Current version", words: "build, about")
+    static let releaseNotes = SettingsEntry("Release notes", words: "changelog, what's new, changes")
+    static let version = SettingsSection("Version", [currentVersion, releaseNotes])
+
+    static let sections = [channel, version]
+}
+
 private struct UpdatesSettings: View {
     /// `Updater` is `@Observable`; read the singleton directly (Observation
     /// tracks the `canCheckForUpdates` read in `body`).
@@ -2276,23 +2593,24 @@ private struct UpdatesSettings: View {
     private var updateChannel: String = Updater.shared.updateChannel.rawValue
 
     var body: some View {
-        Form {
+        SettingsForm(.updates) {
             // The channel governs which updates any check can see, so the
             // manual check is in the same section. Updates have no toggle:
             // `UpdatePolicy` keeps them automatic.
-            Section {
+            Section(UpdatesEntries.channel) {
                 Picker(selection: $updateChannel) {
                     ForEach(UpdateChannel.allCases) { option in
                         Text(option.displayName).tag(option.rawValue)
                     }
                 } label: {
-                    Text("Update channel")
+                    Text(UpdatesEntries.channelChoice.title)
                     Text((UpdateChannel(rawValue: updateChannel) ?? .stable).summary)
                         .settingsDescription()
                 }
                 .onChange(of: updateChannel) { _, v in
                     updater.updateChannel = UpdateChannel(rawValue: v) ?? .stable
                 }
+                .settingsRow(UpdatesEntries.channelChoice)
 
                 // This row has no title, so the description is the label.
                 // `settingsDescription()` would show it in the title font.
@@ -2300,24 +2618,29 @@ private struct UpdatesSettings: View {
                 // starts the updater, and the description stays true while a
                 // check runs, so it must not dim.
                 LabeledContent {
-                    Button("Check for Updates Now") {
+                    Button {
                         updater.checkForUpdates()
+                    } label: {
+                        Text(UpdatesEntries.check.title)
                     }
                     .disabled(!updater.canCheckForUpdates)
                 } label: {
-                    Text("Macterm checks for updates each day and downloads them automatically.")
-                        .settingsSecondaryText()
+                    UpdatesEntries.check.description.map { Text($0).settingsSecondaryText() }
                 }
-            } header: {
-                Text("Channel")
+                .settingsRow(UpdatesEntries.check)
             }
 
-            Section("Version") {
-                LabeledContent("Current version", value: Self.bundleVersionString)
-                Link("Release notes", destination: ReleaseNotes.current)
+            Section(UpdatesEntries.version) {
+                LabeledContent {
+                    Text(verbatim: Self.bundleVersionString)
+                } label: {
+                    SettingsRowLabel(UpdatesEntries.currentVersion)
+                }
+                .settingsRow(UpdatesEntries.currentVersion)
+                Link(destination: ReleaseNotes.current) { Text(UpdatesEntries.releaseNotes.title) }
+                    .settingsRow(UpdatesEntries.releaseNotes)
             }
         }
-        .formStyle(.grouped)
     }
 
     private static var bundleVersionString: String {
