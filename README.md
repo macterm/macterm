@@ -90,16 +90,6 @@ An extension streamlines your workflows for Git, Docker, Kubernetes, SSH, coding
 
 **To contribute:** Open a PR to add your extension folder to [`extensions/`](extensions/).
 
-## Cookbook
-
-The community shares workflows and recipes: layouts, keybinds and scripts that people run with Macterm. For example:
-- [Use one set of <kbd>⌃hjkl</kbd> keybinds to move between Neovim splits and Macterm panes](https://github.com/macterm/macterm/discussions/217)
-- [Drive an interactive program from a script](https://github.com/macterm/macterm/discussions/218)
-- [Give a coding agent control of Macterm](https://github.com/macterm/macterm/discussions/219)
-- [A Neovim plugin that moves focus between Neovim splits and Macterm panes with the same directional keybinds](https://github.com/macterm/macterm/discussions/459)
-
-Do you have a recipe? [Start a Cookbook topic](https://github.com/macterm/macterm/discussions/new?category=cookbook). Anyone can post a recipe, and anyone can use one.
-
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, build and pull request rules.
