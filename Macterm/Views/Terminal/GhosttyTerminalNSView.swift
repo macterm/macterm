@@ -830,6 +830,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             }
             if channelMode {
                 channelLaunch = Self.resolveLaunch(app: app, config: &config)
+                channelLaunch?.runsProgramFirst = !launch.wrapper.isEmpty
                 guard let channelLaunch else { return }
                 Self.enableManualIO(&config)
                 // Before the surface: `initial_input` goes out through
