@@ -22,11 +22,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     /// The groups of the sidebar, in order, with a gap between them and no
     /// header, as in System Settings. Each pane is in one group.
+    /// The groups and their order are Ethan's (issue 1607). Where
+    /// Intelligence is not listed, its group starts with Quick Terminal.
     static let groups: [[SettingsPane]] = [
-        [.general, .updates],
-        [.appearance, .animations],
-        [.quickTerminal, .widgets],
-        [.keymaps, .passwords, .extensions, .intelligence],
+        [.general, .appearance, .animations],
+        [.intelligence, .quickTerminal, .widgets, .passwords],
+        [.extensions, .keymaps, .updates],
     ]
 
     /// The groups with the panes that this Mac lists. A group with none is
