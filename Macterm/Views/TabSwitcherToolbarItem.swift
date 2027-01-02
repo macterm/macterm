@@ -115,6 +115,9 @@ struct TabSegmentedControl: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSegmentedControl {
         let control = NSSegmentedControl()
         control.trackingMode = .selectOne
+        // As SwiftUI's segmented picker does: each segment has the width of
+        // the widest one.
+        control.segmentDistribution = .fillEqually
         control.target = context.coordinator
         control.action = #selector(Coordinator.segmentClicked(_:))
         control.setAccessibilityLabel(String(localized: "Tab"))
