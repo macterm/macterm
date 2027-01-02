@@ -593,6 +593,13 @@ final class AppState {
             // It opened after all: its own entry, which the save then has
             // only through this window.
             restore(windowsThatNeverOpened.remove(at: late).snapshot, into: window)
+            // The restore may hold it again, while the next one opens.
+            // Otherwise it can have the keys, so it does not move.
+            if let nsWindow = nsWindow(for: window), restoredWindowKeys.isOpening(nsWindow) {
+                finishOpening(window)
+            } else {
+                warmTabBehindProjectScreen(of: window.activeProjectID)
+            }
         } else if !pendingWindowRestores.isEmpty {
             // Consumed HERE, not at the request: a window registers a beat
             // after it is asked for (its NSWindow has to attach first), which
@@ -600,6 +607,7 @@ final class AppState {
             let pending = pendingWindowRestores.removeFirst()
             window.savedPlace = pending.place
             restore(pending.snapshot, into: window)
+            finishOpening(window)
             openNextRestoredWindow()
         } else if hasRestoredWindows {
             // A window the user opened, not one being restored: the sidebar
@@ -649,7 +657,6 @@ final class AppState {
         if let visible = restoring.projectMemoryPanelVisible { window.projectMemoryPanelVisible = visible }
         if let expanded = restoring.expandedProjectIDs { window.expandedRows = Set(expanded) }
         if let frame = restoring.frame { window.frame = frame }
-        finishOpening(window)
     }
 
     /// Put a restored window at the frame it was saved with. A no-op until

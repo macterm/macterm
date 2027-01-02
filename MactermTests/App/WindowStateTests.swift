@@ -912,8 +912,6 @@ struct WindowStateTests {
         #expect(!state.restoredWindowKeys.isOpening(users))
     }
 
-    /// A window that the user opens during the restore does not take the
-    /// entry of a restored one.
     /// A window that registers after the restore gave up on it takes its own
     /// entry: no launch adds a window, and none loses one (issue 1534).
     @Test(arguments: [false, true])
@@ -953,6 +951,42 @@ struct WindowStateTests {
         (built + [launch]).forEach { state.unregisterWindow($0) }
     }
 
+    /// A late window that the restore no longer holds stays where macOS put
+    /// it: it can have the keys, so it never goes behind another window.
+    @Test
+    func a_late_window_after_the_restore_stays_in_front() async throws {
+        let store = GUIStateStore(fileURL: TestRunFolder.url
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
+        store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [
+            WindowSnapshot(sidebarWidth: 301, isKey: true), WindowSnapshot(sidebarWidth: 302),
+        ]))
+        let state = TestModel.appState(guiStateStore: store)
+        let built = WindowState()
+        state.openNewWindow = { built.savedPlace = state.placeOfNextWindow }
+        let launchWindow = FakeKeyWindow()
+        let lateWindow = FakeKeyWindow()
+        launchWindow.shows = true
+        lateWindow.shows = true
+        defer { [launchWindow, lateWindow].forEach { state.forgetWindowState(for: $0) } }
+        let launch = state.canonicalWindowState(for: launchWindow, proposed: WindowState())
+        state.registerWindow(launch)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: launch)
+        let start = Date()
+        while state.opensMoreRestoredWindows, Date().timeIntervalSince(start) < 20 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        let late = state.canonicalWindowState(for: lateWindow, proposed: built)
+        state.registerWindow(late)
+        // Past the turn in which the restore orders a window.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(late.sidebarWidth == 302)
+        #expect(lateWindow.placedBelow == 0)
+    }
+
+    /// A window that the user opens during the restore does not take the
+    /// entry of a restored one.
     @Test
     func a_new_window_waits_for_the_end_of_the_restore() async throws {
         let store = GUIStateStore(fileURL: TestRunFolder.url
