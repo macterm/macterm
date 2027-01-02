@@ -151,13 +151,17 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // reload re-applies the current config. A hard reload builds
             // the config again from the settings. Without this, new dark-mode panes render
             // the light-side foreground until a manual reload. See
-            // GhosttyApp.softReloadConfig.
+            // GhosttyApp.softReloadConfig. A surface that asks for a soft
+            // reload gets it alone.
             let soft = action.action.reload_config.soft
+            let surface = target.tag == GHOSTTY_TARGET_SURFACE ? target.target.surface : nil
             DispatchQueue.main.async {
-                if soft {
-                    GhosttyApp.shared.softReloadConfig()
-                } else {
+                if !soft {
                     GhosttyApp.shared.reloadConfig()
+                } else if let surface {
+                    GhosttyApp.shared.softReloadConfig(of: surface)
+                } else {
+                    GhosttyApp.shared.softReloadConfig()
                 }
             }
             return true

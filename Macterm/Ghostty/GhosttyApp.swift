@@ -134,6 +134,7 @@ final class GhosttyApp {
         }
         app = createdApp
         config = cfg
+        syncAppColorScheme()
         AdaptiveIconController.shared.start()
 
         // Ticking is event-driven: libghostty's `wakeup_cb` fires whenever the
@@ -265,8 +266,19 @@ final class GhosttyApp {
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
     }
 
-    /// Push a new scheme to every surface.
+    /// Give libghostty's app the terminal's scheme. A new surface starts with
+    /// the scheme of the app, so it has its colors at once. With no scheme on
+    /// the app, each new surface starts light: on dark, its own scheme
+    /// (`GhosttyTerminalNSView.syncColorScheme`) then asks for a soft reload,
+    /// which derives the config again on the main thread.
+    private func syncAppColorScheme() {
+        guard let app else { return }
+        ghostty_app_set_color_scheme(app, terminalScheme == .dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+    }
+
+    /// Push a new scheme to the app and to every surface.
     private func resyncSurfaceScheme() {
+        syncAppColorScheme()
         // A window held by preferredColorScheme never delivers
         // viewDidChangeEffectiveAppearance — push the scheme to surfaces
         // directly; each push re-emits CONFIG_CHANGE with the new side.
@@ -370,13 +382,38 @@ final class GhosttyApp {
     /// which is how Macterm's chrome adopts the new split side (see
     /// `adoptResolvedColors`). (Companion to issue #38.)
     func softReloadConfig() {
+        #if DEBUG
+        softReloadsForTesting.append(nil)
+        #endif
         // During a theme preview, the preview's configs.
         guard let app, let config = themePreview?.config ?? config else { return }
+        // This gives the config to every surface too.
         ghostty_app_update_config(app, config)
-        for (surface, cursorDisabled) in liveSurfaces() {
-            ghostty_surface_update_config(surface, self.config(disabledCursor: cursorDisabled) ?? config)
+        for (surface, cursorDisabled) in liveSurfaces() where cursorDisabled {
+            ghostty_surface_update_config(surface, self.config(disabledCursor: true) ?? config)
         }
     }
+
+    /// The soft reload that one surface asks for: only that surface gets the
+    /// config again. Each update derives the whole config on the main thread,
+    /// so a reload of every surface for each one that asks grows with the
+    /// square of their number. A surface that is gone gets nothing.
+    func softReloadConfig(of target: ghostty_surface_t) {
+        #if DEBUG
+        softReloadsForTesting.append(target)
+        #endif
+        guard let (surface, cursorDisabled) = liveSurfaces().first(where: { $0.surface == target }),
+              let config = config(disabledCursor: cursorDisabled)
+        else { return }
+        ghostty_surface_update_config(surface, config)
+    }
+
+    #if DEBUG
+    /// The soft reloads so far, for a unit test: the surface that asked, or
+    /// nil for the app.
+    @ObservationIgnored
+    var softReloadsForTesting: [ghostty_surface_t?] = []
+    #endif
 
     // MARK: - Theme preview (Settings → Appearance → Terminal)
 

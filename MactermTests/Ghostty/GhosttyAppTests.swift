@@ -333,6 +333,35 @@ struct GhosttyAppTests {
         try body(app)
     }
 
+    /// A new surface starts with the scheme of the terminal, so it asks for no
+    /// soft reload. A change of the scheme gives each surface one reload of
+    /// its own.
+    @Test
+    func aNewSurfaceOnDarkAsksForNoReload() async throws {
+        let app = GhosttyApp.shared
+        app.setWindowThemeOverride(.light)
+        defer { app.setWindowThemeOverride(nil) }
+        let (first, firstWindow) = try makeLiveView()
+        first.syncColorScheme()
+        app.setWindowThemeOverride(.dark)
+        let (second, secondWindow) = try makeLiveView()
+        second.syncColorScheme()
+        app.setWindowThemeOverride(.light)
+        defer {
+            for view in [first, second] {
+                view.destroySurface()
+            }
+            for window in [firstWindow, secondWindow] {
+                window.close()
+            }
+        }
+        // The reloads run in turns of the main queue, in order.
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+
+        #expect(app.softReloadsForTesting.count { $0 == first.surface } == 2, "to dark and back")
+        #expect(app.softReloadsForTesting.count { $0 == second.surface } == 1, "only the change to light")
+    }
+
     /// A view with a manual surface, in a window that is never on screen.
     private func makeLiveView() throws -> (GhosttyTerminalNSView, NSWindow) {
         let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "preview-test")
