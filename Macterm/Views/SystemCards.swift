@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 // The CPU, Memory and Network cards of the project screen (design 021 §1
@@ -211,6 +212,15 @@ enum SystemChart {
     }
 
     static let span: ClosedRange<Double> = -120 ... 0
+    /// The names of the plotted values. The charts ignore them for
+    /// accessibility (each chart has its own label and value), so they are
+    /// not text that a user reads, and stay out of the catalog.
+    enum Plot {
+        static let time = "Time"
+        static let value = "Value"
+        static let line = "Line"
+    }
+
     /// The space between the text of a medium card and its chart (Ethan,
     /// UI review 1176: the 12 pt before was too small).
     static let textGap: CGFloat = 20
@@ -232,6 +242,28 @@ enum SystemChart {
     /// The least height of the chart of a large card. The chart takes the
     /// rest of the card, so that no strip stays empty (UI review 1124).
     static let largeMinHeight: CGFloat = 80
+
+    /// The y axis of a chart of 0 to 100: 0, 50 and 100 only (UI review
+    /// 1169). No label goes out of the chart: the 0 is above its gridline,
+    /// the 100 under its gridline, and the 50 on its gridline, so that the
+    /// three labels are evenly spaced. The default labels went past the
+    /// bottom of the plot, near the edge of the card (UI review 1151).
+    static var percentAxis: some AxisContent {
+        AxisMarks(values: [0.0, 50.0, 100.0]) { value in
+            AxisGridLine()
+            AxisValueLabel(anchor: percentLabelAnchor(value.as(Double.self)))
+        }
+    }
+
+    /// Where a label of `percentAxis` goes against the point of its value
+    /// on the trailing edge of the plot.
+    static func percentLabelAnchor(_ value: Double?) -> UnitPoint {
+        switch value {
+        case 0: .bottomLeading
+        case 100: .topLeading
+        default: .leading
+        }
+    }
 
     /// The points of `history` at `now`. `value` gives nil for a sample
     /// that has no value for this line, and it has no point.
@@ -255,10 +287,6 @@ enum SystemChart {
 /// dashed and in the secondary color, with no area. It differs by shape, not
 /// by hue only: the Graphite accent is gray, as the secondary color is
 /// (issue 1366). Two areas mixed where they overlap (UI review 1265).
-///
-/// It draws paths, not Swift Charts: a `Chart` takes 4 to 7 ms to show for the
-/// first time and a path 0.3 ms, and a project screen waits for each one
-/// (issue 1613).
 struct SystemLineChart: View {
     let points: [SystemChart.Point]
     var yDomain: ClosedRange<Double>?
@@ -270,119 +298,33 @@ struct SystemLineChart: View {
     static let secondLineStyle = StrokeStyle(lineWidth: 1, dash: [3, 3])
 
     var body: some View {
-        Group {
-            if showsAxis {
-                HStack(spacing: SystemPercentAxis.labelGap) {
-                    plot.background { SystemPercentAxis.Gridlines() }
-                    SystemPercentAxis.Labels()
-                }
-            } else {
-                plot
+        Chart(points) { point in
+            if point.line == 0 {
+                AreaMark(
+                    x: .value(SystemChart.Plot.time, point.age),
+                    y: .value(SystemChart.Plot.value, point.value),
+                    series: .value(SystemChart.Plot.line, point.line),
+                    stacking: .unstacked
+                )
+                .foregroundStyle(Color.accentColor.opacity(0.2))
             }
+            LineMark(
+                x: .value(SystemChart.Plot.time, point.age),
+                y: .value(SystemChart.Plot.value, point.value),
+                series: .value(SystemChart.Plot.line, point.line)
+            )
+            .foregroundStyle(point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .secondaryLabelColor)))
+            .lineStyle(point.line == 0 ? Self.lineStyle : Self.secondLineStyle)
         }
+        .chartXScale(domain: SystemChart.span)
+        .chartYScale(domain: yDomain ?? 0 ... max(points.map(\.value).max() ?? 1, 1))
+        .chartXAxis(.hidden)
+        .chartYAxis { SystemChart.percentAxis }
+        .chartYAxis(showsAxis ? .automatic : .hidden)
+        .chartLegend(.hidden)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
         .accessibilityValue(Text(verbatim: accessibilityValue))
-    }
-
-    private var plot: some View {
-        let domain = yDomain ?? 0 ... max(points.map(\.value).max() ?? 1, 1)
-        let first = points.filter { $0.line == 0 }
-        let second = points.filter { $0.line == 1 }
-        return ZStack {
-            SystemChartLine(points: first, yDomain: domain, closesToBottom: true)
-                .fill(Color.accentColor.opacity(0.2))
-            SystemChartLine(points: first, yDomain: domain)
-                .stroke(Color.accentColor, style: Self.lineStyle)
-            if !second.isEmpty {
-                SystemChartLine(points: second, yDomain: domain)
-                    .stroke(Color(nsColor: .secondaryLabelColor), style: Self.secondLineStyle)
-            }
-        }
-    }
-}
-
-/// The line through the points of a chart: `SystemChart.span` is the width,
-/// and `yDomain` the height. `closesToBottom` gives the area under the line.
-struct SystemChartLine: Shape {
-    let points: [SystemChart.Point]
-    let yDomain: ClosedRange<Double>
-    var closesToBottom = false
-
-    func path(in rect: CGRect) -> Path {
-        let span = SystemChart.span
-        let places = points.map { point in
-            CGPoint(
-                x: rect.minX + (point.age - span.lowerBound) / (span.upperBound - span.lowerBound) * rect.width,
-                y: rect.maxY - (point.value - yDomain.lowerBound) / (yDomain.upperBound - yDomain.lowerBound) * rect.height
-            )
-        }
-        guard let first = places.first, let last = places.last else { return Path() }
-        var path = Path()
-        path.addLines(places)
-        if closesToBottom {
-            path.addLine(to: CGPoint(x: last.x, y: rect.maxY))
-            path.addLine(to: CGPoint(x: first.x, y: rect.maxY))
-            path.closeSubpath()
-        }
-        return path
-    }
-}
-
-/// The y axis of a chart of 0 to 100: 0, 50 and 100 only (UI review 1169).
-/// No label goes out of the chart: the 0 is above its gridline, the 100 under
-/// its gridline, and the 50 on its gridline, so that the three labels are
-/// evenly spaced. Labels on their gridlines went past the bottom of the plot,
-/// near the edge of the card (UI review 1151).
-enum SystemPercentAxis {
-    static let fontSize: CGFloat = 11
-    /// The space between the plot and the labels.
-    static let labelGap: CGFloat = 4
-
-    /// The width of the widest label in whole points, so that the plot ends
-    /// at a whole point.
-    static var labelWidth: CGFloat {
-        ceil(("100" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: fontSize)]).width)
-    }
-
-    /// A line of 1 pt through each value: half of the first and of the last
-    /// is out of the plot.
-    struct Gridlines: View {
-        var body: some View {
-            VStack(spacing: 0) {
-                line
-                Spacer(minLength: 0)
-                line
-                Spacer(minLength: 0)
-                line
-            }
-            .padding(.vertical, -0.5)
-        }
-
-        private var line: some View {
-            Rectangle()
-                .fill(Color(nsColor: .tertiaryLabelColor).opacity(0.5))
-                .frame(height: 1)
-        }
-    }
-
-    struct Labels: View {
-        var body: some View {
-            ZStack(alignment: .leading) {
-                label("100").frame(maxHeight: .infinity, alignment: .top)
-                label("50")
-                label("0").frame(maxHeight: .infinity, alignment: .bottom)
-            }
-            .frame(width: labelWidth, alignment: .leading)
-        }
-
-        private func label(_ text: String) -> some View {
-            Text(verbatim: text)
-                .font(.system(size: fontSize))
-                .foregroundStyle(.secondary)
-                .fixedSize()
-                .padding(.vertical, 4)
-        }
     }
 }
 
