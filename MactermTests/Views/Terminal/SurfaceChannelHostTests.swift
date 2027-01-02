@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct SurfaceChannelHostTests {
     /// A view with a manual surface, in a window that is never on screen.
-    private func makeLiveView() throws -> (GhosttyTerminalNSView, NSWindow) {
+    private func makeLiveView(callbacks: Bool = false) throws -> (GhosttyTerminalNSView, NSWindow) {
         let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "prompt-test")
         view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
         view.holdSurfaceCreation()
@@ -20,7 +20,7 @@ struct SurfaceChannelHostTests {
         )
         window.isReleasedWhenClosed = false
         window.contentView = view
-        try #require(view.makeManualSurfaceForTesting())
+        try #require(view.makeManualSurfaceForTesting(callbacks: callbacks))
         return (view, window)
     }
 
@@ -87,13 +87,20 @@ struct SurfaceChannelHostTests {
 
     /// A feed of `manyTitles` on another thread. It waits when this returns.
     private func startWaitingFeed(_ host: some PaneSessionHost & Sendable) -> DispatchSemaphore {
+        let started = DispatchSemaphore(value: 0)
         let fed = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
+            started.signal()
             host.paneFeed(Self.manyTitles)
             fed.signal()
         }
-        #expect(fed.wait(timeout: .now() + 0.5) == .timedOut, "the feed must wait for a tick")
+        started.wait()
+        #expect(waits(fed), "the feed must wait for a tick")
         return fed
+    }
+
+    private func waits(_ fed: DispatchSemaphore) -> Bool {
+        fed.wait(timeout: .now() + 0.5) == .timedOut
     }
 
     private func tick(until fed: DispatchSemaphore) {
@@ -127,29 +134,42 @@ struct SurfaceChannelHostTests {
     }
 
     /// The close of a pane, on the main thread. The surface and its view stay
-    /// until the feed ends, and go then.
+    /// until the feed ends, and go then. The feed still waits after the close:
+    /// a free of the surface would end it. An action of the closed surface does
+    /// nothing.
     @Test
     func a_closed_view_keeps_its_surface_until_the_feed_ends() async throws {
         let hangGuard = HangGuard()
         defer { withExtendedLifetime(hangGuard) {} }
         weak var weakView: GhosttyTerminalNSView?
+        var searches: [String] = []
         let fed: DispatchSemaphore
         do {
-            let (view, window) = try makeLiveView()
+            let (view, window) = try makeLiveView(callbacks: true)
+            let surface = try #require(view.surface)
             weakView = view
+            view.onSearchStart = { searches.append($0 ?? "") }
             let host = SurfaceChannelHost(view: view)
-            try host.setSurface(#require(view.surface))
+            host.setSurface(surface)
             let route = PaneRoute(input: NoInput(), start: {}, stop: {})
             view.channelRuntime = GhosttyTerminalNSView.ChannelRuntime(route: route, host: host)
             fed = startWaitingFeed(host)
             view.destroySurface()
             #expect(view.surface == nil)
+            #expect(waits(fed), "the surface went during the feed")
+            "late".withCString { needle in
+                let target = ghostty_target_s(tag: GHOSTTY_TARGET_SURFACE, target: ghostty_target_u(surface: surface))
+                let search = ghostty_action_u(start_search: ghostty_action_start_search_s(needle: needle))
+                let action = ghostty_action_s(tag: GHOSTTY_ACTION_START_SEARCH, action: search)
+                _ = GhosttyApp.sharedCallbacks.action(target: target, action: action)
+            }
             window.contentView = nil
             window.close()
         }
         #expect(weakView != nil, "the feed uses the surface, and its callbacks use the view")
         tick(until: fed)
         #expect(try await poll { weakView == nil })
+        #expect(searches.isEmpty)
     }
 
     @Test

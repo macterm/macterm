@@ -12,6 +12,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
     }
 
     func action(target: ghostty_target_s, action: ghostty_action_s) -> Bool {
+        if surfaceView(from: target)?.isDestroyed == true { return true }
         switch action.tag {
         case GHOSTTY_ACTION_SET_TITLE:
             // OSC 0/2. A surface whose session sends the title takes the
@@ -734,12 +735,13 @@ final class GhosttyCallbacks: @unchecked Sendable {
     }
 
     func writeClipboard(
+        ud: UnsafeMutableRawPointer?,
         content: UnsafePointer<ghostty_clipboard_content_s>?,
         len: UInt,
         location _: ghostty_clipboard_e,
         confirm: Bool
     ) {
-        guard let content, len > 0 else { return }
+        guard let content, len > 0, surfaceView(from: ud)?.isDestroyed != true else { return }
         // Both STANDARD and SELECTION target the general pasteboard, so
         // `location` is ignored here. Upstream Ghostty keeps a private
         // pasteboard for SELECTION. Here a selection under `copy-on-select`

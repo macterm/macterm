@@ -125,9 +125,9 @@ extension GhosttyTerminalNSView {
 
     /// Ends the reading and cuts the host from the surface, before the
     /// surface is freed. It does not wait for a feed in flight
-    /// (`SurfaceChannelHost.afterFeed`). The session keeps running. The view's `deinit` calls
-    /// it, on any thread: the property and the host have locks, and the
-    /// route's stop goes to the main actor.
+    /// (`SurfaceChannelHost.afterFeed`). The session keeps running. The view's
+    /// `deinit` calls it, on any thread: the property and the host have locks,
+    /// and the route's stop goes to the main actor.
     nonisolated func stopChannel() {
         guard let runtime = channelRuntime else { return }
         channelRuntime = nil
@@ -159,6 +159,7 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
     /// Runs the feeds one at a time, in the order they came.
     private let feeds = DispatchQueue(label: "SurfaceChannelHost.feeds", qos: .userInteractive)
     private weak var view: GhosttyTerminalNSView?
+    private let hasView: Bool
     private let gridLock = NSLock()
     private var grid = PaneGrid(cols: 80, rows: 24)
     /// The pane's link. Set on the main actor before the first message.
@@ -171,6 +172,7 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
     /// `view` is nil only in a test, which reads the link's events.
     init(view: GhosttyTerminalNSView?) {
         self.view = view
+        hasView = view != nil
     }
 
     /// The id of the surface that owns this channel, nil in a test.
@@ -230,16 +232,28 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
         }
     }
 
-    /// Runs on `feeds`. It keeps the view for the time of the feed: the view
-    /// is the userdata of the surface's callbacks, and its `deinit` frees the
-    /// surface.
+    /// Runs on `feeds`. The view is the userdata of the surface's callbacks,
+    /// and its `deinit` frees the surface. So a feed keeps the view, and a view
+    /// that is in its `deinit` gets no feed.
     private func feed(_ data: Data) {
+        guard startFeed(data) else { return }
         lock.lock()
-        guard let surface else {
-            lock.unlock()
-            return
-        }
+        isFeeding = false
+        let isAwaited = onFeedEnd != nil
+        lock.unlock()
+        // The closure keeps the view, so only the main thread takes it: a view
+        // must not go on this queue.
+        if isAwaited { DispatchQueue.main.async { MainActor.assumeIsolated { self.feedDidEnd() } } }
+    }
+
+    /// False when there is no surface to feed.
+    private func startFeed(_ data: Data) -> Bool {
+        lock.lock()
         let user = view
+        guard let surface, user != nil || !hasView else {
+            lock.unlock()
+            return false
+        }
         isFeeding = true
         lock.unlock()
         withExtendedLifetime(user) {
@@ -248,12 +262,16 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
                 ghostty_surface_feed(surface, base, UInt(buffer.count))
             }
         }
+        return true
+    }
+
+    @MainActor
+    private func feedDidEnd() {
         lock.lock()
-        isFeeding = false
         let end = onFeedEnd
         onFeedEnd = nil
         lock.unlock()
-        if let end { DispatchQueue.main.async { MainActor.assumeIsolated { end() } } }
+        end?()
     }
 
     /// Sends a message of the session to the link, on the main actor.

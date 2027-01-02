@@ -653,8 +653,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     /// Once destroySurface() has been called this view is "retired": it should
     /// never spontaneously recreate a surface (e.g. from viewDidMoveToWindow or
-    /// from a stray updateNSView during SwiftUI teardown).
-    private var isDestroyed = false
+    /// from a stray updateNSView during SwiftUI teardown). Its surface can live
+    /// until a feed in flight ends, and its callbacks do nothing then.
+    nonisolated(unsafe) private(set) var isDestroyed = false
 
     /// True while a split animation slides this pane in (`AnimatedSplitView`):
     /// the surface, and with it the shell, waits for the final size. Each

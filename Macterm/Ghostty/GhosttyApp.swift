@@ -915,9 +915,9 @@ final class GhosttyApp {
             confirm_read_clipboard_cb: { ud, confirm, state, request in
                 GhosttyApp.sharedCallbacks.confirmReadClipboard(ud: ud, confirm: confirm, state: state, request: request)
             },
-            write_clipboard_cb: { _, loc, content, len, confirm in
+            write_clipboard_cb: { ud, loc, content, len, confirm in
                 GhosttyApp.sharedCallbacks.writeClipboard(
-                    content: content, len: UInt(len), location: loc, confirm: confirm
+                    ud: ud, content: content, len: UInt(len), location: loc, confirm: confirm
                 )
             },
             close_surface_cb: { ud, _ in GhosttyApp.sharedCallbacks.closeSurface(ud: ud) }
