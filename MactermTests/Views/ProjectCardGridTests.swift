@@ -4,11 +4,10 @@ import SwiftUI
 import Testing
 
 /// How many rows a list card of each size shows (design 018 §1). The card
-/// shows the longest list that fits its body (`ExtensionCardRows`), with no
-/// "N More" row. The
-/// test measures each list that `ViewThatFits` can pick and takes the
-/// longest that fits, with rows that have every field. The counts depend on
-/// the system's metrics of a group box and a row.
+/// shows the first rows that fit its body (`ExtensionCardRows`), with no
+/// "N More" row. The test gives the real rows the size of the body, and the
+/// rows have every field. The counts depend on the system's metrics of a
+/// group box and a row.
 @MainActor
 struct ProjectCardGridTests {
     private static func items(_ count: Int, subtitle: Bool) -> [PaletteItem] {
@@ -62,10 +61,12 @@ struct ProjectCardGridTests {
         let body = body(size, typeSize: typeSize)
         let style: ExtensionCardRow.Style = size == .small ? .titleOnly : .full
         let given = min(total, limit)
-        let rows = ExtensionCardRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
-        return (0 ... given).reversed().first { count in
-            height(rows.list(count).frame(width: body.width), typeSize: typeSize) <= body.height
-        } ?? 0
+        let rows = ExtensionCardRows(items: items(given, subtitle: subtitle), style: style, run: { _ in }).dynamicTypeSize(typeSize)
+        // The real view at the size of the body. Its rows are all equal, so
+        // its height is the count.
+        let shown = NSHostingController(rootView: rows).sizeThatFits(in: body).height
+        let row = ExtensionCardRow(item: items(1, subtitle: subtitle)[0], style: style, run: { _ in })
+        return Int((shown / height(row, typeSize: typeSize)).rounded())
     }
 
     /// Rows of one line: a small card 3 (title only), a medium 3, a large
@@ -299,7 +300,7 @@ struct ProjectCardGridTests {
         }
         let items = lines.prefix(3).map { PaletteItem(id: $0, title: $0, action: {}) }
         let rows = ExtensionCardRows(items: items, style: .titleOnly, run: { _ in })
-        let height = NSHostingView(rootView: rows.list(3).frame(width: body.width)).fittingSize.height
+        let height = NSHostingView(rootView: rows.fixedSize(horizontal: false, vertical: true).frame(width: body.width)).fittingSize.height
         #expect(height <= body.height, "needs \(height) pt of \(body.height)")
     }
 

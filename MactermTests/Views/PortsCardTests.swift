@@ -126,12 +126,12 @@ struct PortsCardTests {
     /// little taller on another Mac. One more row does not fit.
     @Test(arguments: [(CardSize.small, 3), (.medium, 3), (.large, 9)])
     func each_size_holds_its_rows(size: CardSize, count: Int) {
-        let rows = PortRows(ports: Self.ports, showsProcess: size != .small)
         func needed(_ count: Int) -> CGFloat {
             let card = CardBox(accessibilityLabel: "") {
                 CardBoxTitle(name: "Ports", symbol: "cable.connector")
             } content: {
-                rows.list(count)
+                PortRows(ports: Array(Self.ports.prefix(count)), showsProcess: size != .small)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             return NSHostingView(rootView: card.frame(width: ProjectScreenGrid.length(size.span.columns))).fittingSize.height
         }

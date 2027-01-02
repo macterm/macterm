@@ -1059,27 +1059,89 @@ struct ExtensionCardStat: View {
 }
 
 /// The rows of a list card: as many as the card's height holds
-/// (`ViewThatFits` picks the longest list that fits). There is no "N More"
-/// row (Ethan, 2026-12-12): the rest of the list is in the palette.
+/// (`RowsThatFit`). There is no "N More" row (Ethan, 2026-12-12): the rest
+/// of the list is in the palette.
 struct ExtensionCardRows: View {
     let items: [PaletteItem]
     let style: ExtensionCardRow.Style
     let run: (PaletteItem) -> Void
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            ForEach(Array(stride(from: items.count, through: 0, by: -1)), id: \.self) { count in
-                list(count)
+        // By place: two rows of an extension can have one id.
+        RowsThatFit(Array(items.enumerated()), id: \.offset) { _, item in
+            ExtensionCardRow(item: item, style: style, run: run)
+        }
+    }
+}
+
+/// The first rows of a list that fit in the height, one under the other. It
+/// makes each row one time. Never give `ViewThatFits` a list of each length:
+/// for 16 rows it made up to 136, and that was most of the time that a project
+/// screen took to open (issue 1613).
+///
+/// A row that does not fit is not in the view, so no click, key or VoiceOver
+/// reaches it: its own `ViewThatFits` gets no height and takes the empty view.
+/// The empty view is hidden from VoiceOver. Without that, a row that showed
+/// before stays an element.
+///
+/// The height of a row must not depend on its width, so a row does not wrap:
+/// the layout measures each row at its own width.
+struct RowsThatFit<Item, ID: Hashable, Row: View>: View {
+    private let items: [Item]
+    private let id: KeyPath<Item, ID>
+    private let row: (Item) -> Row
+
+    init(_ items: [Item], id: KeyPath<Item, ID>, @ViewBuilder row: @escaping (Item) -> Row) {
+        self.items = items
+        self.id = id
+        self.row = row
+    }
+
+    var body: some View {
+        RowsThatFitLayout {
+            ForEach(items, id: id) { item in
+                ViewThatFits(in: .vertical) {
+                    row(item)
+                    Color.clear.frame(height: 0).accessibilityHidden(true)
+                }
             }
         }
     }
+}
 
-    /// The first `count` rows.
-    func list(_ count: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
-                ExtensionCardRow(item: item, style: style, run: run)
-            }
+/// The layout of `RowsThatFit`.
+struct RowsThatFitLayout: Layout {
+    /// How many of the first rows fit in `height`. The rows after the first
+    /// one that does not fit never show, also when one of them is lower.
+    static func shown(_ heights: [CGFloat], in height: CGFloat) -> Int {
+        var bottom: CGFloat = 0
+        return heights.prefix { row in
+            bottom += row
+            return bottom <= height
+        }.count
+    }
+
+    func makeCache(subviews: Subviews) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(.unspecified).height }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache heights: inout [CGFloat]) -> CGSize {
+        let shown = Self.shown(heights, in: proposal.height ?? .infinity)
+        return CGSize(
+            width: proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0,
+            height: heights.prefix(shown).reduce(0, +)
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache heights: inout [CGFloat]) {
+        let shown = Self.shown(heights, in: proposal.height ?? .infinity)
+        var y = bounds.minY
+        for (index, subview) in subviews.enumerated() {
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: bounds.width, height: index < shown ? nil : 0)
+            )
+            if index < shown { y += heights[index] }
         }
     }
 }
