@@ -532,6 +532,118 @@ struct PreferencesInFileTests {
         #expect(text().contains("blur: 9"))
     }
 
+    /// A value of `key` that is not its default.
+    private func otherValue(of key: SettingsKey) throws -> SettingsValue {
+        let values: [SettingsValue] = switch key.kind {
+        case .bool: [.bool(true), .bool(false)]
+        case let .choice(words): words.map { .text($0) }
+        case let .integer(range, _): [.integer(range.upperBound), .integer(range.lowerBound)]
+        case let .number(range): [.number(range.upperBound), .number(range.lowerBound)]
+        case .theme: [.text("Atom One Light")]
+        case .font,
+             .names: [.text("Menlo")]
+        case let .padding(range): [.integer(range.upperBound)]
+        case .list: [.list(["made-up"])]
+        case .bindings,
+             .chord: []
+        }
+        return try #require(values.first { $0 != key.defaultValue }, "\(key.path)")
+    }
+
+    /// The file with another value for each setting, or with each default.
+    private func file(withDefaults: Bool) throws -> String {
+        try Preferences.InFile.all.reduce(SettingsFileStore.newFile) { text, preference in
+            // Some settings are "not set" by default, which the file cannot say.
+            let value = try withDefaults ? preference.defaultValue : otherValue(of: preference.key)
+            return try SettingsFileEditor.setting(value, for: preference.key, in: text)
+        }
+    }
+
+    /// The settings that do not have their default.
+    private func notDefault(in preferences: Preferences) -> Set<String> {
+        Set(Preferences.InFile.all.filter { $0.value(preferences) != $0.defaultValue }.map(\.key.path))
+    }
+
+    enum WayBack: CaseIterable {
+        case defaultByHand
+        case noLine
+        case noFile
+    }
+
+    /// Issue 1600: each setting goes back to its default, while Macterm runs
+    /// and at the next launch, also with an old value in UserDefaults.
+    @Test(arguments: WayBack.allCases, [false, true])
+    func each_setting_goes_back_to_its_default(way: WayBack, hasOldValue: Bool) async throws {
+        defer { removeFolder() }
+        let all = Set(Preferences.InFile.all.map(\.key.path))
+        let others = try file(withDefaults: false)
+        if hasOldValue {
+            let source = try PreferencesInFileTests()
+            defer { source.removeFolder() }
+            let preferences = source.launch()
+            let notes = Preferences.InFile.all.map { $0.noteForOldBuild(preferences) }
+            try source.write(others)
+            preferences.file.store.reload()
+            for note in notes {
+                note(defaults)
+            }
+        } else {
+            try write(others)
+        }
+
+        let preferences = launch()
+        #expect(notDefault(in: preferences) == all)
+        switch way {
+        case .defaultByHand: try write(file(withDefaults: true))
+        case .noLine: try write(SettingsFileStore.newFile)
+        case .noFile: try FileManager.default.removeItem(at: location.file)
+        }
+        preferences.file.store.reload()
+        // The store waits a moment for a file that is gone.
+        for _ in 0 ..< 500 where way == .noFile && preferences.file.store.hasFile {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(notDefault(in: preferences).isEmpty)
+        #expect(notDefault(in: launch()).isEmpty)
+    }
+
+    /// Issue 1600: the default by hand is a change while the old value is in
+    /// use, because the file had no line for the setting.
+    @Test
+    func the_default_by_hand_ends_a_theme_that_is_a_path() throws {
+        defer { removeFolder() }
+        defaults.set("/tmp/my-theme", forKey: Preferences.Keys.terminalDarkTheme.name)
+        let preferences = launch()
+        #expect(preferences.terminalDarkTheme == "/tmp/my-theme")
+        var reloads = 0
+        preferences.reloadConfig = { reloads += 1 }
+        let standard = Preferences.Keys.terminalDarkTheme.defaultValue
+        try write("terminal:\n  dark-theme: \(standard)\n")
+        preferences.file.store.reload()
+        #expect(preferences.terminalDarkTheme == standard)
+        #expect(reloads == 1)
+        #expect(launch().terminalDarkTheme == standard)
+    }
+
+    /// The same for a file that did not read at the launch, with each default
+    /// by hand and with no line.
+    @Test(arguments: [true, false])
+    func a_broken_file_that_the_user_corrects_to_the_defaults_wins(byHand: Bool) throws {
+        defer { removeFolder() }
+        storeOldValues()
+        defaults.set("cmd+shift+k", forKey: OldKeybinds.chordName("close_tab"))
+        try write("terminal: [\n")
+        let preferences = launch()
+        checkOldValues(preferences)
+        #expect(preferences.keybinds.chord("close_tab") == "cmd+shift+k")
+        try write(byHand ? file(withDefaults: true) : SettingsFileStore.newFile)
+        preferences.file.store.reload()
+        for corrected in [preferences, launch()] {
+            #expect(notDefault(in: corrected).isEmpty)
+            #expect(corrected.keybinds.chord("close_tab") == HotkeyAction.closeTab.defaultShortcut)
+        }
+    }
+
     /// The unit test host and the user's file.
     @Test
     func the_tests_use_a_file_of_their_own() {

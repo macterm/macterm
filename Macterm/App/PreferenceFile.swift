@@ -133,6 +133,8 @@ struct AnyFilePreference {
     let oldName: String
     /// The default of the preference, as the file would have it.
     let defaultValue: SettingsValue?
+    /// The value of the property, as the file would have it.
+    let value: (Preferences) -> SettingsValue?
     let old: OldSetting
     /// Sets the property to the value of the file, if it is another one.
     let apply: (Preferences) -> Void
@@ -144,6 +146,7 @@ struct AnyFilePreference {
         key = preference.key
         oldName = preference.old.name
         defaultValue = preference.encode(preference.old.defaultValue, preference.key.defaultValue)
+        value = { preference.encode($0[keyPath: preference.property], preference.key.defaultValue) }
         old = OldSetting(key: preference.key) { defaults, current in
             guard let value = preference.old.readStored(defaults) else { return .none }
             let new = preference.encode(value, current)
