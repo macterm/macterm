@@ -440,9 +440,10 @@ struct CardButtonStyle: PrimitiveButtonStyle {
 /// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
 /// box, no fill and no border: only their content shows (Ethan, UI review
 /// 0935). Their text has the inset of the text of a card with a box
-/// (`ExtensionCardMetrics.textInset`, issue 1580), so it starts where the
-/// text of the cards under them starts. It was at the edge of the card
-/// before (UI review 1189). The CPU, Memory, Network and Disk cards have the box of an
+/// (`ExtensionCardMetrics.textInset`, issue 1580): the text of Shortcuts
+/// starts where the text of the cards under it starts, and the project
+/// card is centered in that inset (issue 1604). It was at the edge of the
+/// card before (UI review 1189). The CPU, Memory, Network and Disk cards have the box of an
 /// extension card (`SystemCardBox`, design 021). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
@@ -451,6 +452,13 @@ struct ProjectCardView: View {
     /// mode tints their bounds (`CardEditChrome`).
     static func hasNoBox(_ card: String) -> Bool {
         card == CardOffer.project.id || card == CardOffer.shortcuts.id
+    }
+
+    /// The project card is in the middle of its card (Ethan, issue 1604:
+    /// "let's try centering the title and path"). The other cards start at
+    /// the leading edge.
+    static func alignment(_ card: String) -> Alignment {
+        card == CardOffer.project.id ? .center : .leading
     }
 
     let card: String
@@ -477,7 +485,7 @@ struct ProjectCardView: View {
         } else {
             content
                 .padding(.horizontal, Self.hasNoBox(card) ? ExtensionCardMetrics.textInset : 0)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Self.alignment(card))
         }
     }
 
@@ -509,13 +517,14 @@ struct ProjectCardView: View {
 /// The project card (design 018 §2; Ethan, UI review 0919): the project's
 /// path of names, and its folder under it in one line, cut in the middle. A
 /// remote project's folder is `host:path`. It is a whole cell high, with a
-/// large title (Ethan, issue 1580: "let's increase the title's font").
+/// large title (Ethan, issue 1580: "let's increase the title's font"). Both
+/// lines are centered in the card (Ethan, issue 1604).
 struct ProjectNameCard: View {
     let names: [String]
     let path: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .center, spacing: 4) {
             ProjectPathText.text(names)
                 .font(Self.nameFont)
                 .foregroundStyle(.primary)
@@ -540,9 +549,11 @@ struct ProjectNameCard: View {
     static let nameFont = Font.system(size: nameSize, weight: .semibold)
 }
 
-/// The four shortcut hints: two in each line where they fit, else one in
-/// each line. The card is a whole cell high (issue 1580), so both hold the
-/// hints at a large size.
+/// The six shortcut hints: two in each line where they fit, else one in
+/// each line. The card is a whole cell high (issue 1580), and the lines
+/// share its height in equal bands (Ethan, issue 1604: "add 2 more
+/// shortcuts so it fills the card"), so the spacing follows the cell and
+/// not a fixed number.
 struct ShortcutsCard: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -552,17 +563,25 @@ struct ShortcutsCard: View {
     }
 }
 
-/// The four shortcut hints, `perLine` in each line.
+/// The six shortcut hints, `perLine` in each line. Each line takes an
+/// equal band of the height that the card gives, with its hints in the
+/// middle of the band. The hints of a line have equal columns
+/// (`ShortcutColumns`), so a line of two needs two times its widest hint,
+/// and `ViewThatFits` picks one in each line before a label is cut.
 struct ShortcutHints: View {
-    /// 1 or 2: the hints are 4.
+    /// 1 or 2: the hints are 6, so 3 or 6 lines.
     let perLine: Int
 
-    private var shortcuts: [(HotkeyAction, String)] {
+    /// The hints, in reading order. Quick terminal and Switch tabs came
+    /// with issue 1604: both act from the project screen.
+    static var shortcuts: [(HotkeyAction, String)] {
         [
             (.newTab, String(localized: "New tab")),
             (.openProject, String(localized: "New project")),
             (.toggleCommandPalette, String(localized: "Command palette")),
             (.toggleSidebar, String(localized: "Toggle sidebar")),
+            (.toggleQuickTerminal, String(localized: "Quick terminal")),
+            (.recentTab, String(localized: "Switch tabs")),
         ]
     }
 
@@ -571,18 +590,20 @@ struct ShortcutHints: View {
     }
 
     var body: some View {
-        let hints = shortcuts
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: perLine > 1 ? 20 : 8) {
+        let hints = Self.shortcuts
+        VStack(spacing: 0) {
             ForEach(Array(stride(from: 0, to: hints.count, by: perLine)), id: \.self) { first in
-                GridRow {
+                ShortcutColumns(spacing: 32) {
                     hint(hints[first])
                     if perLine > 1 {
                         hint(hints[first + 1])
-                            .padding(.leading, 20)
                     }
                 }
+                .padding(.vertical, 1)
+                .frame(maxHeight: .infinity)
             }
         }
+        .frame(maxHeight: .infinity)
     }
 
     private func hint(_ hint: (HotkeyAction, String)) -> some View {
@@ -596,6 +617,34 @@ struct ShortcutHints: View {
                 .font(.system(size: 15, design: .monospaced))
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
+        }
+    }
+}
+
+/// Equal columns for the hints of a line: each column is as wide as the
+/// widest hint of the line wants. So the ideal width of a line of two is two
+/// times its widest hint, and a narrower card gets one hint in each line
+/// from `ShortcutsCard`, with no cut label (issue 1604).
+struct ShortcutColumns: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified) }
+        let gaps = spacing * CGFloat(max(subviews.count - 1, 0))
+        let width = proposal.width ?? (ideals.map(\.width).max() ?? 0) * CGFloat(subviews.count) + gaps
+        return CGSize(width: width, height: ideals.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let gaps = spacing * CGFloat(subviews.count - 1)
+        let column = (bounds.width - gaps) / CGFloat(subviews.count)
+        for (index, subview) in subviews.enumerated() {
+            let x = bounds.minX + CGFloat(index) * (column + spacing)
+            subview.place(
+                at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+                proposal: ProposedViewSize(width: column, height: bounds.height)
+            )
         }
     }
 }
@@ -803,8 +852,8 @@ enum ExtensionCardMetrics {
     static let inset: CGFloat = 10
     /// How far the text of a card with a box is from the card's edge: the
     /// box's own 5 pt and `inset`. The project card and Shortcuts have no
-    /// box, and their text has this inset too, so it starts where the text
-    /// of the cards under them starts (issue 1580).
+    /// box, and their text has this inset too (issue 1580): the text of
+    /// Shortcuts starts where the text of the cards under it starts.
     static let textInset: CGFloat = 5 + inset
     static let gap: CGFloat = 9
     /// Half the gap: above and below a row, and under the title.

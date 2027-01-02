@@ -10530,6 +10530,22 @@
         }
       }
     },
+    "Quick terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빠른 터미널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快速终端"
+          }
+        }
+      }
+    },
     "Quit" : {
       "localizations" : {
         "ko" : {
@@ -13110,6 +13126,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仅在 git 仓库中提供摘要。"
+          }
+        }
+      }
+    },
+    "Switch tabs" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换标签页"
           }
         }
       }
