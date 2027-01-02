@@ -914,6 +914,45 @@ struct WindowStateTests {
 
     /// A window that the user opens during the restore does not take the
     /// entry of a restored one.
+    /// A window that registers after the restore gave up on it takes its own
+    /// entry: no launch adds a window, and none loses one (issue 1534).
+    @Test(arguments: [false, true])
+    func a_saved_window_that_opens_late_takes_its_entry(whileTheNextOneOpens: Bool) async throws {
+        let store = GUIStateStore(fileURL: TestRunFolder.url
+            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json"))
+        store.save(GUIStateFile(version: GUIStateStore.currentVersion, windows: [
+            WindowSnapshot(sidebarWidth: 301, isKey: true), WindowSnapshot(sidebarWidth: 302), WindowSnapshot(sidebarWidth: 303),
+        ]))
+        let state = TestModel.appState(guiStateStore: store)
+        // The second window registers late: after the third one, or while the
+        // third one still opens.
+        var built: [WindowState] = []
+        state.openNewWindow = {
+            // As `MainWindow.init` builds the state of a window.
+            built.append(WindowState())
+            built.last?.savedPlace = state.placeOfNextWindow
+            guard built.count == 2 else { return }
+            if whileTheNextOneOpens { state.registerWindow(built[0]) }
+            state.registerWindow(built[1])
+        }
+        let launch = WindowState()
+        state.registerWindow(launch)
+        state.restoreSelection(projects: [])
+        state.restoreWindows(adopting: launch)
+        let start = Date()
+        while state.opensMoreRestoredWindows, Date().timeIntervalSince(start) < 20 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        if !whileTheNextOneOpens { state.registerWindow(built[0]) }
+
+        #expect(built[0].sidebarWidth == 302)
+        #expect(built[1].sidebarWidth == 303)
+        state.persistState()
+        // No window added, none lost.
+        #expect(store.load()?.windows?.map(\.sidebarWidth) == [301, 302, 303])
+        (built + [launch]).forEach { state.unregisterWindow($0) }
+    }
+
     @Test
     func a_new_window_waits_for_the_end_of_the_restore() async throws {
         let store = GUIStateStore(fileURL: TestRunFolder.url
