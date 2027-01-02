@@ -143,8 +143,8 @@ struct PortRows: View {
     var host: PortHost?
 
     var body: some View {
-        RowsThatFit(count: ports.count) { index in
-            PortRow(port: ports[index], showsProcess: showsProcess, link: PortLink(ports[index], on: host))
+        RowsThatFit(ports, id: \.id) { port in
+            PortRow(port: port, showsProcess: showsProcess, link: PortLink(port, on: host))
         }
     }
 }

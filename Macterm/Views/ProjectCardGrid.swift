@@ -1067,8 +1067,9 @@ struct ExtensionCardRows: View {
     let run: (PaletteItem) -> Void
 
     var body: some View {
-        RowsThatFit(count: items.count) { index in
-            ExtensionCardRow(item: items[index], style: style, run: run)
+        // By place: two rows of an extension can have one id.
+        RowsThatFit(Array(items.enumerated()), id: \.offset) { _, item in
+            ExtensionCardRow(item: item, style: style, run: run)
         }
     }
 }
@@ -1080,15 +1081,25 @@ struct ExtensionCardRows: View {
 ///
 /// A row that does not fit is not in the view, so no click, key or VoiceOver
 /// reaches it: its own `ViewThatFits` gets no height and takes the empty view.
-struct RowsThatFit<Row: View>: View {
-    let count: Int
-    @ViewBuilder let row: (Int) -> Row
+///
+/// The height of a row must not depend on its width, so a row does not wrap:
+/// the layout measures each row at its own width.
+struct RowsThatFit<Item, ID: Hashable, Row: View>: View {
+    private let items: [Item]
+    private let id: KeyPath<Item, ID>
+    private let row: (Item) -> Row
+
+    init(_ items: [Item], id: KeyPath<Item, ID>, @ViewBuilder row: @escaping (Item) -> Row) {
+        self.items = items
+        self.id = id
+        self.row = row
+    }
 
     var body: some View {
         RowsThatFitLayout {
-            ForEach(0 ..< count, id: \.self) { index in
+            ForEach(items, id: id) { item in
                 ViewThatFits(in: .vertical) {
-                    row(index)
+                    row(item)
                     Color.clear.frame(height: 0)
                 }
             }

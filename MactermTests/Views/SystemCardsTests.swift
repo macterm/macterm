@@ -213,7 +213,8 @@ struct SystemCardsTests {
     // MARK: - Insets
 
     /// The labels and the lines of the axis stay in the chart (UI review
-    /// 1169), but for the half of a gridline at each end.
+    /// 1169), but for the half of a gridline at each end. The labels are 100,
+    /// 50 and 0 from the top, evenly spaced.
     @Test(arguments: [SystemChart.largeMinHeight, 170])
     func the_percent_axis_stays_in_the_chart(height: CGFloat) throws {
         let margin: CGFloat = 10
@@ -228,7 +229,9 @@ struct SystemCardsTests {
         let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        let labelsLeft = margin + 250 - SystemPercentAxis.labelWidth
         var left = CGFloat.infinity, right: CGFloat = 0, top = CGFloat.infinity, bottom: CGFloat = 0
+        var labels: [(top: CGFloat, bottom: CGFloat, right: CGFloat)] = []
         for y in 0 ..< rep.pixelsHigh {
             for x in 0 ..< rep.pixelsWide {
                 guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.redComponent < 0.95 else { continue }
@@ -236,8 +239,19 @@ struct SystemCardsTests {
                 right = max(right, CGFloat(x + 1) / scale)
                 top = min(top, CGFloat(y) / scale)
                 bottom = max(bottom, CGFloat(y + 1) / scale)
+                guard CGFloat(x) / scale >= labelsLeft else { continue }
+                let row = (top: CGFloat(y) / scale, bottom: CGFloat(y + 1) / scale, right: CGFloat(x + 1) / scale)
+                if let last = labels.last, row.top <= last.bottom {
+                    labels[labels.count - 1] = (last.top, row.bottom, max(last.right, row.right))
+                } else {
+                    labels.append(row)
+                }
             }
         }
+        try #require(labels.count == 3)
+        #expect(labels[0].right > labels[1].right && labels[1].right > labels[2].right)
+        let gaps = (labels[1].top - labels[0].top, labels[2].top - labels[1].top)
+        #expect(abs(gaps.0 - gaps.1) <= 1, "\(gaps)")
         #expect(left == margin)
         #expect(right <= margin + 250)
         #expect(top >= margin - 1 && top <= margin)

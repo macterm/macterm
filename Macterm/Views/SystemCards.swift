@@ -258,8 +258,7 @@ enum SystemChart {
 ///
 /// It draws paths, not Swift Charts: a `Chart` takes 4 to 7 ms to show for the
 /// first time and a path 0.3 ms, and a project screen waits for each one
-/// (issue 1613). The line, the area and the axis are those that Swift Charts
-/// drew, to the pixel on macOS 27.
+/// (issue 1613).
 struct SystemLineChart: View {
     let points: [SystemChart.Point]
     var yDomain: ClosedRange<Double>?

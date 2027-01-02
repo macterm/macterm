@@ -47,7 +47,7 @@ struct RowsThatFitTests {
 
     @Test
     func the_view_is_as_high_as_the_rows_that_show() {
-        let rows = RowsThatFit(count: 16) { _ in Color.red.frame(height: 20) }
+        let rows = RowsThatFit(Array(0 ..< 16), id: \.self) { _ in Color.red.frame(height: 20) }
         #expect(Self.size(rows, height: 90).height == 80)
         #expect(Self.size(rows, height: 1000).height == 320)
     }
@@ -56,7 +56,7 @@ struct RowsThatFitTests {
     @Test
     func each_row_is_made_one_time() {
         let made = Made()
-        let rows = RowsThatFit(count: 16) { CountedRow(index: $0, made: made) }
+        let rows = RowsThatFit(Array(0 ..< 16), id: \.self) { CountedRow(index: $0, made: made) }
         let host = NSHostingView(rootView: rows.frame(width: 100, height: 90, alignment: .top))
         host.frame = NSRect(x: 0, y: 0, width: 100, height: 90)
         host.layoutSubtreeIfNeeded()
@@ -67,27 +67,8 @@ struct RowsThatFitTests {
     /// VoiceOver reads.
     @Test
     func a_row_that_does_not_fit_is_not_in_the_view() throws {
-        let rows = RowsThatFit(count: 3) { index in
-            Button("row \(index)") {}
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20)
-                .background(Color.red)
-        }
-        let window = NSWindow(
-            contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 120),
-            styleMask: [.borderless], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: rows
-            .frame(width: 100, height: 50, alignment: .top)
-            .frame(width: 100, height: 120, alignment: .top)
-            .background(Color.white)
-            .environment(\.accessibilityEnabled, true))
-        window.contentView = host
-        window.alphaValue = 0
-        window.orderFrontRegardless()
+        let (window, host) = Self.show(Array(0 ..< 3))
         defer { window.close() }
-        host.layoutSubtreeIfNeeded()
 
         let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
@@ -97,8 +78,57 @@ struct RowsThatFitTests {
         }
         #expect(isRed(10) && isRed(30))
         #expect(!isRed(45) && !isRed(55))
+        #expect(Self.rows(in: host) == ["row 0", "row 1"])
+    }
 
-        let elements = host.accessibilityElements.map(\.text).filter { $0.hasPrefix("row") }
-        #expect(elements == ["row 0", "row 1"])
+    /// The rows follow a change of the list and of the height of a row: no
+    /// height stays from the layout before.
+    @Test
+    func the_rows_follow_a_change_of_the_list() {
+        let (window, host) = Self.show([0])
+        defer { window.close() }
+        #expect(Self.rows(in: host) == ["row 0"])
+
+        host.rootView = Self.card([2, 0, 1])
+        host.layoutSubtreeIfNeeded()
+        #expect(Self.rows(in: host) == ["row 2", "row 0"])
+
+        host.rootView = Self.card([2, 0, 1], rowHeight: 30)
+        host.layoutSubtreeIfNeeded()
+        #expect(Self.rows(in: host) == ["row 2"])
+    }
+
+    // MARK: - Support
+
+    /// Rows of buttons in a card that is 50 pt high, in a view of 120 pt.
+    private static func card(_ items: [Int], rowHeight: CGFloat = 20) -> AnyView {
+        AnyView(RowsThatFit(items, id: \.self) { item in
+            Button("row \(item)") {}
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+                .background(Color.red)
+        }
+        .frame(width: 100, height: 50, alignment: .top)
+        .frame(width: 100, height: 120, alignment: .top)
+        .background(Color.white)
+        .environment(\.accessibilityEnabled, true))
+    }
+
+    private static func show(_ items: [Int]) -> (NSWindow, NSHostingView<AnyView>) {
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 120),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: card(items))
+        window.contentView = host
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        return (window, host)
+    }
+
+    private static func rows(in host: NSView) -> [String] {
+        host.accessibilityElements.map(\.text).filter { $0.hasPrefix("row") }
     }
 }
