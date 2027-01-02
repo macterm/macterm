@@ -608,7 +608,7 @@ struct PreferencesInFileTests {
     }
 
     /// Issue 1600: the default by hand is a change while the old value is in
-    /// use, also when the file had no line for the setting.
+    /// use, because the file had no line for the setting.
     @Test
     func the_default_by_hand_ends_a_theme_that_is_a_path() throws {
         defer { removeFolder() }
@@ -631,13 +631,17 @@ struct PreferencesInFileTests {
     func a_broken_file_that_the_user_corrects_to_the_defaults_wins(byHand: Bool) throws {
         defer { removeFolder() }
         storeOldValues()
+        defaults.set("cmd+shift+k", forKey: OldKeybinds.chordName("close_tab"))
         try write("terminal: [\n")
         let preferences = launch()
         checkOldValues(preferences)
+        #expect(preferences.keybinds.chord("close_tab") == "cmd+shift+k")
         try write(byHand ? file(withDefaults: true) : SettingsFileStore.newFile)
         preferences.file.store.reload()
-        #expect(notDefault(in: preferences).isEmpty)
-        #expect(notDefault(in: launch()).isEmpty)
+        for corrected in [preferences, launch()] {
+            #expect(notDefault(in: corrected).isEmpty)
+            #expect(corrected.keybinds.chord("close_tab") == HotkeyAction.closeTab.defaultShortcut)
+        }
     }
 
     /// The unit test host and the user's file.
