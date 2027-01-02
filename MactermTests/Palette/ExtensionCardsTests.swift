@@ -678,11 +678,11 @@ struct ExtensionCardsTests {
         return bin
     }
 
-    /// The Pods card fails with a reason while the cluster does not
+    /// The Pods Not Ready card fails with a reason while the cluster does not
     /// answer, so the card shows it, and exits 127 with no kubectl, so the
     /// card says "Needs kubectl".
     @Test
-    func the_pods_card_fails_with_a_reason_while_the_cluster_does_not_answer() throws {
+    func the_pods_not_ready_card_fails_with_a_reason_while_the_cluster_does_not_answer() throws {
         let palette = try #require(Self.repositoryStore().palette(id: "kubernetes/kubernetes"))
         let command = try #require(palette.nodes["not-ready"]?.listing?.command)
         let down = try Self.stubBin("kubectl", body: "exit 1")
@@ -1045,7 +1045,7 @@ struct ExtensionCardsTests {
         let stored = CardArrangement(
             screen: [.init(card: "kubernetes/Pods", size: .large, cell: CardLattice.Cell(column: 1, row: 0))],
             insights: ["kubernetes/Pods"],
-            seen: ["kubernetes/Pods", card.id] + CardOffer.builtIn.map(\.id)
+            seen: ["kubernetes/Pods"] + CardOffer.builtIn.map(\.id)
         )
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [card.offer], settled: ["kubernetes"])
         #expect(resolved.screen.map(\.card) == [card.id])

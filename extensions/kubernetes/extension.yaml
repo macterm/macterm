@@ -4,8 +4,6 @@ description: "Browse the namespaces, pods, deployments and services of a cluster
 icon: icon.png
 authors: [thdxg]
 cards:
-  # The card lists only the pods that are not ready, so its name says so.
-  # It takes the place of the card that had the name Pods.
   - name: Pods Not Ready
     palette: kubernetes
     node: not-ready
