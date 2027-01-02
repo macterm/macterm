@@ -35,7 +35,7 @@ struct KeymapTableTests {
             window.contentView = NSHostingView(rootView: Form {
                 Section {
                     Text(verbatim: "Above the table")
-                    Table(items, kind: { _ in "keybind" }, heightKey: { _ in 0 }) { item in
+                    Table(items, kind: { _ in "keybind" }, heightKey: { _ in 0 }, row: { item in
                         // The parts of a real Keymaps row that make AppKit views:
                         // the keybind button with its hover area, clear badge and
                         // help areas.
@@ -52,7 +52,7 @@ struct KeymapTableTests {
                             .padding(.vertical, 10)
                             Divider()
                         })
-                    }
+                    })
                 }
             }
             .formStyle(.grouped))
