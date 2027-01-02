@@ -1034,6 +1034,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     func destroySurface() {
         isDestroyed = true
         clipboardRequest?.answer(false)
+        let host = channelRuntime?.host
         stopChannel()
         // The selection dies with the surface; the mode must not outlive it.
         copyMode.reset()
@@ -1042,14 +1043,23 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // the surface goes, so a reattached surface starts uncomposed rather
         // than inheriting a preedit that can never be resolved.
         discardMarkedText()
-        if let surface { ghostty_surface_free(surface) }
+        let ending = surface
+        let strings = configCStrings
         surface = nil
+        configCStrings = []
+        // A feed in flight still uses the surface, and the surface's callbacks
+        // use this view: both stay until the feed ends.
+        let free: @MainActor @Sendable () -> Void = { [self] in
+            withExtendedLifetime(self) {
+                if let ending { ghostty_surface_free(ending) }
+                strings.forEach { Darwin.free($0) }
+            }
+        }
+        if let host { host.afterFeed(free) } else { free() }
         frameObservation = nil
         observedLayer = nil
         surfaceIsFocused = false
         accessibilityScreenContentsCache = nil
-        configCStrings.forEach { free($0) }
-        configCStrings = []
     }
 
     /// PID of the foreground process running in this surface's pty (libghostty's
