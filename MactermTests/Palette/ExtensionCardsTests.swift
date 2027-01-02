@@ -343,7 +343,7 @@ struct ExtensionCardsTests {
         ),
         ("docker/Containers", #"{"id":"abc","name":"web","image":"nginx","status":"Up"}"#, true, ["CONTAINER": "abc"]),
         ("podman/Containers", #"{"id":"abc","name":"web","image":"nginx","status":"Up"}"#, true, ["CONTAINER": "abc"]),
-        ("kubernetes/Pods", #"{"name":"web","namespace":"prod","phase":"Pending"}"#, false, ["POD": "web", "NAMESPACE": "prod"]),
+        ("kubernetes/Pods Not Ready", #"{"name":"web","namespace":"prod","phase":"Pending"}"#, false, ["POD": "web", "NAMESPACE": "prod"]),
     ] as [(String, String, Bool, [String: String])])
     func a_repository_card_opens_a_row_with_the_levels_it_needs(
         id: String, line: String, skipsCard: Bool, exports: [String: String]
@@ -1031,6 +1031,27 @@ struct ExtensionCardsTests {
         #expect(resolved.screen.map(\.size) == [.small, .small])
         #expect(resolved.screen.map(\.cell) == stored.screen.map(\.cell))
         #expect(resolved.insights == new)
+    }
+
+    /// The Kubernetes card lists only the pods that are not ready, so its
+    /// name says so (issue 1599). A placed card of the old name stays in
+    /// its cell, at its size.
+    @Test
+    func the_kubernetes_card_takes_the_place_of_pods() throws {
+        let cards = ExtensionCard.all(in: Self.repositoryStore()).filter { $0.id.hasPrefix("kubernetes/") }
+        #expect(cards.map(\.id) == ["kubernetes/Pods Not Ready"])
+        let card = try #require(cards.first)
+        #expect(card.nodeTarget.pill.title == "Pods Not Ready")
+        let stored = CardArrangement(
+            screen: [.init(card: "kubernetes/Pods", size: .large, cell: CardLattice.Cell(column: 1, row: 0))],
+            insights: ["kubernetes/Pods"],
+            seen: ["kubernetes/Pods", card.id] + CardOffer.builtIn.map(\.id)
+        )
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [card.offer], settled: ["kubernetes"])
+        #expect(resolved.screen.map(\.card) == [card.id])
+        #expect(resolved.screen.map(\.size) == [.large])
+        #expect(resolved.screen.map(\.cell) == stored.screen.map(\.cell))
+        #expect(resolved.insights == [card.id])
     }
 
     /// The `when:` of claude-code passes for `claude` on the PATH and for
