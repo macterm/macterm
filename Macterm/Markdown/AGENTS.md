@@ -54,7 +54,8 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
   - Back and Forward keep the pan from the text column, as the reading place does, so a page at another width keeps its column on screen.
   - While the user pinches, the view puts back no place (`MarkdownView.zoomByUser`): AppKit can change the zoom in a tile.
   - A section that opens or closes moves the place after it with its text.
-- **A size change keeps the reading place, at 1x and zoomed** (`MarkdownView.keepPlace`). A tab switch, a project switch and a preview give the view another size for a moment (no size, or the incubator's), and the text wraps again at each width. A view with no room waits for its next size.
+- **A size change keeps the reading place, at 1x and zoomed** (`MarkdownView.keepPlace`). A tab switch, a project switch and a preview give the view another size for a moment (the incubator's), and the text wraps again at each width. A view with no room waits for its next size.
+- **A new host never gives the view no size** (`MarkdownHostView.adopt`, issue 1612). SwiftUI makes a new host at each tab switch, and the host has no size when it goes into the window. The view keeps its last size until the host has one, so the text does not wrap at no width and then at the width of the pane again. The host clips the view.
 - **A new text puts the insertion point at the first character on screen** (`MarkdownView.build`). `setAttributedString` leaves it at the end, and AppKit scrolls to it on its own (an arrow key).
 - `MarkdownOutline` finds the headings and the sections before the text exists, because the text of a closed section is not built. Its anchors are those of GitHub.
 - A closed or open `<details>` section replaces only its own text (`MarkdownBuilder.setOpen`, found by the attribute `markdownSections`).
@@ -122,6 +123,7 @@ A pane with a `host` shows a file of that host (design 019 §5). A ⌘-click on 
 - The list of names never scrolls to the side.
 - **The current section is the last heading at or above a point `MarkdownView.currentSectionDepth` under the top of the visible text** (`MarkdownOutline.current`). A heading in a closed section is not in the text, so it is never current.
 - **A click on a name marks that heading until the text scrolls.** Near the end of a file the text cannot scroll the heading to the top, so the rule above would mark the heading before it.
+- **The panel and its rows get a layout only while the panel shows** (`MarkdownOutlineView.place`, issue 1612). A closed outline lays out its lines only, and the rows are made at the first open. A tab switch gives the view new sizes, and the layout of a button for each heading was most of the time of the view there.
 - The outline is only as large as its column of lines or its panel, so it takes no click and no selection outside them. The column is the hover target, also between the lines. A scroll over it scrolls the text. It is at the top of the scroll view's clip view, so it is under the find bar. The pills of the pane are at the top right, over the view.
 - VoiceOver reads the outline as one group, with a button for each heading, also while it is closed.
 
