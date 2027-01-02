@@ -47,11 +47,11 @@ final class GhosttyApp {
     /// never an `effectiveAppearance`, which our own `.preferredColorScheme`
     /// pins, latching the theme after one system switch (issue #144).
     private(set) var systemScheme: ThemeResolver.Scheme = .light
-    /// Chrome colors as libghostty resolved them for a live surface — the
-    /// active `theme = light:X,dark:Y` side already applied. Populated from
+    /// Chrome colors as libghostty resolved them for its app or a live surface —
+    /// the active `theme = light:X,dark:Y` side already applied. Populated from
     /// `GHOSTTY_ACTION_CONFIG_CHANGE` (see `adoptResolvedColors`) and preferred
     /// over the app-global config getters, which always collapse a split to its
-    /// light side. Nil until the first surface reports its config. A test that
+    /// light side. Nil until the first report. A test that
     /// adopts a theme puts the value back here. It is observed, because a
     /// view that draws a color from it must draw again when the side changes.
     var resolvedColors: ResolvedColors?
@@ -134,6 +134,7 @@ final class GhosttyApp {
         }
         app = createdApp
         config = cfg
+        syncAppColorScheme()
         AdaptiveIconController.shared.start()
 
         // Ticking is event-driven: libghostty's `wakeup_cb` fires whenever the
@@ -265,8 +266,31 @@ final class GhosttyApp {
         NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
     }
 
-    /// Push a new scheme to every surface.
+    /// The scheme that libghostty's app has. It starts light.
+    @ObservationIgnored
+    private var appScheme = ThemeResolver.Scheme.light
+
+    /// Give libghostty's app the terminal's scheme. A new surface starts with
+    /// the scheme of the app, so it has its colors at once. With no scheme on
+    /// the app, each new surface starts light: on dark, its own scheme
+    /// (`GhosttyTerminalNSView.syncColorScheme`) then asks for a soft reload,
+    /// which derives the config again on the main thread.
+    ///
+    /// The app gets its config again in the same call, not at the soft reload
+    /// that libghostty asks for (`GhosttyCallbacks` ignores that one). A
+    /// surface made when the app has a new scheme and a config of the old one
+    /// builds its config again, and loses its start command and environment.
+    private func syncAppColorScheme() {
+        let scheme = terminalScheme
+        guard scheme != appScheme, let app else { return }
+        appScheme = scheme
+        ghostty_app_set_color_scheme(app, scheme == .dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+        softReloadConfig()
+    }
+
+    /// Push a new scheme to the app and to every surface.
     private func resyncSurfaceScheme() {
+        syncAppColorScheme()
         // A window held by preferredColorScheme never delivers
         // viewDidChangeEffectiveAppearance — push the scheme to surfaces
         // directly; each push re-emits CONFIG_CHANGE with the new side.
@@ -276,8 +300,8 @@ final class GhosttyApp {
         for view in PreviewSurfaceView.allLiveViews() {
             view.syncColorScheme()
         }
-        // Stale until those re-emits land (and no surface may be alive to
-        // emit) — fall back to the theme file meanwhile.
+        // Stale until the reports of the app and the surfaces land — fall back
+        // to the theme file meanwhile.
         resolvedColors = nil
     }
 
@@ -353,7 +377,19 @@ final class GhosttyApp {
     }
 
     /// Re-apply the *current* config object to the app and every live surface,
-    /// without re-reading any file from disk.
+    /// without re-reading any file from disk: at a new scheme of the app
+    /// (`syncAppColorScheme`) and at the end of a theme preview.
+    private func softReloadConfig() {
+        // During a theme preview, the preview's configs.
+        guard let app, let config = themePreview?.config ?? config else { return }
+        // This gives the config to every surface too.
+        ghostty_app_update_config(app, config)
+        for (surface, cursorDisabled) in liveSurfaces() where cursorDisabled {
+            ghostty_surface_update_config(surface, self.config(disabledCursor: true) ?? config)
+        }
+    }
+
+    /// Re-apply the *current* config object to one surface, which asked for it.
     ///
     /// libghostty emits a soft `GHOSTTY_ACTION_RELOAD_CONFIG` whenever a
     /// surface's conditional state changes — most importantly when we call
@@ -361,21 +397,23 @@ final class GhosttyApp {
     /// light:X,dark:Y` split's resolved side. The surface mutates its
     /// conditional state but defers re-deriving its colors until the apprt
     /// hands the config back. If we ignore the action, the surface keeps
-    /// rendering the side it resolved at creation (libghostty defaults a new
-    /// surface's conditional state to `.light`), so a new dark-mode pane shows
-    /// light-side foreground until something else reloads the config. Feeding
-    /// the existing config back here re-derives the colors against the updated
-    /// conditional state. Each `ghostty_surface_update_config` also makes the
-    /// surface re-emit `GHOSTTY_ACTION_CONFIG_CHANGE` with its resolved config,
-    /// which is how Macterm's chrome adopts the new split side (see
-    /// `adoptResolvedColors`). (Companion to issue #38.)
-    func softReloadConfig() {
-        // During a theme preview, the preview's configs.
-        guard let app, let config = themePreview?.config ?? config else { return }
-        ghostty_app_update_config(app, config)
-        for (surface, cursorDisabled) in liveSurfaces() {
-            ghostty_surface_update_config(surface, self.config(disabledCursor: cursorDisabled) ?? config)
-        }
+    /// rendering the side it resolved before, until something else reloads the
+    /// config. Feeding the existing config back here re-derives the colors
+    /// against the updated conditional state. Each
+    /// `ghostty_surface_update_config` also makes the surface re-emit
+    /// `GHOSTTY_ACTION_CONFIG_CHANGE` with its resolved config, which is how
+    /// Macterm's chrome adopts the new split side (see `adoptResolvedColors`).
+    /// (Companion to issue #38.)
+    ///
+    /// Only that surface gets the config. Each update derives the whole config
+    /// on the main thread, so a reload of every surface for each one that asks
+    /// grows with the square of their number. A surface that is gone gets
+    /// nothing.
+    func softReloadConfig(ofSurfaceAt address: UInt) {
+        guard let (surface, cursorDisabled) = liveSurfaces().first(where: { UInt(bitPattern: $0.surface) == address }),
+              let config = config(disabledCursor: cursorDisabled)
+        else { return }
+        ghostty_surface_update_config(surface, config)
     }
 
     // MARK: - Theme preview (Settings → Appearance → Terminal)
@@ -475,7 +513,9 @@ final class GhosttyApp {
     /// (`resolvedColors`, fed by `GHOSTTY_ACTION_CONFIG_CHANGE`): that config has
     /// the active `theme = light:X,dark:Y` side applied, so it's correct for both
     /// plain and split themes — the same source Ghostty's own window chrome uses.
-    /// Before the first surface reports (e.g. the launch window) they fall back
+    /// The app's own config gives them too, when the app has the scheme of its
+    /// surfaces (`syncAppColorScheme`).
+    /// Before the first report (e.g. the launch window) they fall back
     /// to the side in use as libghostty merges it (`splitThemeColors`, issue
     /// #38), then to libghostty's app-global getters, which are correct only for
     /// a theme with one side. Each is in `programColorSpace`, so it is the color
@@ -955,7 +995,7 @@ final class GhosttyApp {
         )
     }
 
-    /// Adopt the colors libghostty resolved for a live surface (delivered via
+    /// Adopt the colors libghostty resolved for its app or a surface (from
     /// `GHOSTTY_ACTION_CONFIG_CHANGE`). Bumps `configVersion` and notifies the
     /// AppKit chrome so it re-reads `MactermTheme`, but only when the colors
     /// actually changed — config-change actions fire for many reasons.

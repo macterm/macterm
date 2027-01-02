@@ -7,6 +7,12 @@ private let logger = Logger(subsystem: appBundleID, category: "GhosttyCallbacks"
 
 /// Routes libghostty runtime callbacks to the appropriate terminal views.
 final class GhosttyCallbacks: @unchecked Sendable {
+    #if DEBUG
+    /// The address of each surface that asked for a soft reload, for a unit
+    /// test.
+    static let softReloadsForTesting = OSAllocatedUnfairLock<[UInt]>(initialState: [])
+    #endif
+
     func wakeup() {
         DispatchQueue.main.async { GhosttyApp.shared.tick() }
     }
@@ -148,32 +154,35 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // conditional state changes — notably on set_color_scheme, which
             // re-resolves a `theme = light:X,dark:Y` split. The surface won't
             // re-derive its colors until we hand the config back, so a soft
-            // reload re-applies the current config. A hard reload builds
-            // the config again from the settings. Without this, new dark-mode panes render
-            // the light-side foreground until a manual reload. See
-            // GhosttyApp.softReloadConfig.
-            let soft = action.action.reload_config.soft
-            DispatchQueue.main.async {
-                if soft {
-                    GhosttyApp.shared.softReloadConfig()
-                } else {
-                    GhosttyApp.shared.reloadConfig()
-                }
+            // reload re-applies the current config to it
+            // (GhosttyApp.softReloadConfig(ofSurfaceAt:)). A hard reload builds
+            // the config again from the settings. The app asks too, when it
+            // gets a scheme, and has its config by then
+            // (GhosttyApp.syncAppColorScheme).
+            guard action.action.reload_config.soft else {
+                DispatchQueue.main.async { GhosttyApp.shared.reloadConfig() }
+                return true
             }
+            guard target.tag == GHOSTTY_TARGET_SURFACE, let surface = target.target.surface else { return true }
+            // The address only names the surface, which can be gone by then.
+            let address = UInt(bitPattern: surface)
+            #if DEBUG
+            Self.softReloadsForTesting.withLock { $0.append(address) }
+            #endif
+            DispatchQueue.main.async { GhosttyApp.shared.softReloadConfig(ofSurfaceAt: address) }
             return true
         case GHOSTTY_ACTION_CONFIG_CHANGE:
-            // libghostty hands us a surface's *resolved* config — the active
+            // libghostty hands us a *resolved* config — the active
             // `theme = light:X,dark:Y` side already applied. Reading the chrome
             // colors from it (rather than the app-global config, whose getters
             // always collapse a split to its light side) lets the window and
             // sidebar follow the real appearance, matching how Ghostty's own
             // chrome works. The config handle is owned by libghostty and valid
             // only for this call, so snapshot synchronously before handing the
-            // plain values to the main actor. App-target changes carry no
-            // surface conditional state, so only surface targets are useful.
-            guard target.tag == GHOSTTY_TARGET_SURFACE,
-                  surfaceView(from: target) != nil
-            else { return false }
+            // plain values to the main actor. The app's own config has the
+            // side in use too, because the app has the scheme of its surfaces
+            // (GhosttyApp.syncAppColorScheme): a new surface reports nothing.
+            guard target.tag == GHOSTTY_TARGET_APP || surfaceView(from: target) != nil else { return false }
             let cfg = action.action.config_change.config
             let snapshot = GhosttyApp.readColors(from: cfg)
             DispatchQueue.main.async {

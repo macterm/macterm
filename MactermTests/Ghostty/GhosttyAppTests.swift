@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import GhosttyKit
 @testable import Macterm
+import os
 import Testing
 
 /// `GhosttyApp.readThemeSideColors` reads one side of a `light:X,dark:Y`
@@ -332,6 +333,84 @@ struct GhosttyAppTests {
         set(light, dark)
         try body(app)
     }
+
+    /// A new surface starts with the scheme of the terminal, so it asks for no
+    /// soft reload. A change of the scheme gives each surface one reload of
+    /// its own.
+    @Test
+    func aNewSurfaceOnDarkAsksForNoReload() throws {
+        let app = GhosttyApp.shared
+        app.setWindowThemeOverride(.light)
+        defer { app.setWindowThemeOverride(nil) }
+        // The addresses of surfaces that are gone can come again.
+        let start = GhosttyCallbacks.softReloadsForTesting.withLock(\.count)
+        func reloads(of view: GhosttyTerminalNSView) -> Int {
+            let address = UInt(bitPattern: view.surface)
+            return GhosttyCallbacks.softReloadsForTesting.withLock { $0.dropFirst(start).count { $0 == address } }
+        }
+        let (first, firstWindow) = try makeLiveView()
+        defer {
+            first.destroySurface()
+            firstWindow.close()
+        }
+        first.syncColorScheme()
+        #expect(reloads(of: first) == 0)
+
+        app.setWindowThemeOverride(.dark)
+        #expect(reloads(of: first) == 1)
+        let (second, secondWindow) = try makeLiveView()
+        defer {
+            second.destroySurface()
+            secondWindow.close()
+        }
+        second.syncColorScheme()
+        #expect(reloads(of: second) == 0)
+
+        app.setWindowThemeOverride(.light)
+        #expect(reloads(of: first) == 2)
+        #expect(reloads(of: second) == 1)
+    }
+
+    /// A surface made in the same turn as a change of the scheme keeps its
+    /// options. libghostty builds the config of a surface again, with no
+    /// options, when the app has a new scheme and a config of the old one.
+    @Test
+    func aSurfaceMadeAtAChangeOfTheSchemeKeepsItsStartCommand() async throws {
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        view.wantsLayer = true
+        var surface: ghostty_surface_t?
+        Self.written.withLock { $0 = "" }
+        try withThemes(light: "Builtin Tango Light", dark: "Paper Crane: Midnight Ink") { app in
+            app.setWindowThemeOverride(.light)
+            defer { app.setWindowThemeOverride(nil) }
+            app.setWindowThemeOverride(.dark)
+            let core = try #require(app.app)
+            var config = ghostty_surface_config_new()
+            config.platform_tag = GHOSTTY_PLATFORM_MACOS
+            config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(view).toOpaque()))
+            config.scale_factor = 1
+            config.initial_width_px = 600
+            config.initial_height_px = 400
+            PreviewSurfaceView.enableManualIO(&config)
+            config.manual_write = { _, bytes, count in
+                let text = String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self)
+                GhosttyAppTests.written.withLock { $0 += text }
+            }
+            surface = "start-command\n".withCString { input in
+                config.initial_input = input
+                return ghostty_surface_new(core, &config)
+            }
+        }
+        let made = try #require(surface)
+        defer { ghostty_surface_free(made) }
+        for _ in 0 ..< 200 where !Self.written.withLock({ $0.contains("start-command") }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(Self.written.withLock { $0.contains("start-command") })
+    }
+
+    /// What the surface of a test wrote to its session.
+    nonisolated private static let written = OSAllocatedUnfairLock(initialState: "")
 
     /// A view with a manual surface, in a window that is never on screen.
     private func makeLiveView() throws -> (GhosttyTerminalNSView, NSWindow) {
