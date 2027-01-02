@@ -152,17 +152,17 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
             let key = parent.heightKey(item)
             if let height = heights[key] { return height }
             let kind = parent.kind(item)
-            let sizer = sizers[kind] ?? NSHostingController(rootView: body(of: item))
+            let sizer = sizers[kind] ?? NSHostingController(rootView: body(of: item, measures: true))
             sizers[kind] = sizer
-            sizer.rootView = body(of: item)
+            sizer.rootView = body(of: item, measures: true)
             let height = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: Self.tallestRow)).height)
             heights[key] = height
             return height
         }
 
-        private func body(of item: Item) -> CellBody {
+        private func body(of item: Item, measures: Bool = false) -> CellBody {
             let row = parent.row
-            return CellBody { row(item) }
+            return CellBody(measures: measures) { row(item) }
         }
 
         /// A finite height for the measure: AppKit refuses a view of an
@@ -202,10 +202,13 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
     /// follows the values that its row reads (a recording, a refusal), as a
     /// row of a SwiftUI stack does.
     struct CellBody: View {
+        /// True in the sizing view: the row takes its own height, not the
+        /// height that the measure offers.
+        var measures = false
         let content: () -> Row
 
         var body: some View {
-            content()
+            content().fixedSize(horizontal: false, vertical: measures)
         }
     }
 
