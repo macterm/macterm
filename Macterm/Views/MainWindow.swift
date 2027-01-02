@@ -1115,6 +1115,7 @@ struct EmptyProjectView: View {
                     .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .environment(\.chartsTakeTurns, true)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

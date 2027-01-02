@@ -298,6 +298,13 @@ struct SystemLineChart: View {
     static let secondLineStyle = StrokeStyle(lineWidth: 1, dash: [3, 3])
 
     var body: some View {
+        ChartInTurn { chart }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: accessibilityLabel))
+            .accessibilityValue(Text(verbatim: accessibilityValue))
+    }
+
+    private var chart: some View {
         Chart(points) { point in
             if point.line == 0 {
                 AreaMark(
@@ -322,9 +329,6 @@ struct SystemLineChart: View {
         .chartYAxis { SystemChart.percentAxis }
         .chartYAxis(showsAxis ? .automatic : .hidden)
         .chartLegend(.hidden)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: accessibilityLabel))
-        .accessibilityValue(Text(verbatim: accessibilityValue))
     }
 }
 
