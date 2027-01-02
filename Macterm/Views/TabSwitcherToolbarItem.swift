@@ -48,9 +48,10 @@ struct TabSwitcherToolbarItem: View {
             }
 
             TabSegmentedControl(labels: labels, selected: windowTabs.firstIndex { $0.id == activeTabID }) { index in
-                // The tabs of this body. Its labels and its tabs reach the
-                // control in one update, so the index fits them.
-                guard windowTabs.indices.contains(index), windowTabs[index].id != activeTabID else { return }
+                // The labels and these tabs reach the control in one update,
+                // so the index fits. The selected segment acts too: it goes
+                // from the project screen back to the tab.
+                guard windowTabs.indices.contains(index) else { return }
                 appState.selectTab(windowTabs[index].id, projectID: projectID)
             }
             .fixedSize()
@@ -90,9 +91,9 @@ struct TabSwitcherToolbarItem: View {
 /// It is not a SwiftUI `Picker`. The toolbar measures a picker once for each
 /// view identity, so a picker needs a new identity at each change of its
 /// labels, or it keeps the old width after Command-T and Command-W. A new
-/// identity made the whole toolbar item again at a switch of tabs, which took
-/// longer than the rest of the switch (issue 1606). This view gives the
-/// toolbar the width of the labels of the moment (`sizeThatFits`).
+/// identity made the whole toolbar item again, which was about a third of the
+/// time of such a switch (issue 1606). This view gives the toolbar the width
+/// of the labels of the moment (`sizeThatFits`).
 struct TabSegmentedControl: NSViewRepresentable {
     let labels: [String]
     let selected: Int?

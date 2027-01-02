@@ -21,7 +21,7 @@ struct TabSegmentedControlTests {
             return try #require(Self.control(in: view))
         }
 
-        private static func control(in view: NSView) -> NSSegmentedControl? {
+        static func control(in view: NSView) -> NSSegmentedControl? {
             (view as? NSSegmentedControl) ?? view.subviews.lazy.compactMap { control(in: $0) }.first
         }
     }
@@ -30,8 +30,8 @@ struct TabSegmentedControlTests {
         (0 ..< control.segmentCount).map { control.label(forSegment: $0) }
     }
 
-    /// Issue 1606: a new control at a switch of tabs took longer than the rest
-    /// of the switch.
+    /// Issue 1606: a new control at a switch of tabs was about a third of the
+    /// time of the switch.
     @Test
     func a_change_of_labels_keeps_the_control() throws {
         let host = Host()
@@ -88,5 +88,63 @@ struct TabSegmentedControlTests {
     @Test
     func no_shown_tab_selects_no_segment() throws {
         #expect(try Host().show(["1", "2"], selected: nil).selectedSegment == -1)
+    }
+
+    /// The toolbar item over a project with `count` tabs, in the key window.
+    private func makeItem(count: Int) throws -> (
+        state: AppState, windowState: WindowState, project: Project, window: NSWindow, item: NSView
+    ) {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        while state.model.tabs(of: project.id).count < count {
+            state.createTab(projectID: project.id, projectPath: project.path)
+        }
+        let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.noteKeyWindow(windowState)
+        let item = NSHostingView(rootView: TabSwitcherToolbarItem().environment(state))
+        item.frame.size = NSSize(width: 400, height: 50)
+        item.layoutSubtreeIfNeeded()
+        return (state, windowState, project, window, item)
+    }
+
+    @Test
+    func the_toolbar_item_keeps_its_control_at_a_switch_of_tabs() async throws {
+        let (state, _, project, window, item) = try makeItem(count: 6)
+        defer { window.close() }
+        let tabs = state.model.tabs(of: project.id)
+        state.selectTab(tabs[0].id, projectID: project.id)
+        try await waitForLabels(["1", "2", "3", "4", "⋯"], in: item)
+        let first = try #require(Host.control(in: item))
+
+        state.selectTab(tabs[5].id, projectID: project.id)
+        try await waitForLabels(["⋯", "3", "4", "5", "6"], in: item)
+        #expect(Host.control(in: item) === first)
+        #expect(first.selectedSegment == 4)
+    }
+
+    /// On the project screen, the segment of the tab behind it is selected,
+    /// and a click on it goes back to the tab.
+    @Test
+    func a_click_on_the_selected_segment_ends_the_project_screen() throws {
+        let (state, windowState, project, window, item) = try makeItem(count: 2)
+        defer { window.close() }
+        state.showProjectScreen(project, in: windowState)
+        #expect(windowState.showsProjectScreen)
+        item.layoutSubtreeIfNeeded()
+
+        let control = try #require(Host.control(in: item))
+        #expect(control.sendAction(control.action, to: control.target))
+        #expect(!windowState.showsProjectScreen)
+    }
+
+    private func waitForLabels(_ expected: [String], in item: NSView) async throws {
+        for _ in 0 ..< 200 {
+            item.layoutSubtreeIfNeeded()
+            if let control = Host.control(in: item), labels(of: control) == expected { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(Host.control(in: item).map(labels) == expected)
     }
 }
