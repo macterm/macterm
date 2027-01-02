@@ -1081,6 +1081,8 @@ struct ExtensionCardRows: View {
 ///
 /// A row that does not fit is not in the view, so no click, key or VoiceOver
 /// reaches it: its own `ViewThatFits` gets no height and takes the empty view.
+/// The empty view is hidden from VoiceOver. Without that, a row that showed
+/// before stays an element.
 ///
 /// The height of a row must not depend on its width, so a row does not wrap:
 /// the layout measures each row at its own width.
@@ -1100,7 +1102,7 @@ struct RowsThatFit<Item, ID: Hashable, Row: View>: View {
             ForEach(items, id: id) { item in
                 ViewThatFits(in: .vertical) {
                     row(item)
-                    Color.clear.frame(height: 0)
+                    Color.clear.frame(height: 0).accessibilityHidden(true)
                 }
             }
         }
