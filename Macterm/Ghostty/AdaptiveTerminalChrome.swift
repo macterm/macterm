@@ -72,8 +72,8 @@ final class AdaptiveTerminalChrome {
     private var samplers: [ObjectIdentifier: WindowSampler] = [:]
     /// What the last sample decided for a window.
     private final class TintState {
-        /// The claims on the tint, by pane, in the coordinates of the window.
-        var claims: [UUID: TerminalPaintRegion] = [:]
+        /// The panes that have a claim on the tint.
+        var claimants: Set<UUID> = []
         /// The `fillAlpha(for:)` of the sample. A close can leave a lone pane,
         /// which has its fill until the next sample gives its color to the
         /// window.
@@ -141,40 +141,14 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(in: window, delay: 0.12, retries: 2)
     }
 
-    /// A frame of a pane with sampled paint came to the screen. A program that
-    /// painted at the window opacity has a hole in the tint under its paint.
-    /// When it ends, the shell paints nothing there, and the hole showed the
-    /// bare material until two samples confirmed that: near white in a light
-    /// look. So the hole closes with the first frame that lost paint, in the
-    /// same transaction as the frame, and the pane keeps the color until the
-    /// samples decide. This guesses no color. If the paint comes back, the
-    /// hole does too.
+    /// A frame of a pane with a sampled color came to the screen. The hole in
+    /// the tint takes the shape of the paint of this frame, in the same
+    /// transaction as the frame (`TerminalFramePaint`). So each place has one
+    /// layer of a color: a row that has no paint any more gets the color of the
+    /// pane at once, also when a program ends and no sample confirmed that yet.
     func frameDidShow(in view: GhosttyTerminalNSView) {
-        guard Preferences.shared.adaptiveTerminalChromeEnabled, view.frameIsWhole, isShown(view),
-              let window = view.window,
-              let bounds = view.sampledPaintedUnitBounds,
-              let color = currentCandidate(for: view), Self.paneFill(color) == nil,
-              let share = Self.paintedShare(of: view, in: bounds)
-        else { return }
-        let isGone = share < view.sampledPaintedShare * Self.minimumKeptPaint
-        guard isGone != view.paintIsGone else { return }
-        view.paintIsGone = isGone
-        refreshPresentation(for: shownViews(in: window))
-        if isGone { requestSamplingBurst(in: window, delay: 0.12, retries: 2) }
-    }
-
-    /// The paint is gone when a frame has less than this part of the paint of
-    /// the last sample. A fixed limit is not enough: the shell can have much
-    /// paint of its own (a diff in color), and the bare material then showed
-    /// around it. The refill is a second layer under the paint that stays, which
-    /// is less visible.
-    private static let minimumKeptPaint = 0.9
-
-    /// The share of `bounds` that the frame on the layer of `view` paints.
-    static func paintedShare(of view: GhosttyTerminalNSView, in bounds: CGRect) -> Double? {
-        (view.layer?.contents as? IOSurface).flatMap {
-            AdaptiveTerminalBackgroundDetector.paintedShare(of: $0, in: bounds, minimumAlpha: minimumPaintedAlpha)
-        }
+        guard Preferences.shared.adaptiveTerminalChromeEnabled, isShown(view) else { return }
+        layoutPaintRegions(in: view.window)
     }
 
     private static var minimumPaintedAlpha: UInt8 {
@@ -215,9 +189,8 @@ final class AdaptiveTerminalChrome {
     /// TUI's exit clears the way any other exit does.
     func terminalBackgroundDidChange(_: NSColor, in view: GhosttyTerminalNSView) {
         presentReport(of: view)
-        // The repaint that comes with the report moves the paint too, and the
-        // hole under a translucently reported color is cut from the sampled
-        // geometry.
+        // The program can paint its cells with the color too. A sample tells,
+        // and then the fill goes (`presentation`).
         requestSamplingBurst(after: view, delay: 0.12)
     }
 
@@ -235,7 +208,6 @@ final class AdaptiveTerminalChrome {
            stalePanes[view.paneID] != nil || sampled.distance(to: withdrawn) < Self.sameColorDistance
         {
             view.sampledDominantBackgroundColor = nil
-            view.sampledPaintedUnitBounds = nil
             // The last frame of a pane behind a zoomed one still has the paint.
             markStale(view)
         }
@@ -406,10 +378,9 @@ final class AdaptiveTerminalChrome {
 
         // A reported (OSC 11) color is presented over whatever this finds
         // (`currentCandidate`) but never stops inference: the sampled color
-        // and paint geometry stay current, which is what the presentation
-        // falls back to the moment the report is withdrawn, and what cuts the
-        // tint under a translucently reported paint.
-        var paintedBounds: CGRect?
+        // stays current, which is what the presentation falls back to the
+        // moment the report is withdrawn, and what says that the cells carry
+        // the reported color.
         let candidate: NSColor? = if let surface = view.layer?.contents as? IOSurface {
             effectiveCandidate(
                 AdaptiveTerminalBackgroundDetector.dominantColor(
@@ -420,10 +391,7 @@ final class AdaptiveTerminalChrome {
                     // draws — the pane keeps its color and the chrome never
                     // learns about it.
                     minimumAlpha: Self.minimumPaintedAlpha
-                ).map { match in
-                    paintedBounds = match.paintedUnitBounds
-                    return match.color(in: RendererFrameColorSpace.of(surface))
-                }
+                ).map { $0.color(in: RendererFrameColorSpace.of(surface)) }
             )
         } else {
             nil
@@ -453,21 +421,12 @@ final class AdaptiveTerminalChrome {
         switch change {
         case .applyColor:
             view.sampledDominantBackgroundColor = candidate
-            view.sampledPaintedUnitBounds = paintedBounds
             stalePanes[id] = nil
         case .clear:
             view.sampledDominantBackgroundColor = nil
-            view.sampledPaintedUnitBounds = nil
             stalePanes[id] = nil
         case nil:
-            // A confirmed color that has not changed still moves with the pane:
-            // a resize or a redraw shifts where the paint sits even when its
-            // color is identical. The paint of another color, which is not
-            // confirmed, does not move it: it would open a hole for that paint
-            // while the pane still has the old color.
-            if view.sampledDominantBackgroundColor != nil, paintedBounds != nil, !stabilizer.hasPendingObservation {
-                view.sampledPaintedUnitBounds = paintedBounds
-            }
+            break
         }
         return stabilizer.hasPendingObservation
     }
@@ -508,7 +467,7 @@ final class AdaptiveTerminalChrome {
         }
         if let window {
             let state = tintStates.object(forKey: window) ?? TintState()
-            state.claims = Dictionary(zip(views, regions).compactMap { view, region in region.map { (view.paneID, $0) } }) { $1 }
+            state.claimants = Set(zip(views, regions).compactMap { $1 == nil ? nil : $0.paneID })
             state.fillAlpha = fillAlpha
             state.tintAlpha = Self.tintAlpha(of: window)
             tintStates.setObject(state, forKey: window)
@@ -531,7 +490,7 @@ final class AdaptiveTerminalChrome {
     /// kept the size of the zoomed pane, and the panes that came back showed
     /// the bare material.
     func panesDidMove(in window: NSWindow?) {
-        guard let window, let state = tintStates.object(forKey: window), !state.claims.isEmpty else { return }
+        guard let window, let state = tintStates.object(forKey: window), !state.claimants.isEmpty else { return }
         WindowAppearance.setNeedsPaintRegionLayout(in: window)
     }
 
@@ -555,26 +514,23 @@ final class AdaptiveTerminalChrome {
         requestSamplingBurst(in: window, delay: 0.12, retries: 0)
     }
 
-    /// Moves the claims to the places of the panes. The view that has the tint
-    /// calls it from its layout, which is after the layout of the panes and
-    /// before the frame shows. It only moves the claims that the last sample
-    /// made. It makes none, and it presents nothing to the panes.
+    /// Gives the claims the places of the panes and the paint of the frames that
+    /// they show. The view that has the tint calls it from its layout, which is
+    /// after the layout of the panes and before the frame shows, and each new
+    /// frame of a pane calls it (`frameDidShow`). Only a pane that had a claim at
+    /// the last sample gets one here, and nothing is presented to the panes.
     func layoutPaintRegions(in window: NSWindow?) {
-        guard let window, let state = tintStates.object(forKey: window), !state.claims.isEmpty else { return }
+        guard let window, let state = tintStates.object(forKey: window), !state.claimants.isEmpty else { return }
         let regions: [TerminalPaintRegion] = shownViews(in: window).compactMap { view in
-            guard let claim = state.claims[view.paneID],
-                  let region = presentation(of: view, color: currentCandidate(for: view), fillAlpha: state.fillAlpha).region
-            else { return nil }
-            let now = region.inWindow(of: view)
-            // The fill of a pane has its new size at once. The cells do not:
-            // the renderer paints them later.
-            return view.sampledPaintedRect == nil ? now : claim.moved(to: now.frame, cellSize: view.cellHeightPoints)
+            guard state.claimants.contains(view.paneID) else { return nil }
+            return presentation(of: view, color: currentCandidate(for: view), fillAlpha: state.fillAlpha).region?
+                .inWindow(of: view)
         }
         WindowAppearance.updateTerminalPaintRegions(in: window, regions: regions)
     }
 
     /// The split layout has other panes or places. The sample after the
-    /// animation finds the new paint of the cells.
+    /// animation reads their colors at the new sizes.
     func splitLayoutDidChange() {
         guard Preferences.shared.adaptiveTerminalChromeEnabled else { return }
         for window in shownWindows() {
@@ -650,7 +606,9 @@ final class AdaptiveTerminalChrome {
             // The scroll view has the size of the pane. The terminal gets it
             // in a later layout pass.
             frame: view.enclosingScrollView.map { view.convert($0.bounds, from: $0) } ?? view.bounds,
-            paintedRect: view.sampledPaintedRect,
+            // An opaque color has no hole, so its frames are not read.
+            paint: view.sampledDominantBackgroundColor == nil ? nil
+                : color.flatMap(Self.paneFill) == nil ? view.framePaint(minimumAlpha: Self.minimumPaintedAlpha) : [],
             hiddenInLayout: view.hiddenInLayout || revealingPanes[view.paneID] != nil,
             fillAlpha: fillAlpha
         )
@@ -682,20 +640,20 @@ final class AdaptiveTerminalChrome {
     static func presentation(
         of color: NSColor?,
         frame: CGRect,
-        paintedRect: CGRect?,
+        paint: [CGRect]?,
         hiddenInLayout: Bool,
         fillAlpha: CGFloat?
     ) -> Presentation {
         guard let color else { return Presentation() }
-        if paneFill(color) == nil, paintedRect == nil, let fillAlpha {
+        if paneFill(color) == nil, paint == nil, let fillAlpha {
             return Presentation(
                 fill: color.withAlphaComponent(fillAlpha),
-                region: paintRegion(color: color, frame: frame, paintedRect: frame, hiddenInLayout: hiddenInLayout)
+                region: paintRegion(color: color, frame: frame, paint: [frame], hiddenInLayout: hiddenInLayout)
             )
         }
         return Presentation(
             fill: paneFill(color),
-            region: paintRegion(color: color, frame: frame, paintedRect: paintedRect, hiddenInLayout: hiddenInLayout)
+            region: paintRegion(color: color, frame: frame, paint: paint, hiddenInLayout: hiddenInLayout)
         )
     }
 
@@ -709,12 +667,13 @@ final class AdaptiveTerminalChrome {
     /// The pane's claim on the window tint (in the pane's coordinates): its
     /// whole frame cut out and refilled in its color, except under its paint.
     /// Nil when it claims none: no detected color, an opaque one (the pane
-    /// fill stands in for the tint there), no sampled paint yet — or a pane
-    /// the layout is holding invisible behind a zoomed sibling.
+    /// fill stands in for the tint there), no sampled color (`paint` is
+    /// nil: no cell carries it) — or a pane the layout is holding invisible
+    /// behind a zoomed sibling.
     ///
     /// That last case is why this is a rule and not two guards inline. A
     /// zoomed-away pane stays mounted at opacity 0 with its frame, its
-    /// remembered color and its sampled paint intact, so unzoom can slide it
+    /// remembered color and its last frame intact, so unzoom can slide it
     /// back without re-detecting. Every one of those is right to keep; the
     /// hole is not. A hole is only correct while the terminal's own paint is
     /// on top of it, and with the pane invisible the cut showed the bare
@@ -723,15 +682,14 @@ final class AdaptiveTerminalChrome {
     static func paintRegion(
         color: NSColor?,
         frame: CGRect,
-        paintedRect: CGRect?,
+        paint: [CGRect]?,
         hiddenInLayout: Bool
     ) -> TerminalPaintRegion? {
-        guard !hiddenInLayout, let color, paneFill(color) == nil, let paintedRect else { return nil }
+        guard !hiddenInLayout, let color, paneFill(color) == nil, let paint else { return nil }
         // The size of the terminal can be one layout pass behind the pane.
-        let painted = paintedRect.intersection(frame)
         return TerminalPaintRegion(
             frame: frame,
-            painted: painted.isNull ? CGRect(origin: frame.origin, size: .zero) : painted,
+            painted: paint.map { $0.intersection(frame) }.filter { !$0.isEmpty },
             color: color.withAlphaComponent(1).cgColor
         )
     }
@@ -863,7 +821,6 @@ final class AdaptiveTerminalChrome {
 
     private func clearPresentation(of view: GhosttyTerminalNSView) {
         view.sampledDominantBackgroundColor = nil
-        view.sampledPaintedUnitBounds = nil
         view.presentProgramBackground(nil, fill: nil)
     }
 

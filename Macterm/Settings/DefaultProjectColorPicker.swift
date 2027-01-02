@@ -13,7 +13,7 @@ struct DefaultProjectColorPicker: View {
     @State private var systemColorChanges = 0
 
     var body: some View {
-        Picker("Default project color", selection: $preferences.defaultProjectColor) {
+        Picker(selection: $preferences.defaultProjectColor) {
             ForEach(DefaultProjectColor.allCases) { choice in
                 Label {
                     Text(verbatim: choice.displayName)
@@ -22,6 +22,8 @@ struct DefaultProjectColorPicker: View {
                 }
                 .tag(choice)
             }
+        } label: {
+            SettingsRowLabel(AppearanceEntries.projectColor)
         }
         .id(systemColorChanges)
         .onReceive(NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)) { _ in

@@ -54,7 +54,7 @@ struct SettingsInfoPanelTests {
     func the_button_of_a_warning_has_more_space_than_its_two_texts() throws {
         let url = try #require(URL(string: "x-apple.systempreferences:"))
         func height(_ url: URL?) -> CGFloat {
-            NSHostingView(rootView: SettingsWarningBlock(title: "Title", caption: "Caption", settingsURL: url)
+            NSHostingView(rootView: SettingsWarningBlock(entry: SettingsEntry("Title", description: "Caption"), settingsURL: url)
                 .frame(width: 480)).fittingSize.height
         }
         let button = NSHostingView(rootView: Button("Open System Settings…") {}).fittingSize.height
