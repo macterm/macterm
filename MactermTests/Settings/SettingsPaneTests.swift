@@ -57,6 +57,15 @@ struct SettingsPaneTests {
         #expect(started == Set(kinds))
     }
 
+    /// Each pane is in one group of the sidebar.
+    @Test
+    func each_pane_is_in_one_group() {
+        #expect(SettingsPane.groups.flatMap(\.self).sorted { $0.id < $1.id } == SettingsPane.allCases.sorted { $0.id < $1.id })
+        #expect(SettingsPane.groups.first?.first == .general)
+        #expect(SettingsPane.visibleGroups.allSatisfy { !$0.isEmpty })
+        #expect(SettingsPane.visibleGroups.joined().contains(.intelligence) == ProjectMemory.isSupported)
+    }
+
     /// The Settings window with the pane selected in its sidebar.
     private func settings(at pane: SettingsPane) async throws -> NSWindow {
         let state = TestModel.appState()
@@ -72,8 +81,7 @@ struct SettingsPaneTests {
         )
         window.orderFrontRegardless()
         let sidebar = try #require(await wait { views(NSTableView.self, in: window).first { $0.numberOfRows > 0 } })
-        let row = try #require(SettingsPane.visible.firstIndex(of: pane))
-        sidebar.selectRowIndexes([row], byExtendingSelection: false)
+        try sidebar.selectRowIndexes([#require(sidebar.row(of: pane))], byExtendingSelection: false)
         return window
     }
 
@@ -95,5 +103,15 @@ struct SettingsPaneTests {
             try? await Task.sleep(for: .milliseconds(20))
         }
         return nil
+    }
+}
+
+extension NSTableView {
+    /// The row of `pane` in the sidebar of Settings. The list has a row with
+    /// no height before each group: its header, which Macterm leaves empty.
+    func row(of pane: SettingsPane) -> Int? {
+        let rows = (0 ..< numberOfRows).filter { rect(ofRow: $0).height > 0 }
+        guard let index = SettingsPane.visible.firstIndex(of: pane), rows.indices.contains(index) else { return nil }
+        return rows[index]
     }
 }

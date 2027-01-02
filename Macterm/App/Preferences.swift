@@ -128,11 +128,13 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
     /// What following the channel gets you, for the caption under Settings →
     /// Updates' picker. Stable releases reach every channel: Sparkle always
     /// admits the default channel beside `Updater.allowedChannels`.
-    var summary: String {
+    var summary: String { String(localized: summaryText) }
+
+    var summaryText: LocalizedStringResource {
         switch self {
-        case .stable: String(localized: "Stable releases only.")
-        case .beta: String(localized: "Betas of the next release and stable releases.")
-        case .tip: String(localized: "A build of every commit that passes CI, and stable releases. Tip builds get no release tests.")
+        case .stable: "Stable releases only."
+        case .beta: "Betas of the next release and stable releases."
+        case .tip: "A build of every commit that passes CI, and stable releases. Tip builds get no release tests."
         }
     }
 

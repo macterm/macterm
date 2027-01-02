@@ -13,7 +13,10 @@ recordings never touch the host's screen, keyboard or defaults domain.
   stays free (a demo take). `vm -s <n> down` stops and deletes the clone and
   frees the slot. `vm slots` lists them. A lock whose VM is gone is reclaimed
   after 3 hours. `install`, `gh`, `open`, `ssh`, `shot`, `type`, `key`,
-  `click`, `steps`.
+  `click`, `steps`, and the review verbs (below): `app`, `set`, `settings`,
+  `macterm`, `keycheck`, `shots`, `sheet`. If tart ends before the VM runs
+  ("Internal Virtualization error"), `fresh` tries one more time after
+  10 s, then frees the slot and exits with 5 and the text of tart.
 - **A slot belongs to the session that claimed it.** A command on a slot of
   another session does nothing and exits with 4. The error names the owner and
   your slot. Without `-s`, a command uses your slot; with two slots of yours,
@@ -68,7 +71,11 @@ recordings never touch the host's screen, keyboard or defaults domain.
 
    ```sh
    git -C ~/.local/share/macterm-vm/checkout pull --ff-only
+   ~/.local/share/macterm-vm/checkout/scripts/vm/setup.sh
    ```
+
+   `setup.sh` copies this README to the state folder, where the skill of the
+   user agent reads it.
 4. Make `macterm-base` (below), or copy it from another Mac with
    `tart export` and `tart import`.
 
@@ -205,6 +212,66 @@ mup
 `scripts/vm/test_vnc.py` tests the parser and the runner with a fake client:
 `python3 -m unittest discover -s scripts/vm`. On a Mac with the venv, it also
 runs the real `vncdotool` against a server that does not answer.
+
+## Review verbs
+
+The steps that each UI review needs, in one command each (`review.py`). A step
+that did not work stops the verb with the reason and exit 1, not with a picture
+of the wrong thing.
+
+| Verb | Does |
+| --- | --- |
+| `app [<name>]` | quits the app in the VM, opens it again and waits until its CLI answers (60 s). The name (default `Macterm Debug`) stays for the later verbs of the slot. |
+| `set <key>=<value> ...` | a key of `settings.yaml` by its name (`font-size`) or with its section (`terminal.font-size`); an empty value removes the key (`cursor-shape=` is the default); `theme` sets the light and the dark theme; `appearance=dark\|light` and `language=<code>\|system` (`ko`, `zh-Hans`). The app reads the file at once. For `appearance` and `language`, the app opens again. The schema (`assets/settings.schema.json`) checks each value first. |
+| `settings <pane>` | opens Settings at a pane: `General`, `Appearance`, `Quick Terminal` ... Prints the frame of the window in points. |
+| `macterm <args...>` | the CLI of the app in the VM: `macterm project create ~/dev`, `macterm project select dev`, `macterm tab new`. |
+| `keycheck [<checkout>]` | the server key of the VM against `scripts/build-server.sh key` of the checkout (default: the checkout of this folder). |
+| `shots <plan> [--vary <key>=<a>,<b> ...] [--out <dir>] [--crop window\|<x>,<y>,<w>,<h>]` | runs the plan one time for each set of values, then puts all pictures in `<dir>/sheet.png` at half size, each with its name. Prints each picture and the sheet. |
+| `sheet <out.png> <in.png> ... [--columns <n>]` | pictures in one sheet at half size (no slot). |
+
+A plan is a step list (below) with three more steps: `app`, `set ...` and
+`settings <pane>`. Each `shot <name>` puts the picture in
+`<dir>/<values>-<name>`. The first `--vary` is the outermost, and the values of
+the last one go across the sheet. `--crop window` keeps the window that is in
+front at the end of each pass. Put a value with spaces in quotes
+(`set theme="Catppuccin Mocha"`). The verb checks each `set` and `--vary`
+value before the first picture.
+
+```text
+# plan.txt: the cursor preview of Settings
+settings Appearance
+wait 0.5
+shot cursor.png
+```
+
+```sh
+vm -s 1 shots plan.txt --vary appearance=dark,light --vary cursor-shape=,block,bar,underline \
+  --vary font-size=20,36 --crop window --out shots
+```
+
+`appearance` changes the look of macOS. The window of Macterm follows the
+background of the terminal theme (`window-theme`), so with the default theme
+the window stays dark in light mode. For a light window, set a light theme too
+(`--vary appearance=light --vary light-theme=...`, or `set theme=...`).
+
+How it finds things:
+
+- `settings` presses Command-comma and waits until the app has one window
+  more (`CGWindowListCopyWindowInfo`, which needs no permission) than its
+  terminal windows (`macterm window list`); the front window is then Settings.
+  It clicks the first row of the sidebar (General), then presses Down or Up,
+  from the last pane in the log to the target. The app logs each pane that
+  opens (`SettingsPaneTimer`), so the verb stops at the right pane also where
+  Intelligence is not in the list. When the click logs no pane (General was
+  open already, or the click missed), Down and then Up prove General. A key
+  that opens no pane is an error. The row is a fixed point in the window: the
+  accessibility tree needs a permission that the VM does not give to ssh, and
+  the log proves each pane.
+- `app` waits for `macterm status`, and `keycheck` reads its server line.
+- `set` writes the settings file of the app (`settings.debug.yaml` for the
+  Debug app, by its bundle id) in one step (a new file and a rename), so the
+  watcher of the app never reads half a file. The schema checks each value,
+  also its range and its pattern. A list value becomes one value.
 
 ## Traps
 

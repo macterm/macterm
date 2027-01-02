@@ -11,8 +11,7 @@ the destination of ssh pass through exactly as you wrote them:
   macterm ssh -p 2222 -i ~/.ssh/id_ed25519 user@example.com
   macterm ssh --terminfo=false user@example.com
 
-This is the engine behind the ssh wrapper of the shell integration (the ssh-env
-and ssh-terminfo features). It mirrors `ghostty +ssh`.
+This is the engine behind the ssh wrapper of the shell integration.
 
 USAGE: macterm ssh [--forward-env <forward-env>] [--terminfo <terminfo>] [--cache <cache>] [--ssh <ssh>] [--verbose] [<ssh-args> ...]
 

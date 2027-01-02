@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum WidgetsEntries {
+    static let layoutFile = SettingsEntry("Layout file", words: "YAML, arrangement, path")
+    static let widgets = SettingsSection("Widgets", [layoutFile])
+
+    static let sections = [widgets]
+}
+
 /// Settings → Widgets: every widget on the desktop, each removable from here,
 /// since a widget can be hidden behind windows or on a display that isn't in
 /// front of the user. Editing — typing into it, moving and resizing it — is
@@ -10,7 +17,7 @@ struct WidgetsSettings: View {
     private var appState
 
     var body: some View {
-        Form {
+        SettingsForm(.widgets) {
             Section {
                 SettingsInfoPanel(
                     symbol: "widget.small",
@@ -29,12 +36,15 @@ struct WidgetsSettings: View {
                 if appState.desktopWidgets.isEmpty {
                     Text("No widgets.")
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .settingsPart(of: WidgetsEntries.widgets)
                 } else {
                     ForEach(Array(appState.desktopWidgets.enumerated()), id: \.element.id) { index, widget in
                         WidgetRow(index: index + 1, widget: widget)
+                            .settingsPart(of: WidgetsEntries.widgets)
                     }
                 }
-                LabeledContent("Layout file") {
+                LabeledContent {
                     let exists = FileManager.default.fileExists(atPath: appState.widgetLayoutStore.fileURL.path)
                     Button(WidgetsSettings.layoutFilePath(appState)) {
                         appState.appDelegate?.finderServices.openTextFiles([
@@ -46,11 +56,12 @@ struct WidgetsSettings: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .disabled(!exists)
+                } label: {
+                    SettingsRowLabel(WidgetsEntries.layoutFile)
                 }
+                .settingsRow(WidgetsEntries.layoutFile)
             } header: {
-                HStack {
-                    Text("Widgets")
-                    Spacer()
+                SettingsSectionHeader(WidgetsEntries.widgets) {
                     Button {
                         appState.createDesktopWidget()
                     } label: {
@@ -62,7 +73,6 @@ struct WidgetsSettings: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     /// `~/.config/macterm/widgets.yaml`, home-contracted.

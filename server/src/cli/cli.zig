@@ -370,8 +370,8 @@ const mcp_setup =
     \\    claude mcp add --scope user macterm -- /Applications/Macterm.app/Contents/Resources/bin/macterm mcp
     \\  Codex:
     \\    codex mcp add macterm -- /Applications/Macterm.app/Contents/Resources/bin/macterm mcp
-    \\  Gemini CLI:
-    \\    gemini mcp add -s user macterm /Applications/Macterm.app/Contents/Resources/bin/macterm mcp
+    \\  Antigravity CLI:
+    \\    agy mcp add macterm /Applications/Macterm.app/Contents/Resources/bin/macterm mcp
     \\  OpenCode, in opencode.json:
     \\    "mcp": {"macterm": {"type": "local", "command": ["/Applications/Macterm.app/Contents/Resources/bin/macterm", "mcp"]}}
     \\
@@ -413,7 +413,7 @@ const ssh_command: Command = .{
     \\  macterm ssh -p 2222 -i ~/.ssh/id_ed25519 user@example.com
     \\  macterm ssh --terminfo=false user@example.com
     \\
-    \\This is the engine behind the ssh wrapper of the shell integration (the ssh-env and ssh-terminfo features). It mirrors `ghostty +ssh`.
+    \\This is the engine behind the ssh wrapper of the shell integration.
     ,
     .options = &.{
         .{ .names = &.{"--forward-env"}, .value = "forward-env", .default = "true", .abstract = "Set TERM and request SendEnv forwarding." },
@@ -4732,7 +4732,7 @@ test "skills prints the notice with exit 0 and no server, whatever the arguments
     for ([_][]const u8{
         "claude mcp add --scope user macterm -- /Applications/Macterm.app/Contents/Resources/bin/macterm mcp",
         "codex mcp add macterm -- /Applications/Macterm.app/Contents/Resources/bin/macterm mcp",
-        "gemini mcp add -s user macterm /Applications/Macterm.app/Contents/Resources/bin/macterm mcp",
+        "agy mcp add macterm /Applications/Macterm.app/Contents/Resources/bin/macterm mcp",
         "\"mcp\": {\"macterm\": {\"type\": \"local\", \"command\": [\"/Applications/Macterm.app/Contents/Resources/bin/macterm\", \"mcp\"]}}",
     }) |line| {
         const at = std.mem.indexOf(u8, notice.written(), try std.mem.concat(arena, u8, &.{ "\n    ", line, "\n" }));

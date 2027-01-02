@@ -47,7 +47,7 @@ enum AdaptiveIconPreview {
             let themes = AppIconTheme.available()
             VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
                 HStack(alignment: .top, spacing: 8) {
-                    Text("Color theme")
+                    Text(AppearanceEntries.iconTheme.title)
                     Spacer(minLength: 0)
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(themes) { theme in
@@ -67,8 +67,7 @@ enum AdaptiveIconPreview {
                     }
                     .accessibilityElement(children: .contain)
                 }
-                Text("The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style.")
-                    .settingsSecondaryText()
+                AppearanceEntries.iconTheme.description.map { Text($0).settingsSecondaryText() }
             }
             .onAppear { controller.previewShown = true }
             .onDisappear { controller.previewShown = false }

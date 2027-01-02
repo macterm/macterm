@@ -16,11 +16,12 @@ struct SettingsPaneSpeedBench {
         defer { window.close() }
         try await Task.sleep(for: .seconds(2))
         let table = try #require(Self.views(in: window.contentView).lazy.compactMap { $0 as? NSTableView }.first)
-        let updates = try #require(SettingsPane.visible.firstIndex(of: .updates))
+        let updates = try #require(table.row(of: .updates))
         // From Updates each time, so that the end of a heavy pane does not
         // count for the next one.
         for visit in 1 ... 3 {
-            for (row, pane) in SettingsPane.visible.enumerated() where ![.extensions, .updates].contains(pane) {
+            for pane in SettingsPane.visible where ![.extensions, .updates].contains(pane) {
+                let row = try #require(table.row(of: pane))
                 let open = await Self.time(window) { table.selectRowIndexes([row], byExtendingSelection: false) }
                 Self.write("visit \(visit) \(pane.rawValue): \(open)")
                 let leave = await Self.time(window) { table.selectRowIndexes([updates], byExtendingSelection: false) }

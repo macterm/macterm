@@ -33,22 +33,10 @@ enum AdaptiveTerminalBackgroundDetector {
         let blue: UInt8
         let alpha: UInt8
         let coverage: Double
-        /// Where the painted color actually sits in the frame, as fractions of
-        /// the sampled surface with a top-left origin. Nil when sampled from a
-        /// bare pixel list with no geometry. The renderer paints only cells, so
-        /// this excludes the window padding — which is what lets a caller
-        /// suppress its own backdrop under the paint without stranding the
-        /// padding on a bare desktop.
-        var paintedUnitBounds: CGRect?
-
         /// The winning color's *own* footprint, as fractions of the sampled
         /// grid with a top-left origin — the signal that separates a
         /// background from something drawn on one. Nil when sampled from a
         /// bare pixel list with no geometry.
-        ///
-        /// Distinct from `paintedUnitBounds`, which is every painted pixel
-        /// regardless of color, walked out to the real edge in surface
-        /// coordinates because a caller cuts its backdrop to it.
         var dominantUnitBounds: CGRect?
 
         /// The painted color, carrying the alpha it was painted at. Consumers
@@ -362,9 +350,7 @@ enum AdaptiveTerminalBackgroundDetector {
         guard !columns.isEmpty, !rows.isEmpty else { return nil }
 
         var pixels: [Pixel] = []
-        var positions: [(x: Int, y: Int)] = []
         pixels.reserveCapacity(rows.count * columns.count)
-        positions.reserveCapacity(rows.count * columns.count)
         for y in rows {
             for x in columns {
                 let offset = y * bytesPerRow + x * bytesPerElement
@@ -373,7 +359,6 @@ enum AdaptiveTerminalBackgroundDetector {
                 let red = base.load(fromByteOffset: offset + 2, as: UInt8.self)
                 let alpha = base.load(fromByteOffset: offset + 3, as: UInt8.self)
                 pixels.append(Pixel(red: red, green: green, blue: blue, alpha: alpha))
-                positions.append((x: x, y: y))
             }
         }
         guard let vote = vote(
@@ -398,130 +383,7 @@ enum AdaptiveTerminalBackgroundDetector {
 
         var match = vote.match
         match.dominantUnitBounds = dominantBounds
-        match.paintedUnitBounds = paintedUnitBounds(
-            samples: (pixels: pixels, positions: positions),
-            minimumAlpha: minimumAlpha,
-            reader: PixelReader(
-                base: base,
-                bytesPerRow: bytesPerRow,
-                bytesPerElement: bytesPerElement,
-                width: width,
-                height: height
-            )
-        )
         return match
-    }
-
-    /// The share of a small grid of points in `bounds` (unit coordinates with a
-    /// top-left origin) that `surface` paints. Each new frame of a pane with a
-    /// hole in the tint asks for it, so it reads 64 pixels and no more. Nil
-    /// when the surface is not readable.
-    static func paintedShare(of surface: IOSurface, in bounds: CGRect, minimumAlpha: UInt8) -> Double? {
-        let width = IOSurfaceGetWidth(surface)
-        let height = IOSurfaceGetHeight(surface)
-        let bytesPerRow = IOSurfaceGetBytesPerRow(surface)
-        guard IOSurfaceGetPixelFormat(surface) == kCVPixelFormatType_32BGRA,
-              IOSurfaceGetBytesPerElement(surface) == 4,
-              width > 0, height > 0, bytesPerRow / 4 >= width,
-              IOSurfaceGetAllocSize(surface) / height >= bytesPerRow
-        else { return nil }
-        var seed: UInt32 = 0
-        guard IOSurfaceLock(surface, [.readOnly], &seed) == kIOReturnSuccess else { return nil }
-        defer { IOSurfaceUnlock(surface, [.readOnly], &seed) }
-
-        let reader = PixelReader(
-            base: IOSurfaceGetBaseAddress(surface),
-            bytesPerRow: bytesPerRow,
-            bytesPerElement: 4,
-            width: width,
-            height: height
-        )
-        let side = 8
-        var painted = 0
-        for index in 0 ..< side * side {
-            let x = bounds.minX + bounds.width * (CGFloat(index % side) + 0.5) / CGFloat(side)
-            let y = bounds.minY + bounds.height * (CGFloat(index / side) + 0.5) / CGFloat(side)
-            let alpha = reader.alpha(x: Int(x * CGFloat(width)), y: Int(y * CGFloat(height)))
-            if alpha > 0, alpha >= minimumAlpha { painted += 1 }
-        }
-        return Double(painted) / Double(side * side)
-    }
-
-    /// Random access to the locked surface, so the painted region's edge can be
-    /// refined pixel by pixel instead of being guessed from the coarse grid.
-    private struct PixelReader {
-        let base: UnsafeMutableRawPointer
-        let bytesPerRow: Int
-        let bytesPerElement: Int
-        let width: Int
-        let height: Int
-
-        func alpha(x: Int, y: Int) -> UInt8 {
-            guard x >= 0, y >= 0, x < width, y < height else { return 0 }
-            return base.load(fromByteOffset: y * bytesPerRow + x * bytesPerElement + 3, as: UInt8.self)
-        }
-    }
-
-    /// The region the terminal is painting, in unit coordinates with a
-    /// top-left origin.
-    ///
-    /// Judged by alpha, not by color: every explicitly-painted cell already
-    /// carries the window opacity, whatever its color, and it is the *paint*
-    /// that the caller's own backdrop must not sit under. An unpainted cell is
-    /// alpha 0 (`background-default-transparent`), so the test is unambiguous.
-    ///
-    /// The coarse grid only locates the region — its 5% edge inset, there to
-    /// keep edge artifacts out of the color vote, would otherwise stop the
-    /// bounds ~5% short of the real edge, and a caller cutting its tint to
-    /// those bounds leaves a ring where cells and tint both paint: exactly the
-    /// solid frame that gives the mismatch away. So each edge is then walked
-    /// outward a pixel at a time to where the paint actually stops.
-    private static func paintedUnitBounds(
-        samples: (pixels: [Pixel], positions: [(x: Int, y: Int)]),
-        minimumAlpha: UInt8,
-        reader: PixelReader
-    ) -> CGRect? {
-        var minX = Int.max, minY = Int.max, maxX = Int.min, maxY = Int.min
-        for (index, pixel) in samples.pixels.enumerated()
-            where pixel.alpha >= minimumAlpha && pixel.alpha > 0
-        {
-            let position = samples.positions[index]
-            minX = min(minX, position.x)
-            minY = min(minY, position.y)
-            maxX = max(maxX, position.x)
-            maxY = max(maxY, position.y)
-        }
-        guard minX <= maxX, minY <= maxY, reader.width > 0, reader.height > 0 else { return nil }
-
-        func isPainted(x: Int, y: Int) -> Bool {
-            let alpha = reader.alpha(x: x, y: y)
-            return alpha >= minimumAlpha && alpha > 0
-        }
-
-        // Walk from a mid-edge sample, which is inside the paint by
-        // construction, out to the last painted pixel.
-        let midY = (minY + maxY) / 2
-        let midX = (minX + maxX) / 2
-        var left = minX, right = maxX, top = minY, bottom = maxY
-        while left > 0, isPainted(x: left - 1, y: midY) {
-            left -= 1
-        }
-        while right < reader.width - 1, isPainted(x: right + 1, y: midY) {
-            right += 1
-        }
-        while top > 0, isPainted(x: midX, y: top - 1) {
-            top -= 1
-        }
-        while bottom < reader.height - 1, isPainted(x: midX, y: bottom + 1) {
-            bottom += 1
-        }
-
-        return CGRect(
-            x: CGFloat(left) / CGFloat(reader.width),
-            y: CGFloat(top) / CGFloat(reader.height),
-            width: CGFloat(right - left + 1) / CGFloat(reader.width),
-            height: CGFloat(bottom - top + 1) / CGFloat(reader.height)
-        )
     }
 }
 

@@ -40,10 +40,20 @@ struct SettingsInfoPanel: View {
 /// tile, an 11 pt gap to the text, the top of the tile at the top of the title.
 struct SettingsInfoBlock<Content: View>: View {
     let symbol: String
+    /// For a block that the search finds.
+    var entry: SettingsEntry?
     var tint: Color = .accentColor
     @ViewBuilder let content: Content
 
     var body: some View {
+        if let entry {
+            block.settingsRow(entry)
+        } else {
+            block.settingsNotice()
+        }
+    }
+
+    private var block: some View {
         HStack(alignment: .top, spacing: 11) {
             SettingsInfoTile(symbol: symbol, tint: tint)
             VStack(alignment: .leading, spacing: 2) {
@@ -59,17 +69,17 @@ struct SettingsInfoBlock<Content: View>: View {
 /// opens the pane of System Settings that corrects it. The button is outside the
 /// tight stack of the two texts, so it gets the standard space of a control.
 struct SettingsWarningBlock: View {
-    let title: LocalizedStringKey
-    let caption: LocalizedStringKey
+    let entry: SettingsEntry
     let settingsURL: URL?
 
     var body: some View {
-        SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
+        SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", entry: entry, tint: .orange) {
             VStack(alignment: .leading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                    Text(caption)
-                        .settingsSecondaryText()
+                    Text(entry.title)
+                    if let description = entry.description {
+                        Text(description).settingsSecondaryText()
+                    }
                 }
                 if let settingsURL {
                     Button("Open System Settings…") {

@@ -111,12 +111,13 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: useblacksmith/checkout@v1
+      # The sheet of the review verbs needs Pillow. The synthetic recording
+      # of the zoom tests needs ffmpeg.
+      - name: Install Pillow and FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-pil ffmpeg
       - name: Test
-        run: python3 -m unittest discover -s scripts/vm
-      # The synthetic recording of the zoom tests needs ffmpeg.
-      - name: Install FFmpeg
         if: success() || failure()
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+        run: python3 -m unittest discover -s scripts/vm
       - name: Test Take Library
         if: success() || failure()
         run: python3 -m unittest discover -s scripts/record-demos/vm
