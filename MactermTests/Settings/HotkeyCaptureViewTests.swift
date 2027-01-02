@@ -16,6 +16,9 @@ struct HotkeyCaptureViewTests {
         var captured: [String] = []
         var clears = 0
         var showsFirst = true
+        /// The binding of the first field: a table gives the view of a row to
+        /// another row.
+        var firstBinding = HotkeyBinding.action(.newTab)
         /// What each field drew last.
         @ObservationIgnored var drawsRecording: [HotkeyBinding: Bool] = [:]
     }
@@ -25,7 +28,7 @@ struct HotkeyCaptureViewTests {
 
         var body: some View {
             VStack(spacing: 20) {
-                if model.showsFirst { field(.action(.newTab)) }
+                if model.showsFirst { field(model.firstBinding) }
                 field(.action(.closeTab))
             }
             .frame(width: 300, height: 100)
@@ -196,7 +199,18 @@ struct HotkeyCaptureViewTests {
         #expect(h.model.state.recording == nil)
     }
 
-    /// A lazy stack can keep the view of a row and take it out of the window.
+    /// A table reuses the cell of a row that scrolled away for another row,
+    /// in the window (issue 1609).
+    @Test
+    func a_view_that_another_row_takes_ends_the_recording() async throws {
+        let h = try await Harness()
+        defer { h.window.close() }
+        h.model.firstBinding = .action(.splitRight)
+        try await h.settle()
+        #expect(h.model.state.recording == nil)
+    }
+
+    /// A view that leaves the window ends the recording.
     @Test
     func a_view_that_leaves_the_window_ends_the_recording() async throws {
         let h = try await Harness()

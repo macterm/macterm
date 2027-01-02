@@ -32,8 +32,11 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
     /// The kind of a row. Only rows of one kind share a cell, so a cell keeps
     /// the AppKit views of its kind.
     let kind: (Item) -> String
-    /// Equal for two rows of one kind with the same height at each width.
-    let heightKey: (Item) -> AnyHashable
+    /// For each row, a value that is equal for two rows of one kind with the
+    /// same height at each width. The keys are made in the body of the view
+    /// that makes the table, so a change of a value that decides a height (a
+    /// refusal note) updates the table.
+    let heightKeys: [AnyHashable]
     let row: (Item) -> Row
 
     init(
@@ -44,7 +47,7 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
     ) {
         self.items = items
         self.kind = kind
-        self.heightKey = heightKey
+        heightKeys = items.map(heightKey)
         self.row = row
     }
 
@@ -74,7 +77,7 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ table: TableView, context: Context) {
-        context.coordinator.update(to: self, animated: context.transaction.animation != nil && !context.transaction.disablesAnimations)
+        context.coordinator.update(to: self, transaction: context.transaction)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView _: TableView, context: Context) -> CGSize? {
@@ -103,17 +106,20 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
             self.parent = parent
         }
 
-        func update(to parent: KeymapTable, animated: Bool) {
+        /// A row that stays can change its height too: a fold or a search
+        /// makes another row the first or the last, and a note comes or goes.
+        /// So each update measures all rows again, from the cache.
+        func update(to parent: KeymapTable, transaction: Transaction) {
             let old = self.parent.items.map(\.id)
             self.parent = parent
             guard let table, rowWidth > 0 else { return }
             let new = parent.items.map(\.id)
-            if old == new {
-                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0 ..< new.count))
-            } else {
+            if old != new {
+                let animated = transaction.animation != nil && !transaction.disablesAnimations
                 apply(new.difference(from: old), to: table, animated: animated)
             }
-            refreshShownRows(of: table)
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0 ..< new.count))
+            withTransaction(transaction) { refreshShownRows(of: table) }
         }
 
         /// A fold, an open and each change of the search move rows: the table
@@ -145,7 +151,7 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         }
 
         func totalHeight(width: CGFloat) -> CGFloat {
-            parent.items.reduce(0) { $0 + height(of: $1, at: width) }
+            parent.items.indices.reduce(0) { $0 + height(ofRow: $1, at: width) }
         }
 
         /// SwiftUI gives the table its width: the first width loads the rows,
@@ -163,10 +169,11 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
             }
         }
 
-        private func height(of item: Item, at width: CGFloat) -> CGFloat {
+        private func height(ofRow index: Int, at width: CGFloat) -> CGFloat {
             guard width > 0 else { return 1 }
+            let item = parent.items[index]
             let column = Int(width.rounded())
-            let key = parent.heightKey(item)
+            let key = parent.heightKeys[index]
             if let height = heights[column]?[key] { return height }
             if heights[column] == nil, heights.count >= 8 { heights = [:] }
             let kind = parent.kind(item)
@@ -195,7 +202,7 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
 
         func tableView(_: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard parent.items.indices.contains(row) else { return 1 }
-            return max(1, height(of: parent.items[row], at: rowWidth))
+            return max(1, height(ofRow: row, at: rowWidth))
         }
 
         func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
@@ -259,8 +266,17 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
             false
         }
 
+        private var isSettingFrame = false
+
+        /// The one column takes the width of the frame first. With no scroll
+        /// view, the table sizes itself to its columns, so a column of another
+        /// width sets the frame again from inside the table's own update.
         override func setFrameSize(_ newSize: NSSize) {
+            guard !isSettingFrame else { return super.setFrameSize(newSize) }
+            isSettingFrame = true
+            defer { isSettingFrame = false }
             let changed = newSize.width != frame.width
+            if let column = tableColumns.first, column.width != newSize.width { column.width = newSize.width }
             super.setFrameSize(newSize)
             if changed { onWidthChange?() }
         }

@@ -2066,14 +2066,7 @@ private struct KeymapSettings: View {
         return KeymapTable(
             rows,
             kind: { row in if case .header = row { "header" } else { "keybind" } },
-            heightKey: { row in
-                TableRowHeight(
-                    isHeader: { if case .header = row { true } else { false } }(),
-                    isFirst: row.id == first,
-                    isLast: row.id == last,
-                    notes: notes(of: row, context: context)
-                )
-            },
+            heightKey: { row in heightKey(of: row, isFirst: row.id == first, isLast: row.id == last, context: context) },
             row: { row in
                 VStack(spacing: 0) {
                     tableRow(row, context: context)
@@ -2086,27 +2079,38 @@ private struct KeymapSettings: View {
         )
     }
 
-    /// What decides the height of a row: rows with equal values have one
-    /// height, so the table measures each kind once.
+    /// All that the height of a row depends on, so two rows with equal values
+    /// have one height: a title can wrap, the flag glyphs take width, and a
+    /// note adds lines.
     private struct TableRowHeight: Hashable {
         let isHeader: Bool
         let isFirst: Bool
         let isLast: Bool
+        let title: String
+        let global: Bool
+        let passthrough: Bool
         /// The texts under a keybind: its conflict and the refusal of the
         /// system.
         let notes: [String]
     }
 
-    private func notes(of row: TableRow, context: RowContext) -> [String] {
+    private func heightKey(of row: TableRow, isFirst: Bool, isLast: Bool, context: RowContext) -> TableRowHeight {
         let binding: HotkeyBinding
+        let title: String
         switch row {
-        case .header: return []
-        case let .action(action): binding = .action(action)
-        case let .palette(entry): binding = .palette(entry.id)
+        case let .header(_, header):
+            return TableRowHeight(
+                isHeader: true, isFirst: isFirst, isLast: isLast, title: header, global: false, passthrough: false, notes: []
+            )
+        case let .action(action): (binding, title) = (.action(action), action.title)
+        case let .palette(entry): (binding, title) = (.palette(entry.id), entry.pill.title)
         }
         var notes = conflictPartners(forRow: binding.id, in: context.chords)
-        if let refusal = globalHotkeys.refusals[binding] { notes.append("\u{1}" + refusal.message) }
-        return notes
+        if let refusal = globalHotkeys.refusals[binding] { notes.append(refusal.message) }
+        return TableRowHeight(
+            isHeader: false, isFirst: isFirst, isLast: isLast, title: title,
+            global: globalBinding(binding).wrappedValue, passthrough: passthroughBinding(binding).wrappedValue, notes: notes
+        )
     }
 
     /// The space of a grouped form above and below a row, measured. The form

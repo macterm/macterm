@@ -11,7 +11,7 @@ import SwiftUI
 /// window, a window that is not the key window any more
 /// (another window or app, or a closed Settings window), and a row that goes
 /// away (another pane, a folded group, a search). A row that scrolls out of
-/// view keeps its recording while the lazy stack of the table keeps its view.
+/// view keeps its recording until the table gives its cell to another row.
 struct HotkeyCaptureView: NSViewRepresentable {
     let binding: HotkeyBinding
     let isCapturing: Bool
@@ -29,6 +29,8 @@ struct HotkeyCaptureView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: CaptureView, context _: Context) {
+        // A table can give the view of a row to another row, in the window.
+        if let old = view.parent, old.binding != binding { view.endRecording() }
         view.parent = self
         view.observes = isCapturing
     }
@@ -63,8 +65,7 @@ struct HotkeyCaptureView: NSViewRepresentable {
             nil
         }
 
-        /// A lazy stack can take the view of a row that scrolled away out of
-        /// the window and keep it, and then it gets no more keys.
+        /// A view that leaves the window gets no more keys.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window == nil { endRecording() }
