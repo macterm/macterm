@@ -6,6 +6,7 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 
 - Never tear down the NSView from a SwiftUI path.
 - `SurfaceRegistry.destroySurfaces(of:)` kills the shell. Call it only when a pane is closed for good, or for a remote reconnect, which never kills the session.
+- **The main thread never waits for a feed, and no lock that it takes is held across one** (`SurfaceChannelHost`, issue 1591). A feed can wait for the app's next tick, which runs on the main thread. A close during a feed leaves the surface and its view until the feed ends (`SurfaceChannelHost.afterFeed`).
 - **A destroyed surface never gets a view again** (`PaneSurface.isDestroyed`). `TerminalSurface` makes nothing for it in `makeNSView` and `updateNSView`, and `PaneContent.ensureView` returns nil. Do not call `TerminalContent.ensureNSView` or `ensureScrollView` after `PaneSurface.destroy`.
 - `createSurface()` needs a frame that is not zero, and a window. `TerminalSurface` waits until it is attached. `Pane.shell` and `env` map to `command` and `env_vars` of libghostty. `Pane.start` goes through `PaneStartCommand.launch`, the one start function: it gives `initial_input`, the command wrapper and the environment that the command adds. Macterm passes `Pane.start` on the first build only.
 - The `closeSurface` callback is asynchronous. Guard against a double close.

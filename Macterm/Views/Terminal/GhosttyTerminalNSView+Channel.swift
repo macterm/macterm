@@ -124,9 +124,10 @@ extension GhosttyTerminalNSView {
     }
 
     /// Ends the reading and cuts the host from the surface, before the
-    /// surface is freed. The session keeps running. The view's `deinit` calls
-    /// it, on any thread: the property and the host have locks, and the
-    /// route's stop goes to the main actor.
+    /// surface is freed. It does not wait for a feed in flight
+    /// (`SurfaceChannelHost.afterFeed`). The session keeps running. The view's
+    /// `deinit` calls it, on any thread: the property and the host have locks,
+    /// and the route's stop goes to the main actor.
     nonisolated func stopChannel() {
         guard let runtime = channelRuntime else { return }
         channelRuntime = nil
@@ -140,15 +141,25 @@ extension GhosttyTerminalNSView {
 /// gives the pane each one once. Its callbacks come in order on the session's
 /// queue (or a plain shell's read queue), so each one hops to the main actor
 /// where it touches the pane. A feed waits for the terminal, which slows the
-/// reader of a fast program. `invalidate` runs before the
-/// surface is freed: it waits for a feed in flight, and no later one reaches
-/// the surface.
+/// reader of a fast program.
+///
+/// **The main thread never waits for a feed** (issue 1591). libghostty's queue
+/// to the app has 64 places, and a feed of many titles or colors waits until a
+/// tick on the main thread empties it. So no lock is held across a feed, and a
+/// feed of the main thread runs on `feeds`. `invalidate` runs before the
+/// surface is freed: no later feed reaches the surface. `afterFeed` then frees
+/// it, when the feed in flight ends.
 final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
-    /// Guards `surface`. Held across a feed, so nothing that libghostty's
-    /// callbacks call may take it (`manual_resize` takes `gridLock`).
+    /// Guards `surface`, `isFeeding` and `onFeedEnd`. Never held across a feed.
     private let lock = NSLock()
     private var surface: ghostty_surface_t?
+    /// A feed uses the surface now.
+    private var isFeeding = false
+    private var onFeedEnd: (@MainActor @Sendable () -> Void)?
+    /// Runs the feeds one at a time, in the order they came.
+    private let feeds = DispatchQueue(label: "SurfaceChannelHost.feeds", qos: .userInteractive)
     private weak var view: GhosttyTerminalNSView?
+    private let hasView: Bool
     private let gridLock = NSLock()
     private var grid = PaneGrid(cols: 80, rows: 24)
     /// The pane's link. Set on the main actor before the first message.
@@ -161,6 +172,7 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
     /// `view` is nil only in a test, which reads the link's events.
     init(view: GhosttyTerminalNSView?) {
         self.view = view
+        hasView = view != nil
     }
 
     /// The id of the surface that owns this channel, nil in a test.
@@ -185,6 +197,21 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
         lock.unlock()
     }
 
+    /// Runs `body` when no feed uses the surface: now, or after the feed in
+    /// flight, on the main actor. Call `invalidate` first, so that no new feed
+    /// starts.
+    @MainActor
+    func afterFeed(_ body: @escaping @MainActor @Sendable () -> Void) {
+        lock.lock()
+        if isFeeding {
+            onFeedEnd = body
+            lock.unlock()
+        } else {
+            lock.unlock()
+            body()
+        }
+    }
+
     func setGrid(_ new: PaneGrid) {
         gridLock.lock()
         grid = new
@@ -198,13 +225,53 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
     }
 
     func paneFeed(_ data: Data) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let surface else { return }
-        data.withUnsafeBytes { buffer in
-            guard let base = buffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
-            ghostty_surface_feed(surface, base, UInt(buffer.count))
+        if Thread.isMainThread {
+            feeds.async { self.feed(data) }
+        } else {
+            feeds.sync { feed(data) }
         }
+    }
+
+    /// Runs on `feeds`. The view is the userdata of the surface's callbacks,
+    /// and its `deinit` frees the surface. So a feed keeps the view, and a view
+    /// that is in its `deinit` gets no feed.
+    private func feed(_ data: Data) {
+        guard startFeed(data) else { return }
+        lock.lock()
+        isFeeding = false
+        let isAwaited = onFeedEnd != nil
+        lock.unlock()
+        // The closure keeps the view, so only the main thread takes it: a view
+        // must not go on this queue.
+        if isAwaited { DispatchQueue.main.async { MainActor.assumeIsolated { self.feedDidEnd() } } }
+    }
+
+    /// False when there is no surface to feed.
+    private func startFeed(_ data: Data) -> Bool {
+        lock.lock()
+        let user = view
+        guard let surface, user != nil || !hasView else {
+            lock.unlock()
+            return false
+        }
+        isFeeding = true
+        lock.unlock()
+        withExtendedLifetime(user) {
+            data.withUnsafeBytes { buffer in
+                guard let base = buffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
+                ghostty_surface_feed(surface, base, UInt(buffer.count))
+            }
+        }
+        return true
+    }
+
+    @MainActor
+    private func feedDidEnd() {
+        lock.lock()
+        let end = onFeedEnd
+        onFeedEnd = nil
+        lock.unlock()
+        end?()
     }
 
     /// Sends a message of the session to the link, on the main actor.

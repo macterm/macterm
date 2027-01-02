@@ -613,7 +613,7 @@ final class RemotePaneDriver {
     /// comes before that view is ready (the first lines of a fresh shell)
     /// waits, at most `earlyLimit` bytes. The owner changes on the main
     /// actor; the shell reads on a queue of its own.
-    private final class PlainOutput: PaneSessionHost, @unchecked Sendable {
+    final class PlainOutput: PaneSessionHost, @unchecked Sendable {
         static let earlyLimit = 1 << 16
 
         private let lock = NSLock()
@@ -629,7 +629,8 @@ final class RemotePaneDriver {
         }
 
         /// The output goes to `owner` from now on, after what waited. The
-        /// lock keeps the order.
+        /// lock keeps the order: a feed of the main thread does not wait
+        /// (`SurfaceChannelHost.paneFeed`).
         func set(owner: (any PaneSessionHost)?) {
             lock.lock()
             defer { lock.unlock() }
@@ -639,14 +640,16 @@ final class RemotePaneDriver {
             early = Data()
         }
 
+        /// The lock is free during the owner's feed: that feed can wait for
+        /// the main thread, which takes the lock (issue 1591).
         func paneFeed(_ data: Data) {
             lock.lock()
-            defer { lock.unlock() }
-            if let owner {
-                owner.paneFeed(data)
-            } else if early.count + data.count <= Self.earlyLimit {
+            let owner = owner
+            if owner == nil, early.count + data.count <= Self.earlyLimit {
                 early.append(data)
             }
+            lock.unlock()
+            owner?.paneFeed(data)
         }
 
         func paneGrid() -> PaneGrid {
