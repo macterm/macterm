@@ -64,6 +64,7 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
+        table.onWidthChange = { [weak coordinator = context.coordinator] in coordinator?.tableWidthChanged() }
         context.coordinator.table = table
         return table
     }
@@ -85,8 +86,14 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         /// stays near the rows of one screen, whatever the scroll.
         private(set) var cellsMade = 0
         private var sizers: [String: NSHostingController<CellBody>] = [:]
-        private var heights: [AnyHashable: CGFloat] = [:]
-        private var measuredWidth: CGFloat = 0
+        /// The heights for each width, in whole points: SwiftUI asks the
+        /// total at more than one width, and the table's rows use the width of
+        /// the table.
+        private var heights: [Int: [AnyHashable: CGFloat]] = [:]
+        /// The width of the rows that the table holds. The table holds no row
+        /// until it has a width: a row with no width has no height, and a
+        /// load of rows of 1 pt makes a cell for each row.
+        private var rowWidth: CGFloat = 0
 
         init(_ parent: KeymapTable) {
             self.parent = parent
@@ -95,7 +102,7 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         func update(to parent: KeymapTable, animated: Bool) {
             let old = self.parent.items.map(\.id)
             self.parent = parent
-            guard let table else { return }
+            guard let table, rowWidth > 0 else { return }
             let new = parent.items.map(\.id)
             if old == new {
                 table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0 ..< new.count))
@@ -118,45 +125,52 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
 
         private static func offset(_ change: CollectionDifference<Item.ID>.Change) -> Int {
             switch change {
-            case let .insert(offset, _, _), let .remove(offset, _, _): offset
+            case let .insert(offset, _, _),
+                 let .remove(offset, _, _): offset
             }
         }
 
-        /// The rows in view read the values of this update: a new keybind, a
-        /// flag, a recording.
+        /// The rows that the table holds read the values of this update: a new
+        /// keybind, a flag, a recording, a fold. This includes the rows that
+        /// an insert or a remove moves while it animates.
         private func refreshShownRows(of table: NSTableView) {
-            let shown = table.rows(in: table.visibleRect)
-            guard shown.length > 0 else { return }
-            for index in shown.location ..< min(NSMaxRange(shown), parent.items.count) {
-                guard let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? Cell else { continue }
+            table.enumerateAvailableRowViews { rowView, index in
+                guard parent.items.indices.contains(index), let cell = rowView.view(atColumn: 0) as? Cell else { return }
                 cell.host.rootView = body(of: parent.items[index])
             }
         }
 
         func totalHeight(width: CGFloat) -> CGFloat {
-            noteWidth(width)
-            return parent.items.reduce(0) { $0 + height(of: $1) }
+            parent.items.reduce(0) { $0 + height(of: $1, at: width) }
         }
 
-        private func noteWidth(_ width: CGFloat) {
-            guard abs(width - measuredWidth) > 0.5 else { return }
-            measuredWidth = width
-            heights = [:]
-            table?.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0 ..< parent.items.count))
+        /// SwiftUI gives the table its width: the first width loads the rows,
+        /// and a later one measures them again.
+        func tableWidthChanged() {
+            guard let table else { return }
+            let width = table.frame.width
+            guard abs(width - rowWidth) > 0.5 else { return }
+            let hadRows = rowWidth > 0
+            rowWidth = width
+            if hadRows {
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0 ..< parent.items.count))
+            } else {
+                table.reloadData()
+            }
         }
 
-        private func height(of item: Item) -> CGFloat {
-            let width = measuredWidth > 0 ? measuredWidth : table?.bounds.width ?? 0
-            // Before the form gives a width, a row has no height to measure.
+        private func height(of item: Item, at width: CGFloat) -> CGFloat {
             guard width > 0 else { return 1 }
+            let column = Int(width.rounded())
             let key = parent.heightKey(item)
-            if let height = heights[key] { return height }
+            if let height = heights[column]?[key] { return height }
+            if heights[column] == nil, heights.count >= 8 { heights = [:] }
             let kind = parent.kind(item)
             let sizer = sizers[kind] ?? NSHostingController(rootView: body(of: item, measures: true))
             sizers[kind] = sizer
             sizer.rootView = body(of: item, measures: true)
             let height = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: Self.tallestRow)).height)
-            heights[key] = height
+            heights[column, default: [:]][key] = height
             return height
         }
 
@@ -172,12 +186,12 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
         }
 
         func numberOfRows(in _: NSTableView) -> Int {
-            parent.items.count
+            rowWidth > 0 ? parent.items.count : 0
         }
 
         func tableView(_: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard parent.items.indices.contains(row) else { return 1 }
-            return max(1, height(of: parent.items[row]))
+            return max(1, height(of: parent.items[row], at: rowWidth))
         }
 
         func tableView(_ table: NSTableView, viewFor _: NSTableColumn?, row: Int) -> NSView? {
@@ -235,8 +249,57 @@ struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
 
     /// The table never takes the keys: Tab goes to the controls in its rows.
     final class TableView: NSTableView {
+        var onWidthChange: (() -> Void)?
+
         override var acceptsFirstResponder: Bool {
             false
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            let changed = newSize.width != frame.width
+            super.setFrameSize(newSize)
+            if changed { onWidthChange?() }
+        }
+
+        /// The table is a row of the form, not the document of a scroll view,
+        /// so AppKit prepares its whole height and makes a cell for each row.
+        /// The table prepares the rows in view and one screen around them.
+        override func prepareContent(in rect: NSRect) {
+            super.prepareContent(in: rect.intersection(shownArea))
+        }
+
+        /// While SwiftUI sets the frame, AppKit can report an infinite visible
+        /// rect, and the table then loads each row. A rect that AppKit cannot
+        /// clip shows no row: the rows load at the next layout or scroll.
+        override var visibleRect: NSRect {
+            let rect = super.visibleRect
+            guard window != nil, rect.width.isFinite, rect.height.isFinite, rect.width < 1e6, rect.height < 1e6 else {
+                return .zero
+            }
+            return rect.intersection(bounds)
+        }
+
+        private var shownArea: NSRect {
+            let visible = visibleRect
+            guard !visible.isEmpty else { return .zero }
+            return visible.insetBy(dx: 0, dy: -visible.height)
+        }
+
+        /// The form's scroll moves the table: the rows that come into view
+        /// load.
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
+            guard window != nil, let clip = enclosingScrollView?.contentView else { return }
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(formScrolled), name: NSView.boundsDidChangeNotification, object: clip
+            )
+        }
+
+        @objc
+        private func formScrolled() {
+            prepareContent(in: shownArea)
         }
     }
 }
