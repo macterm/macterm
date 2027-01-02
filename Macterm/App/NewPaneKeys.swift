@@ -71,6 +71,8 @@ final class NewPaneKeys: KeyResponder {
 
     var app: App?
     private var destination: Destination?
+    /// The destination is the quick terminal's panel, which opened.
+    private var isForPanel = false
     private var armedAt = ContinuousClock.now
     private var hadKeys = false
     private var events: [NSEvent] = []
@@ -103,7 +105,24 @@ final class NewPaneKeys: KeyResponder {
         arm(.newWindow(known: known))
     }
 
+    /// The quick terminal's panel opens, a new window for the keys. Text that
+    /// waits for another pane stays for that pane (issue 1563).
+    func expectPanel(besides windows: [NSWindow]) {
+        if case let .pane(pane) = destination { sendTextBeforeClose(of: pane) }
+        expectWindow(besides: windows)
+        if case .newWindow = destination { isForPanel = true }
+    }
+
+    /// The panel closed before the keys ended. Its text goes to its pane, and
+    /// the next keys are not for it.
+    func panelClosed() {
+        guard isForPanel else { return }
+        if case let .pane(pane) = destination { sendTextBeforeClose(of: pane) }
+        clear()
+    }
+
     private func arm(_ new: Destination) {
+        isForPanel = false
         destination = new
         armedAt = .now
         hadKeys = false
