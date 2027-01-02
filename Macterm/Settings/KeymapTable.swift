@@ -8,21 +8,25 @@ import SwiftUI
 /// scrolled out, and SwiftUI changes only its values: the AppKit views in a
 /// row (the pull-down, the keybind's hover area and clear badge, the help
 /// areas) are made once for each cell, not at each scroll. A `LazyVStack` made
-/// them again for each row that came into view, and made the heights of the
-/// rows that it did not show yet up. In the macOS VM with a Release build, a
-/// scroll from the top to the end and back dropped 30 to 110 frames, with
-/// blocks of 25 to 55 ms on the main thread, and the height of the table
-/// changed about 90 times. The Appearance pane dropped none.
+/// them again for each row that came into view, and guessed the heights of
+/// the rows that it did not show yet. In the macOS VM with a Release build, a
+/// scroll from the top to the end dropped 36 to 172 frames, and the height of
+/// the table changed about 90 times. With this table it drops 2 to 8, and the
+/// height does not change. `KeymapTableTests` holds the count of cells.
 ///
 /// The height of each row is known before it shows: one sizing view for each
-/// kind of row measures a row once for each `heightKey`, so the form gets the
-/// whole height at once and the scroll bar does not jump. The table builds
-/// only the rows in view, as the stack did, so the pane opens as fast
-/// (issue 1438).
+/// kind of row measures a row once for each `heightKey` and width, so the form
+/// gets the whole height at once and the scroll bar does not jump.
+///
+/// The table builds only the rows in view and one screen around them, so the
+/// pane opens fast (issue 1438). The table is not the document of a scroll
+/// view, so AppKit does not limit the rows by itself: `TableView` limits the
+/// prepared rect, reports no visible rect while AppKit cannot clip it, and
+/// loads the rows when the form scrolls. It holds no row before it has a
+/// width.
 ///
 /// The table draws nothing of its own: no selection, no background, no grid.
-/// The rows draw their separators. It never takes the keys, so Tab goes to the
-/// controls in the rows as in a form.
+/// The rows draw their separators. It never takes the keys itself.
 struct KeymapTable<Item: Identifiable, Row: View>: NSViewRepresentable {
     let items: [Item]
     /// The kind of a row. Only rows of one kind share a cell, so a cell keeps
