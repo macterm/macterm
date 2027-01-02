@@ -9,6 +9,11 @@ struct RowsThatFitTests {
     @MainActor
     private final class Made {
         var rows: [Int] = []
+
+        func row(_ index: Int) -> some View {
+            rows.append(index)
+            return Color.red.frame(height: 20)
+        }
     }
 
     private struct CountedRow: View {
@@ -16,8 +21,7 @@ struct RowsThatFitTests {
         let made: Made
 
         var body: some View {
-            let _ = made.rows.append(index)
-            Color.red.frame(height: 20)
+            made.row(index)
         }
     }
 
