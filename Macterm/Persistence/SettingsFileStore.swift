@@ -35,7 +35,9 @@ final class SettingsFileStore {
     private(set) var contents = SettingsFileContents()
     private(set) var state = State.good
 
-    /// The keys that got another value from the file, not from `set`.
+    /// The keys that got another value or a first line from the file, not
+    /// from `set`. The set is empty when a file that did not read, or that a
+    /// newer Macterm wrote, is good again with the same values.
     @ObservationIgnored var onChange: (Set<SettingsKey>) -> Void = { _ in }
 
     @ObservationIgnored private let location: SettingsFileLocation
@@ -114,11 +116,15 @@ final class SettingsFileStore {
 
     /// Reads the file and takes what it says.
     func reload() {
-        let changed = take(readDisk())
-        if !changed.isEmpty { onChange(changed) }
+        let before = state
+        report(take(readDisk()), since: before)
     }
 
-    /// Returns the keys that have another value now.
+    private func report(_ changed: Set<SettingsKey>, since before: State) {
+        if !changed.isEmpty || (before != .good && state == .good) { onChange(changed) }
+    }
+
+    /// Returns the keys that have another value or a first line now.
     private func take(_ disk: Disk) -> Set<SettingsKey> {
         switch disk {
         case .absent:
@@ -141,7 +147,9 @@ final class SettingsFileStore {
         let newState: State = contents.version > SettingsFileContents.currentVersion ? .newer(contents.version) : .good
         if state != newState { state = newState }
         guard new != text else { return [] }
-        let changed = self.contents.changes(to: contents)
+        // A first line with the default is a change too: the setting can still
+        // have its old value of UserDefaults (`PreferenceFile.usesOldValue`).
+        let changed = self.contents.changes(to: contents).union(contents.written.subtracting(self.contents.written))
         text = new
         self.contents = contents
         do {
@@ -191,8 +199,9 @@ final class SettingsFileStore {
     /// value out of range is written as the nearest limit.
     func set(_ changes: [(key: SettingsKey, value: SettingsValue?)]) throws {
         let disk = readDisk()
+        let before = state
         let others = take(disk)
-        defer { if !others.isEmpty { onChange(others) } }
+        defer { report(others, since: before) }
         switch state {
         case let .bad(error): throw error
         case let .newer(version): throw SettingsFileError.newerVersion(version)
