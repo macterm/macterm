@@ -942,7 +942,10 @@ final class MarkdownView: NSView {
         let heading: Int?
         let fromY: CGFloat
         let fromSide: CGFloat
-        let start: CFTimeInterval
+        /// The time of the first frame. Until the display link gives it,
+        /// the time when the glide was asked for.
+        var start: CFTimeInterval
+        var hasFrame = false
         let link: CADisplayLink
     }
 
@@ -970,7 +973,18 @@ final class MarkdownView: NSView {
 
     @objc
     private func glideFrame(_ link: CADisplayLink) {
-        stepGlide(at: link.targetTimestamp)
+        glideFrame(at: link.targetTimestamp)
+    }
+
+    /// A frame of the display link. The clock starts at the first frame, so
+    /// a busy start (the layout of a file that just opened) takes no part of
+    /// the glide.
+    func glideFrame(at time: CFTimeInterval) {
+        if glide?.hasFrame == false {
+            glide?.start = time
+            glide?.hasFrame = true
+        }
+        stepGlide(at: time)
     }
 
     /// Moves the glide to its place at `time`. The place of the heading is

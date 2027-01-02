@@ -3206,6 +3206,27 @@ struct MarkdownViewTests {
         #expect(clip.bounds.minY == end)
     }
 
+    /// The clock of the glide starts at its first frame, so a late first
+    /// frame does not skip a part of the glide.
+    @Test
+    func theGlideStartsAtItsFirstFrame() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        let first = CACurrentMediaTime() + 0.2
+        view.glideFrame(at: first)
+        #expect(view.isGliding && clip.bounds.minY == 0)
+        view.glideFrame(at: first + MarkdownView.glideDuration / 4)
+        let quarter = clip.bounds.minY
+        #expect(quarter > 0)
+        view.glideFrame(at: first + MarkdownView.glideDuration / 2)
+        #expect(clip.bounds.minY > quarter && view.isGliding)
+        view.glideFrame(at: first + MarkdownView.glideDuration + 0.01)
+        #expect(!view.isGliding)
+    }
+
     /// A wheel during the glide stops it where it is.
     @Test
     func aWheelStopsTheGlide() async throws {
