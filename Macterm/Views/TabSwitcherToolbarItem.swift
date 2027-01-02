@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Numbered segmented control in the window title bar that mirrors a fixed
@@ -46,39 +47,14 @@ struct TabSwitcherToolbarItem: View {
                 label(offset: $0, window: window, tabCount: tabs.count)
             }
 
-            Picker("Tab", selection: Binding(
-                get: { activeTabID },
-                set: { newValue in
-                    guard let id = newValue, let projectID = appState.activeProjectID else { return }
-                    appState.selectTab(id, projectID: projectID)
-                }
-            )) {
-                ForEach(Array(zip(windowTabs, labels)), id: \.0.id) { tab, label in
-                    Text(label)
-                        .tag(Optional(tab.id))
-                }
+            TabSegmentedControl(labels: labels, selected: windowTabs.firstIndex { $0.id == activeTabID }) { index in
+                // The labels and these tabs reach the control in one update,
+                // so the index fits. The selected segment acts too: it goes
+                // from the project screen back to the tab.
+                guard windowTabs.indices.contains(index) else { return }
+                appState.selectTab(windowTabs[index].id, projectID: projectID)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             .fixedSize()
-            // Rebuild the control whenever the rendered segments change, so
-            // its width can never lag its contents by one change.
-            //
-            // A segmented picker hosted in an `NSToolbarItem` is measured once
-            // per view identity, and `fixedSize` is what promotes that
-            // measurement to the control's width. Mutating the tab set from
-            // `KeyRouter`'s `NSEvent` monitor — Cmd+T, Cmd+W — updates the
-            // labels without prompting AppKit to re-measure the item, so the
-            // track keeps the *previous* segment count's width: growing clips
-            // the last segment, shrinking leaves the track too wide for the
-            // segments stretched across it. Paths that happen to end in an
-            // independent AppKit layout pass mask it, which is why the same
-            // edit through the menu bar or the CLI looks correct
-            // and only the keybinds show the bug.
-            //
-            // Keyed on the labels rather than `windowTabs.count`: a digit
-            // flipping to `⋯` changes the ideal width at a constant count.
-            .id(labels.joined(separator: "\u{1F}"))
             // AppKit draws this toolbar item, and its help shows (issue 1198).
             // swiftlint:disable:next no_swiftui_help
             .help("Cmd+1…\(tabs.count) to switch tabs")
@@ -105,5 +81,72 @@ struct TabSwitcherToolbarItem: View {
         var start = activeIndex - half
         start = max(0, min(start, tabCount - size))
         return start ..< (start + size)
+    }
+}
+
+/// The segments of `TabSwitcherToolbarItem`: one native control for the life
+/// of the toolbar item. A switch of tabs changes its labels and its
+/// selection.
+///
+/// It is not a SwiftUI `Picker`. The toolbar measures a picker once for each
+/// view identity, so a picker needs a new identity at each change of its
+/// labels, or it keeps the old width after Command-T and Command-W. A new
+/// identity made the whole toolbar item again, which was about a third of the
+/// time of such a switch (issue 1606).
+///
+/// The control on screen gives the size (`sizeThatFits`), because a toolbar
+/// gives it other metrics than a control in a window or in no window.
+struct TabSegmentedControl: NSViewRepresentable {
+    let labels: [String]
+    let selected: Int?
+    let select: (Int) -> Void
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var select: (Int) -> Void = { _ in }
+
+        @objc
+        func segmentClicked(_ control: NSSegmentedControl) {
+            select(control.selectedSegment)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl()
+        control.trackingMode = .selectOne
+        // As SwiftUI's segmented picker does: each segment has the width of
+        // the widest one.
+        control.segmentDistribution = .fillEqually
+        control.target = context.coordinator
+        control.action = #selector(Coordinator.segmentClicked(_:))
+        control.setAccessibilityLabel(String(localized: "Tab"))
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.select = select
+        setLabels(of: control)
+        let selectedSegment = selected ?? -1
+        if control.selectedSegment != selectedSegment { control.selectedSegment = selectedSegment }
+    }
+
+    /// Sets the labels first: macOS 27.0 asks for the size before the update,
+    /// so the width was one change of labels behind.
+    func sizeThatFits(_: ProposedViewSize, nsView: NSSegmentedControl, context _: Context) -> CGSize? {
+        setLabels(of: nsView)
+        return nsView.intrinsicContentSize
+    }
+
+    /// Writes only what changed: a write of the same label lays out the
+    /// toolbar.
+    private func setLabels(of control: NSSegmentedControl) {
+        if control.segmentCount != labels.count { control.segmentCount = labels.count }
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+        }
     }
 }
