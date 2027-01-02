@@ -127,6 +127,12 @@ final class MarkdownView: NSView {
     /// scroll the heading to the top, so the scroll alone would mark the
     /// heading before it. The click marks it until the text scrolls.
     private var pickedHeading: (index: Int, top: CGFloat)?
+    /// The scroll to a heading that moves now (`glide(to:heading:)`).
+    private var glide: Glide?
+    /// A step of the glide scrolls now. Any other scroll of the user ends it.
+    private var isGlideStep = false
+    /// With Reduce Motion on, a scroll to a heading jumps. Tests set it.
+    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// The state of the file on screen. Nil until the first read ends.
     private(set) var content: MarkdownFileContent?
@@ -340,6 +346,9 @@ final class MarkdownView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        // The display link of a glide belongs to the window's screen, so a
+        // glide in a view that leaves its window ends at its heading.
+        if window == nil { stepGlide(at: .greatestFiniteMagnitude) }
         pictureChanged()
     }
 
@@ -784,6 +793,7 @@ final class MarkdownView: NSView {
 
     /// Makes the text. With no position, the text on screen stays on screen.
     private func build(_ outline: MarkdownOutline, openSections: [String: Bool], at position: Position?) {
+        endGlide()
         // The reading place is below the find bar, and the scroll puts its height
         // at the top of the clip view.
         let insetTop = scrollView.contentView.contentInsets.top
@@ -892,20 +902,104 @@ final class MarkdownView: NSView {
         return found
     }
 
-    private func scroll(toAnchor name: String) {
-        guard !name.isEmpty else { return scrollToTop(0) }
-        for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
+    /// `animated`: a click of the user glides (`glide(to:heading:)`). A file
+    /// that opens at a heading jumps.
+    private func scroll(toAnchor name: String, animated: Bool = false, heading: Int? = nil) {
+        for key in outline?.sectionsOfAnchor[name] ?? [] where !name.isEmpty && builder?.isOpen(key) == false {
             setSection(key, open: true)
         }
-        guard let index = index(ofAnchor: name) else { return }
-        scrollToTop(index)
+        guard let index = name.isEmpty ? 0 : index(ofAnchor: name) else { return }
+        if animated, !reduceMotion(), window != nil, shownView === scrollView {
+            glide(to: index, heading: heading)
+        } else {
+            endGlide()
+            scrollToTop(index)
+        }
+    }
+
+    /// The height that puts a line at the top of the visible text, under the
+    /// find bar.
+    private func topY(ofCharacterAt index: Int) -> CGFloat {
+        let top = index == 0 ? 0 : max(0, textView.top(ofCharacterAt: index) - 12)
+        return top - scrollView.contentView.contentInsets.top
     }
 
     /// Puts a line at the top of the visible text, under the find bar, and at
     /// the left edge of the text column, also in a zoomed document.
     private func scrollToTop(_ index: Int) {
-        let top = index == 0 ? 0 : max(0, textView.top(ofCharacterAt: index) - 12)
-        textView.scroll(toY: top - scrollView.contentView.contentInsets.top, side: textView.columnEdge)
+        textView.scroll(toY: topY(ofCharacterAt: index), side: textView.columnEdge)
+    }
+
+    // MARK: The glide to a heading
+
+    /// A scroll to a heading that the user asked for (issue 1611): a click on
+    /// the outline or a link to a heading. It takes `glideDuration` for a
+    /// near and a far heading, with an ease in and out.
+    private struct Glide {
+        let index: Int
+        /// The heading of the outline that the glide goes to, marked while
+        /// it moves.
+        let heading: Int?
+        let fromY: CGFloat
+        let fromSide: CGFloat
+        let start: CFTimeInterval
+        let link: CADisplayLink
+    }
+
+    static let glideDuration: CFTimeInterval = 0.3
+
+    var isGliding: Bool { glide != nil }
+
+    /// Starts a glide from the place on screen. A glide that moves now ends
+    /// there, so a second click goes on from where the first one is.
+    private func glide(to index: Int, heading: Int?) {
+        endGlide()
+        let clip = scrollView.contentView
+        let link = displayLink(target: self, selector: #selector(glideFrame(_:)))
+        link.add(to: .main, forMode: .common)
+        glide = Glide(
+            index: index, heading: heading, fromY: clip.bounds.minY, fromSide: clip.bounds.minX,
+            start: CACurrentMediaTime(), link: link
+        )
+        if let heading { outlineView.current = heading }
+    }
+
+    @objc
+    private func glideFrame(_ link: CADisplayLink) {
+        stepGlide(at: link.targetTimestamp)
+    }
+
+    /// Moves the glide to its place at `time`. The place of the heading is
+    /// read again at each step, so text that gets its layout during the
+    /// glide does not move the end.
+    func stepGlide(at time: CFTimeInterval) {
+        guard let glide else { return }
+        let progress = min(max((time - glide.start) / Self.glideDuration, 0), 1)
+        let eased = progress < 0.5 ? 4 * pow(progress, 3) : 1 - pow(-2 * progress + 2, 3) / 2
+        let target = topY(ofCharacterAt: glide.index)
+        let side = textView.columnEdge
+        isGlideStep = true
+        textView.scroll(
+            toY: glide.fromY + (target - glide.fromY) * eased,
+            side: glide.fromSide + (side - glide.fromSide) * eased
+        )
+        isGlideStep = false
+        guard progress >= 1 else { return }
+        endGlide()
+        if let heading = glide.heading { markPicked(heading) }
+        readPlace()
+    }
+
+    /// Ends the glide where it is.
+    private func endGlide() {
+        glide?.link.invalidate()
+        glide = nil
+    }
+
+    private func markPicked(_ index: Int) {
+        guard headingPlaces.indices.contains(index), headingPlaces[index] != nil else { return }
+        pickedHeading = (index, scrollView.contentView.bounds.minY)
+        outlineView.current = index
     }
 
     private func index(ofAnchor name: String) -> Int? {
@@ -948,6 +1042,10 @@ final class MarkdownView: NSView {
         // A zoom changes the bounds of the clip view, with no tile.
         placeOutline()
         textView.updatePointer()
+        // A wheel, a key, find or a pinch ends a glide. A change of the
+        // geometry does not: the glide reads the heading again.
+        if glide != nil, !isGlideStep, geometryDepth == 0, !isKeepingPlace { endGlide() }
+        if let heading = glide?.heading { return outlineView.current = heading }
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
         // The bounds of the clip view start above the text by the top
         // inset (the find bar).
@@ -997,12 +1095,8 @@ final class MarkdownView: NSView {
     /// opens first. The heading stays marked until the text scrolls.
     func goToHeading(_ index: Int) {
         guard let headings = outline?.headings, headings.indices.contains(index) else { return }
-        let heading = headings[index]
-        scroll(toAnchor: heading.anchor)
-        if headingPlaces.indices.contains(index), headingPlaces[index] != nil {
-            pickedHeading = (index, scrollView.contentView.bounds.minY)
-            outlineView.current = index
-        }
+        scroll(toAnchor: headings[index].anchor, animated: true, heading: index)
+        if !isGliding { markPicked(index) }
         focus()
     }
 
@@ -1135,7 +1229,7 @@ final class MarkdownView: NSView {
         case let .section(key):
             setSection(key, open: builder?.isOpen(key) == false)
         case let .anchor(name):
-            scroll(toAnchor: name)
+            scroll(toAnchor: name, animated: true)
         case let .web(url):
             NSWorkspace.shared.open(url)
         case let .document(url, anchor):

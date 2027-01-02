@@ -41,6 +41,8 @@ struct MarkdownViewTests {
 
     private func view(_ url: URL) async throws -> MarkdownView {
         let view = MarkdownView(url: url)
+        // A jump lands at once. The glide tests turn it on (issue 1611).
+        view.reduceMotion = { true }
         let content = try #require(window.contentView)
         view.frame = content.bounds
         content.addSubview(view)
@@ -3052,6 +3054,86 @@ struct MarkdownViewTests {
         let view = try await view("# Only\n\ntext")
         defer { close() }
         #expect(view.outlineView.isHidden)
+    }
+
+    /// A click on the outline glides to the heading (issue 1611), in the
+    /// same time for a near and a far heading, and ends where a jump ends.
+    @Test
+    func aClickOnTheOutlineGlidesToTheHeading() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { true }
+        view.goToHeading(2)
+        let end = clip.bounds.minY
+        #expect(!view.isGliding && end > 0)
+        view.textView.scroll(toCharacter: 0)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        #expect(view.isGliding)
+        #expect(clip.bounds.minY == 0, "the glide starts at the next frame")
+        #expect(view.outlineView.current == 2, "the heading is marked while the text moves")
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        #expect(clip.bounds.minY > end * 0.3 && clip.bounds.minY < end * 0.9)
+        #expect(view.outlineView.current == 2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(!view.isGliding)
+        #expect(clip.bounds.minY == end)
+        #expect(view.outlineView.current == 2)
+    }
+
+    /// A second click goes on from the place of the first, and a link to a
+    /// heading glides too.
+    @Test
+    func aSecondClickGoesOnFromThePlaceOfTheFirst() async throws {
+        let view = try await view(sections + "\n\n[Back to the start](#part-0)")
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        let middle = clip.bounds.minY
+        view.goToHeading(1)
+        #expect(clip.bounds.minY == middle)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(view.outlineView.current == 1)
+        view.follow(MarkdownLink("#part-0", from: view.url))
+        #expect(view.isGliding)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(clip.bounds.minY <= 0)
+    }
+
+    /// A wheel during the glide stops it where it is.
+    @Test
+    func aWheelStopsTheGlide() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        try wheel(view.textView, at: NSPoint(x: 200, y: clip.bounds.midY), dy: -30, to: view.textView.enclosingScrollView)
+        #expect(!view.isGliding)
+        let stopped = clip.bounds.minY
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(clip.bounds.minY == stopped)
+    }
+
+    /// With Reduce Motion on, and for a file that opens at a heading, the
+    /// text jumps.
+    @Test
+    func reduceMotionAndAnOpenAtAHeadingJump() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        view.reduceMotion = { true }
+        view.goToHeading(1)
+        #expect(!view.isGliding && view.textView.visibleRect.minY > 0)
+        view.reduceMotion = { false }
+        let other = try write(sections, "b.md")
+        view.follow(.document(other, anchor: "part-2"))
+        await view.waitForLoad()
+        #expect(!view.isGliding)
+        #expect(view.textView.visibleRect.minY > 0)
     }
 
     @Test
