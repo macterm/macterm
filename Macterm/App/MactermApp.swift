@@ -56,35 +56,39 @@ struct MactermApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainWindow(savedSidebar: appState.sidebarOfNextWindow, savedFrame: appState.frameOfNextWindow)
-                .environment(appState)
-                .environment(projectStore)
-                .modifier(AppColorScheme())
-                .onAppear {
-                    appDelegate.appState = appState
-                    // The genuine instance: NSApp.delegate is SwiftUI's own
-                    // forwarding delegate, so casting it never finds ours.
-                    appState.appDelegate = appDelegate
-                    // Open windows through AppKit's open-untitled step — the
-                    // same call #241's repair uses, and the only thing that
-                    // reliably builds a `WindowGroup` window. Giving the group
-                    // an explicit id so `openWindow(id:)` could address it was
-                    // tried first and made SwiftUI open a SECOND window at
-                    // launch, every launch.
-                    appState.openNewWindow = { [weak delegate = appDelegate] in
-                        delegate?.openInitialWindow()
-                    }
-                    appDelegate.projectStore = projectStore
-                    SystemSamplers.shared.follow(appState.cardLayout)
-                    projectStore.onAdd = { [appState] in appState.projectAdded($0) }
-                    NotificationHandler.shared.appState = appState
-                    Updater.shared.presentToast = { [appState] in appState.presentToast($0) }
-                    // Termination persists the snapshot AND refreshes the
-                    // pinned declarations (`pinned.yaml`) from live state —
-                    // the moment the respawn recipes are about to matter.
-                    appDelegate.onTerminate = { [appState] in appState.persistForTermination() }
-                    appDelegate.installResponders(appState: appState, projectStore: projectStore)
+            MainWindow(
+                savedSidebar: appState.sidebarOfNextWindow,
+                savedFrame: appState.frameOfNextWindow,
+                savedPlace: appState.placeOfNextWindow
+            )
+            .environment(appState)
+            .environment(projectStore)
+            .modifier(AppColorScheme())
+            .onAppear {
+                appDelegate.appState = appState
+                // The genuine instance: NSApp.delegate is SwiftUI's own
+                // forwarding delegate, so casting it never finds ours.
+                appState.appDelegate = appDelegate
+                // Open windows through AppKit's open-untitled step — the
+                // same call #241's repair uses, and the only thing that
+                // reliably builds a `WindowGroup` window. Giving the group
+                // an explicit id so `openWindow(id:)` could address it was
+                // tried first and made SwiftUI open a SECOND window at
+                // launch, every launch.
+                appState.openNewWindow = { [weak delegate = appDelegate] in
+                    delegate?.openInitialWindow()
                 }
+                appDelegate.projectStore = projectStore
+                SystemSamplers.shared.follow(appState.cardLayout)
+                projectStore.onAdd = { [appState] in appState.projectAdded($0) }
+                NotificationHandler.shared.appState = appState
+                Updater.shared.presentToast = { [appState] in appState.presentToast($0) }
+                // Termination persists the snapshot AND refreshes the
+                // pinned declarations (`pinned.yaml`) from live state —
+                // the moment the respawn recipes are about to matter.
+                appDelegate.onTerminate = { [appState] in appState.persistForTermination() }
+                appDelegate.installResponders(appState: appState, projectStore: projectStore)
+            }
         }
         .defaultSize(MactermApp.defaultWindowSize)
         .opensAtSavedFrame { appState.frameOfNextWindow }

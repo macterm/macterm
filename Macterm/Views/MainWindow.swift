@@ -37,9 +37,11 @@ struct MainWindow: View {
     /// (`armSidebarWidthRestore`), so the panes get their size once.
     ///
     /// `savedFrame` is the window's frame at the last quit
-    /// (`AppState.frameOfNextWindow`).
-    init(savedSidebar: AppState.SavedSidebar? = nil, savedFrame: String? = nil) {
+    /// (`AppState.frameOfNextWindow`). `savedPlace` is the place of its entry
+    /// (`AppState.placeOfNextWindow`).
+    init(savedSidebar: AppState.SavedSidebar? = nil, savedFrame: String? = nil, savedPlace: Int? = nil) {
         let state = WindowState()
+        state.savedPlace = savedPlace
         if let savedSidebar {
             state.sidebarVisible = savedSidebar.visible
             if let width = savedSidebar.width { state.sidebarWidth = width }

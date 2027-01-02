@@ -200,6 +200,13 @@ final class AppState {
     /// saved window waits: the next window then gets the default frame.
     var frameOfNextWindow: String? { nextWindowSnapshot?.frame }
 
+    /// The place in the saved list of the entry that the next window opens
+    /// with. It finds its entry again when it registers after the restore
+    /// gave up on it (issue 1534).
+    var placeOfNextWindow: Int? {
+        hasRestoredWindows ? pendingWindowRestores.first?.place : nil
+    }
+
     private var nextWindowSnapshot: WindowSnapshot? {
         if hasRestoredWindows { return pendingWindowRestores.first?.snapshot }
         return windows.isEmpty ? launchWindowSnapshot : nil
@@ -582,23 +589,24 @@ final class AppState {
             // `restoreWindows` already gave it its entry. Never a pending entry,
             // and never the defaults of a new window.
             windowAdoptedBeforeRegistration = nil
+        } else if let late = windowsThatNeverOpened.firstIndex(where: { $0.place == window.savedPlace }) {
+            // It opened after all: its own entry, which the save then has
+            // only through this window.
+            restore(windowsThatNeverOpened.remove(at: late).snapshot, into: window)
+            // The restore may hold it again, while the next one opens.
+            // Otherwise it can have the keys, so it does not move.
+            if let nsWindow = nsWindow(for: window), restoredWindowKeys.isOpening(nsWindow) {
+                finishOpening(window)
+            } else {
+                warmTabBehindProjectScreen(of: window.activeProjectID)
+            }
         } else if !pendingWindowRestores.isEmpty {
             // Consumed HERE, not at the request: a window registers a beat
             // after it is asked for (its NSWindow has to attach first), which
             // is why the request cannot hand it a payload directly.
             let pending = pendingWindowRestores.removeFirst()
-            let restoring = pending.snapshot
             window.savedPlace = pending.place
-            if let project = restoring.activeProjectID {
-                window.activeProjectID = project
-                window.showsProjectScreen = restoring.showsProjectScreen ?? false
-                recordRestoredTab(restoring.activeTabID, in: window)
-            }
-            if let width = restoring.sidebarWidth { window.sidebarWidth = width }
-            if let visible = restoring.sidebarVisible { window.sidebarVisible = visible }
-            if let visible = restoring.projectMemoryPanelVisible { window.projectMemoryPanelVisible = visible }
-            if let expanded = restoring.expandedProjectIDs { window.expandedRows = Set(expanded) }
-            if let frame = restoring.frame { window.frame = frame }
+            restore(pending.snapshot, into: window)
             finishOpening(window)
             openNextRestoredWindow()
         } else if hasRestoredWindows {
@@ -635,6 +643,20 @@ final class AppState {
         settleWindowSelections()
         logger.debug("registerWindow: \(window.id, privacy: .public) count=\(self.windows.count)")
         persistWindows()
+    }
+
+    /// Give a window that the restore opened its saved entry.
+    private func restore(_ restoring: WindowSnapshot, into window: WindowState) {
+        if let project = restoring.activeProjectID {
+            window.activeProjectID = project
+            window.showsProjectScreen = restoring.showsProjectScreen ?? false
+            recordRestoredTab(restoring.activeTabID, in: window)
+        }
+        if let width = restoring.sidebarWidth { window.sidebarWidth = width }
+        if let visible = restoring.sidebarVisible { window.sidebarVisible = visible }
+        if let visible = restoring.projectMemoryPanelVisible { window.projectMemoryPanelVisible = visible }
+        if let expanded = restoring.expandedProjectIDs { window.expandedRows = Set(expanded) }
+        if let frame = restoring.frame { window.frame = frame }
     }
 
     /// Put a restored window at the frame it was saved with. A no-op until
