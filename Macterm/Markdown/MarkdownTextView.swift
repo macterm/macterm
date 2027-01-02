@@ -559,14 +559,25 @@ final class MarkdownTextView: NSTextView {
     /// keeps it in its range: a height less than 0 shows the space above the
     /// text, under the find bar.
     func scroll(toY y: CGFloat, side: CGFloat? = nil) {
-        if let layoutManager, let textContainer {
-            // The view is only as high as the text with a layout, so the text
-            // under the new place needs one too.
-            let screen = NSRect(x: 0, y: y - textContainerOrigin.y, width: frame.width, height: visibleRect.height * 2)
-            layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
-            sizeToFit()
-        }
+        layOutScreen(atY: y)
         byUser { scroll(NSPoint(x: side ?? enclosingScrollView?.contentView.bounds.minX ?? 0, y: y)) }
+    }
+
+    /// The height nearest to `y` that the clip view can scroll to. The text
+    /// of a screen under `y` gets its layout first.
+    func reachableY(_ y: CGFloat) -> CGFloat {
+        layOutScreen(atY: y)
+        guard let clip = enclosingScrollView?.contentView else { return y }
+        return clip.constrainBoundsRect(NSRect(origin: NSPoint(x: clip.bounds.minX, y: y), size: clip.bounds.size)).minY
+    }
+
+    /// The view is only as high as the text with a layout, so the text under
+    /// a new place needs one too.
+    private func layOutScreen(atY y: CGFloat) {
+        guard let layoutManager, let textContainer else { return }
+        let screen = NSRect(x: 0, y: y - textContainerOrigin.y, width: frame.width, height: visibleRect.height * 2)
+        layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
+        sizeToFit()
     }
 
     /// The character at a height of the view, and how far the height is

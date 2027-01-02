@@ -41,6 +41,8 @@ struct MarkdownViewTests {
 
     private func view(_ url: URL) async throws -> MarkdownView {
         let view = MarkdownView(url: url)
+        // A jump lands at once. The glide tests turn it on (issue 1611).
+        view.reduceMotion = { true }
         let content = try #require(window.contentView)
         view.frame = content.bounds
         content.addSubview(view)
@@ -3090,6 +3092,172 @@ struct MarkdownViewTests {
         let view = try await view("# Only\n\ntext")
         defer { close() }
         #expect(view.outlineView.isHidden)
+    }
+
+    /// A click on the outline glides to the heading (issue 1611), and ends
+    /// where a jump ends.
+    @Test
+    func aClickOnTheOutlineGlidesToTheHeading() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { true }
+        view.goToHeading(2)
+        let end = clip.bounds.minY
+        #expect(!view.isGliding && end > 0)
+        view.textView.scroll(toCharacter: 0)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        #expect(view.isGliding)
+        #expect(clip.bounds.minY == 0, "the glide starts at the next frame")
+        #expect(view.outlineView.current == 2, "the heading is marked while the text moves")
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        #expect(clip.bounds.minY > end * 0.3 && clip.bounds.minY < end * 0.9)
+        #expect(view.outlineView.current == 2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(!view.isGliding)
+        #expect(clip.bounds.minY == end)
+        #expect(view.outlineView.current == 2)
+    }
+
+    /// A second click goes on from the place of the first, and a link to a
+    /// heading glides too.
+    @Test
+    func aSecondClickGoesOnFromThePlaceOfTheFirst() async throws {
+        let view = try await view(sections + "\n\n[Back to the start](#part-0)")
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        let middle = clip.bounds.minY
+        #expect(middle > 0)
+        view.goToHeading(0)
+        #expect(view.isGliding && clip.bounds.minY == middle)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        #expect(clip.bounds.minY > 0 && clip.bounds.minY < middle)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(clip.bounds.minY <= 0)
+        #expect(view.outlineView.current == 0)
+        view.textView.scroll(toY: 2000)
+        view.follow(MarkdownLink("#part-0", from: view.url))
+        #expect(view.isGliding)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(clip.bounds.minY <= 0)
+    }
+
+    /// The glide reads the place of the heading at each step, so a new
+    /// width during the glide moves its end with the text.
+    @Test
+    func theGlideEndsAtTheHeadingAfterANewWidth() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        view.setFrameSize(NSSize(width: 420, height: view.frame.height))
+        view.layoutSubtreeIfNeeded()
+        #expect(view.isGliding, "a size change does not stop the glide")
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        let end = clip.bounds.minY
+        view.textView.scroll(toCharacter: 0)
+        view.reduceMotion = { true }
+        view.goToHeading(2)
+        #expect(abs(clip.bounds.minY - end) < 1)
+    }
+
+    /// A view that leaves its window gets no frames, so its glide ends at
+    /// the heading.
+    @Test
+    func aGlideEndsAtItsHeadingWhenTheViewLeavesItsWindow() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.goToHeading(2)
+        let end = clip.bounds.minY
+        view.textView.scroll(toCharacter: 0)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        let content = try #require(view.superview)
+        view.removeFromSuperview()
+        #expect(!view.isGliding)
+        #expect(clip.bounds.minY == end)
+        #expect(view.outlineView.current == 2)
+        content.addSubview(view)
+    }
+
+    /// Near the end of a file the clip view cannot scroll the heading to the
+    /// top. The glide eases to the place where it can, and does not stop at
+    /// the bottom in the middle of its curve.
+    @Test
+    func aGlideToAHeadingNearTheEndEasesOut() async throws {
+        let view = try await view(sections + "\n\n## End\n\nLast.")
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.goToHeading(3)
+        let end = clip.bounds.minY
+        view.textView.scroll(toCharacter: 0)
+        view.reduceMotion = { false }
+        view.goToHeading(3)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration * 0.75)
+        #expect(clip.bounds.minY < end - 10)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(clip.bounds.minY == end)
+    }
+
+    /// The clock of the glide starts at its first frame, so a late first
+    /// frame does not skip a part of the glide.
+    @Test
+    func theGlideStartsAtItsFirstFrame() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        let first = CACurrentMediaTime() + 0.2
+        view.glideFrame(at: first)
+        #expect(view.isGliding && clip.bounds.minY == 0)
+        view.glideFrame(at: first + MarkdownView.glideDuration / 4)
+        let quarter = clip.bounds.minY
+        #expect(quarter > 0)
+        view.glideFrame(at: first + MarkdownView.glideDuration / 2)
+        #expect(clip.bounds.minY > quarter && view.isGliding)
+        view.glideFrame(at: first + MarkdownView.glideDuration + 0.01)
+        #expect(!view.isGliding)
+    }
+
+    /// A wheel during the glide stops it where it is.
+    @Test
+    func aWheelStopsTheGlide() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        view.reduceMotion = { false }
+        view.goToHeading(2)
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration / 2)
+        try wheel(view.textView, at: NSPoint(x: 200, y: clip.bounds.midY), dy: -30, to: view.textView.enclosingScrollView)
+        #expect(!view.isGliding)
+        let stopped = clip.bounds.minY
+        view.stepGlide(at: CACurrentMediaTime() + MarkdownView.glideDuration)
+        #expect(clip.bounds.minY == stopped)
+    }
+
+    /// With Reduce Motion on, and for a file that opens at a heading, the
+    /// text jumps.
+    @Test
+    func reduceMotionAndAnOpenAtAHeadingJump() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        view.reduceMotion = { true }
+        view.goToHeading(1)
+        #expect(!view.isGliding && view.textView.visibleRect.minY > 0)
+        view.reduceMotion = { false }
+        let other = try write(sections, "b.md")
+        view.follow(.document(other, anchor: "part-2"))
+        await view.waitForLoad()
+        #expect(!view.isGliding)
+        #expect(view.textView.visibleRect.minY > 0)
     }
 
     @Test
