@@ -53,9 +53,6 @@ mouse() { still_mine; desk_mouse "$@"; LEFT=$(pointer); }
 go() { mouse move "$1" "$2" "${3:-0.55}"; }
 press() { go "$1" "$2"; sleep 0.15; mouse click "$1" "$2"; }
 
-# A zoom of the clip. A trial has no recording, so it has no timeline.
-focus() { [ -n "${TRIAL:-}" ] || take_focus "$@"; }
-
 STEP=0
 # Ends a trial after step TRIAL, with a picture of the frame after each step.
 step() {
@@ -176,11 +173,11 @@ press "$ADD_X" "$ADD_Y" # Disk
 sleep 0.6
 step # 4
 press "$SHEET_DONE_X" "$SHEET_DONE_Y"
-# Close on the top cards: Disk comes, and the dot of #412 turns green.
-focus $((FX + 310)) $((FY + 60)) 704 440
+# No zoom: the clip shows the whole screen. A zoom on four moving charts
+# needs a hold of 2.6 s and makes the clip about twice as large, over the
+# budget (464 KB, issue 1574).
 sleep 1.8
 step # 5
-focus full
 sleep 1.6
 press "$DONE_X" "$BAR_Y"
 sleep 0.4
@@ -192,6 +189,5 @@ END=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "${TAKE_REC_MAR
 desk_rec_stop
 desk_end
 restore # not after the encode: someone can be back by then
-# The clip starts right before the press of Customize: a zoomed card screen
-# costs about 30 KB a second of the 400 KB.
+# The clip starts right before the press of Customize.
 desk_encode "${START:-0.9}" "$END"
