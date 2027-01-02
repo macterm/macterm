@@ -98,15 +98,34 @@ struct RowsThatFitTests {
         #expect(Self.rows(in: host) == ["row 2"])
     }
 
+    /// A click where a row was before does nothing.
+    @Test
+    func a_row_that_left_takes_no_click() throws {
+        var clicked: [Int] = []
+        let (window, host) = Self.show([0, 1]) { clicked.append($0) }
+        defer { window.close() }
+        try Self.click(y: 30, in: window)
+        #expect(clicked == [1])
+
+        host.rootView = Self.card([0, 1], rowHeight: 30) { clicked.append($0) }
+        host.layoutSubtreeIfNeeded()
+        try Self.click(y: 40, in: window)
+        #expect(clicked == [1])
+        try Self.click(y: 15, in: window)
+        #expect(clicked == [1, 0])
+    }
+
     // MARK: - Support
 
     /// Rows of buttons in a card that is 50 pt high, in a view of 120 pt.
-    private static func card(_ items: [Int], rowHeight: CGFloat = 20) -> AnyView {
+    private static func card(_ items: [Int], rowHeight: CGFloat = 20, run: @escaping (Int) -> Void = { _ in }) -> AnyView {
         AnyView(RowsThatFit(items, id: \.self) { item in
-            Button("row \(item)") {}
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
-                .background(Color.red)
+            Button { run(item) } label: {
+                Text(verbatim: "row \(item)")
+                    .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+                    .background(Color.red)
+            }
+            .buttonStyle(.plain)
         }
         .frame(width: 100, height: 50, alignment: .top)
         .frame(width: 100, height: 120, alignment: .top)
@@ -114,18 +133,28 @@ struct RowsThatFitTests {
         .environment(\.accessibilityEnabled, true))
     }
 
-    private static func show(_ items: [Int]) -> (NSWindow, NSHostingView<AnyView>) {
+    private static func show(_ items: [Int], run: @escaping (Int) -> Void = { _ in }) -> (NSWindow, NSHostingView<AnyView>) {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 120),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: card(items))
+        let host = NSHostingView(rootView: card(items, run: run))
         window.contentView = host
         window.alphaValue = 0
         window.orderFrontRegardless()
         host.layoutSubtreeIfNeeded()
         return (window, host)
+    }
+
+    /// A click at `y` from the top of the view.
+    private static func click(y: CGFloat, in window: NSWindow) throws {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            try window.sendEvent(#require(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 50, y: 120 - y), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )))
+        }
     }
 
     private static func rows(in host: NSView) -> [String] {
