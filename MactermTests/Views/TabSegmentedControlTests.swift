@@ -63,17 +63,28 @@ struct TabSegmentedControlTests {
         }
     }
 
-    /// A toolbar can give its controls another size than a window does.
-    @Test(arguments: [ControlSize.small, .regular, .large, .extraLarge])
-    func the_size_follows_the_control_size(_ size: ControlSize) throws {
-        let view = NSHostingView(rootView: TabSegmentedControl(labels: ["1", "2", "⋯"], selected: 0) { _ in }
-            .fixedSize()
-            .controlSize(size))
-        view.frame.size = NSSize(width: 400, height: 50)
-        view.layoutSubtreeIfNeeded()
-        let control = try #require(Host.control(in: view))
-        #expect(abs(control.frame.width - control.intrinsicContentSize.width) <= 1)
-        #expect(abs(control.frame.height - control.intrinsicContentSize.height) <= 1)
+    /// The size in a real toolbar, which gives its controls other metrics than
+    /// a window does, over changes of the labels. The picker is the one that
+    /// the control replaces, with a new identity at each change.
+    @Test
+    func the_size_in_a_toolbar_is_the_one_of_a_segmented_picker() async throws {
+        let state = Labels()
+        let control = ToolbarWindow(content: ControlInToolbar(state: state))
+        let picker = ToolbarWindow(content: PickerInToolbar(state: state))
+        defer {
+            control.window.close()
+            picker.window.close()
+        }
+        for labels in [["1", "2"], ["1", "2", "3"], ["1", "2", "3", "4", "⋯"], ["⋯", "10", "11", "12", "⋯"], ["1", "2"]] {
+            state.labels = labels
+            var sizes: (control: NSSize?, picker: NSSize?)
+            for _ in 0 ..< 200 {
+                try await Task.sleep(for: .milliseconds(10))
+                sizes = (control.itemSize(labels), picker.itemSize(labels))
+                if let size = sizes.control, size == sizes.picker { break }
+            }
+            #expect(try #require(sizes.control) == #require(sizes.picker), "\(labels)")
+        }
     }
 
     /// The look is the one of a SwiftUI segmented picker.
@@ -159,5 +170,70 @@ struct TabSegmentedControlTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(Host.control(in: item).map(labels) == expected)
+    }
+}
+
+@MainActor @Observable
+private final class Labels {
+    var labels = ["1", "2"]
+}
+
+private struct ControlInToolbar: View {
+    let state: Labels
+
+    var body: some View {
+        Color.clear.frame(width: 700, height: 200).toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                TabSegmentedControl(labels: state.labels, selected: 0) { _ in }.fixedSize()
+            }
+        }
+    }
+}
+
+private struct PickerInToolbar: View {
+    let state: Labels
+
+    var body: some View {
+        Color.clear.frame(width: 700, height: 200).toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Tab", selection: .constant(0)) {
+                    ForEach(Array(state.labels.enumerated()), id: \.offset) { Text($1).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().id(state.labels)
+            }
+        }
+    }
+}
+
+/// A window with the toolbar of a SwiftUI view, off the screen with alpha 0.
+@MainActor
+private struct ToolbarWindow {
+    let window: NSWindow
+
+    init(content: some View) {
+        let controller = NSHostingController(rootView: content)
+        controller.sceneBridgingOptions = [.toolbars]
+        window = NSWindow(contentViewController: controller)
+        window.isReleasedWhenClosed = false
+        window.styleMask = [.titled]
+        window.toolbarStyle = .unified
+        window.alphaValue = 0
+        window.setFrameOrigin(NSPoint(x: -5000, y: -5000))
+        window.orderBack(nil)
+    }
+
+    /// The size of the toolbar item, when its control has these labels.
+    func itemSize(_ labels: [String]) -> NSSize? {
+        window.layoutIfNeeded()
+        for view in (window.toolbar?.items ?? []).compactMap(\.view) {
+            guard let control = Self.control(in: view) else { continue }
+            let shown = (0 ..< control.segmentCount).map { control.label(forSegment: $0) }
+            return shown == labels ? view.frame.size : nil
+        }
+        return nil
+    }
+
+    private static func control(in view: NSView) -> NSSegmentedControl? {
+        (view as? NSSegmentedControl) ?? view.subviews.lazy.compactMap { control(in: $0) }.first
     }
 }

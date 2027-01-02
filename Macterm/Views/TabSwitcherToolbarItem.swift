@@ -94,47 +94,9 @@ struct TabSwitcherToolbarItem: View {
 /// identity made the whole toolbar item again, which was about a third of the
 /// time of such a switch (issue 1606).
 ///
-/// The size comes from the labels (`size(of:controlSize:)`), not from the
-/// control on screen. macOS 27.0 asks that control for its size before its
-/// labels change, so its width was one change behind.
-struct TabSegmentedControl: View {
-    let labels: [String]
-    let selected: Int?
-    let select: (Int) -> Void
-
-    @Environment(\.controlSize)
-    private var controlSize
-
-    var body: some View {
-        let size = Self.size(of: labels, controlSize: controlSize)
-        TabSegments(labels: labels, selected: selected, select: select)
-            .frame(width: size.width, height: size.height)
-    }
-
-    /// A control that no window shows, which measures the labels.
-    private static let ruler = TabSegments.makeControl()
-
-    private static func size(of labels: [String], controlSize: ControlSize) -> CGSize {
-        TabSegments.setLabels(labels, of: ruler)
-        // SwiftUI gives the control on screen this size too.
-        ruler.controlSize = appKitSize(controlSize)
-        return ruler.intrinsicContentSize
-    }
-
-    private static func appKitSize(_ size: ControlSize) -> NSControl.ControlSize {
-        if #available(macOS 26.0, *) { return NSControl.ControlSize(size) ?? .regular }
-        return switch size {
-        case .mini: .mini
-        case .small: .small
-        case .large,
-             .extraLarge: .large
-        default: .regular
-        }
-    }
-}
-
-/// The AppKit control of `TabSegmentedControl`.
-private struct TabSegments: NSViewRepresentable {
+/// The control on screen gives the size (`sizeThatFits`), because a toolbar
+/// gives it other metrics than a control in a window or in no window.
+struct TabSegmentedControl: NSViewRepresentable {
     let labels: [String]
     let selected: Int?
     let select: (Int) -> Void
@@ -153,26 +115,12 @@ private struct TabSegments: NSViewRepresentable {
         Coordinator()
     }
 
-    static func makeControl() -> NSSegmentedControl {
+    func makeNSView(context: Context) -> NSSegmentedControl {
         let control = NSSegmentedControl()
         control.trackingMode = .selectOne
         // As SwiftUI's segmented picker does: each segment has the width of
         // the widest one.
         control.segmentDistribution = .fillEqually
-        return control
-    }
-
-    /// Writes only what changed: a write of the same label lays out the
-    /// toolbar.
-    static func setLabels(_ labels: [String], of control: NSSegmentedControl) {
-        if control.segmentCount != labels.count { control.segmentCount = labels.count }
-        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
-            control.setLabel(label, forSegment: index)
-        }
-    }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = Self.makeControl()
         control.target = context.coordinator
         control.action = #selector(Coordinator.segmentClicked(_:))
         control.setAccessibilityLabel(String(localized: "Tab"))
@@ -181,8 +129,24 @@ private struct TabSegments: NSViewRepresentable {
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
         context.coordinator.select = select
-        Self.setLabels(labels, of: control)
+        setLabels(of: control)
         let selectedSegment = selected ?? -1
         if control.selectedSegment != selectedSegment { control.selectedSegment = selectedSegment }
+    }
+
+    /// Sets the labels first: macOS 27.0 asks for the size before the update,
+    /// so the width was one change of labels behind.
+    func sizeThatFits(_: ProposedViewSize, nsView: NSSegmentedControl, context _: Context) -> CGSize? {
+        setLabels(of: nsView)
+        return nsView.intrinsicContentSize
+    }
+
+    /// Writes only what changed: a write of the same label lays out the
+    /// toolbar.
+    private func setLabels(of control: NSSegmentedControl) {
+        if control.segmentCount != labels.count { control.segmentCount = labels.count }
+        for (index, label) in labels.enumerated() where control.label(forSegment: index) != label {
+            control.setLabel(label, forSegment: index)
+        }
     }
 }
