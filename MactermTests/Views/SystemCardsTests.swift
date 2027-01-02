@@ -212,13 +212,64 @@ struct SystemCardsTests {
 
     // MARK: - Insets
 
-    /// The axis of a large chart has 0, 50 and 100 only, and each label
-    /// stays in the chart (UI review 1169).
+    /// The labels and the lines of the axis stay in the chart (UI review
+    /// 1169), but for the half of a gridline at each end. The labels are 100,
+    /// 50 and 0 from the top, evenly spaced.
+    @Test(arguments: [SystemChart.largeMinHeight, 170])
+    func the_percent_axis_stays_in_the_chart(height: CGFloat) throws {
+        let margin: CGFloat = 10
+        let chart = SystemLineChart(points: [], yDomain: 0 ... 100, showsAxis: true, accessibilityLabel: "", accessibilityValue: "")
+            .frame(width: 250, height: height)
+            .padding(margin)
+            .background(Color.white)
+        let host = NSHostingView(rootView: chart)
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = NSRect(x: 0, y: 0, width: 250 + 2 * margin, height: height + 2 * margin)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        let labelsLeft = margin + 250 - SystemPercentAxis.labelWidth
+        var left = CGFloat.infinity, right: CGFloat = 0, top = CGFloat.infinity, bottom: CGFloat = 0
+        var labels: [(top: CGFloat, bottom: CGFloat, right: CGFloat)] = []
+        for y in 0 ..< rep.pixelsHigh {
+            for x in 0 ..< rep.pixelsWide {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.redComponent < 0.95 else { continue }
+                left = min(left, CGFloat(x) / scale)
+                right = max(right, CGFloat(x + 1) / scale)
+                top = min(top, CGFloat(y) / scale)
+                bottom = max(bottom, CGFloat(y + 1) / scale)
+                guard CGFloat(x) / scale >= labelsLeft else { continue }
+                let row = (top: CGFloat(y) / scale, bottom: CGFloat(y + 1) / scale, right: CGFloat(x + 1) / scale)
+                if let last = labels.last, row.top <= last.bottom {
+                    labels[labels.count - 1] = (last.top, row.bottom, max(last.right, row.right))
+                } else {
+                    labels.append(row)
+                }
+            }
+        }
+        try #require(labels.count == 3)
+        #expect(labels[0].right > labels[1].right && labels[1].right > labels[2].right)
+        let gaps = (labels[1].top - labels[0].top, labels[2].top - labels[1].top)
+        #expect(abs(gaps.0 - gaps.1) <= 1, "\(gaps)")
+        #expect(left == margin)
+        #expect(right <= margin + 250)
+        #expect(top >= margin - 1 && top <= margin)
+        #expect(bottom <= margin + height + 1 && bottom >= margin + height)
+    }
+
+    /// The line goes through its points: the span is the width, and a value
+    /// is its share of the height from the bottom.
     @Test
-    func the_percent_axis_labels_stay_in_the_chart() {
-        #expect(SystemChart.percentLabelAnchor(0) == .bottomLeading)
-        #expect(SystemChart.percentLabelAnchor(50) == .leading)
-        #expect(SystemChart.percentLabelAnchor(100) == .topLeading)
+    func a_line_goes_through_its_points() {
+        let points = [SystemChart.Point(id: 0, age: -120, value: 0), SystemChart.Point(id: 1, age: -60, value: 50)]
+        let rect = CGRect(x: 10, y: 20, width: 100, height: 40)
+        let line = SystemChartLine(points: points, yDomain: 0 ... 100).path(in: rect)
+        #expect(line.boundingRect == CGRect(x: 10, y: 40, width: 50, height: 20))
+        let area = SystemChartLine(points: points, yDomain: 0 ... 100, closesToBottom: true).path(in: rect)
+        #expect(area.contains(CGPoint(x: 50, y: 59)))
+        #expect(!area.contains(CGPoint(x: 70, y: 59)))
+        #expect(SystemChartLine(points: [], yDomain: 0 ... 100).path(in: rect).isEmpty)
     }
 
     /// A chart that ends a card ends as far from the bottom edge of the box
