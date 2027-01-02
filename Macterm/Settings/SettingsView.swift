@@ -2054,16 +2054,27 @@ private struct KeymapSettings: View {
         return rows
     }
 
-    /// The table is one row of the form with a lazy stack in it. A grouped
-    /// form builds all of its rows at once, also the ones out of view: the 73
-    /// keybinds were 1700 AppKit views, and the pane took half a second to
-    /// open (issue 1438). The stack builds the rows in view, with the space and
-    /// the separators of the rows of the form.
+    /// The table is one row of the form: an `NSTableView` that reuses its
+    /// cells (`KeymapTable`, issue 1609). A grouped form builds all of its
+    /// rows at once, also the ones out of view: the 73 keybinds were 1700
+    /// AppKit views, and the pane took half a second to open (issue 1438).
+    /// The table builds the rows in view, with the space and the separators
+    /// of the rows of the form.
     private func table(_ rows: [TableRow], context: RowContext) -> some View {
         let first = rows.first?.id
         let last = rows.last?.id
-        return LazyVStack(spacing: 0) {
-            ForEach(rows) { row in
+        return KeymapTable(
+            rows,
+            kind: { row in if case .header = row { "header" } else { "keybind" } },
+            heightKey: { row in
+                TableRowHeight(
+                    isHeader: { if case .header = row { true } else { false } }(),
+                    isFirst: row.id == first,
+                    isLast: row.id == last,
+                    notes: notes(of: row, context: context)
+                )
+            },
+            row: { row in
                 VStack(spacing: 0) {
                     tableRow(row, context: context)
                         .padding(.top, row.id == first ? 0 : Self.rowPadding)
@@ -2072,7 +2083,30 @@ private struct KeymapSettings: View {
                     if row.id != last { Divider() }
                 }
             }
+        )
+    }
+
+    /// What decides the height of a row: rows with equal values have one
+    /// height, so the table measures each kind once.
+    private struct TableRowHeight: Hashable {
+        let isHeader: Bool
+        let isFirst: Bool
+        let isLast: Bool
+        /// The texts under a keybind: its conflict and the refusal of the
+        /// system.
+        let notes: [String]
+    }
+
+    private func notes(of row: TableRow, context: RowContext) -> [String] {
+        let binding: HotkeyBinding
+        switch row {
+        case .header: return []
+        case let .action(action): binding = .action(action)
+        case let .palette(entry): binding = .palette(entry.id)
         }
+        var notes = conflictPartners(forRow: binding.id, in: context.chords)
+        if let refusal = globalHotkeys.refusals[binding] { notes.append("\u{1}" + refusal.message) }
+        return notes
     }
 
     /// The space of a grouped form above and below a row, measured. The form
