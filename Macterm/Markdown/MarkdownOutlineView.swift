@@ -18,7 +18,11 @@ final class MarkdownOutlineView: NSView {
         didSet {
             guard headings != oldValue else { return }
             highestLevel = headings.map(\.level).min() ?? 1
-            makeRows()
+            widestTitle = headings.map { heading in
+                (heading.title as NSString).size(withAttributes: [.font: Self.font]).width + CGFloat(depth(heading)) * Self.indent
+            }.max() ?? 0
+            rows.forEach { $0.removeFromSuperview() }
+            rows = []
             current = nil
             place()
         }
@@ -81,6 +85,12 @@ final class MarkdownOutlineView: NSView {
     private var rows: [NSButton] = []
     private var tracking: NSTrackingArea?
     private var highestLevel = 1
+    /// The width of the longest name, with its indent. Measured once for
+    /// each list of headings, not at each size (`panelWidth`).
+    private var widestTitle: CGFloat = 0
+    /// How many times the panel and its rows got their layout. A test reads
+    /// it: a closed panel gets none (issue 1612).
+    private(set) var panelLayouts = 0
     /// The number of the last change of `isOpen`. The end of an older
     /// animation does nothing.
     private var change = 0
@@ -164,7 +174,20 @@ final class MarkdownOutlineView: NSView {
         let top = superview?.isFlipped == true ? area.minY : area.maxY - size.height
         frame = NSRect(origin: NSPoint(x: area.minX, y: top), size: size)
         lines.frame = NSRect(origin: .zero, size: linesSize)
-        // The panel keeps its size while it closes.
+        // The panel keeps its size while it closes. A hidden panel gets its
+        // layout when it opens: a tab switch gives the view new sizes, and
+        // the layout of a button for each heading took most of the view's
+        // time in a tab switch (issue 1612).
+        if isOpen || !panel.isHidden { layOutPanel(size: panelSize) }
+        lines.needsDisplay = true
+        onLinesChange()
+        window?.invalidateCursorRects(for: self)
+    }
+
+    /// The panel, its list and a row for each heading, at `panelSize`.
+    private func layOutPanel(size panelSize: NSSize) {
+        panelLayouts += 1
+        if rows.count != headings.count { makeRows() }
         panel.frame = NSRect(origin: .zero, size: panelSize)
         // The glass view holds its content in a view of its own, which
         // gets the new size only at its layout.
@@ -191,9 +214,6 @@ final class MarkdownOutlineView: NSView {
             // Only a name that the row cuts has a tooltip.
             row.toolTip = row.attributedTitle.size().width > row.frame.width ? headings[index].title : nil
         }
-        lines.needsDisplay = true
-        onLinesChange()
-        window?.invalidateCursorRects(for: self)
     }
 
     private var listHeight: CGFloat {
@@ -203,21 +223,19 @@ final class MarkdownOutlineView: NSView {
     /// The width of the open panel: as wide as the longest name, in the
     /// limits of `panelWidth`.
     var panelWidth: CGFloat {
-        let widest = headings.map { heading in
-            (heading.title as NSString).size(withAttributes: [.font: Self.font]).width + CGFloat(depth(heading)) * Self.indent
-        }.max() ?? 0
         // A scroller that takes space (not an overlay one) and shows (the
         // names do not fit) is added, so the names keep their width beside it.
         let scrollerWidth = scroller.scrollerStyle == .legacy && listHeight > area.height
             ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-        let width = widest + (Self.panelInset + 4) * 2 + 8 + scrollerWidth
+        let width = widestTitle + (Self.panelInset + 4) * 2 + 8 + scrollerWidth
         return min(max(width, Self.panelWidth.lowerBound), Self.panelWidth.upperBound)
     }
 
     // MARK: Rows
 
+    /// The rows are made at the first layout of the panel, not with the
+    /// headings.
     private func makeRows() {
-        rows.forEach { $0.removeFromSuperview() }
         rows = headings.indices.map { index in
             let row = NSButton(title: headings[index].title, target: self, action: #selector(pick(_:)))
             row.tag = index

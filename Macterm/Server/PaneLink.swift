@@ -325,11 +325,15 @@ final class PaneLink {
         let number = creations
         creation = .running(number, Task { [weak self] in
             var tries = 0
+            // The first answer counts: a create whose reply was lost made the
+            // session.
+            var isNew: Bool?
             while !Task.isCancelled {
                 do {
                     let connection = try await endpoint.connection()
+                    if isNew == nil { isNew = await PaneSession.isNew(name, on: connection) }
                     try await PaneSession.create(on: connection, name: name, launch: launch, grid: grid)
-                    self?.made(number)
+                    self?.made(number, newShell: isNew == true && !launch.runsProgramFirst)
                     return
                 } catch is CancellationError {
                     return
@@ -346,12 +350,12 @@ final class PaneLink {
         })
     }
 
-    private func made(_ number: Int) {
+    private func made(_ number: Int, newShell: Bool) {
         guard !hasEnded, case .running(number, _) = creation else { return }
         creation = .made
         NotificationCenter.default.post(name: .zmxSessionsChanged, object: nil)
         for view in views where view.ready {
-            view.session?.start()
+            view.session?.start(newShell: newShell)
         }
     }
 

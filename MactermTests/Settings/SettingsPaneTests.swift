@@ -57,11 +57,17 @@ struct SettingsPaneTests {
         #expect(started == Set(kinds))
     }
 
-    /// Each pane is in one group of the sidebar.
+    /// Each pane is in one group of the sidebar, in the three groups and
+    /// the order that Ethan gave (issue 1607).
     @Test
     func each_pane_is_in_one_group() {
         #expect(SettingsPane.groups.flatMap(\.self).sorted { $0.id < $1.id } == SettingsPane.allCases.sorted { $0.id < $1.id })
-        #expect(SettingsPane.groups.first?.first == .general)
+        #expect(SettingsPane.groups == [
+            [.general, .appearance, .animations],
+            [.intelligence, .quickTerminal, .widgets, .passwords],
+            [.extensions, .keymaps, .updates],
+        ])
+        #expect(SettingsPane.visibleGroups[1].first == (ProjectMemory.isSupported ? .intelligence : .quickTerminal))
         #expect(SettingsPane.visibleGroups.allSatisfy { !$0.isEmpty })
         #expect(SettingsPane.visibleGroups.joined().contains(.intelligence) == ProjectMemory.isSupported)
     }

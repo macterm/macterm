@@ -370,7 +370,7 @@ final class RemotePaneDriver {
         state = .running(link)
         runAttached = false
         for view in views where view.ready {
-            startSession(of: view, on: link)
+            startSession(of: view, on: link, newShell: create != nil)
         }
         let end = await withCheckedContinuation { ending = $0 }
         // A key can end a session while its reading still feeds the view:
@@ -390,7 +390,7 @@ final class RemotePaneDriver {
 
     /// Starts the channel of one view on the host's link. The first session
     /// to start takes the input that waits.
-    private func startSession(of view: View, on link: RemoteServers.Link) {
+    private func startSession(of view: View, on link: RemoteServers.Link, newShell: Bool = false) {
         guard view.session == nil else { return }
         let forward = Forward(driver: self, view: view)
         let session = PaneSession(
@@ -402,7 +402,7 @@ final class RemotePaneDriver {
         forward.session = session
         view.session = session
         if !view.visible { session.setVisible(false) }
-        session.start()
+        session.start(newShell: newShell)
         let waiting = undelivered + earlyInput
         undelivered = Data()
         earlyInput = Data()

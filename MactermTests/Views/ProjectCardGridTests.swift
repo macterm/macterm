@@ -436,8 +436,9 @@ struct ProjectCardGridTests {
     }
 
     /// The project card and Shortcuts fit a wide card (572 × 134 pt, one
-    /// cell, issue 1580) with their text inset. Shortcuts fills a large
-    /// part of its height, so no empty half shows.
+    /// cell, issue 1580) with their text inset. Shortcuts needs a large
+    /// part of its height (`CardEditChromeTests` checks that its lines
+    /// fill it).
     @Test
     func the_built_in_cards_fill_a_wide_card() {
         let inset = 2 * ExtensionCardMetrics.textInset
@@ -448,6 +449,32 @@ struct ProjectCardGridTests {
         #expect(shortcuts.height <= card.height)
         #expect(shortcuts.width <= card.width)
         #expect(shortcuts.height > card.height * 0.4)
+    }
+
+    /// The hints of a line have equal columns, each as wide as the widest
+    /// hint wants, so `ViewThatFits` picks one hint in each line before a
+    /// long keybind cuts a label (issue 1604).
+    @Test
+    func the_columns_of_a_line_of_hints_are_as_wide_as_its_widest_hint() {
+        let line = Self.fitting(ShortcutColumns(spacing: 32) {
+            Color.clear.frame(width: 50, height: 10)
+            Color.clear.frame(width: 100, height: 10)
+        })
+        #expect(line.width == 232)
+    }
+
+    /// Shortcuts has six hints (Ethan, issue 1604: "add 2 more shortcuts so
+    /// it fills the card"): three lines of two, or six lines of one, and
+    /// both fit the one-cell height with a gap between the lines.
+    @Test
+    func shortcuts_has_six_hints_that_fit_the_cell() {
+        #expect(ShortcutHints.shortcuts.count == 6)
+        let height = ProjectScreenGrid.height(CardSize.wide.span.rows)
+        let twoInALine = Self.fitting(ShortcutHints(perLine: 2))
+        let oneInALine = Self.fitting(ShortcutHints(perLine: 1))
+        #expect(twoInALine.height * 1.5 < height)
+        #expect(oneInALine.height < height)
+        #expect(oneInALine.height > twoInALine.height)
     }
 
     /// In the stack, Shortcuts shows one hint in each line, in the height

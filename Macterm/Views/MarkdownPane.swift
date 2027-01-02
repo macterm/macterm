@@ -254,6 +254,8 @@ final class MarkdownHostView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        // The document view can be larger than a host that has no size yet.
+        clipsToBounds = true
         NotificationCenter.default.addObserver(
             self, selector: #selector(configDidChange), name: .mactermConfigDidChange, object: nil
         )
@@ -269,14 +271,27 @@ final class MarkdownHostView: NSView {
         fatalError("init(coder:) is not used")
     }
 
+    /// Takes the document view. A host that SwiftUI just made has no size
+    /// when it goes into its window, and gets it in the window's layout. The
+    /// view keeps its size until then (`resizeSubviews`), which is the size
+    /// of the pane in the usual case, so a tab switch does not wrap the text
+    /// at no width and then at the width of the pane again (issue 1612).
     func adopt(_ view: MarkdownView) {
         document = view
         guard view.superview !== self, window != nil || view.superview == nil else { return }
         view.removeFromSuperview()
-        view.frame = bounds
-        view.autoresizingMask = [.width, .height]
+        view.autoresizingMask = []
+        view.setFrameOrigin(.zero)
+        if !bounds.isEmpty { view.setFrameSize(bounds.size) }
         addSubview(view)
         updateBackground()
+    }
+
+    /// The document view has the host's size, but never no size.
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        super.resizeSubviews(withOldSize: oldSize)
+        guard let document, document.superview === self, !bounds.isEmpty else { return }
+        document.frame = bounds
     }
 
     override func viewDidMoveToWindow() {

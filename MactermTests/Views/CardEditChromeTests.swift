@@ -177,6 +177,10 @@ struct CardEditChromeTests {
         /// The end of the first run of the text's columns: the title icon of
         /// a card with a box.
         let firstRunEnd: CGFloat
+        /// The first and last row of the text, from the card's top edge, when
+        /// `ink` measured the rows. Else 0.
+        var textTop: CGFloat = 0
+        var textBottom: CGFloat = 0
     }
 
     /// A window of a screen at `scale`: 1x as on a CI runner, or 2x.
@@ -188,10 +192,14 @@ struct CardEditChromeTests {
     /// The ink of the project card, Shortcuts and an extension card, on the
     /// real grid at `width`, in a window at `scale`. It reads the rows under
     /// the remove button.
-    private static func ink(width: CGFloat, isEditing: Bool, appearance: NSAppearance.Name, scale: CGFloat) throws -> [Ink] {
+    private static func ink(
+        width: CGFloat, isEditing: Bool, appearance: NSAppearance.Name, scale: CGFloat,
+        name: String = String(repeating: "n", count: 200), measuresRows: Bool = false
+    ) throws -> [Ink] {
         let state = TestModel.appState()
-        // A name that is longer than the card, so it goes to the right edge.
-        let project = TestModel.project(state, name: String(repeating: "n", count: 200))
+        // By default, a name that is longer than the card, so it goes to the
+        // edges.
+        let project = TestModel.project(state, name: name)
         let counts = ExtensionCard(
             id: "github/Counts", runID: "r", extensionName: "GitHub", icon: .symbol("square"), name: "Counts",
             paletteID: "github/counts", node: "counts", interval: .seconds(60), places: [.screen], size: .medium,
@@ -254,12 +262,48 @@ struct CardEditChromeTests {
             let inner: CGFloat = CardOffer.owner(of: frame.card) == CardOffer.macterm ? 0 : 3
             let text = try drawn(rect.minX + inner ... rect.maxX - inner)
             let all = try drawn(rect.minX - 5 ... rect.maxX + 5)
-            return Ink(textLeft: text.0, textRight: text.1 - rect.width, left: all.0, right: all.1 - rect.width, firstRunEnd: text.2)
+            var ink = Ink(textLeft: text.0, textRight: text.1 - rect.width, left: all.0, right: all.1 - rect.width, firstRunEnd: text.2)
+            if measuresRows {
+                // All rows of the card, in the columns of its text.
+                let columns = Int((rect.minX + inner + 1) * scale) ..< Int((rect.maxX - inner - 1) * scale)
+                let allRows = Int((rect.minY + 1) * scale) ..< Int((rect.maxY - 1) * scale)
+                let background = channels(of: rep, x: columns.lowerBound, y: allRows.lowerBound)
+                let inked = allRows.filter { y in
+                    columns.contains { differ(channels(of: rep, x: $0, y: y), background, by: 0.1) }
+                }
+                ink.textTop = try CGFloat(#require(inked.first)) / scale - rect.minY
+                ink.textBottom = try CGFloat(#require(inked.last) + 1) / scale - rect.minY
+            }
+            return ink
         }
     }
 
+    /// The lines of Shortcuts share the height of its cell in equal bands
+    /// (Ethan, issue 1604: "so it fills the card"): the text goes from near
+    /// the top to near the bottom. A short project name is in the middle of
+    /// its card (Ethan, issue 1604: "let's try centering the title and
+    /// path"). At 4 columns and stacked.
+    @Test(arguments: [CGFloat(900), 300])
+    func shortcuts_fill_their_cell_and_the_project_card_is_centered(width: CGFloat) throws {
+        let cards = try Self.ink(width: width, isEditing: false, appearance: .aqua, scale: 1, name: "api", measuresRows: true)
+        try #require(cards.count == 3)
+        let height = ProjectScreenGrid.height(CardSize.wide.span.rows)
+        let shortcuts = cards[1]
+        #expect(shortcuts.textTop < height * 0.15, "\(shortcuts)")
+        #expect(shortcuts.textBottom > height * 0.85, "\(shortcuts)")
+        // The ink of a centered text is off its middle by the glyphs' own
+        // side bearings (2 pt here), and by the space over the capitals and
+        // under the line that a text line keeps (6 pt here). A text at the
+        // leading edge or at the top is off by far more.
+        let project = cards[0]
+        #expect(abs(project.textLeft + project.textRight) <= 4, "\(project)")
+        #expect(project.textLeft > ExtensionCardMetrics.textInset + 20, "\(project)")
+        #expect(abs(project.textTop - (height - project.textBottom)) <= 10, "\(project)")
+    }
+
     /// The text of the own cards has the inset of the text of a card with
-    /// a box (issue 1580), and does not move when an edit starts or ends
+    /// a box (issue 1580), the project card's centered in it (issue 1604),
+    /// and does not move when an edit starts or ends
     /// (Ethan, UI review 1189). The outline of every card is on its edges in the grid,
     /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
     /// columns and stacked, on a screen at 1x (as on a CI runner) and 2x.
@@ -279,12 +323,17 @@ struct CardEditChromeTests {
             #expect(abs(before.textRight - after.textRight) <= 0.5, "\(before) \(after)")
         }
         let inset = ExtensionCardMetrics.textInset
-        for card in editing.prefix(2) {
-            // A glyph starts up to 2 pt inside its own frame, and a cut name
-            // ends up to one letter before the inset.
-            #expect(card.textLeft >= inset - 0.5 && card.textLeft <= inset + 2, "\(card)")
-            #expect(card.textRight <= -inset + 0.5 && card.textRight >= -inset - 12, "\(card)")
-        }
+        // The project card is centered (Ethan, issue 1604): its cut name has
+        // the same space on each side, at least the inset, and at most half
+        // a letter more.
+        let project = editing[0]
+        #expect(abs(project.textLeft + project.textRight) <= 1, "\(project)")
+        #expect(project.textLeft >= inset - 0.5 && project.textLeft <= inset + 10, "\(project)")
+        // Shortcuts starts at the inset. A glyph starts up to 2 pt inside
+        // its own frame, and a key ends up to one letter before the inset.
+        let shortcuts = editing[1]
+        #expect(shortcuts.textLeft >= inset - 0.5 && shortcuts.textLeft <= inset + 2, "\(shortcuts)")
+        #expect(shortcuts.textRight <= -inset + 0.5 && shortcuts.textRight >= -inset - 12, "\(shortcuts)")
         // The card under them starts its content at the same inset. Its
         // first ink is its title icon, in the middle of a column of
         // `ExtensionCardMetrics.titleIconWidth` that starts at the inset, so

@@ -105,6 +105,39 @@ struct PaneLinkTests {
         }
     }
 
+    /// The link tells its views that it made the shell, so the keys wait for
+    /// it. The script reads what came before its prompt mark into the first
+    /// title.
+    @Test(arguments: [false, true])
+    func the_keys_of_a_shell_that_the_link_made_wait_for_its_prompt(program: Bool) async throws {
+        try await withServer { server in
+            let link = PaneLink(name: "pl-\(UInt32.random(in: 0 ... .max))", transport: .local(TestServerEndpoint(server)))
+            var titles: [String] = []
+            var attached = false
+            link.onEvent = { event in
+                switch event {
+                case let .title(title): titles.append(title)
+                case .state: attached = true
+                default: break
+                }
+            }
+            let script = "sleep 1; stty -icanon min 0 time 0; e=$(dd bs=16 count=1 2>/dev/null); stty icanon; "
+                + "printf '\\033]2;early-%s.\\007' \"$e\"; sleep 0.5; printf '\\033]133;B\\007'; "
+                + "read l; printf '\\033]2;got-%s.\\007' \"$l\"; sleep 30"
+            var launch = PaneSession.Launch(cwd: TestRunFolder.path, argv: ["/bin/sh", "-c", script], env: [])
+            launch.runsProgramFirst = program
+            let host = SurfaceChannelHost(view: nil)
+            let route = link.attach(host, launch: launch)
+            link.viewReady(host)
+            try await waitFor { attached }
+            route.sendInput(Data("hi\n".utf8))
+            try await waitFor { titles.contains { $0.hasPrefix("early-") } }
+            #expect(titles.contains("early-hi.") == program)
+            if !program { try await waitFor { titles.contains("got-hi.") } }
+            link.detach(host)
+        }
+    }
+
     /// The link reads the session's messages from one channel: the first
     /// view that is ready. It changes only when a view comes or goes.
     @Test
